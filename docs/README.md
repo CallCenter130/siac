@@ -37,6 +37,7 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 19 | [Desarrollo desde cero](19-decision-desarrollo-desde-cero.md) | Prototipos = didácticos · SIAC = código nuevo |
 | 20 | [Uso cuota Cursor Pro](20-uso-cuota-cursor-siac.md) | 77% Cursor Models → reservar · Other Models para volumen |
 | 21 | [GitHub → Firebase](21-github-pasarela-firebase.md) | Repo `CallCenter130/siac` pasarela Hosting + Firestore `siac` |
+| 22 | [Sesiones GitHub (GCM)](22-github-sesiones-gcm.md) | Login / logout cuentas Git Credential Manager |
 | — | [**CHECKLIST vinculación**](CHECKLIST-VINCULACION-SIAC.md) | Paso a paso: secrets, firebaserc, GAS bootstrap, push |
 | — | [**Manuales**](manuales/README.md) | `tecnicos/` + `usuarios/` — todos los manuales del sistema |
 | — | [TRACKING F0](TRACKING-F0.md) | Estado Fase 0 |

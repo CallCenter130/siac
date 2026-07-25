@@ -53,7 +53,8 @@ Firebase
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Build |
 | `VITE_FIREBASE_APP_ID` | Build |
 
-Crear SA en GCP del proyecto Firebase → rol *Firebase Hosting Admin* + *Cloud Datastore User* / *Firebase Rules Admin* (o *Editor* acotado) → JSON → secret.
+Crear SA en GCP del proyecto **`mtpssv`** → rol **Firebase Admin** (o Hosting Admin + **Firebase Rules Admin** + Firestore) → JSON → secret.  
+Sin `Firebase Rules Admin` / `Firebase Admin`, el Action falla con `403` en `firebaserules.googleapis.com/...:test`.
 
 ---
 

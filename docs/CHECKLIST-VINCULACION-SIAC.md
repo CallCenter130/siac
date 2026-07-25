@@ -37,16 +37,20 @@ Secret `FIREBASE_SERVICE_ACCOUNT_SIAC` creado en GitHub Actions (CallCenter130/s
 
 ## B. Cuenta de servicio (secret `FIREBASE_SERVICE_ACCOUNT_SIAC`)
 
-1. En la misma Configuración del proyecto Firebase → **Cuentas de servicio** →  
-   **Generar nueva clave privada** (o en GCP IAM → Service Accounts).
-2. Roles recomendados (mínimo viable):
-   - Firebase Hosting Admin  
-   - Cloud Datastore Owner **o** Firebase Rules Admin + permisos Firestore  
-   - (alternativa rápida en lab) Editor del proyecto — luego acotar
-3. Descarga el JSON. **No lo subas al git.**
-4. GitHub → repo `CallCenter130/siac` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
+1. En Firebase Console (proyecto **mtps** / ID `mtpssv`) → ⚙️ → **Cuentas de servicio** →  
+   **Generar nueva clave privada** (o en GCP IAM → Service Accounts del proyecto `mtpssv`).
+2. En el JSON, verifica `project_id` = **`mtpssv`** y anota `client_email`.
+3. En [GCP IAM](https://console.cloud.google.com/iam-admin/iam?project=mtpssv) → edita esa SA y asígnale roles.
+   - **Rápido (recomendado para desbloquear deploy):** `Firebase Admin` (`roles/firebase.admin`)
+   - **Más acotado:**
+     - `Firebase Hosting Admin` (`roles/firebasehosting.admin`)
+     - `Firebase Rules Admin` (`roles/firebaserules.admin`) ← sin esto falla `firebaserules...:test` con **403**
+     - `Cloud Datastore User` o permisos Firestore suficientes para indexes/rules en DB `siac`
+4. Descarga el JSON. **No lo subas al git.**
+5. GitHub → repo `CallCenter130/siac` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
    - Name: `FIREBASE_SERVICE_ACCOUNT_SIAC`
    - Value: pega **todo** el JSON
+6. Si el secret ya existía y solo faltaban roles: **no hace falta regenerar** el JSON; basta con agregar el rol en IAM y **Re-run** el workflow fallido.
 
 ---
 
