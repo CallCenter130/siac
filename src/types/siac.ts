@@ -27,6 +27,8 @@ export interface Sede {
   tipo: SedeTipo
   nombre: string
   activo: boolean
+  departamentoGeo?: string
+  orden?: number
 }
 
 export interface OrgUnidad {

@@ -229,11 +229,14 @@ Entrada sede (Central / Reg / Dep)
 
 ## 10. Checklist cierre F0.2 (código)
 
-- [ ] `src/types/siac.ts` con tipos de esta doc  
-- [ ] `firestore.rules` mínimas por colección  
-- [ ] Seed opcional: 14 `sedes` + `listasMeta` + pausas en Sheet  
-- [ ] Actualizar `TRACKING-F0.md`  
-- [ ] No implementar aún motor turnos ni dashboard live
+- [x] `src/types/siac.ts` con tipos de esta doc  
+- [x] `firestore.rules` mínimas por colección  
+- [x] Seed: 14 `sedes` + `listasMeta` + `identity` (`infra/firestore-seed` + `npm run seed:f02`)  
+- [x] Indexes compuestos (`firestore.indexes.json`)  
+- [ ] Deploy rules/indexes a `mtpssv` / DB `siac` (push o `firebase deploy --only firestore`)  
+- [ ] Ejecutar seed con SA en el entorno local/CI  
+- [x] Actualizar `TRACKING-F0.md`  
+- [x] No implementar aún motor turnos ni dashboard live
 
 ---
 

@@ -1,10 +1,150 @@
 rules_version = '2';
 
+/**
+ * SIAC — Firestore rules (named DB `siac`)
+ * Doc: 23-modelo-sedes-colas-servicios.md · 06-rbac · F0.2
+ *
+ * Catálogo / CMS: lectura amplia (kiosco/TV sin PII).
+ * Escritura: dominio @mtps.gob.sv + rol ROOT/ADMIN en users/{uid}.
+ * turnos / colaState: escritura cliente denegada hasta F05 (Admin SDK / Cloud Functions).
+ */
 service cloud.firestore {
-  match /databases/siac/documents/{document=**} {
-    // F0.2: RBAC and domain rules pending.
-    // Stub — authenticated read (enable when Auth is wired):
-    // allow read: if request.auth != null;
-    allow read, write: if false;
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function email() {
+      return request.auth.token.email;
+    }
+
+    function isMtps() {
+      return signedIn()
+        && email() is string
+        && email().matches('(?i).*@mtps\\.gob\\.sv$');
+    }
+
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userDoc() {
+      return get(userPath()).data;
+    }
+
+    function hasUserDoc() {
+      return signedIn() && exists(userPath());
+    }
+
+    function hasRole(role) {
+      return hasUserDoc() && role in userDoc().roles;
+    }
+
+    function isRoot() {
+      return hasRole('ROOT');
+    }
+
+    function isAdmin() {
+      return isRoot() || hasRole('ADMIN_SEDE') || hasRole('ADMIN');
+    }
+
+    function isStaff() {
+      return isMtps() && hasUserDoc();
+    }
+
+    // ── Catálogo sedes / org / servicios / colas ───────────────
+    match /sedes/{sedeId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /orgUnidades/{unidadId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /servicios/{servicioId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /sedeUnidades/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /sedeServicios/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /colas/{colaId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /puestos/{puestoId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // ── CMS ───────────────────────────────────────────────────
+    match /identity/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+    }
+
+    match /uiCopy/{clave} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /listasMaestras/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /listasMeta/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // ── Usuarios / dispositivos ────────────────────────────────
+    match /users/{uid} {
+      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR'));
+      allow create: if isMtps() && isRoot();
+      allow update: if isMtps() && (
+        isRoot()
+        || (request.auth.uid == uid
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'sedeIds', 'unidadIds', 'colaIds']))
+      );
+      allow delete: if isMtps() && isRoot();
+    }
+
+    match /devices/{deviceId} {
+      allow read: if isStaff() || isAdmin();
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // ── Operación viva (F05) — cerrado a clientes por ahora ────
+    match /turnos/{turnoId} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /colaState/{stateId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /metricsDaily/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Deny-by-default for anything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
 }

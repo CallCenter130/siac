@@ -1,0 +1,22 @@
+{
+  "listasMeta": {
+    "config": {
+      "version": 0,
+      "publishedAt": null,
+      "publishedBy": null,
+      "sheetId": "1fLKjO_rwXAZ9Q-G7T_LvL1z897l2cXZ1Tqp3sFnWpLg",
+      "note": "F0.2 seed — publicar listas incrementa version (F0.4)"
+    }
+  },
+  "identity": {
+    "current": {
+      "systemName": "SIAC",
+      "version": 1,
+      "logoUrl": "",
+      "primaryColor": "",
+      "tvVideoId": "",
+      "updatedAt": null,
+      "note": "Completar en Mant. Identidad (F0.6)"
+    }
+  }
+}

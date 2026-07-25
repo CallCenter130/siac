@@ -41,6 +41,7 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 23 | [Modelo sedes/colas/servicios](23-modelo-sedes-colas-servicios.md) | Códigos 14 sedes · cola↔servicio · correlativo · métricas · pausas |
 | 24 | [Integración citas DTIC](24-integracion-citas-dtic.md) | Contrato extracto · Sheet diario · flag espontáneo→cita |
 | 25 | [Estructura modular src](25-estructura-modulos-src.md) | `modules/*` presencial, citas, callcenter… |
+| — | [Seed Firestore F0.2](../infra/firestore-seed/README.md) | 14 sedes + meta · `npm run seed:f02` |
 | — | [**CHECKLIST vinculación**](CHECKLIST-VINCULACION-SIAC.md) | Paso a paso: secrets, firebaserc, GAS bootstrap, push |
 | — | [**Manuales**](manuales/README.md) | `tecnicos/` + `usuarios/` — todos los manuales del sistema |
 | — | [TRACKING F0](TRACKING-F0.md) | Estado Fase 0 |

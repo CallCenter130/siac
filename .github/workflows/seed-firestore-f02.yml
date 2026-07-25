@@ -1,0 +1,42 @@
+name: Seed Firestore F0.2
+
+# Carga sedes (14) + listasMeta + identity en DB `siac`
+# Secret: FIREBASE_SERVICE_ACCOUNT_SIAC (mismo del deploy)
+# Manual: Actions → Seed Firestore F0.2 → Run workflow
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: siac-seed-f02
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SIAC }}
+
+      - name: Seed F0.2 (DB siac)
+        run: npm run seed:f02
+        env:
+          GCLOUD_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
