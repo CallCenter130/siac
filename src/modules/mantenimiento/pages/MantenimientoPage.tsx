@@ -1,4 +1,4 @@
-import { PlaceholderPage } from '@/components/PlaceholderPage'
+import { PlaceholderPage } from '@/modules/shared-ui'
 
 export function MantenimientoPage() {
   return (

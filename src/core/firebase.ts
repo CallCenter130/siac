@@ -1,9 +1,6 @@
 /**
- * Firebase client — SIAC
- *
- * Named Firestore database: `siac` (Enterprise, us-central1).
- * Hosting target: https://siac-mtps.web.app
- *
+ * Firebase client — SIAC (core compartido)
+ * Named DB: `siac` · Hosting: https://siac-mtps.web.app
  * @see docs/18-infraestructura-siac.md
  */
 
@@ -11,7 +8,6 @@ import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, type Auth } from 'firebase/auth'
 import { getFirestore, type Firestore } from 'firebase/firestore'
 
-/** Official named database id — do not use (default). */
 export const FIRESTORE_DATABASE_ID = 'siac' as const
 
 const firebaseConfig = {
@@ -31,7 +27,6 @@ let app: FirebaseApp | undefined
 let auth: Auth | undefined
 let db: Firestore | undefined
 
-/** Lazily initialized Firebase app (safe for dev without .env). */
 export function getFirebaseApp(): FirebaseApp {
   if (!app) {
     app = createFirebaseApp()
@@ -46,7 +41,6 @@ export function getFirebaseAuth(): Auth {
   return auth
 }
 
-/** Firestore client bound to the named database `siac`. */
 export function getSiacFirestore(): Firestore {
   if (!db) {
     db = getFirestore(getFirebaseApp(), FIRESTORE_DATABASE_ID)

@@ -15,8 +15,9 @@
 | F0.1d | Project ID + `.firebaserc` | `mtpssv` | **Hecho** | |
 | F0.1e | Secret `FIREBASE_SERVICE_ACCOUNT_SIAC` | GitHub Actions | **Hecho** | SA + rol Firebase Admin · 403 rules resuelto |
 | F0.1b | GAS Properties↔CONFIG + logAction | Stub listo | **Hecho (stub)** | `gas/Config.js` — falta pegar en proyecto GAS + sync con IDs reales |
-| F0.2 | Modelo Firestore + rules mínimas | Composer (corto) | Pendiente | |
+| F0.2 | Modelo Firestore + rules mínimas | Composer (corto) | Parcial | Types `src/types/siac.ts` · doc 23 · **src modular doc 25** · rules stub pendiente |
 | F0.3–F0.4 | Sync listas Sheet→FS | Other + revisión Composer | Pendiente | |
+| F0.x | Citas DTIC (prep) | Contrato + Sheet | **Listo (flag N)** | doc 24 · `gas/CitasLookup.js` · CSV plantilla |
 
 ## IDs oficiales (rellenar)
 

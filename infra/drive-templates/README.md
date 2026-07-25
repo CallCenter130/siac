@@ -14,3 +14,4 @@ Drive raíz: https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM
 | `TBL_CONFIGURACION.csv` | SIAC_CONFIG | TBL_CONFIGURACION |
 | `LISTAS_MAESTRAS.csv` | SIAC_LISTAS_MAESTRAS | LISTAS_MAESTRAS |
 | `TBL_LOG_HISTORICO.csv` | SIAC_LOGS | TBL_LOG_HISTORICO |
+| `SIAC_CITAS_DIA.csv` | SIAC_CITAS_DIA | CITAS_HOY (temporal diario DTIC → doc 24) |

@@ -1,10 +1,8 @@
 import { Routes, Route } from 'react-router-dom'
-import { AppLayout } from '@/components/AppLayout'
-import { HomePage } from '@/pages/HomePage'
-import { MantenimientoPage } from '@/pages/MantenimientoPage'
-import { KioscoPage } from '@/pages/KioscoPage'
-import { TvPage } from '@/pages/TvPage'
-import { VentanillaPage } from '@/pages/VentanillaPage'
+import { AppLayout } from '@/app/layout/AppLayout'
+import { HomePage } from '@/app/pages/HomePage'
+import { MantenimientoPage } from '@/modules/mantenimiento'
+import { KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 
 export default function App() {
   return (

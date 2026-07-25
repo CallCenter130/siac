@@ -38,6 +38,9 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 20 | [Uso cuota Cursor Pro](20-uso-cuota-cursor-siac.md) | 77% Cursor Models → reservar · Other Models para volumen |
 | 21 | [GitHub → Firebase](21-github-pasarela-firebase.md) | Repo `CallCenter130/siac` pasarela Hosting + Firestore `siac` |
 | 22 | [Sesiones GitHub (GCM)](22-github-sesiones-gcm.md) | Login / logout cuentas Git Credential Manager |
+| 23 | [Modelo sedes/colas/servicios](23-modelo-sedes-colas-servicios.md) | Códigos 14 sedes · cola↔servicio · correlativo · métricas · pausas |
+| 24 | [Integración citas DTIC](24-integracion-citas-dtic.md) | Contrato extracto · Sheet diario · flag espontáneo→cita |
+| 25 | [Estructura modular src](25-estructura-modulos-src.md) | `modules/*` presencial, citas, callcenter… |
 | — | [**CHECKLIST vinculación**](CHECKLIST-VINCULACION-SIAC.md) | Paso a paso: secrets, firebaserc, GAS bootstrap, push |
 | — | [**Manuales**](manuales/README.md) | `tecnicos/` + `usuarios/` — todos los manuales del sistema |
 | — | [TRACKING F0](TRACKING-F0.md) | Estado Fase 0 |

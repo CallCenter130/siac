@@ -6,6 +6,7 @@
 |---------|-----|
 | `Config.js` | `getProp`, `syncConfigFromSheet`, `saveConfigProperty`, `logAction` |
 | `SetupDrive.js` | **Crea** carpetas + Spreadsheets + semillas (F0.0) |
+| `CitasLookup.js` | Lookup citas DTIC en Sheet diario (`buscarCitaPorDui`) — doc 24 |
 | `appsscript.json` | Scopes Drive **completo** + Sheets |
 
 ## Cómo ejecutar (una vez)
