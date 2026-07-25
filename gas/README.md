@@ -16,8 +16,10 @@
    ```
    Eso sube **solo** el contenido de `gas/` (Config.js, SetupDrive.js, appsscript.json), no el front React.
 2. En el editor GAS: autorizar permisos (Drive + Sheets).
-3. Ejecutar función: **`bootstrapSiacDriveInfrastructure`**
-4. Opcional: **`reportSiacDriveIds`** para ver IDs en el log.
+3. Ejecutar función: **`bootstrapSiacDriveInfrastructure`** (no solo `report…`).
+   - En el log debe salir `"success": true` y un objeto `created` con IDs de archivos.
+   - Si falla, el log muestra `"success": false` y `error`.
+4. Luego **`reportSiacDriveIds`**: debe listar Properties llenos + `onDrive` con los Sheets.
 5. Copiar IDs a `docs/TRACKING-F0.md`.
 
 > **No** hace falta `cd gas`. Clasp lee `.clasp.json` en la raíz y usa `rootDir: "gas"`.  

@@ -111,7 +111,13 @@ function bootstrapSiacDriveInfrastructure() {
     Logger.log(JSON.stringify(out, null, 2));
     return out;
   } catch (e) {
-    return { success: false, error: e.message };
+    var fail = {
+      success: false,
+      error: e.message,
+      stack: e.stack || '',
+    };
+    Logger.log(JSON.stringify(fail, null, 2));
+    return fail;
   }
 }
 
@@ -131,7 +137,11 @@ function ensureSiacDriveFolders() {
   }
 }
 
-/** Informe de IDs actuales (Properties). */
+/**
+ * Informe de IDs en Script Properties + lo que hay realmente en Drive.
+ * Si Properties salen vacíos pero Drive tiene archivos, hay que re-ejecutar
+ * bootstrapSiacDriveInfrastructure() (no solo este reporte).
+ */
 function reportSiacDriveIds() {
   var keys = [
     'ID_FOLDER_ROOT',
@@ -144,12 +154,43 @@ function reportSiacDriveIds() {
     'ID_FOLDER_EVIDENCIAS',
     'ID_FOLDER_IDENTIDAD',
   ];
-  var report = {};
+  var props = {};
   keys.forEach(function (k) {
-    report[k] = getProp(k) || '';
+    props[k] = getProp(k) || '';
   });
-  Logger.log(JSON.stringify(report, null, 2));
-  return { success: true, ids: report };
+
+  var onDrive = {};
+  try {
+    var rootId = props.ID_FOLDER_ROOT || SIAC_DRIVE.ROOT_FOLDER_ID;
+    var root = DriveApp.getFolderById(rootId);
+    SIAC_DRIVE.FOLDERS.forEach(function (name) {
+      var it = root.getFoldersByName(name);
+      if (!it.hasNext()) {
+        onDrive[name] = { folderId: '', files: [] };
+        return;
+      }
+      var folder = it.next();
+      var files = [];
+      var fit = folder.getFiles();
+      while (fit.hasNext()) {
+        var f = fit.next();
+        files.push({ name: f.getName(), id: f.getId(), mime: f.getMimeType() });
+      }
+      onDrive[name] = { folderId: folder.getId(), files: files };
+    });
+  } catch (e) {
+    onDrive = { error: e.message };
+  }
+
+  var out = {
+    success: true,
+    hint:
+      'Properties vacíos = bootstrap no completó. Ejecuta bootstrapSiacDriveInfrastructure (no solo report).',
+    properties: props,
+    onDrive: onDrive,
+  };
+  Logger.log(JSON.stringify(out, null, 2));
+  return out;
 }
 
 /* ─── helpers privados ───────────────────────────────────────── */
@@ -168,10 +209,9 @@ function _siacGetOrCreateSpreadsheet(parentFolder, fileName) {
       return SpreadsheetApp.openById(f.getId());
     }
   }
+  // SpreadsheetApp.create nace en Mi unidad; moveTo (no addFile/removeFile, deprecados).
   var ss = SpreadsheetApp.create(fileName);
-  var file = DriveApp.getFileById(ss.getId());
-  parentFolder.addFile(file);
-  DriveApp.getRootFolder().removeFile(file);
+  DriveApp.getFileById(ss.getId()).moveTo(parentFolder);
   return ss;
 }
 
@@ -272,8 +312,9 @@ function _siacSeedListasSheet(ss) {
     ['TICKET_PIE', 'Pie de ticket', 'msg.integridad', 'Promovemos la integridad y la tolerancia cero al soborno.', 'Mensaje pie ticket', '', 2, 'S', '', hoy, hoy, 'sistema', 'sistema'],
   ];
   sh.clear();
+  // getRange(row, col, numRows, numColumns) — no endRow
   sh.getRange(1, 1, 1, header.length).setValues([header]);
-  sh.getRange(2, 1, seed.length + 1, header.length).setValues(seed);
+  sh.getRange(2, 1, seed.length, header.length).setValues(seed);
   SpreadsheetApp.flush();
 }
 
