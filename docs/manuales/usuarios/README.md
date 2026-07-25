@@ -1,0 +1,28 @@
+# Manuales de Usuario
+
+**Audiencia:** personal que **opera** el sistema día a día (ventanilla, colaborador, agente 130, ROOT funcional, Comunicación).  
+**No es** instalación de impresoras ni Firebase (eso va en `../tecnicos/`).
+
+## Índice
+
+| # | Archivo | Módulo | Estado |
+|---|---------|--------|--------|
+| 01 | [Mantenimiento](01-MANTENIMIENTO.md) | Sedes, colas, usuarios, dispositivos (uso del panel) | Borrador |
+| 02 | [Identidad institucional](02-IDENTIDAD.md) | Publicar logos, colores, video TV | Borrador |
+| 03 | [Kiosco](03-STT-KIOSCO.md) | Atención presencial / toma de turno | Borrador |
+| 04 | [Pantalla TV](04-STT-TV.md) | Encendido y verificación display | Borrador |
+| 05 | [Ventanilla](05-STT-VENTANILLA.md) | Llamar / atender / finalizar | Borrador |
+| 06 | [Colaborador](06-STT-COLABORADOR.md) | Alta asistida | Borrador |
+| 07 | [ATUS](07-ATUS.md) | Bitácora ciudadana | Borrador |
+| 08 | [Call Center](08-CALLCENTER.md) | Canales remotos | Borrador |
+| 09 | [Satisfacción](09-SATISFACCION.md) | Encuestas | Borrador |
+| 10 | [No conformes / AC](10-NC-AC.md) | Escalamiento y cierre | Borrador |
+| 11 | [Canal ético](11-CANAL-ETICO.md) | Denuncias integridad | Borrador |
+| 12 | [Consultar e imprimir informes](12-INFORMES-USUARIO.md) | Generar PDF / abrir tableros | Borrador |
+
+## Criterio de un Manual de Usuario
+
+Incluye: acceso, pantallas, pasos con capturas URL, errores frecuentes de uso, qué hacer si falla el lector/impresora **desde la UX**.  
+Excluye: drivers, QZ Tray, rules Firestore, datasets BQ (van a Técnico).
+
+Plantilla: [`_PLANTILLA.md`](_PLANTILLA.md).

@@ -1,0 +1,3 @@
+# Con rootDir=gas, los paths ignorados son relativos a gas/
+# No usar **/** aquí: borraría Config.js / SetupDrive.js del push.
+README.md

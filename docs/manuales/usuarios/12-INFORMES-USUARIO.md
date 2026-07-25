@@ -1,0 +1,21 @@
+﻿# Manual de Usuario — Consultar e imprimir informes
+
+**Tipo:** Usuario  
+**Audiencia:** SUPERVISOR, ROOT, AUDITOR  
+**Versión:** 0.1  
+**Estado:** Borrador  
+**Última actualización:** 2026-07-24  
+
+> Uso de botones PDF y tableros. La configuración BQ/Looker está en `../tecnicos/03-INFORMES-BI.md`.
+
+## 1. ¿Para qué sirve?
+
+Generar comprobantes PDF del módulo y abrir tableros gerenciales.
+
+## 2–9. _(Pendiente — usar plantilla de usuario)_
+
+## Historial
+
+| Fecha | Versión | Cambio | Autor |
+|-------|---------|--------|-------|
+| 2026-07-24 | 0.1 | Alta borrador | Equipo |

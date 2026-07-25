@@ -1,0 +1,12 @@
+{
+  "projects": {
+    "default": "mtpssv"
+  },
+  "targets": {
+    "mtpssv": {
+      "hosting": {
+        "siac-mtps": ["siac-mtps"]
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# Manuales Técnicos
+
+**Audiencia:** TI de sedes, instaladores, desarrollo, ROOT técnico.  
+**No es** el “cómo atiendo un turno” (eso va en `../usuarios/`).
+
+## Índice
+
+| # | Archivo | Tema | Estado |
+|---|---------|------|--------|
+| 01 | [Hardware kiosco](01-HARDWARE.md) | Impresora térmica ESC/POS + lector DUI | Vigente (specs) |
+| 02 | [Listas maestras](02-LISTAS-MAESTRAS.md) | Sheet `LISTAS_MAESTRAS` ↔ Firestore, publicar | Borrador |
+| 03 | [Informes BI](03-INFORMES-BI.md) | BigQuery, Looker Studio, jsPDF técnico | Borrador |
+| 04 | [Instalación y despliegue](04-INSTALACION-DESPLIEGUE.md) | Firebase Hosting, Auth, ambiente, PWA | Borrador |
+| 05 | [Dispositivos y sedes](05-DISPOSITIVOS-SEDES.md) | Alta kiosco/TV/impresora/lector, URLs, colaState | Borrador |
+| 06 | [Seguridad y RBAC](06-SEGURIDAD-RBAC.md) | Roles, módulos, OTP, rules | Borrador |
+| 07 | [Integraciones](07-INTEGRACIONES.md) | ATUS, Gmail, DMS, YouTube, QZ Tray | Borrador |
+| 08 | [Drive e infra SIAC](08-DRIVE-INFRA-SIAC.md) | Contenedor Drive, CONFIG, Hosting, Firestore `siac`, GAS/GCP | Borrador |
+
+## Criterio de un Manual Técnico
+
+Incluye: requisitos, arquitectura de instalación, configuración, troubleshooting TI, checklists, specs.  
+Excluye: guías paso a paso de “llenar el formulario del ciudadano” (van a Usuario).
+
+Plantilla: [`_PLANTILLA.md`](_PLANTILLA.md).

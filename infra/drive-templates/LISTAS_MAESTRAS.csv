@@ -1,0 +1,16 @@
+codCategoria,categoria,codLista,lista,descripcion,valorExtra,orden,activo,sedeId,fechaAgregado,fechaModificado,usrAgrega,usrModifica
+TIPOS_DOC,Tipos de documento,DUI,DUI,Documento Único de Identidad,"{""mascara"":""########-#""}",1,S,,2026-07-24,2026-07-24,sistema,sistema
+TIPOS_DOC,Tipos de documento,PAS,Pasaporte,Pasaporte,,2,S,,2026-07-24,2026-07-24,sistema,sistema
+TIPOS_DOC,Tipos de documento,RES,Residencia,Carné de residencia,,3,S,,2026-07-24,2026-07-24,sistema,sistema
+TIPOS_DOC,Tipos de documento,DCA,Documento C.A.,Documento Centroamérica,,4,S,,2026-07-24,2026-07-24,sistema,sistema
+CANALES,Canales de atención,PRESENCIAL,Presencial,Atención en sede,,1,S,,2026-07-24,2026-07-24,sistema,sistema
+CANALES,Canales de atención,LLAMADA,Llamada entrante,Call Center,,2,S,,2026-07-24,2026-07-24,sistema,sistema
+CANALES,Canales de atención,EMAIL,Correo electrónico,Buzón institucional,,3,S,,2026-07-24,2026-07-24,sistema,sistema
+ESTADOS_TURNO,Estados de turno,ESPERA,En espera,,,1,S,,2026-07-24,2026-07-24,sistema,sistema
+ESTADOS_TURNO,Estados de turno,LLAMADO,Llamado,,,2,S,,2026-07-24,2026-07-24,sistema,sistema
+ESTADOS_TURNO,Estados de turno,ATENDIENDO,Atendiendo,,,3,S,,2026-07-24,2026-07-24,sistema,sistema
+ESTADOS_TURNO,Estados de turno,FINALIZADO,Finalizado,,,4,S,,2026-07-24,2026-07-24,sistema,sistema
+PLACEHOLDERS,Placeholders UI,kiosco.dui.hint,Acerque su DUI al lector o digite el número,Hint kiosco paso documento,,1,S,,2026-07-24,2026-07-24,sistema,sistema
+PLACEHOLDERS,Placeholders UI,kiosco.dui.placeholder,00000000-0,Placeholder input DUI,,2,S,,2026-07-24,2026-07-24,sistema,sistema
+TICKET_PIE,Pie de ticket,canal.email,antisoborno@mtps.gob.sv,Canal denuncia email,,1,S,,2026-07-24,2026-07-24,sistema,sistema
+TICKET_PIE,Pie de ticket,msg.integridad,Promovemos la integridad y la tolerancia cero al soborno.,Mensaje pie ticket,,2,S,,2026-07-24,2026-07-24,sistema,sistema
