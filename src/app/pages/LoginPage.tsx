@@ -44,8 +44,11 @@ export function LoginPage() {
           onClick={() => void onGoogle()}
           className="w-full rounded bg-emerald-700 px-3 py-2.5 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
         >
-          Continuar con Google (Chrome)
+          Continuar con Google
         </button>
+        <p className="text-center text-[11px] text-slate-400">
+          En el sitio publicado se abre Google en la misma pestaña (redirect).
+        </p>
 
         <div className="relative">
           <div className="absolute inset-0 flex items-center" aria-hidden>

@@ -1,13 +1,17 @@
 /**
  * Auth SIAC — personal @mtps.gob.sv (Google o email/contraseña)
+ * Hosting: Google usa redirect (evita COOP / popup bloqueado).
+ * Localhost: popup (más cómodo en dev).
  * @see docs/06-rbac-acceso-modulos.md
  */
 
 import {
   GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth'
@@ -38,6 +42,12 @@ function assertMtpsEmail(email: string): void {
   }
 }
 
+function preferGoogleRedirect(): boolean {
+  if (typeof window === 'undefined') return true
+  const host = window.location.hostname
+  return host !== 'localhost' && host !== '127.0.0.1'
+}
+
 export async function loadUserProfile(uid: string): Promise<SiacUserProfile | null> {
   const snap = await getDoc(doc(getSiacFirestore(), 'users', uid))
   if (!snap.exists()) return null
@@ -58,19 +68,15 @@ type AuthContextValue = {
   profile: SiacUserProfile | null
   ready: boolean
   profileReady: boolean
-  /** Sesión Firebase válida con dominio MTPS */
   isAuthenticated: boolean
   canWrite: boolean
   error: string | null
-  /** Google (cuenta del navegador / picker) */
   loginWithGoogle: () => Promise<void>
-  /** Email + contraseña Firebase Auth */
   loginWithPassword: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   reloadProfile: () => Promise<void>
   hasRole: (...roles: string[]) => boolean
   canAccess: (moduleId: SiacModuleId) => boolean
-  /** @deprecated usar loginWithGoogle */
   login: () => Promise<void>
 }
 
@@ -84,18 +90,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(getFirebaseAuth(), async (u) => {
+    const auth = getFirebaseAuth()
+    let cancelled = false
+
+    // Completa retorno de signInWithRedirect (producción / Hosting)
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (cancelled || !result?.user) return
+        try {
+          assertMtpsEmail(result.user.email || '')
+        } catch (err: unknown) {
+          await signOut(auth).catch(() => undefined)
+          if (!cancelled) {
+            setError(err instanceof Error ? err.message : 'Solo cuentas @mtps.gob.sv')
+          }
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Error al volver de Google')
+        }
+      })
+
+    const unsub = onAuthStateChanged(auth, async (u) => {
       if (u?.email && !u.email.toLowerCase().endsWith(MTPS_DOMAIN)) {
-        await signOut(getFirebaseAuth())
-        setUser(null)
-        setError('Solo cuentas @mtps.gob.sv')
-        setReady(true)
+        await signOut(auth)
+        if (!cancelled) {
+          setUser(null)
+          setError('Solo cuentas @mtps.gob.sv')
+          setReady(true)
+        }
         return
       }
-      setUser(u)
-      setReady(true)
+      if (!cancelled) {
+        setUser(u)
+        setReady(true)
+      }
     })
-    return unsub
+
+    return () => {
+      cancelled = true
+      unsub()
+    }
   }, [])
 
   useEffect(() => {
@@ -126,14 +162,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithGoogle = useCallback(async () => {
     setError(null)
+    const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({ hd: 'mtps.gob.sv', prompt: 'select_account' })
+    const auth = getFirebaseAuth()
     try {
-      const provider = new GoogleAuthProvider()
-      provider.setCustomParameters({ hd: 'mtps.gob.sv', prompt: 'select_account' })
-      const result = await signInWithPopup(getFirebaseAuth(), provider)
+      if (preferGoogleRedirect()) {
+        // Navega a Google y vuelve a esta URL — no hay resultado síncrono aquí
+        await signInWithRedirect(auth, provider)
+        return
+      }
+      const result = await signInWithPopup(auth, provider)
       assertMtpsEmail(result.user.email || '')
     } catch (err: unknown) {
       if (err instanceof Error && err.message.includes('@mtps.gob.sv')) {
-        await signOut(getFirebaseAuth()).catch(() => undefined)
+        await signOut(auth).catch(() => undefined)
       }
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión')
     }
