@@ -8,27 +8,12 @@ type RequireAuthProps = {
   roles?: string[]
 }
 
+/** Roles de módulo — la sesión ya la exige StaffAuthGate. */
 export function RequireAuth({ children, module, roles }: RequireAuthProps) {
   const auth = useAuth()
 
-  if (!auth.ready || !auth.profileReady) {
-    return <p className="text-sm text-slate-500">Verificando acceso…</p>
-  }
-
-  if (!auth.user) {
-    return (
-      <div className="space-y-3 rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        <p className="font-medium">Se requiere iniciar sesión con Google @mtps.gob.sv</p>
-        <button
-          type="button"
-          className="rounded bg-emerald-700 px-3 py-1.5 text-white hover:bg-emerald-800"
-          onClick={() => void auth.login()}
-        >
-          Entrar con Google MTPS
-        </button>
-        {auth.error ? <p className="text-xs text-red-600">{auth.error}</p> : null}
-      </div>
-    )
+  if (!auth.profileReady) {
+    return <p className="text-sm text-slate-500">Verificando permisos…</p>
   }
 
   if (auth.profile && auth.profile.activo === false) {

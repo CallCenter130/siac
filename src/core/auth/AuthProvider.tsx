@@ -1,11 +1,12 @@
 /**
- * Auth SIAC — personal @mtps.gob.sv + perfil users/{uid}
+ * Auth SIAC — personal @mtps.gob.sv (Google o email/contraseña)
  * @see docs/06-rbac-acceso-modulos.md
  */
 
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -29,7 +30,13 @@ import {
   type SiacModuleId,
 } from './roles'
 
-const MTPS_DOMAIN = '@mtps.gob.sv'
+export const MTPS_DOMAIN = '@mtps.gob.sv'
+
+function assertMtpsEmail(email: string): void {
+  if (!email.toLowerCase().endsWith(MTPS_DOMAIN)) {
+    throw new Error('Solo cuentas @mtps.gob.sv')
+  }
+}
 
 export async function loadUserProfile(uid: string): Promise<SiacUserProfile | null> {
   const snap = await getDoc(doc(getSiacFirestore(), 'users', uid))
@@ -51,13 +58,20 @@ type AuthContextValue = {
   profile: SiacUserProfile | null
   ready: boolean
   profileReady: boolean
+  /** Sesión Firebase válida con dominio MTPS */
+  isAuthenticated: boolean
   canWrite: boolean
   error: string | null
-  login: () => Promise<void>
+  /** Google (cuenta del navegador / picker) */
+  loginWithGoogle: () => Promise<void>
+  /** Email + contraseña Firebase Auth */
+  loginWithPassword: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   reloadProfile: () => Promise<void>
   hasRole: (...roles: string[]) => boolean
   canAccess: (moduleId: SiacModuleId) => boolean
+  /** @deprecated usar loginWithGoogle */
+  login: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -70,7 +84,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(getFirebaseAuth(), (u) => {
+    const unsub = onAuthStateChanged(getFirebaseAuth(), async (u) => {
+      if (u?.email && !u.email.toLowerCase().endsWith(MTPS_DOMAIN)) {
+        await signOut(getFirebaseAuth())
+        setUser(null)
+        setError('Solo cuentas @mtps.gob.sv')
+        setReady(true)
+        return
+      }
       setUser(u)
       setReady(true)
     })
@@ -103,19 +124,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user])
 
-  const login = useCallback(async () => {
+  const loginWithGoogle = useCallback(async () => {
     setError(null)
     try {
       const provider = new GoogleAuthProvider()
-      provider.setCustomParameters({ hd: 'mtps.gob.sv' })
+      provider.setCustomParameters({ hd: 'mtps.gob.sv', prompt: 'select_account' })
       const result = await signInWithPopup(getFirebaseAuth(), provider)
-      const email = result.user.email || ''
-      if (!email.toLowerCase().endsWith(MTPS_DOMAIN)) {
-        await signOut(getFirebaseAuth())
-        setError('Solo cuentas @mtps.gob.sv')
-      }
+      assertMtpsEmail(result.user.email || '')
     } catch (err: unknown) {
+      if (err instanceof Error && err.message.includes('@mtps.gob.sv')) {
+        await signOut(getFirebaseAuth()).catch(() => undefined)
+      }
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión')
+    }
+  }, [])
+
+  const loginWithPassword = useCallback(async (email: string, password: string) => {
+    setError(null)
+    try {
+      const normalized = email.trim().toLowerCase()
+      assertMtpsEmail(normalized)
+      await signInWithEmailAndPassword(getFirebaseAuth(), normalized, password)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Usuario o contraseña incorrectos')
     }
   }, [])
 
@@ -140,6 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user])
 
   const roles = profile?.activo === false ? [] : profile?.roles
+  const isAuthenticated = Boolean(user?.email?.toLowerCase().endsWith(MTPS_DOMAIN))
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -147,15 +179,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       ready,
       profileReady,
+      isAuthenticated,
       canWrite: isWriteAdmin(roles),
       error,
-      login,
+      loginWithGoogle,
+      loginWithPassword,
+      login: loginWithGoogle,
       logout,
       reloadProfile,
       hasRole: (...r) => hasAnyRole(roles, r),
       canAccess: (moduleId) => canAccessModule(roles, moduleId),
     }),
-    [user, profile, ready, profileReady, roles, error, login, logout, reloadProfile]
+    [
+      user,
+      profile,
+      ready,
+      profileReady,
+      isAuthenticated,
+      roles,
+      error,
+      loginWithGoogle,
+      loginWithPassword,
+      logout,
+      reloadProfile,
+    ]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

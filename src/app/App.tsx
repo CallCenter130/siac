@@ -1,6 +1,6 @@
 import { Route, Routes } from 'react-router-dom'
 import { RequireAuth } from '@/core'
-import { AppLayout } from '@/app/layout/AppLayout'
+import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
 import { HomePage } from '@/app/pages/HomePage'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
@@ -8,7 +8,12 @@ import { KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 export default function App() {
   return (
     <Routes>
-      <Route element={<AppLayout />}>
+      {/* Dispositivos: sin login de personal (gate por ?d= en preprod) */}
+      <Route path="kiosco" element={<KioscoPage />} />
+      <Route path="tv" element={<TvPage />} />
+
+      {/* Personal: nada visible hasta autenticar @mtps.gob.sv */}
+      <Route element={<StaffAuthGate />}>
         <Route index element={<HomePage />} />
         <Route
           path="mantenimiento"
@@ -18,8 +23,6 @@ export default function App() {
             </RequireAuth>
           }
         />
-        <Route path="kiosco" element={<KioscoPage />} />
-        <Route path="tv" element={<TvPage />} />
         <Route
           path="ventanilla"
           element={
