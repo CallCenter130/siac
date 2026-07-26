@@ -16,8 +16,26 @@
 | F0.1e | Secret `FIREBASE_SERVICE_ACCOUNT_SIAC` | GitHub Actions | **Hecho** | SA + rol Firebase Admin · 403 rules resuelto |
 | F0.1b | GAS Properties↔CONFIG + logAction | Stub listo | **Hecho (stub)** | `gas/Config.js` — falta pegar en proyecto GAS + sync con IDs reales |
 | F0.2 | Modelo Firestore + rules mínimas | Composer | **Hecho** | rules + indexes · seed 14 sedes en DB `siac` (2026-07-25) · Action Seed F0.2 |
-| F0.3–F0.4 | Sync listas Sheet→FS | Other + revisión Composer | Pendiente | |
-| F0.x | Citas DTIC (prep) | Contrato + Sheet | **Listo (flag N)** | doc 24 · `gas/CitasLookup.js` · CSV plantilla |
+| F0.3–F0.4 | Sync listas Sheet→FS | GAS `publicarListasMaestras` | **Hecho** | version=1 · 15 docs `listasMaestras` (2026-07-25 20:00) |
+| F0.5 | UI Mantenimiento | `src/modules/mantenimiento` | **Parcial (F0.5d)** | Auth global + tabs Usuarios/Dispositivos · gate TV/Kiosco off (`DEVICE_GATE_ENABLED=false`) hasta preprod · Listas Sheet+GAS |
+| F0.x | Citas DTIC (prep código) | Contrato + Sheet | **Listo (flag N)** | doc 24 · `gas/CitasLookup.js` · CSV · CONFIG filas CITAS_* |
+| F0.x | **Enviar a DTIC §3 doc 24** | Humano / lead | **Diferido → semana del 2026-07-28** | No bloquear F0.4 · recordatorio abajo |
+
+## Recordatorios (no olvidar)
+
+| Cuándo | Qué | Dónde |
+|--------|-----|-------|
+| **Próxima semana (≥ 2026-07-28)** | Enviar a DTIC el **§3** de [24-integracion-citas-dtic.md](24-integracion-citas-dtic.md) (columnas extracto diario + SLA + texto corto §3.4). Dejar flag `CITAS_LOOKUP_ENABLED=N` hasta que exista carga real. | Pendiente explícito 2026-07-25 |
+| **Preproducción** | Activar gate TV/Kiosco: `DEVICE_GATE_ENABLED=true` en `src/core/deviceGate.ts` (+ clave CONFIG futura `DEVICE_GATE_ENABLED=S`) | Ahora off en F0.5d |
+| Al crear `SIAC_CITAS_DIA` | Pegar ID en CONFIG `ID_FILE_CITAS_DIA` + `syncConfigFromSheet` | — |
+
+**Claves CONFIG exactas** (deben coincidir con GAS; no truncar):
+
+- `CITAS_LOOKUP_ENABLED` = `N`
+- `ID_FILE_CITAS_DIA` = *(vacío hasta exista el libro)*
+- `CITAS_FUERA_VENTANA_POLITICA` = `ESPONTANEO`
+
+Tras editar Sheet → ejecutar **`syncConfigFromSheet`** en el editor GAS.
 
 ## IDs oficiales (rellenar)
 

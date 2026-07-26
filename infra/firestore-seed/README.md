@@ -2,10 +2,32 @@
 
 Datos iniciales para DB named **`siac`** (proyecto `mtpssv`).
 
-| Archivo | Colección |
-|---------|-----------|
-| `sedes.json` | `sedes/{sedeId}` — 14 sedes (doc 23) |
-| `meta.json` | `listasMeta/config`, `identity/current` |
+| CSV / JSON | Uso |
+|------------|-----|
+| `sedes.json` | 14 sedes F0.2 |
+| `meta.json` | listasMeta + identity |
+| `org-piloto-central.json` | Org/colas/servicios piloto SS-CENTRAL (F0.5b) |
+
+```powershell
+npm run seed:f02   # sedes
+npm run seed:f05b  # org piloto (requiere GOOGLE_APPLICATION_CREDENTIALS)
+npm run seed:root  # users/{uid} ROOT (ROOT_UID + ROOT_EMAIL recomendado)
+```
+
+O Actions: **Seed Firestore F0.2** / **Seed Firestore F0.5b**.
+
+### ROOT (F0.5c)
+
+1. Entra a Mantenimiento con Google `@mtps.gob.sv` (crea el usuario en Auth; copia el **uid** bajo el email).
+2. Siembra el perfil (**ROOT_UID + ROOT_EMAIL** — evita `auth/configuration-not-found`):
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS = "D:\ruta\real\sa.json"
+$env:ROOT_UID = "pegaElUidDeLaUi"
+$env:ROOT_EMAIL = "tu.usuario@mtps.gob.sv"
+npm run seed:root
+```
+
 
 ## Cómo cargar
 

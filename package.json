@@ -9,7 +9,9 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "seed:f02": "node scripts/seed-f02.mjs"
+    "seed:f02": "node scripts/seed-f02.mjs",
+    "seed:f05b": "node scripts/seed-f05b.mjs",
+    "seed:root": "node scripts/seed-root.mjs"
   },
   "dependencies": {
     "firebase": "^11.6.0",

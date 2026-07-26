@@ -103,6 +103,8 @@ Nombre sugerido del dataset: `VW_SIAC_CITAS_DIA` o archivo `citas_YYYY-MM-DD.csv
 
 ### 3.4 Texto corto para enviar a DTIC
 
+> **Estado (2026-07-25):** envío a DTIC **diferido a la semana del 2026-07-28** — ver `TRACKING-F0.md` recordatorios. No bloquea F0.4.
+
 > SIAC requiere un extracto diario (vista o CSV) de citas vigentes del día con las columnas de la §3.2, filtrado por fecha y estado PROGRAMADA/REPROGRAMADA. SIAC cargará ese extracto a un Google Sheet operativo y no consultará la BD de citas en cada atención de kiosco. Clave de cruce: documento (DUI) + fecha + (opcional) código de cita.
 
 ---

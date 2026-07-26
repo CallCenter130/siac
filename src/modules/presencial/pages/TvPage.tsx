@@ -1,10 +1,32 @@
+import { DEVICE_GATE_ENABLED } from '@/core'
 import { PlaceholderPage } from '@/modules/shared-ui'
+import { useDeviceGate } from '../hooks/useDeviceGate'
 
 export function TvPage() {
+  const gate = useDeviceGate('TV')
+
+  if (gate.status === 'loading') {
+    return <p className="text-sm text-slate-500">Validando dispositivo…</p>
+  }
+  if (gate.status === 'denied') {
+    return (
+      <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+        <p className="font-medium">TV — acceso denegado</p>
+        <p className="mt-1">{gate.reason}</p>
+      </div>
+    )
+  }
+
+  const suffix = gate.device
+    ? ` · ${gate.device.etiqueta} (${gate.device.deviceCode})`
+    : DEVICE_GATE_ENABLED
+      ? ''
+      : ' · acceso libre (gate off hasta preprod)'
+
   return (
     <PlaceholderPage
       title="TV"
-      description="Pantalla de sala de espera (colaState) — implementación pendiente."
+      description={`Pantalla de sala de espera (colaState)${suffix}.`}
     />
   )
 }

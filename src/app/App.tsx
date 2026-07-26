@@ -1,4 +1,5 @@
-import { Routes, Route } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
+import { RequireAuth } from '@/core'
 import { AppLayout } from '@/app/layout/AppLayout'
 import { HomePage } from '@/app/pages/HomePage'
 import { MantenimientoPage } from '@/modules/mantenimiento'
@@ -9,10 +10,24 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<HomePage />} />
-        <Route path="mantenimiento" element={<MantenimientoPage />} />
+        <Route
+          path="mantenimiento"
+          element={
+            <RequireAuth module="MANTENIMIENTO">
+              <MantenimientoPage />
+            </RequireAuth>
+          }
+        />
         <Route path="kiosco" element={<KioscoPage />} />
         <Route path="tv" element={<TvPage />} />
-        <Route path="ventanilla" element={<VentanillaPage />} />
+        <Route
+          path="ventanilla"
+          element={
+            <RequireAuth module="VENTANILLA">
+              <VentanillaPage />
+            </RequireAuth>
+          }
+        />
       </Route>
     </Routes>
   )

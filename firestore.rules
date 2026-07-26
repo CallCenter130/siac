@@ -122,7 +122,9 @@ service cloud.firestore {
     }
 
     match /devices/{deviceId} {
-      allow read: if isStaff() || isAdmin();
+      // Lectura pública de activos: gate TV/Kiosco (?d=) sin Auth
+      allow read: if resource.data.activo == true
+        || (isMtps() && isAdmin());
       allow write: if isMtps() && isAdmin();
     }
 

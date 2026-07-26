@@ -1,0 +1,188 @@
+/**
+ * SIAC — Cliente Firestore REST (named DB `siac`)
+ * Auth: Script Property FIREBASE_SA_JSON (cuenta de servicio) o ScriptApp OAuth.
+ * Doc: 15 · F0.4
+ */
+
+var SIAC_FS = {
+  PROJECT_ID_PROP: 'FIREBASE_PROJECT_ID',
+  DATABASE_ID_PROP: 'FIRESTORE_DB_ID',
+  SA_JSON_PROP: 'FIREBASE_SA_JSON',
+  DEFAULT_PROJECT: 'mtpssv',
+  DEFAULT_DB: 'siac',
+  DATASTORE_SCOPE: 'https://www.googleapis.com/auth/datastore',
+};
+
+function _siacFsProjectId() {
+  return getProp(SIAC_FS.PROJECT_ID_PROP) || SIAC_FS.DEFAULT_PROJECT;
+}
+
+function _siacFsDatabaseId() {
+  return getProp(SIAC_FS.DATABASE_ID_PROP) || SIAC_FS.DEFAULT_DB;
+}
+
+function _siacFsBaseUrl() {
+  return (
+    'https://firestore.googleapis.com/v1/projects/' +
+    _siacFsProjectId() +
+    '/databases/' +
+    _siacFsDatabaseId() +
+    '/documents'
+  );
+}
+
+/**
+ * Token OAuth para Firestore.
+ * Preferir FIREBASE_SA_JSON (mismo JSON que Actions); fallback ScriptApp.getOAuthToken().
+ */
+function _siacFsAccessToken() {
+  var raw = getProp(SIAC_FS.SA_JSON_PROP);
+  if (raw) {
+    var sa = JSON.parse(raw);
+    return _siacFsTokenFromServiceAccount_(sa);
+  }
+  return ScriptApp.getOAuthToken();
+}
+
+function _siacFsTokenFromServiceAccount_(sa) {
+  var header = { alg: 'RS256', typ: 'JWT' };
+  var now = Math.floor(Date.now() / 1000);
+  var claim = {
+    iss: sa.client_email,
+    scope: SIAC_FS.DATASTORE_SCOPE,
+    aud: 'https://oauth2.googleapis.com/token',
+    exp: now + 3600,
+    iat: now,
+  };
+  var encHeader = Utilities.base64EncodeWebSafe(JSON.stringify(header)).replace(/=+$/, '');
+  var encClaim = Utilities.base64EncodeWebSafe(JSON.stringify(claim)).replace(/=+$/, '');
+  var toSign = encHeader + '.' + encClaim;
+  var sigBytes = Utilities.computeRsaSha256Signature(toSign, sa.private_key);
+  var jwt = toSign + '.' + Utilities.base64EncodeWebSafe(sigBytes).replace(/=+$/, '');
+
+  var resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    contentType: 'application/x-www-form-urlencoded',
+    payload: {
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: jwt,
+    },
+    muteHttpExceptions: true,
+  });
+  var body = JSON.parse(resp.getContentText());
+  if (resp.getResponseCode() >= 300 || !body.access_token) {
+    throw new Error('Token SA Firestore: ' + resp.getContentText());
+  }
+  return body.access_token;
+}
+
+function _siacFsFetch_(pathOrUrl, options) {
+  var url = pathOrUrl.indexOf('http') === 0 ? pathOrUrl : _siacFsBaseUrl() + pathOrUrl;
+  var opts = options || {};
+  opts.headers = opts.headers || {};
+  opts.headers.Authorization = 'Bearer ' + _siacFsAccessToken();
+  opts.muteHttpExceptions = true;
+  if (opts.payload && typeof opts.payload !== 'string') {
+    opts.contentType = 'application/json';
+    opts.payload = JSON.stringify(opts.payload);
+  }
+  var resp = UrlFetchApp.fetch(url, opts);
+  var code = resp.getResponseCode();
+  var text = resp.getContentText();
+  var parsed = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch (e) {
+    parsed = { raw: text };
+  }
+  if (code >= 300) {
+    throw new Error('Firestore HTTP ' + code + ': ' + text);
+  }
+  return parsed;
+}
+
+/** Convierte objeto JS plano → fields Firestore REST */
+function _siacFsToFields_(obj) {
+  var fields = {};
+  Object.keys(obj).forEach(function (k) {
+    var v = obj[k];
+    if (v === null || v === undefined) {
+      fields[k] = { nullValue: null };
+    } else if (typeof v === 'boolean') {
+      fields[k] = { booleanValue: v };
+    } else if (typeof v === 'number') {
+      if (Math.floor(v) === v) fields[k] = { integerValue: String(v) };
+      else fields[k] = { doubleValue: v };
+    } else {
+      fields[k] = { stringValue: String(v) };
+    }
+  });
+  return fields;
+}
+
+function _siacFsFromFields_(fields) {
+  var out = {};
+  if (!fields) return out;
+  Object.keys(fields).forEach(function (k) {
+    var f = fields[k];
+    if ('stringValue' in f) out[k] = f.stringValue;
+    else if ('integerValue' in f) out[k] = Number(f.integerValue);
+    else if ('doubleValue' in f) out[k] = f.doubleValue;
+    else if ('booleanValue' in f) out[k] = f.booleanValue;
+    else if ('nullValue' in f) out[k] = null;
+  });
+  return out;
+}
+
+function siacFsGetDocument(collection, docId) {
+  try {
+    var doc = _siacFsFetch_('/' + collection + '/' + encodeURIComponent(docId), {
+      method: 'get',
+    });
+    return { success: true, data: _siacFsFromFields_(doc.fields), name: doc.name };
+  } catch (e) {
+    if (String(e.message).indexOf('HTTP 404') !== -1) {
+      return { success: true, data: null };
+    }
+    return { success: false, error: e.message };
+  }
+}
+
+/**
+ * batchWrite: writes = [{ collection, docId, data }, ...]
+ * Máx ~400 por llamada (límite API 500).
+ * name = projects/{p}/databases/{db}/documents/{collection}/{docId}  (sin https://…)
+ */
+function siacFsBatchSet(writes) {
+  var resourceRoot =
+    'projects/' +
+    _siacFsProjectId() +
+    '/databases/' +
+    _siacFsDatabaseId() +
+    '/documents';
+  var chunkSize = 400;
+  var total = 0;
+  for (var i = 0; i < writes.length; i += chunkSize) {
+    var slice = writes.slice(i, i + chunkSize);
+    var body = {
+      writes: slice.map(function (w) {
+        return {
+          update: {
+            name: resourceRoot + '/' + w.collection + '/' + w.docId,
+            fields: _siacFsToFields_(w.data),
+          },
+        };
+      }),
+    };
+    _siacFsFetch_(
+      'https://firestore.googleapis.com/v1/projects/' +
+        _siacFsProjectId() +
+        '/databases/' +
+        _siacFsDatabaseId() +
+        '/documents:batchWrite',
+      { method: 'post', payload: body }
+    );
+    total += slice.length;
+  }
+  return { success: true, count: total };
+}

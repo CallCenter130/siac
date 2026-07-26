@@ -1,0 +1,104 @@
+{
+  "orgUnidades": [
+    {
+      "unidadId": "DIR-DGPS",
+      "tipo": "DIRECCION",
+      "parentId": null,
+      "nombre": "Dirección General de Previsión Social",
+      "activo": true
+    },
+    {
+      "unidadId": "JEF-DSHO",
+      "tipo": "JEFATURA",
+      "parentId": "DIR-DGPS",
+      "nombre": "Depto. de Seguridad e Higiene Ocupacional",
+      "activo": true
+    }
+  ],
+  "servicios": [
+    {
+      "servicioId": "SRV-CSSO-DOCS",
+      "unidadId": "JEF-DSHO",
+      "nombre": "Recepción de documentos para conformación CSSO",
+      "descripcion": "Piloto F0.5b — texto alineado a citas DTIC",
+      "activo": true
+    },
+    {
+      "servicioId": "SRV-CSSO-CONST",
+      "unidadId": "JEF-DSHO",
+      "nombre": "Constancia de capacitación CSSO",
+      "descripcion": "Piloto",
+      "activo": true
+    },
+    {
+      "servicioId": "SRV-DGPS-ORI",
+      "unidadId": "DIR-DGPS",
+      "nombre": "Orientación general Previsión Social",
+      "descripcion": "Servicio directo de dirección (sin jefatura)",
+      "activo": true
+    }
+  ],
+  "colas": [
+    {
+      "colaId": "COLA-SS-A",
+      "sedeId": "SS-CENTRAL",
+      "codigo": "A",
+      "nombre": "Atención CSSO / DSHO",
+      "prefijoTicket": "A",
+      "modoAtencion": "VENTANILLA",
+      "activo": true
+    },
+    {
+      "colaId": "COLA-SS-B",
+      "sedeId": "SS-CENTRAL",
+      "codigo": "B",
+      "nombre": "Orientación DGPS",
+      "prefijoTicket": "B",
+      "modoAtencion": "MIXTO",
+      "activo": true
+    }
+  ],
+  "sedeUnidades": [
+    { "id": "SS-CENTRAL_DIR-DGPS", "sedeId": "SS-CENTRAL", "unidadId": "DIR-DGPS", "activo": true },
+    { "id": "SS-CENTRAL_JEF-DSHO", "sedeId": "SS-CENTRAL", "unidadId": "JEF-DSHO", "activo": true }
+  ],
+  "sedeServicios": [
+    {
+      "id": "SS-CENTRAL_SRV-CSSO-DOCS",
+      "sedeId": "SS-CENTRAL",
+      "servicioId": "SRV-CSSO-DOCS",
+      "colaId": "COLA-SS-A",
+      "activo": true
+    },
+    {
+      "id": "SS-CENTRAL_SRV-CSSO-CONST",
+      "sedeId": "SS-CENTRAL",
+      "servicioId": "SRV-CSSO-CONST",
+      "colaId": "COLA-SS-A",
+      "activo": true
+    },
+    {
+      "id": "SS-CENTRAL_SRV-DGPS-ORI",
+      "sedeId": "SS-CENTRAL",
+      "servicioId": "SRV-DGPS-ORI",
+      "colaId": "COLA-SS-B",
+      "activo": true
+    }
+  ],
+  "puestos": [
+    {
+      "puestoId": "PUESTO-SS-A1",
+      "sedeId": "SS-CENTRAL",
+      "colaId": "COLA-SS-A",
+      "etiqueta": "Ventanilla 1",
+      "activo": true
+    },
+    {
+      "puestoId": "PUESTO-SS-B1",
+      "sedeId": "SS-CENTRAL",
+      "colaId": "COLA-SS-B",
+      "etiqueta": "Módulo orientación",
+      "activo": true
+    }
+  ]
+}

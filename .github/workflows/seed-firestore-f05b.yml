@@ -1,0 +1,29 @@
+name: Seed Firestore F0.5b
+
+# Org / colas / servicios piloto SS-CENTRAL
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: siac-seed-f05b
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SIAC }}
+      - run: npm run seed:f05b
+        env:
+          GCLOUD_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}

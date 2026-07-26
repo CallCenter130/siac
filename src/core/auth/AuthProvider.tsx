@@ -1,0 +1,170 @@
+/**
+ * Auth SIAC — personal @mtps.gob.sv + perfil users/{uid}
+ * @see docs/06-rbac-acceso-modulos.md
+ */
+
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth'
+import { doc, getDoc } from 'firebase/firestore'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import type { SiacUserProfile } from '@/types/siac'
+import { getFirebaseAuth, getSiacFirestore } from '../firebase'
+import {
+  canAccessModule,
+  hasAnyRole,
+  isWriteAdmin,
+  type SiacModuleId,
+} from './roles'
+
+const MTPS_DOMAIN = '@mtps.gob.sv'
+
+export async function loadUserProfile(uid: string): Promise<SiacUserProfile | null> {
+  const snap = await getDoc(doc(getSiacFirestore(), 'users', uid))
+  if (!snap.exists()) return null
+  const data = snap.data()
+  return {
+    uid: String(data.uid || uid),
+    email: String(data.email || ''),
+    roles: Array.isArray(data.roles) ? data.roles.map(String) : [],
+    sedeIds: Array.isArray(data.sedeIds) ? data.sedeIds.map(String) : [],
+    unidadIds: Array.isArray(data.unidadIds) ? data.unidadIds.map(String) : [],
+    colaIds: Array.isArray(data.colaIds) ? data.colaIds.map(String) : [],
+    activo: data.activo !== false,
+  }
+}
+
+type AuthContextValue = {
+  user: User | null
+  profile: SiacUserProfile | null
+  ready: boolean
+  profileReady: boolean
+  canWrite: boolean
+  error: string | null
+  login: () => Promise<void>
+  logout: () => Promise<void>
+  reloadProfile: () => Promise<void>
+  hasRole: (...roles: string[]) => boolean
+  canAccess: (moduleId: SiacModuleId) => boolean
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
+  const [profile, setProfile] = useState<SiacUserProfile | null>(null)
+  const [ready, setReady] = useState(false)
+  const [profileReady, setProfileReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(getFirebaseAuth(), (u) => {
+      setUser(u)
+      setReady(true)
+    })
+    return unsub
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    if (!user) {
+      setProfile(null)
+      setProfileReady(true)
+      return
+    }
+    setProfileReady(false)
+    loadUserProfile(user.uid)
+      .then((p) => {
+        if (!cancelled) setProfile(p)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setProfile(null)
+          setError(err instanceof Error ? err.message : 'No se pudo leer users/{uid}')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setProfileReady(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
+  const login = useCallback(async () => {
+    setError(null)
+    try {
+      const provider = new GoogleAuthProvider()
+      provider.setCustomParameters({ hd: 'mtps.gob.sv' })
+      const result = await signInWithPopup(getFirebaseAuth(), provider)
+      const email = result.user.email || ''
+      if (!email.toLowerCase().endsWith(MTPS_DOMAIN)) {
+        await signOut(getFirebaseAuth())
+        setError('Solo cuentas @mtps.gob.sv')
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión')
+    }
+  }, [])
+
+  const logout = useCallback(async () => {
+    setError(null)
+    await signOut(getFirebaseAuth())
+  }, [])
+
+  const reloadProfile = useCallback(async () => {
+    if (!user) {
+      setProfile(null)
+      return
+    }
+    setProfileReady(false)
+    try {
+      setProfile(await loadUserProfile(user.uid))
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'No se pudo leer users/{uid}')
+    } finally {
+      setProfileReady(true)
+    }
+  }, [user])
+
+  const roles = profile?.activo === false ? [] : profile?.roles
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      profile,
+      ready,
+      profileReady,
+      canWrite: isWriteAdmin(roles),
+      error,
+      login,
+      logout,
+      reloadProfile,
+      hasRole: (...r) => hasAnyRole(roles, r),
+      canAccess: (moduleId) => canAccessModule(roles, moduleId),
+    }),
+    [user, profile, ready, profileReady, roles, error, login, logout, reloadProfile]
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext)
+  if (!ctx) {
+    throw new Error('useAuth debe usarse dentro de AuthProvider')
+  }
+  return ctx
+}

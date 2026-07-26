@@ -80,8 +80,25 @@ export interface SiacUserProfile {
   sedeIds: string[]
   unidadIds: string[]
   colaIds: string[]
+  /** Baja lógica — default true si ausente */
+  activo?: boolean
   estadoAtencion?: EstadoAtencionPersonal
   codPausa?: CodPausa
+}
+
+export type DeviceTipo = 'TV' | 'KIOSCO'
+
+/** Dispositivo de sala (TV / Kiosco) — sin login Google */
+export interface SiacDevice {
+  deviceId: string
+  deviceCode: string
+  tipo: DeviceTipo
+  /** Texto inventario TI (el navegador no lee MAC) */
+  macInventario?: string
+  sedeId: string
+  colaId: string
+  etiqueta: string
+  activo: boolean
 }
 
 /** Resultado lookup Sheet (no es colección FS de citas) */
