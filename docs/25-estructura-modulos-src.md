@@ -35,7 +35,7 @@ Alias: `@/` → `src/` (Vite + tsconfig).
 2. Firebase / auth / config → `core` (no duplicar).  
 3. Páginas “thin”: rutas en `app` importan exports del módulo.  
 4. CallCenter/ATUS: README + `index.ts` vacío hasta F1.  
-5. GAS sigue en `gas/` (clasp); citas server-side en `gas/CitasLookup.js` hasta bridge.
+5. GAS sigue en `gas/` (clasp: `siac/` + `atus/`); citas server-side en `gas/siac/CitasLookup.js` hasta bridge.
 
 ---
 

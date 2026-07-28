@@ -2,6 +2,7 @@
 
 **Fuente:** `2026-07-24 MTPS - Requerimientos de Identidad Institucional.pdf`  
 **Estado del entregable de diseño:** **PENDIENTE** (solicitud de diseño UX/UI; aún no hay manual aprobado).  
+**Estado de implementación técnica:** **Hecho (2026-07-27)** — módulo `IDENTIDAD` en Mantenimiento, modelo de datos §2.3 completo, theming en vivo. Ver [27-cms-copy-identidad.md](27-cms-copy-identidad.md).  
 **Implicación:** el sistema debe incluir un **módulo de mantenimiento de identidad** que permita cargar, versionar y aplicar la línea gráfica apenas existan los entregables, sin redeploy por cada cambio de logo/color.
 
 ---
@@ -207,9 +208,27 @@ Integrar como submódulo de Mantenimiento: `MODULO = IDENTIDAD` (ver [06-rbac-ac
 
 ## 3. Criterios de aceptación del módulo
 
-1. ROOT puede registrar URLs de isotipo/imagotipo y ver preview.
-2. Publicar identidad actualiza kiosco/TV/ventanilla en el siguiente refresh (≤ TTL cache).
-3. Video de TV se reproduce por `youtubeId` sin subir archivo al backend.
-4. Ningún logo se sube al servidor de la app; solo se pega/valida URL HTTPS.
-5. Historial permite revertir a versión anterior.
-6. Colores funcionales se reflejan en botones de estado (éxito/error/prioridad).
+1. ROOT puede registrar URLs de isotipo/imagotipo y ver preview. ✅
+2. Publicar identidad actualiza kiosco/TV/ventanilla en el siguiente refresh (≤ TTL cache). ✅ (TTL 5 min)
+3. Video de TV se reproduce por `youtubeId` sin subir archivo al backend. ✅ (campo listo; consumidor TV pendiente de F0.5 motor presencial)
+4. Ningún logo se sube al servidor de la app; solo se pega/valida URL HTTPS. ✅
+5. Historial permite revertir a versión anterior. ✅ (`identity/current/versions/{n}` + botón Restaurar)
+6. Colores funcionales se reflejan en botones de estado (éxito/error/prioridad). ✅ (tokens `mtps-success/warning/danger/info/priority` listos; falta aplicarlos en componentes de estado conforme se creen)
+
+## 4. Estado de implementación (2026-07-27)
+
+Implementado en código, con el modelo completo de §2.3:
+
+| Pieza | Archivo |
+|-------|---------|
+| Tipos | `src/types/cms.ts` (`IdentityDoc`, `UiCopyDoc`) |
+| Runtime compartido (lectura + caché + theming) | `src/core/cms/` (`identity.ts`, `uiCopy.ts`, `theme.ts`, `useIdentity.ts`, `useUiCopy.ts`) |
+| API admin (borrador/publicar/historial) | `src/modules/mantenimiento/api/cms.ts` |
+| Panel Mantenimiento → Identidad | `src/modules/mantenimiento/components/IdentidadPanel.tsx` |
+| Panel Mantenimiento → Textos (UI Copy) | `src/modules/mantenimiento/components/CopyPanel.tsx` |
+| Theming en vivo (CSS vars) | `tailwind.config.js` + `src/index.css` (`:root`) |
+| Montaje global | `src/app/App.tsx` (`useIdentity()`) |
+
+Diferencias pragmáticas vs. §2.3: no se creó la subcolección `assets/{id}` (metadatos de archivo) — al ser todo URL externa sin checksum, se consideró innecesaria; los campos de cada logo (`url`, `minHeightPx`, `margenTopPx`/`margenBottomPx`/`margenLeftPx`/`margenRightPx`, `fondoVisible`/`fondoColor`, `invertir`) viven inline en `identity/current` (2026-07-27: se agregaron los 4 márgenes por logo — espacio de respeto propio de cada imagen, aplicado como padding en `MtpsLogo` y en cualquier consumidor futuro de Kiosco/TV; mismo día se agregó **placa de fondo** configurable — mostrar/ocultar + color, por defecto activa solo en `imagotipoHorizontal` para preservar la placa blanca actual del header navy — e **invertir colores** vía filtro CSS, para variantes claras/oscuras sin subir un archivo adicional). RBAC de edición: `ROOT` o `ADMIN_COMUNICACION` (ya en `SIAC_ROLES`); UI Copy con `canWrite` general (`ROOT`/`ADMIN`/`ADMIN_SEDE`).
+
+Guía de uso para módulos futuros (Kiosco, TV, CallCenter, etc.): [27-cms-copy-identidad.md](27-cms-copy-identidad.md).

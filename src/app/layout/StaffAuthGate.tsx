@@ -12,7 +12,14 @@ export function StaffAuthGate() {
   const location = useLocation()
 
   if (!auth.ready) {
-    return <div className="min-h-screen bg-slate-100" aria-busy="true" />
+    return (
+      <div
+        className="flex min-h-screen items-center justify-center bg-mtps-mist text-sm text-slate-500"
+        aria-busy="true"
+      >
+        Cargando SIAC…
+      </div>
+    )
   }
 
   if (!auth.isAuthenticated) {

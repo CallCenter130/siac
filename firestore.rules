@@ -6,7 +6,8 @@ rules_version = '2';
  *
  * Catálogo / CMS: lectura amplia (kiosco/TV sin PII).
  * Escritura: dominio @mtps.gob.sv + rol ROOT/ADMIN en users/{uid}.
- * turnos / colaState: escritura cliente denegada hasta F05 (Admin SDK / Cloud Functions).
+ * turnos / colaState (F05): emisión desde kiosco sin sesión pero con forma validada;
+ * llamar/atender/reencolar exige personal autenticado. Sin Cloud Functions (Spark, doc 10).
  */
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -92,9 +93,21 @@ service cloud.firestore {
     match /identity/{docId} {
       allow read: if true;
       allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+
+      // Historial inmutable de publicaciones (identity/current/versions/{n})
+      match /versions/{versionId} {
+        allow read: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION') || hasRole('AUDITOR'));
+        allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+      }
     }
 
     match /uiCopy/{clave} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Plantilla de ticket térmico (F0.8) — layout/contenido; impresión ESC/POS real es F0.6/F06.
+    match /ticket/{docId} {
       allow read: if true;
       allow write: if isMtps() && isAdmin();
     }
@@ -107,6 +120,20 @@ service cloud.firestore {
     match /listasMeta/{docId} {
       allow read: if true;
       allow write: if isMtps() && isAdmin();
+    }
+
+    // ── Operación (F0.11) ───────────────────────────────────────
+    // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isRoot();
+    }
+
+    // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
+    match /auditLog/{entryId} {
+      allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
+      allow create: if isMtps() && isStaff() && request.resource.data.actorEmail == email();
+      allow update, delete: if false;
     }
 
     // ── Usuarios / dispositivos ────────────────────────────────
@@ -128,19 +155,128 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
-    // ── Operación viva (F05) — cerrado a clientes por ahora ────
+    // ── Operación viva (F05.1 / F05.2) ─────────────────────────
+    // El kiosco emite turnos SIN sesión Google (es un dispositivo de sala), y el proyecto es
+    // Spark puro sin Cloud Functions (docs/10 §"Cloud Functions" · docs/18). Por eso la emisión
+    // se permite sin auth pero con forma validada campo por campo; todo lo demás (llamar, atender,
+    // reencolar, cancelar) exige personal autenticado.
+
+    function turnoCamposPermitidos() {
+      return request.resource.data.keys().hasOnly([
+        'turnoId', 'sedeId', 'colaId', 'servicioId', 'codigo', 'prefijo', 'secuencia', 'fecha',
+        'estado', 'prioridad', 'edificio', 'nivel', 'zonaLabel', 'ciudadanoNombre', 'ciudadanoDui',
+        'ciudadanoTipoDoc', 'ciudadanoDocNorm', 'ciudadanoKeyAtus',
+        'requiereRegistro', 'duiVerificado', 'colaDestinoId', 'servicioDestinoId',
+        'origenLlegada', 'citaCodigo', 'citaEnVentana', 'citaDependencia', 'tomadoAt',
+        'vecesLlamado', 'reencolados', 'origenDeviceCode'
+      ]);
+    }
+
+    // Turno recién emitido por un kiosco: solo puede nacer en ESPERA, sin datos de atención.
+    function turnoNuevoValido(turnoId) {
+      let d = request.resource.data;
+      return turnoCamposPermitidos()
+        && d.keys().hasAll(['turnoId', 'sedeId', 'colaId', 'servicioId', 'codigo', 'prefijo',
+                            'secuencia', 'fecha', 'estado', 'prioridad', 'origenLlegada',
+                            'tomadoAt', 'vecesLlamado', 'reencolados'])
+        && d.turnoId == turnoId
+        && d.estado == 'ESPERA'
+        && d.secuencia is int && d.secuencia > 0
+        && d.vecesLlamado == 0
+        && d.reencolados == 0
+        && d.prioridad is bool
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaId is string && d.colaId.size() > 0 && d.colaId.size() <= 60
+        && d.servicioId is string && d.servicioId.size() > 0 && d.servicioId.size() <= 60
+        && d.codigo is string && d.codigo.size() <= 20
+        && d.fecha is string && d.fecha.size() == 10
+        && (!('ciudadanoNombre' in d) || d.ciudadanoNombre.size() <= 120)
+        && (!('ciudadanoDui' in d) || d.ciudadanoDui.size() <= 20)
+        && (!('ciudadanoTipoDoc' in d) || d.ciudadanoTipoDoc.size() <= 8)
+        && (!('ciudadanoDocNorm' in d) || d.ciudadanoDocNorm.size() <= 40)
+        && (!('ciudadanoKeyAtus' in d) || d.ciudadanoKeyAtus.size() <= 48)
+        && (!('requiereRegistro' in d) || d.requiereRegistro is bool)
+        && (!('duiVerificado' in d) || d.duiVerificado is bool)
+        && (!('colaDestinoId' in d) || d.colaDestinoId.size() <= 60)
+        && (!('servicioDestinoId' in d) || d.servicioDestinoId.size() <= 60);
+    }
+
     match /turnos/{turnoId} {
+      // Lectura solo personal: el turno lleva PII (nombre/DUI). Kiosco y TV no lo necesitan
+      // — el kiosco imprime lo que acaba de crear y la TV se guía por colaState.
       allow read: if isStaff();
-      allow write: if false;
+      allow create: if isStaff() || turnoNuevoValido(turnoId);
+      allow update: if isStaff();
+      allow delete: if false;
+    }
+
+    function colaStateCamposPermitidos() {
+      return request.resource.data.keys().hasOnly([
+        'sedeId', 'colaId', 'prefijo', 'fecha', 'secuencia', 'llamando', 'espera',
+        'atendidosRecientes', 'totalEmitidos', 'totalAtendidos', 'mensajeTicker',
+        'version', 'actualizadoEn'
+      ]);
+    }
+
+    // Forma mínima del agregado + versión monotónica (permite detectar caché obsoleta en la TV).
+    function colaStateValido(stateId) {
+      let d = request.resource.data;
+      return colaStateCamposPermitidos()
+        && d.sedeId is string && d.colaId is string
+        && stateId == d.sedeId + '_' + d.colaId
+        && d.fecha is string && d.fecha.size() == 10
+        && d.secuencia is int && d.secuencia >= 0
+        && d.espera is list && d.espera.size() <= 300
+        && d.atendidosRecientes is list && d.atendidosRecientes.size() <= 8
+        && d.totalEmitidos is int && d.totalAtendidos is int
+        && d.version is int;
+    }
+
+    // Emisión desde kiosco: solo puede añadir a la fila y subir el correlativo en 1.
+    // No puede tocar a quién se está llamando ni los atendidos (eso es de ventanilla).
+    function colaStateEmisionMismoDia() {
+      return request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.secuencia == resource.data.secuencia + 1
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['secuencia', 'espera', 'totalEmitidos', 'prefijo', 'version', 'actualizadoEn']);
+    }
+
+    // Primer turno de un día nuevo: reinicia correlativo y contadores del día anterior.
+    function colaStateEmisionDiaNuevo() {
+      let d = request.resource.data;
+      return d.fecha != resource.data.fecha
+        && d.secuencia == 1
+        && d.totalEmitidos == 1
+        && d.totalAtendidos == 0
+        && d.llamando == null
+        && d.atendidosRecientes.size() == 0
+        && d.espera.size() == 1;
     }
 
     match /colaState/{stateId} {
+      // Lectura pública: es exactamente lo que la TV escucha (1 doc, sin PII).
       allow read: if true;
-      allow write: if false;
+      allow create: if isStaff()
+        || (colaStateValido(stateId)
+            && request.resource.data.secuencia == 1
+            && request.resource.data.version == 1
+            && request.resource.data.llamando == null);
+      allow update: if isStaff()
+        || (colaStateValido(stateId)
+            && request.resource.data.version == resource.data.version + 1
+            && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo()));
+      allow delete: if isMtps() && isAdmin();
     }
 
     match /metricsDaily/{id} {
       allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Espejo KEY_ATUS (doc 29 §16): kiosco identifica sin abrir ATUS/BQ.
+    // Solo llave + nombre; sin tel/email. Escritura solo Admin SDK / GAS SA.
+    match /atusEspejo/{keyAtus} {
+      allow read: if true;
       allow write: if false;
     }
 

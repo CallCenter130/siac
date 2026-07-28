@@ -42,6 +42,11 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 24 | [Integración citas DTIC](24-integracion-citas-dtic.md) | Contrato extracto · Sheet diario · flag espontáneo→cita |
 | 25 | [Estructura modular src](25-estructura-modulos-src.md) | `modules/*` presencial, citas, callcenter… |
 | 26 | [Publicar listas F0.4](26-publicar-listas-f04.md) | Sheet → `listasMaestras` + `listasMeta.version` |
+| 27 | [CMS Identidad + UI Copy](27-cms-copy-identidad.md) | Guía de uso `useIdentity`/`useUiCopy`/`t()` para módulos nuevos |
+| 28 | [Flujo DUI / ATUS / registro](28-flujo-dui-registro-atus.md) | Kiosco DUI · consulta ATUS · mismo turno a ventanilla vía reencolar |
+| 29 | [**Standby Citas + carga + ATUS + BQ**](29-standby-citas-carga-atus-bigquery.md) | Análisis citas reales may–jun 2026 · 25k/150k · cuotas FS · checklist entrada ATUS profunda |
+| — | [**BigQuery ATUS↔SIAC**](../infra/bigquery/README.md) | Export `KEY_ATUS` · schema `mtps_atencion` · ops carga |
+| 30 | [**Auditoría estado sistema**](30-auditoria-estado-sistema.md) | Código vs docs · duplicidad agentes · ATUS/citas/cola REG/OrgTree · plan P0–P3 |
 | — | [Seed Firestore F0.2](../infra/firestore-seed/README.md) | 14 sedes + meta · `npm run seed:f02` |
 | — | [**CHECKLIST vinculación**](CHECKLIST-VINCULACION-SIAC.md) | Paso a paso: secrets, firebaserc, GAS bootstrap, push |
 | — | [**Manuales**](manuales/README.md) | `tecnicos/` + `usuarios/` — todos los manuales del sistema |

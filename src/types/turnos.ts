@@ -1,0 +1,188 @@
+/**
+ * Motor de turnos presencial (F05.1 / F05.2).
+ *
+ * Dos colecciones, dos propósitos:
+ * - `turnos/{turnoId}`: registro individual e histórico del día (métricas AWT/AST, doc 23 §7).
+ * - `colaState/{sedeId}_{colaId}`: **estado agregado** de la fila, lo único que escuchan las TV.
+ *   Una TV mantiene 1 listener sobre su `colaState` → 1 lectura al conectar + 1 por cambio real,
+ *   0 lecturas en reposo (doc 12 §2, estrategia S2).
+ *
+ * Correlativo **por cola** con reinicio diario (doc 23 §5, confirmado 2026-07-25): el contador vive
+ * en `colaState.secuencia` y se incrementa dentro de una transacción, que es lo que garantiza que
+ * dos kioscos simultáneos nunca emitan el mismo número.
+ *
+ * @see docs/23-modelo-sedes-colas-servicios.md · docs/12-firestore-lecturas-minimo-cero.md
+ */
+
+import type { OrigenLlegada } from './siac'
+
+export type TurnoEstado =
+  /** Emitido, esperando ser llamado. */
+  | 'ESPERA'
+  /** Anunciado en TV/voz, aún no se presenta en el puesto. */
+  | 'LLAMADO'
+  /** En atención en un puesto. */
+  | 'ATENDIENDO'
+  /** Atención finalizada correctamente. */
+  | 'ATENDIDO'
+  /** Llamado varias veces sin presentarse. */
+  | 'NO_PRESENTADO'
+  /** Se retiró antes de ser llamado (cierre de día / depuración). */
+  | 'ABANDONADO'
+  /** Anulado por el personal (error de emisión). */
+  | 'CANCELADO'
+
+export interface Turno {
+  turnoId: string
+  sedeId: string
+  colaId: string
+  /** Servicio elegido por el ciudadano — se guarda para métricas por trámite (doc 23 §5). */
+  servicioId: string
+  /** Código visible: `${prefijo}-${secuencia}` (ej. `A-045`). */
+  codigo: string
+  prefijo: string
+  secuencia: number
+  /** Fecha operativa `YYYY-MM-DD` (America/El_Salvador) — define el reinicio del correlativo. */
+  fecha: string
+  estado: TurnoEstado
+  /** Atención preferencial (adulto mayor, embarazo, discapacidad). */
+  prioridad: boolean
+
+  /** Snapshot de zona al emitir — el ticket debe indicar a dónde ir (doc 23 §9.1). */
+  edificio?: string
+  nivel?: string
+  zonaLabel?: string
+
+  ciudadanoNombre?: string
+  /** @deprecated Preferir ciudadanoDocNorm + ciudadanoTipoDoc; se mantiene si tipo = DUI-. */
+  ciudadanoDui?: string
+  /** Prefijo ATUS: `DUI-` | `RES-` | `DCA-` | `PAS-` */
+  ciudadanoTipoDoc?: string
+  /** Número normalizado (DUI = 9 dígitos). */
+  ciudadanoDocNorm?: string
+  /** Llave canónica ATUS = tipo + número (ej. `DUI-001234567`) — cruce SIAC↔BQ. */
+  ciudadanoKeyAtus?: string
+
+  /**
+   * El kiosco no encontró el documento en el padrón (doc 28 / 29 §14).
+   * Pasa primero a registro; al terminar, ventanilla reencola a `colaDestinoId`.
+   */
+  requiereRegistro?: boolean
+  /** Se pudo consultar ATUS / espejo. `false` en régimen temporal sin lookup. */
+  duiVerificado?: boolean
+  /** Cola del servicio al que debe ir tras registrarse (mismo código de turno). */
+  colaDestinoId?: string
+  servicioDestinoId?: string
+
+  /** Origen cita/espontáneo (doc 24). Sin contrato DTIC vigente todo es `ESPONTANEO`. */
+  origenLlegada: OrigenLlegada
+  citaCodigo?: string
+  citaEnVentana?: boolean
+  citaDependencia?: string
+
+  /** Marcas de tiempo ISO — base de AWT (espera) y AST (atención), doc 23 §7. */
+  tomadoAt: string
+  llamadoAt?: string
+  inicioAtencionAt?: string
+  finAtencionAt?: string
+
+  atendidoPorUid?: string
+  atendidoPorEmail?: string
+  puestoId?: string
+  puestoEtiqueta?: string
+
+  /** Cuántas veces se anunció (rellamados incluidos). */
+  vecesLlamado: number
+  /** Cuántas veces volvió a la fila tras no presentarse / se redirigió a otra cola. */
+  reencolados: number
+  /** Código del kiosco que lo emitió, si vino de un dispositivo registrado. */
+  origenDeviceCode?: string
+  notas?: string
+}
+
+/** Turno en anuncio / recién atendido, tal como lo muestra la TV. */
+export interface ColaStateLlamado {
+  turnoId: string
+  codigo: string
+  puestoEtiqueta?: string
+  /** Marca de tiempo del llamado (ISO) — la TV la usa para resaltar el más reciente. */
+  ts: string
+  /**
+   * El agente confirmó que el ciudadano llegó (`iniciarAtencion`). Mientras sea falso la TV
+   * repite la locución: es la única señal que tiene para saber si el llamado surtió efecto.
+   */
+  atendiendo?: boolean
+}
+
+/** Entrada de la fila de espera — solo lo mínimo para no engordar el documento. */
+export interface ColaStateEnEspera {
+  turnoId: string
+  codigo: string
+  prioridad: boolean
+  /**
+   * Momento en que entró a la fila (ISO). Dentro de una cola basta el orden del arreglo,
+   * pero un agente que atiende varias colas necesita saber quién lleva más tiempo esperando.
+   */
+  desdeTs?: string
+}
+
+/**
+ * Estado agregado de una cola. Documento único por sede+cola (`{sedeId}_{colaId}`)
+ * que concentra todo lo que la TV necesita pintar, para no leer la colección `turnos`.
+ */
+export interface ColaState {
+  sedeId: string
+  colaId: string
+  /** Snapshot del `prefijoTicket` de la cola — evita que kiosco/TV lean `colas` en cada turno. */
+  prefijo: string
+  /** Fecha operativa vigente; si cambia, el correlativo reinicia en 1. */
+  fecha: string
+  /** Último correlativo emitido en `fecha`. */
+  secuencia: number
+  llamando: ColaStateLlamado | null
+  /** Fila completa en orden de llegada (los prioritarios se eligen al llamar, no aquí). */
+  espera: ColaStateEnEspera[]
+  /** Últimos atendidos, tope `MAX_ATENDIDOS_RECIENTES` (solo para la TV). */
+  atendidosRecientes: ColaStateLlamado[]
+  totalEmitidos: number
+  totalAtendidos: number
+  /** Mensaje libre en la cinta inferior de la TV (opcional, editable a futuro). */
+  mensajeTicker?: string
+  /** Monotónico — sube en cada escritura; sirve para detectar saltos/caché obsoleta. */
+  version: number
+  actualizadoEn: string
+}
+
+export interface CrearTurnoInput {
+  sedeId: string
+  colaId: string
+  servicioId: string
+  /** Prefijo del ticket de la cola (ej. `A`) — se persiste en `colaState` al crear. */
+  prefijo: string
+  prioridad?: boolean
+  edificio?: string
+  nivel?: string
+  zonaLabel?: string
+  ciudadanoNombre?: string
+  ciudadanoDui?: string
+  ciudadanoTipoDoc?: string
+  ciudadanoDocNorm?: string
+  ciudadanoKeyAtus?: string
+  requiereRegistro?: boolean
+  duiVerificado?: boolean
+  colaDestinoId?: string
+  servicioDestinoId?: string
+  origenLlegada?: OrigenLlegada
+  citaCodigo?: string
+  citaEnVentana?: boolean
+  citaDependencia?: string
+  origenDeviceCode?: string
+}
+
+/** Identidad del agente que ejecuta una transición desde ventanilla. */
+export interface AgenteAtencion {
+  uid?: string
+  email?: string
+  puestoId?: string
+  puestoEtiqueta?: string
+}

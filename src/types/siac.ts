@@ -33,9 +33,25 @@ export interface Sede {
 
 export interface OrgUnidad {
   unidadId: string
-  tipo: 'DIRECCION' | 'JEFATURA'
+  /** DIRECCION → DEPARTAMENTO → JEFATURA (depto y jefatura opcionales) */
+  tipo: 'DIRECCION' | 'DEPARTAMENTO' | 'JEFATURA'
   parentId: string | null
   nombre: string
+  activo: boolean
+  telefonoOficina?: string
+  correoOficina?: string
+  encargadoNombre?: string
+  encargadoTelefono?: string
+  encargadoCorreo?: string
+  enlaceNombre?: string
+  enlaceTelefono?: string
+  enlaceCorreo?: string
+}
+
+/** Unidad orgánica presente / activa en una sede */
+export interface SedeUnidad {
+  sedeId: string
+  unidadId: string
   activo: boolean
 }
 
@@ -63,6 +79,16 @@ export interface Cola {
   prefijoTicket: string
   modoAtencion: 'VENTANILLA' | 'COLAB_INTEGRAL' | 'MIXTO'
   activo: boolean
+  /** Zona física (Central campus: edificio 2/3/4 + nivel). Opcional en regionales. */
+  edificio?: string
+  nivel?: string
+  /** Texto legible para ticket / TV, ej. "Edificio 2 · Nivel 1" */
+  zonaLabel?: string
+  /**
+   * TV de anuncio cuando no hay TV en la zona de la cola.
+   * Si existen TVs con el mismo edificio+nivel, esas tienen prioridad (ver `resolveTvsAnuncio`).
+   */
+  tvAnuncioDeviceId?: string
 }
 
 export interface Puesto {
@@ -88,6 +114,9 @@ export interface SiacUserProfile {
 
 export type DeviceTipo = 'TV' | 'KIOSCO'
 
+/** Alcance del menú de un kiosco (Central campus). TV ignora este campo. */
+export type AlcanceKiosco = 'SEDE' | 'ZONA' | 'COLA'
+
 /** Dispositivo de sala (TV / Kiosco) — sin login Google */
 export interface SiacDevice {
   deviceId: string
@@ -96,9 +125,24 @@ export interface SiacDevice {
   /** Texto inventario TI (el navegador no lee MAC) */
   macInventario?: string
   sedeId: string
-  colaId: string
+  /**
+   * Legacy / ancla única.
+   * - TV: no usar; el anuncio se resuelve por zona o `cola.tvAnuncioDeviceId`.
+   * - KIOSCO `COLA`: preferir `colaIds`; si solo hay uno puede ir aquí también.
+   */
+  colaId?: string
+  /**
+   * Kiosco con alcance `COLA`: una o más colas cuyo menú/servicios muestra.
+   * TV: vacío.
+   */
+  colaIds?: string[]
   etiqueta: string
   activo: boolean
+  edificio?: string
+  nivel?: string
+  zonaLabel?: string
+  /** Solo KIOSCO. Default efectivo: SEDE */
+  alcanceKiosco?: AlcanceKiosco
 }
 
 /** Resultado lookup Sheet (no es colección FS de citas) */

@@ -1,33 +1,68 @@
 import { useState } from 'react'
 import { useAuth } from '@/core'
+import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
+import { CopyPanel } from '../components/CopyPanel'
 import { DispositivosPanel } from '../components/DispositivosPanel'
+import { IdentidadPanel } from '../components/IdentidadPanel'
 import { ListasPanel } from '../components/ListasPanel'
 import { OrgColasPanel } from '../components/OrgColasPanel'
+import { RoadmapPanel } from '../components/RoadmapPanel'
 import { SedesPanel } from '../components/SedesPanel'
+import { TicketPanel } from '../components/TicketPanel'
 import { UsuariosPanel } from '../components/UsuariosPanel'
 import { useListasMaestras, useListasMeta, useSedes } from '../hooks/useCatalog'
+import { useIdentityAdmin, useIdentityVersions, useTicketTemplateAdmin, useUiCopyAdmin } from '../hooks/useCms'
+import { useAuditLog } from '../hooks/useOps'
 import { useDevices, useUsers } from '../hooks/useUsersDevices'
 
-type TabId = 'sedes' | 'listas' | 'org' | 'usuarios' | 'dispositivos' | 'config'
+type TabId =
+  | 'sedes'
+  | 'listas'
+  | 'org'
+  | 'usuarios'
+  | 'dispositivos'
+  | 'ticket'
+  | 'identidad'
+  | 'auditoria'
+  | 'config'
+  | 'roadmap'
+type IdentidadSubTabId = 'marca' | 'textos' | 'medios'
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'sedes', label: 'Sedes' },
   { id: 'listas', label: 'Listas' },
-  { id: 'org', label: 'Org / colas' },
-  { id: 'usuarios', label: 'Usuarios' },
+  { id: 'org', label: 'Organización' },
   { id: 'dispositivos', label: 'Dispositivos' },
+  { id: 'ticket', label: 'Ticket' },
+  { id: 'identidad', label: 'Identidad' },
+  { id: 'usuarios', label: 'Usuarios' },
+  { id: 'auditoria', label: 'Auditoría' },
   { id: 'config', label: 'CONFIG' },
+  { id: 'roadmap', label: 'Roadmap' },
+]
+
+const IDENTIDAD_SUBTABS: { id: IdentidadSubTabId; label: string }[] = [
+  { id: 'marca', label: 'Marca' },
+  { id: 'textos', label: 'Textos' },
+  { id: 'medios', label: 'Medios' },
 ]
 
 export function MantenimientoPage() {
   const [tab, setTab] = useState<TabId>('sedes')
+  const [identidadSubTab, setIdentidadSubTab] = useState<IdentidadSubTabId>('marca')
   const auth = useAuth()
   const sedes = useSedes()
   const meta = useListasMeta()
   const listas = useListasMaestras()
   const users = useUsers()
   const devices = useDevices()
+  const identity = useIdentityAdmin()
+  const identityVersions = useIdentityVersions()
+  const uiCopy = useUiCopyAdmin()
+  const ticket = useTicketTemplateAdmin()
+  const auditLog = useAuditLog()
+  const currentEmail = auth.user?.email || undefined
 
   const showNoProfile = auth.ready && auth.profileReady && auth.user && !auth.profile
   const showNoWrite =
@@ -35,21 +70,13 @@ export function MantenimientoPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="border-b border-mtps-line pb-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Mantenimiento</h1>
+          <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-mtps-navy">Mantenimiento</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Catálogo nacional SIAC · Firestore DB <code>siac</code>
+            Catálogo nacional SIAC
             {auth.canWrite ? ' · escritura habilitada' : ' · lectura (+ escritura ROOT/ADMIN)'}
           </p>
-        </div>
-        <div className="text-right text-sm text-slate-600">
-          {auth.profileReady && auth.profile ? (
-            <>
-              <p className="text-xs">Roles: {auth.profile.roles.join(', ') || '—'}</p>
-              <p className="font-mono text-[10px] text-slate-400">{auth.user?.uid}</p>
-            </>
-          ) : null}
         </div>
       </header>
 
@@ -66,7 +93,7 @@ npm run seed:root`}
           </pre>
           <button
             type="button"
-            className="mt-2 text-emerald-800 underline"
+            className="mt-2 text-mtps-navy underline"
             onClick={() => void auth.reloadProfile()}
           >
             Reintentar leer perfil
@@ -80,7 +107,7 @@ npm run seed:root`}
         </div>
       ) : null}
 
-      <nav className="flex flex-wrap gap-1 border-b border-slate-200">
+      <nav className="siac-sticky-subnav flex flex-wrap gap-1">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -88,8 +115,8 @@ npm run seed:root`}
             onClick={() => setTab(t.id)}
             className={`px-3 py-2 text-sm ${
               tab === t.id
-                ? 'border-b-2 border-emerald-700 font-medium text-emerald-800'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'border-b-2 border-mtps-navy font-bold text-mtps-navy'
+                : 'text-slate-600 hover:text-mtps-navy'
             }`}
           >
             {t.label}
@@ -104,6 +131,7 @@ npm run seed:root`}
             loading={sedes.loading}
             error={sedes.error}
             canWrite={auth.canWrite}
+            currentEmail={currentEmail}
             onReload={sedes.reload}
           />
         ) : null}
@@ -111,15 +139,25 @@ npm run seed:root`}
           <ListasPanel
             meta={meta.data}
             listas={listas.data}
+            sedes={sedes.data}
             loading={meta.loading || listas.loading}
             error={meta.error || listas.error}
+            canWrite={auth.canWrite}
+            currentEmail={currentEmail}
             onReload={() => {
               meta.reload()
               listas.reload()
             }}
           />
         ) : null}
-        {tab === 'org' ? <OrgColasPanel sedes={sedes.data} canWrite={auth.canWrite} /> : null}
+        {tab === 'org' ? (
+          <OrgColasPanel
+            sedes={sedes.data}
+            devices={devices.data}
+            canWrite={auth.canWrite}
+            currentEmail={currentEmail}
+          />
+        ) : null}
         {tab === 'usuarios' ? (
           <UsuariosPanel
             sedes={sedes.data}
@@ -127,6 +165,9 @@ npm run seed:root`}
             loading={users.loading}
             error={users.error}
             canWrite={auth.canWrite && auth.hasRole('ROOT')}
+            canDelete={auth.hasRole('ROOT')}
+            currentUid={auth.user?.uid}
+            currentEmail={currentEmail}
             onReload={users.reload}
           />
         ) : null}
@@ -137,10 +178,82 @@ npm run seed:root`}
             loading={devices.loading}
             error={devices.error}
             canWrite={auth.canWrite}
+            currentEmail={currentEmail}
             onReload={devices.reload}
           />
         ) : null}
-        {tab === 'config' ? <ConfigPanel /> : null}
+        {tab === 'ticket' ? (
+          <TicketPanel
+            ticket={ticket.data}
+            loading={ticket.loading}
+            error={ticket.error}
+            canWrite={auth.canWrite}
+            currentEmail={currentEmail}
+            onReload={ticket.reload}
+          />
+        ) : null}
+        {tab === 'identidad' ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-1 border-b border-mtps-line">
+              {IDENTIDAD_SUBTABS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setIdentidadSubTab(s.id)}
+                  className={`px-3 py-1.5 text-sm ${
+                    identidadSubTab === s.id
+                      ? 'border-b-2 border-mtps-navy font-bold text-mtps-navy'
+                      : 'text-slate-600 hover:text-mtps-navy'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            {identidadSubTab === 'textos' ? (
+              <CopyPanel
+                copy={uiCopy.data}
+                identity={identity.data}
+                loading={uiCopy.loading}
+                error={uiCopy.error}
+                canWrite={auth.canWrite}
+                currentEmail={currentEmail}
+                onReload={uiCopy.reload}
+              />
+            ) : (
+              <IdentidadPanel
+                identity={identity.data}
+                section={identidadSubTab}
+                loading={identity.loading}
+                error={identity.error}
+                versions={identityVersions.data}
+                versionsLoading={identityVersions.loading}
+                canEdit={auth.hasRole('ROOT') || auth.hasRole('ADMIN_COMUNICACION')}
+                currentEmail={currentEmail}
+                onReload={identity.reload}
+                onReloadVersions={identityVersions.reload}
+              />
+            )}
+          </div>
+        ) : null}
+        {tab === 'auditoria' ? (
+          <AuditLogPanel
+            canView={auth.hasRole('ROOT') || auth.hasRole('AUDITOR')}
+            entries={auditLog.data}
+            loading={auditLog.loading}
+            error={auditLog.error}
+            onReload={auditLog.reload}
+          />
+        ) : null}
+        {tab === 'config' ? (
+          <ConfigPanel
+            canRoot={auth.hasRole('ROOT')}
+            canWrite={auth.canWrite}
+            currentEmail={currentEmail}
+          />
+        ) : null}
+        {tab === 'roadmap' ? <RoadmapPanel /> : null}
       </section>
     </div>
   )

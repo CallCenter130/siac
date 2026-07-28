@@ -43,6 +43,10 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIRESTORE_DATABASE_ID: siac
+          VITE_ATUS_LOOKUP_ENABLED: ${{ secrets.VITE_ATUS_LOOKUP_ENABLED }}
+          VITE_ATUS_COLA_REGISTRO: ${{ secrets.VITE_ATUS_COLA_REGISTRO }}
+          VITE_ATUS_ESPEJO_ENABLED: ${{ secrets.VITE_ATUS_ESPEJO_ENABLED }}
+          VITE_ATUS_LOOKUP_URL: ${{ secrets.VITE_ATUS_LOOKUP_URL }}
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2

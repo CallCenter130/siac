@@ -10,13 +10,57 @@
   },
   "identity": {
     "current": {
-      "systemName": "SIAC",
+      "nombreOficial": "Sistema Integral de Atención al Ciudadano",
+      "acronimo": "SIAC",
+      "eslogan": "",
       "version": 1,
-      "logoUrl": "",
-      "primaryColor": "",
-      "tvVideoId": "",
-      "updatedAt": null,
-      "note": "Completar en Mant. Identidad (F0.6)"
+      "draft": false,
+      "logos": {
+        "isotipo": { "url": "", "margenTopPx": 0, "margenBottomPx": 0, "margenLeftPx": 0, "margenRightPx": 0 },
+        "imagotipoHorizontal": {
+          "url": "/brand/logo-mtps-completo.webp",
+          "minHeightPx": 24,
+          "margenTopPx": 0,
+          "margenBottomPx": 0,
+          "margenLeftPx": 0,
+          "margenRightPx": 0
+        },
+        "imagotipoVertical": { "url": "", "margenTopPx": 0, "margenBottomPx": 0, "margenLeftPx": 0, "margenRightPx": 0 },
+        "monoClaro": { "url": "", "margenTopPx": 0, "margenBottomPx": 0, "margenLeftPx": 0, "margenRightPx": 0 },
+        "monoOscuro": { "url": "", "margenTopPx": 0, "margenBottomPx": 0, "margenLeftPx": 0, "margenRightPx": 0 },
+        "gris": { "url": "", "margenTopPx": 0, "margenBottomPx": 0, "margenLeftPx": 0, "margenRightPx": 0 }
+      },
+      "colores": {
+        "primario": { "hex": "#111E60", "pantone": "2748 C" },
+        "secundario": { "hex": "#1A2A75", "pantone": null },
+        "apoyo": { "hex": "#C9A892", "pantone": "7604 C" },
+        "confirmacion": { "hex": "#168447", "pantone": null },
+        "advertencia": { "hex": "#B07615", "pantone": null },
+        "error": { "hex": "#B22222", "pantone": null },
+        "informacion": { "hex": "#1E60B0", "pantone": null },
+        "prioridad": { "hex": "#942A2A", "pantone": null }
+      },
+      "tipografia": {
+        "principal": { "family": "Libre Baskerville", "fallbacks": ["Georgia", "serif"] },
+        "secundaria": { "family": "Source Sans 3", "fallbacks": ["Segoe UI", "system-ui", "sans-serif"] },
+        "escala": {
+          "h1": { "size": "2rem", "weight": 700 },
+          "h2": { "size": "1.5rem", "weight": 700 },
+          "h3": { "size": "1.25rem", "weight": 600 },
+          "h4": { "size": "1.125rem", "weight": 600 },
+          "body": { "size": "1rem", "weight": 400 },
+          "auxiliar": { "size": "0.875rem", "weight": 400 }
+        }
+      },
+      "iconos": {},
+      "medios": { "tvYoutubeId": "", "tvYoutubePrivacy": "unlisted" },
+      "proteccion": {
+        "margenMinPct": 20,
+        "restricciones": ["No distorsionar", "No recolorear fuera de versiones oficiales"]
+      },
+      "publishedAt": null,
+      "publishedBy": null,
+      "note": "Manual de marca GOES aplicado 2026-07-27 · manual visual definitivo MTPS pendiente (doc 08)"
     }
   }
 }

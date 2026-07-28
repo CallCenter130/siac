@@ -2,6 +2,55 @@
 @tailwind components;
 @tailwind utilities;
 
+/**
+ * Valores por defecto (Manual de marca GOES) — puente antes de que
+ * `useIdentity()` aplique `identity/current` publicado (src/core/cms/theme.ts).
+ * Formato: triplete "R G B" para soporte de alpha en Tailwind (rgb(var(--x) / a)).
+ */
+:root {
+  --mtps-navy: 17 30 96; /* #111E60 — PANTONE 2748 C */
+  --mtps-navy-mid: 26 42 117; /* #1A2A75 */
+  --mtps-ink: 49 57 69; /* #313945 — PANTONE 432 C (neutro) */
+  --mtps-mist: 232 232 232; /* #E8E8E8 (neutro) */
+  --mtps-line: 210 210 210; /* #D2D2D2 (neutro) */
+  --mtps-accent: 201 168 146; /* #C9A892 — PANTONE 7604 C */
+  --mtps-paper: 255 255 255; /* #FFFFFF (neutro) */
+  --mtps-success: 22 132 71; /* #168447 */
+  --mtps-warning: 176 118 21; /* #B07615 */
+  --mtps-danger: 178 34 34; /* #B22222 */
+  --mtps-info: 30 96 176; /* #1E60B0 */
+  --mtps-priority: 148 42 42; /* #942A2A */
+  --mtps-font-principal: 'Libre Baskerville', Georgia, serif;
+  --mtps-font-secundaria: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
+}
+
 body {
-  @apply min-h-screen bg-slate-50 text-slate-900 antialiased;
+  @apply min-h-screen bg-mtps-mist font-sans text-mtps-ink antialiased;
+}
+
+@layer components {
+  .siac-section-title {
+    @apply font-display text-lg font-bold text-mtps-navy;
+  }
+  .yt-player-host {
+    position: relative;
+    overflow: hidden;
+  }
+  .siac-field-label {
+    @apply mb-1 block text-sm font-bold text-mtps-ink;
+  }
+  .siac-form-panel {
+    @apply space-y-3 rounded-md border border-mtps-line bg-mtps-paper/90 p-4 shadow-sm;
+  }
+  .siac-sticky-subnav {
+    @apply sticky z-30 -mx-4 border-b border-mtps-line bg-mtps-mist/95 px-4 py-0.5 backdrop-blur-sm sm:-mx-6 sm:px-6;
+    top: 6.5rem;
+  }
+  .siac-sticky-subnav-nested {
+    @apply sticky z-20 -mx-4 border-b border-mtps-line bg-mtps-paper/95 px-4 py-0.5 backdrop-blur-sm sm:-mx-6 sm:px-6;
+    top: 9rem;
+  }
+  .siac-fab {
+    @apply fixed bottom-5 right-5 z-40 rounded-full bg-mtps-navy px-3.5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-mtps-navy-mid;
+  }
 }

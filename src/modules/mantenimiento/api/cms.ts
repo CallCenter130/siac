@@ -1,0 +1,174 @@
+/**
+ * CMS admin — Identidad (borrador/publicar/historial) + UI Copy CRUD.
+ * @see docs/08-modulo-identidad-institucional.md
+ */
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  setDoc,
+  type Firestore,
+} from 'firebase/firestore'
+import type { IdentityDoc, IdentityVersionDoc, UiCopyDoc } from '@/types/cms'
+import {
+  getSiacFirestore,
+  logAdminAction,
+  DEFAULT_IDENTITY,
+  buildDefaultUiCopyDocs,
+  invalidateIdentityCache,
+  invalidateUiCopyCache,
+  mergeIdentityWithDefaults,
+} from '@/core'
+
+function db(): Firestore {
+  return getSiacFirestore()
+}
+
+function audit(
+  actorEmail: string | undefined,
+  accion: 'crear' | 'actualizar' | 'eliminar' | 'publicar' | 'restaurar' | 'descartar',
+  entidad: string,
+  entidadId: string,
+  detalle?: string
+): void {
+  if (!actorEmail) return
+  void logAdminAction({ actorEmail, modulo: entidad === 'uiCopy' ? 'textos' : 'identidad', accion, entidad, entidadId, detalle })
+}
+
+function identityVersionsCol() {
+  return collection(db(), 'identity', 'current', 'versions')
+}
+
+/**
+ * Borrador si existe (edición en curso), si no el publicado, si no el default.
+ * Se completa con `DEFAULT_IDENTITY` por si el doc en Firestore es parcial/legado
+ * (ej. sembrado antes de F0.6 con el esquema mínimo `{systemName, logoUrl, ...}`).
+ */
+export async function fetchIdentityDraftOrCurrent(): Promise<IdentityDoc> {
+  const draftSnap = await getDoc(doc(db(), 'identity', 'draft'))
+  if (draftSnap.exists()) return mergeIdentityWithDefaults(draftSnap.data() as Partial<IdentityDoc>)
+
+  const currentSnap = await getDoc(doc(db(), 'identity', 'current'))
+  if (currentSnap.exists()) return mergeIdentityWithDefaults(currentSnap.data() as Partial<IdentityDoc>)
+
+  return DEFAULT_IDENTITY
+}
+
+export async function saveIdentityDraft(input: IdentityDoc, actorEmail?: string): Promise<void> {
+  await setDoc(doc(db(), 'identity', 'draft'), {
+    ...input,
+    draft: true,
+    updatedAt: new Date().toISOString(),
+  })
+  audit(actorEmail, 'actualizar', 'identity', 'draft')
+}
+
+export async function discardIdentityDraft(actorEmail?: string): Promise<void> {
+  await deleteDoc(doc(db(), 'identity', 'draft'))
+  audit(actorEmail, 'descartar', 'identity', 'draft')
+}
+
+/** Publica el contenido dado: nueva versión en `identity/current` + snapshot en `identity/current/versions/{n}`. */
+export async function publishIdentity(input: Partial<IdentityDoc>, publishedBy: string): Promise<IdentityDoc> {
+  const currentSnap = await getDoc(doc(db(), 'identity', 'current'))
+  const prevVersion = currentSnap.exists() ? Number((currentSnap.data() as Partial<IdentityDoc>).version || 0) : 0
+  const nextVersion = prevVersion + 1
+  const now = new Date().toISOString()
+
+  const payload: IdentityDoc = {
+    ...mergeIdentityWithDefaults(input),
+    version: nextVersion,
+    draft: false,
+    publishedAt: now,
+    publishedBy,
+  }
+
+  await setDoc(doc(db(), 'identity', 'current'), payload)
+  await setDoc(doc(identityVersionsCol(), String(nextVersion)), {
+    ...payload,
+    versionId: String(nextVersion),
+    createdAt: now,
+  } satisfies IdentityVersionDoc)
+
+  try {
+    await discardIdentityDraft()
+  } catch {
+    // el borrador puede no existir; no es un error
+  }
+
+  invalidateIdentityCache()
+  audit(publishedBy, 'publicar', 'identity', `v${nextVersion}`)
+  return payload
+}
+
+export async function fetchIdentityVersions(): Promise<IdentityVersionDoc[]> {
+  const q = query(identityVersionsCol(), orderBy('version', 'desc'))
+  const snap = await getDocs(q)
+  return snap.docs.map((d) => {
+    const data = d.data() as Partial<IdentityVersionDoc>
+    return {
+      ...mergeIdentityWithDefaults(data),
+      versionId: String(data.versionId || d.id),
+      createdAt: String(data.createdAt || ''),
+    } satisfies IdentityVersionDoc
+  })
+}
+
+/** Vuelve a publicar el contenido de una versión anterior como la más reciente (historial intacto). */
+export async function restoreIdentityVersion(versionId: string, publishedBy: string): Promise<IdentityDoc> {
+  const snap = await getDoc(doc(identityVersionsCol(), versionId))
+  if (!snap.exists()) throw new Error(`Versión ${versionId} no encontrada`)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- se excluyen del payload a republicar
+  const { versionId: _v, createdAt: _c, ...content } = snap.data() as Partial<IdentityVersionDoc>
+  const result = await publishIdentity(content, publishedBy)
+  audit(publishedBy, 'restaurar', 'identity', `desde v${versionId}`)
+  return result
+}
+
+// ── UI Copy ──────────────────────────────────────────────────
+
+export async function fetchUiCopyAll(): Promise<UiCopyDoc[]> {
+  const snap = await getDocs(collection(db(), 'uiCopy'))
+  return snap.docs.map((d) => {
+    const data = d.data()
+    return {
+      clave: String(data.clave || d.id),
+      modulo: String(data.modulo || ''),
+      valor: String(data.valor || ''),
+      descripcion: data.descripcion ? String(data.descripcion) : undefined,
+      activo: data.activo !== false,
+      updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
+      updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
+    } satisfies UiCopyDoc
+  })
+}
+
+export async function upsertUiCopy(row: UiCopyDoc, updatedBy?: string): Promise<void> {
+  await setDoc(
+    doc(db(), 'uiCopy', row.clave),
+    { ...row, updatedAt: new Date().toISOString(), updatedBy },
+    { merge: true }
+  )
+  invalidateUiCopyCache()
+  audit(updatedBy, 'actualizar', 'uiCopy', row.clave, row.valor)
+}
+
+export async function deleteUiCopy(clave: string, actorEmail?: string): Promise<void> {
+  await deleteDoc(doc(db(), 'uiCopy', clave))
+  invalidateUiCopyCache()
+  audit(actorEmail, 'eliminar', 'uiCopy', clave)
+}
+
+/** Crea en `uiCopy` las claves de `DEFAULT_UI_COPY` que aún no existan. Devuelve cuántas se crearon. */
+export async function seedMissingUiCopy(existing: UiCopyDoc[], updatedBy?: string): Promise<number> {
+  const existingKeys = new Set(existing.map((e) => e.clave))
+  const missing = buildDefaultUiCopyDocs().filter((row) => !existingKeys.has(row.clave))
+  for (const row of missing) {
+    await upsertUiCopy(row, updatedBy)
+  }
+  return missing.length
+}

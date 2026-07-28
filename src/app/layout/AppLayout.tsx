@@ -1,5 +1,6 @@
-import { Link, Outlet } from 'react-router-dom'
-import { useAuth } from '@/core'
+import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useAuth, useIdentity, useUiCopy } from '@/core'
+import { MaintenanceBanner, MtpsLogo } from '@/modules/shared-ui'
 
 type NavItem = {
   to: string
@@ -20,6 +21,8 @@ type AppLayoutProps = {
 /** Solo se monta con sesión válida (StaffAuthGate). */
 export function AppLayout({ children }: AppLayoutProps) {
   const auth = useAuth()
+  const { t } = useUiCopy()
+  const { identity } = useIdentity()
 
   const visible = navItems.filter((item) => {
     if (!item.module) return true
@@ -27,39 +30,64 @@ export function AppLayout({ children }: AppLayoutProps) {
   })
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" className="text-lg font-semibold text-emerald-700">
-            SIAC
+    <div className="flex min-h-screen flex-col bg-mtps-mist">
+      <header className="sticky top-0 z-40 border-b border-black/20 bg-mtps-navy text-white shadow-md">
+        <div className="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <Link to="/" className="flex min-w-0 items-center gap-3">
+            <MtpsLogo className="h-12 sm:h-14" variant="dark" />
+            <span className="hidden min-w-0 border-l border-white/25 pl-3 sm:block">
+              <span className="block font-display text-sm font-bold uppercase leading-snug tracking-wide text-white lg:text-[0.95rem]">
+                {identity.nombreOficial}
+              </span>
+              <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-wider text-white/70">
+                {t('app.ministerio')}
+              </span>
+            </span>
           </Link>
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <nav className="flex flex-wrap gap-3">
-              {visible.map(({ to, label }) => (
-                <Link
-                  key={to}
-                  to={to}
-                  className="text-slate-600 transition-colors hover:text-emerald-700"
-                >
-                  {label}
-                </Link>
-              ))}
-            </nav>
-            <span className="hidden h-4 w-px bg-slate-200 sm:block" aria-hidden />
-            <div className="text-right">
-              <p className="text-slate-700">{auth.user?.email}</p>
-              <button
-                type="button"
-                onClick={() => void auth.logout()}
-                className="text-xs text-emerald-700 hover:underline"
-              >
-                Cerrar sesión
-              </button>
-            </div>
+          <div className="text-right text-sm">
+            <p className="max-w-[16rem] truncate text-white/95 sm:max-w-none">
+              {auth.user?.email}
+            </p>
+            {auth.profile?.roles?.length ? (
+              <p className="text-xs text-white/70">Roles: {auth.profile.roles.join(', ')}</p>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void auth.logout()}
+              className="text-xs text-white/70 underline-offset-2 hover:text-white hover:underline"
+            >
+              Cerrar sesión
+            </button>
           </div>
         </div>
+        <nav className="border-t border-white/10 bg-mtps-navy-mid">
+          <div className="mx-auto flex max-w-shell flex-wrap gap-1 px-2 sm:px-4">
+            {visible.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `px-3 py-2 text-sm transition-colors ${
+                    isActive
+                      ? 'bg-white/15 font-semibold text-white'
+                      : 'text-white/75 hover:bg-white/10 hover:text-white'
+                  }`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children ?? <Outlet />}</main>
+      <MaintenanceBanner />
+      <main className="mx-auto w-full max-w-shell flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {children ?? <Outlet />}
+      </main>
+      <footer className="border-t border-mtps-line bg-mtps-paper py-3 text-center text-[11px] text-mtps-ink/70">
+        {t('app.footer')}
+      </footer>
     </div>
   )
 }

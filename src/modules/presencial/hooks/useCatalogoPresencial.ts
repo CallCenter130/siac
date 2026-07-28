@@ -1,0 +1,401 @@
+/**
+ * Catálogo que consumen kiosco/TV/ventanilla. Lee las mismas colecciones que Mantenimiento
+ * (lectura pública en rules), pero expone solo lo activo y ya cruzado servicio→cola.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { collection, getDocs, query, where } from 'firebase/firestore'
+import { getSiacFirestore } from '@/core'
+import type { Cola, OrgUnidad, Puesto, Sede, Servicio } from '@/types/siac'
+import {
+  fetchColasBySede,
+  fetchOrgUnidades,
+  fetchSedeServicios,
+  fetchSedeUnidades,
+  fetchSedes,
+  fetchServicios,
+} from '@/modules/mantenimiento/api/catalog'
+
+type Estado = { loading: boolean; error: string | null }
+
+export function useSedesActivas(): Estado & { sedes: Sede[] } {
+  const [sedes, setSedes] = useState<Sede[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    fetchSedes()
+      .then((all) => {
+        if (!cancelled) setSedes(all.filter((s) => s.activo))
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Error al cargar sedes')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return { sedes, loading, error }
+}
+
+export function useColasActivas(sedeId: string): Estado & { colas: Cola[] } {
+  const [colas, setColas] = useState<Cola[]>([])
+  const [loading, setLoading] = useState(Boolean(sedeId))
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!sedeId) {
+      setColas([])
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    fetchColasBySede(sedeId)
+      .then((all) => {
+        if (!cancelled) setColas(all.filter((c) => c.activo !== false))
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Error al cargar colas')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sedeId])
+
+  return { colas, loading, error }
+}
+
+/**
+ * Puestos (ventanillas/módulos) activos de una cola. Sirven para que el agente no teclee
+ * su ventanilla: si la cola tiene uno solo, se asigna solo; si tiene varios, elige una vez.
+ */
+export function usePuestosCola(sedeId: string, colaId: string): Estado & { puestos: Puesto[] } {
+  const [puestos, setPuestos] = useState<Puesto[]>([])
+  const [loading, setLoading] = useState(Boolean(sedeId && colaId))
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!sedeId || !colaId) {
+      setPuestos([])
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    const q = query(
+      collection(getSiacFirestore(), 'puestos'),
+      where('sedeId', '==', sedeId),
+      where('colaId', '==', colaId)
+    )
+    getDocs(q)
+      .then((snap) => {
+        if (cancelled) return
+        setPuestos(
+          snap.docs
+            .map((d) => {
+              const data = d.data()
+              return {
+                puestoId: String(data.puestoId || d.id),
+                sedeId: String(data.sedeId || sedeId),
+                colaId: String(data.colaId || colaId),
+                etiqueta: String(data.etiqueta || d.id),
+                activo: Boolean(data.activo),
+              } satisfies Puesto
+            })
+            .filter((p) => p.activo)
+            .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'))
+        )
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Error al cargar puestos')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sedeId, colaId])
+
+  return { puestos, loading, error }
+}
+
+/** Dirección orgánica con las colas de la sede que atienden servicios de esa dirección (o sus hijos). */
+export interface DireccionConColas {
+  unidadId: string
+  nombre: string
+  colaIds: string[]
+  colas: Cola[]
+}
+
+/**
+ * Direcciones activas de la sede y las colas que les corresponden vía
+ * `servicios.unidadId` → árbol org → `sedeServicios`.
+ *
+ * Un agente elige Dirección y luego una cola específica, o "mixto" (todas las de esa dirección).
+ */
+export function useDireccionesSede(sedeId: string): Estado & { direcciones: DireccionConColas[]; colas: Cola[] } {
+  const [direcciones, setDirecciones] = useState<DireccionConColas[]>([])
+  const [colas, setColas] = useState<Cola[]>([])
+  const [loading, setLoading] = useState(Boolean(sedeId))
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!sedeId) {
+      setDirecciones([])
+      setColas([])
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    Promise.all([
+      fetchOrgUnidades(),
+      fetchSedeUnidades(sedeId),
+      fetchServicios(),
+      fetchSedeServicios(sedeId),
+      fetchColasBySede(sedeId),
+    ])
+      .then(([org, sedeUnidades, servicios, disposicion, colasSede]) => {
+        if (cancelled) return
+        const activas = colasSede.filter((c) => c.activo !== false)
+        setColas(activas)
+        const colaPorId = new Map(activas.map((c) => [c.colaId, c]))
+
+        const orgActivas = org.filter((u) => u.activo)
+        const porId = new Map(orgActivas.map((u) => [u.unidadId, u]))
+
+        // Unidades presentes en la sede (o todo el árbol si la sede no tiene sedeUnidades aún).
+        const enSede = new Set(
+          sedeUnidades.filter((su) => su.activo).map((su) => su.unidadId)
+        )
+        const unidadesSede =
+          enSede.size > 0 ? orgActivas.filter((u) => enSede.has(u.unidadId)) : orgActivas
+
+        function raizDireccion(unidadId: string): OrgUnidad | null {
+          let actual: OrgUnidad | undefined = porId.get(unidadId)
+          while (actual) {
+            if (actual.tipo === 'DIRECCION') return actual
+            if (!actual.parentId) return null
+            actual = porId.get(actual.parentId)
+          }
+          return null
+        }
+
+        function bajoDireccion(dirId: string): Set<string> {
+          const ids = new Set<string>([dirId])
+          let cambio = true
+          while (cambio) {
+            cambio = false
+            for (const u of orgActivas) {
+              if (u.parentId && ids.has(u.parentId) && !ids.has(u.unidadId)) {
+                ids.add(u.unidadId)
+                cambio = true
+              }
+            }
+          }
+          return ids
+        }
+
+        const dirs = unidadesSede.filter((u) => u.tipo === 'DIRECCION')
+        // Si no hay DIRECCION tipada, agrupa por raíz de cada unidad presente.
+        const direccionIds =
+          dirs.length > 0
+            ? dirs.map((d) => d.unidadId)
+            : [
+                ...new Set(
+                  unidadesSede
+                    .map((u) => raizDireccion(u.unidadId)?.unidadId)
+                    .filter((id): id is string => Boolean(id))
+                ),
+              ]
+
+        const resultado: DireccionConColas[] = []
+        for (const dirId of direccionIds) {
+          const dir = porId.get(dirId)
+          if (!dir) continue
+          const subarbol = bajoDireccion(dirId)
+          const serviciosDir = new Set(
+            servicios.filter((s) => s.activo && subarbol.has(s.unidadId)).map((s) => s.servicioId)
+          )
+          const colaIds = [
+            ...new Set(
+              disposicion
+                .filter((d) => d.activo && serviciosDir.has(d.servicioId) && colaPorId.has(d.colaId))
+                .map((d) => d.colaId)
+            ),
+          ]
+          resultado.push({
+            unidadId: dir.unidadId,
+            nombre: dir.nombre,
+            colaIds,
+            colas: colaIds.map((id) => colaPorId.get(id)!).filter(Boolean),
+          })
+        }
+        resultado.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+        setDirecciones(resultado)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Error al cargar direcciones')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sedeId])
+
+  return { direcciones, colas, loading, error }
+}
+
+/** Zona física de una sede: edificio + nivel, con las colas que se atienden ahí (doc 23 §9.3). */
+export interface ZonaSede {
+  /** `edificio|nivel`; cadena vacía = sede sin zonas (regionales: una sede ≈ una zona). */
+  clave: string
+  edificio?: string
+  nivel?: string
+  label: string
+  colaIds: string[]
+}
+
+/**
+ * Zonas de una sede derivadas de sus colas activas.
+ *
+ * Una TV se ubica por sede + edificio + nivel y anuncia **todas** las colas de esa zona
+ * (doc 23 §9.4): no se vincula a una cola. En sedes regionales las colas no traen zona,
+ * así que queda una sola zona con todas las colas de la sede.
+ */
+export function useZonasSede(sedeId: string): Estado & { zonas: ZonaSede[] } {
+  const { colas, loading, error } = useColasActivas(sedeId)
+
+  const zonas = useMemo(() => {
+    const porClave = new Map<string, ZonaSede>()
+    for (const cola of colas) {
+      const clave = cola.edificio || cola.nivel ? `${cola.edificio || ''}|${cola.nivel || ''}` : ''
+      const existente = porClave.get(clave)
+      if (existente) {
+        existente.colaIds.push(cola.colaId)
+        continue
+      }
+      porClave.set(clave, {
+        clave,
+        edificio: cola.edificio,
+        nivel: cola.nivel,
+        label:
+          cola.zonaLabel ||
+          (cola.edificio || cola.nivel
+            ? `Edificio ${cola.edificio || '—'} · Nivel ${cola.nivel || '—'}`
+            : 'Toda la sede'),
+        colaIds: [cola.colaId],
+      })
+    }
+    return [...porClave.values()].sort((a, b) => a.label.localeCompare(b.label, 'es'))
+  }, [colas])
+
+  return { zonas, loading, error }
+}
+
+/** Servicio ofrecido en una sede, ya resuelto a la cola que lo atiende (doc 23 §4). */
+export interface ServicioDisponible {
+  servicioId: string
+  nombre: string
+  descripcion?: string
+  cola: Cola
+}
+
+/**
+ * Oferta de la sede para el menú del kiosco: `sedeServicios` activos × catálogo de servicios,
+ * descartando los que apunten a una cola inactiva o inexistente.
+ */
+export function useOfertaSede(sedeId: string): Estado & { oferta: ServicioDisponible[]; colas: Cola[] } {
+  const [colas, setColas] = useState<Cola[]>([])
+  const [oferta, setOferta] = useState<ServicioDisponible[]>([])
+  const [loading, setLoading] = useState(Boolean(sedeId))
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!sedeId) {
+      setColas([])
+      setOferta([])
+      setLoading(false)
+      return
+    }
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    Promise.all([fetchColasBySede(sedeId), fetchSedeServicios(sedeId), fetchServicios()])
+      .then(([colasSede, disposicion, servicios]) => {
+        if (cancelled) return
+        const activas = colasSede.filter((c) => c.activo !== false)
+        setColas(activas)
+        const porId = new Map<string, Cola>(activas.map((c) => [c.colaId, c]))
+        const catalogo = new Map<string, Servicio>(servicios.map((s) => [s.servicioId, s]))
+        const disponibles: ServicioDisponible[] = []
+        for (const d of disposicion) {
+          if (!d.activo) continue
+          const cola = porId.get(d.colaId)
+          const servicio = catalogo.get(d.servicioId)
+          if (!cola || !servicio || !servicio.activo) continue
+          disponibles.push({
+            servicioId: servicio.servicioId,
+            nombre: servicio.nombre,
+            descripcion: servicio.descripcion,
+            cola,
+          })
+        }
+        disponibles.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+        setOferta(disponibles)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Error al cargar la oferta de la sede')
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sedeId])
+
+  return { oferta, colas, loading, error }
+}
+
+/**
+ * Recuerda la sede/cola elegida en el equipo mientras no haya vínculo de dispositivo
+ * (`DEVICE_GATE_ENABLED=false`), para no re-seleccionar en cada recarga del kiosco/TV.
+ */
+export function useSeleccionRecordada(clave: string, inicial = ''): [string, (v: string) => void] {
+  const storageKey = useMemo(() => `siac.presencial.${clave}`, [clave])
+  const [valor, setValor] = useState<string>(() => {
+    if (inicial) return inicial
+    try {
+      return window.localStorage.getItem(storageKey) || ''
+    } catch {
+      return ''
+    }
+  })
+
+  function guardar(next: string) {
+    setValor(next)
+    try {
+      window.localStorage.setItem(storageKey, next)
+    } catch {
+      // modo privado / storage lleno — no es crítico
+    }
+  }
+
+  return [valor, guardar]
+}

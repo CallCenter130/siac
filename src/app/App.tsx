@@ -1,37 +1,49 @@
 import { Route, Routes } from 'react-router-dom'
-import { RequireAuth } from '@/core'
+import { RequireAuth, useIdentity } from '@/core'
 import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
 import { HomePage } from '@/app/pages/HomePage'
+import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
+import { ConfirmProvider } from '@/modules/shared-ui'
 
 export default function App() {
-  return (
-    <Routes>
-      {/* Dispositivos: sin login de personal (gate por ?d= en preprod) */}
-      <Route path="kiosco" element={<KioscoPage />} />
-      <Route path="tv" element={<TvPage />} />
+  // Aplica identity/current (colores/tipografía) como variables CSS en toda la app,
+  // incluye rutas públicas (Kiosco/TV/Login) — ver src/core/cms/theme.ts.
+  useIdentity()
 
-      {/* Personal: nada visible hasta autenticar @mtps.gob.sv */}
-      <Route element={<StaffAuthGate />}>
-        <Route index element={<HomePage />} />
-        <Route
-          path="mantenimiento"
-          element={
-            <RequireAuth module="MANTENIMIENTO">
-              <MantenimientoPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="ventanilla"
-          element={
-            <RequireAuth module="VENTANILLA">
-              <VentanillaPage />
-            </RequireAuth>
-          }
-        />
-      </Route>
-    </Routes>
+  return (
+    <ConfirmProvider>
+      <Routes>
+        {/* Dispositivos: sin login de personal (gate por ?d= en preprod).
+            `kiosko` es alias: es la grafía natural en español y ya se tecleó por error. */}
+        <Route path="kiosco" element={<KioscoPage />} />
+        <Route path="kiosko" element={<KioscoPage />} />
+        <Route path="tv" element={<TvPage />} />
+
+        {/* Personal: nada visible hasta autenticar @mtps.gob.sv */}
+        <Route element={<StaffAuthGate />}>
+          <Route index element={<HomePage />} />
+          <Route
+            path="mantenimiento"
+            element={
+              <RequireAuth module="MANTENIMIENTO">
+                <MantenimientoPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="ventanilla"
+            element={
+              <RequireAuth module="VENTANILLA">
+                <VentanillaPage />
+              </RequireAuth>
+            }
+          />
+        </Route>
+
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </ConfirmProvider>
   )
 }

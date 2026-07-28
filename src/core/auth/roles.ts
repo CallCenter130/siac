@@ -20,7 +20,9 @@ export type SiacModuleId = 'MANTENIMIENTO' | 'VENTANILLA' | 'STT_PUBLIC'
 const WRITE_ROLES = new Set<string>(['ROOT', 'ADMIN', 'ADMIN_SEDE'])
 
 const MODULE_ROLES: Record<SiacModuleId, string[]> = {
-  MANTENIMIENTO: ['ROOT', 'ADMIN', 'ADMIN_SEDE'],
+  // AUDITOR y ADMIN_COMUNICACION ya tienen permisos de lectura/escritura puntuales
+  // en firestore.rules (identity/versions, auditLog); deben poder entrar al módulo.
+  MANTENIMIENTO: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'AUDITOR', 'ADMIN_COMUNICACION'],
   VENTANILLA: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   STT_PUBLIC: [], // TV / Kiosco — sin rol de usuario
 }

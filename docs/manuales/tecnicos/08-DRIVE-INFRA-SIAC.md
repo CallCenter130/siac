@@ -10,7 +10,7 @@
 
 Organizar el [Drive SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT) y los libros Sheet; sincronizar `TBL_CONFIGURACION` ↔ Script Properties.
 
-**Creación automatizada:** ejecutar en GAS `bootstrapSiacDriveInfrastructure()` (`gas/SetupDrive.js`). Ver `gas/README.md`.
+**Creación automatizada:** ejecutar en GAS `bootstrapSiacDriveInfrastructure()` (`gas/siac/SetupDrive.js`). Ver `gas/README.md`.
 
 ## 2. Subcarpetas a crear
 

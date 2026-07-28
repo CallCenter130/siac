@@ -1,6 +1,7 @@
 /**
  * SIAC — Config híbrida Script Properties ↔ Sheet (patrón SIGEP)
  * Proyecto GAS: 16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou
+ * Repo: gas/siac/Config.js
  *
  * Bootstrap recomendado (integridad):
  *   1. Copiar Config.js + SetupDrive.js + appsscript.json al proyecto GAS

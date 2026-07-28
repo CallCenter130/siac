@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -16,12 +17,24 @@ import type {
   OrgUnidad,
   Sede,
   SedeServicio,
+  SedeUnidad,
   Servicio,
 } from '@/types/siac'
-import { getSiacFirestore } from '@/core'
+import { getSiacFirestore, logAdminAction } from '@/core'
 
 function db(): Firestore {
   return getSiacFirestore()
+}
+
+function audit(
+  actorEmail: string | undefined,
+  accion: 'crear' | 'actualizar' | 'eliminar',
+  entidad: string,
+  entidadId: string,
+  detalle?: string
+): void {
+  if (!actorEmail) return
+  void logAdminAction({ actorEmail, modulo: 'catalogo', accion, entidad, entidadId, detalle })
 }
 
 export function sedeServicioDocId(sedeId: string, servicioId: string): string {
@@ -44,7 +57,7 @@ export async function fetchSedes(): Promise<Sede[]> {
   })
 }
 
-export async function upsertSede(sede: Sede): Promise<void> {
+export async function upsertSede(sede: Sede, actorEmail?: string): Promise<void> {
   await setDoc(
     doc(db(), 'sedes', sede.sedeId),
     {
@@ -53,6 +66,7 @@ export async function upsertSede(sede: Sede): Promise<void> {
     },
     { merge: true }
   )
+  audit(actorEmail, 'actualizar', 'sede', sede.sedeId, sede.nombre)
 }
 
 export async function fetchListasMeta(): Promise<ListasMeta | null> {
@@ -85,26 +99,226 @@ export async function fetchListasMaestras(): Promise<ListaMaestraDoc[]> {
   })
 }
 
+export function listaMaestraDocId(codCategoria: string, codLista: string): string {
+  return `${codCategoria.trim().toUpperCase()}_${codLista.trim().toUpperCase()}`
+}
+
+async function bumpListasMeta(publishedBy = 'siac-mant'): Promise<void> {
+  const metaRef = doc(db(), 'listasMeta', 'config')
+  const snap = await getDoc(metaRef)
+  const prev = snap.exists() ? Number(snap.data()?.version || 0) : 0
+  await setDoc(
+    metaRef,
+    {
+      version: prev + 1,
+      publishedAt: new Date().toISOString(),
+      publishedBy,
+    },
+    { merge: true }
+  )
+}
+
+export async function upsertListaMaestra(row: ListaMaestraDoc, actorEmail?: string): Promise<void> {
+  const codCategoria = row.codCategoria.trim().toUpperCase()
+  const codLista = row.codLista.trim().toUpperCase()
+  if (!codCategoria || !codLista) throw new Error('Categoría y código de lista son requeridos')
+  if (!row.lista.trim()) throw new Error('Nombre de lista requerido')
+  const id = listaMaestraDocId(codCategoria, codLista)
+  await setDoc(
+    doc(db(), 'listasMaestras', id),
+    {
+      codCategoria,
+      categoria: row.categoria.trim() || codCategoria,
+      codLista,
+      lista: row.lista.trim(),
+      descripcion: row.descripcion?.trim() || '',
+      valorExtra: row.valorExtra?.trim() || '',
+      orden: Number.isFinite(row.orden) ? row.orden : 0,
+      activo: row.activo !== false,
+      sedeId: row.sedeId?.trim() || '',
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  )
+  await bumpListasMeta()
+  audit(actorEmail, 'actualizar', 'listaMaestra', id, row.lista)
+}
+
+export async function deleteListaMaestra(
+  codCategoria: string,
+  codLista: string,
+  actorEmail?: string
+): Promise<void> {
+  const id = listaMaestraDocId(codCategoria, codLista)
+  await deleteDoc(doc(db(), 'listasMaestras', id))
+  await bumpListasMeta()
+  audit(actorEmail, 'eliminar', 'listaMaestra', id)
+}
+
+function mapOrgUnidad(id: string, data: Record<string, unknown>): OrgUnidad {
+  const tipoRaw = String(data.tipo || 'DIRECCION')
+  const tipo: OrgUnidad['tipo'] =
+    tipoRaw === 'JEFATURA' ? 'JEFATURA' : tipoRaw === 'DEPARTAMENTO' ? 'DEPARTAMENTO' : 'DIRECCION'
+  const opt = (k: string) => (data[k] ? String(data[k]) : undefined)
+  return {
+    unidadId: String(data.unidadId || id),
+    tipo,
+    parentId: data.parentId ? String(data.parentId) : null,
+    nombre: String(data.nombre || id),
+    activo: data.activo !== false,
+    telefonoOficina: opt('telefonoOficina'),
+    correoOficina: opt('correoOficina'),
+    encargadoNombre: opt('encargadoNombre'),
+    encargadoTelefono: opt('encargadoTelefono'),
+    encargadoCorreo: opt('encargadoCorreo'),
+    enlaceNombre: opt('enlaceNombre'),
+    enlaceTelefono: opt('enlaceTelefono'),
+    enlaceCorreo: opt('enlaceCorreo'),
+  }
+}
+
 export async function fetchOrgUnidades(): Promise<OrgUnidad[]> {
   const snap = await getDocs(collection(db(), 'orgUnidades'))
+  return snap.docs.map((d) => mapOrgUnidad(d.id, d.data() as Record<string, unknown>))
+}
+
+export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promise<void> {
+  if (u.tipo === 'DIRECCION' && u.parentId) {
+    throw new Error('Una DIRECCIÓN no puede tener padre')
+  }
+  if (u.tipo !== 'DIRECCION' && !u.parentId) {
+    throw new Error('DEPARTAMENTO y JEFATURA requieren unidad padre')
+  }
+  if (u.parentId) {
+    const parentSnap = await getDoc(doc(db(), 'orgUnidades', u.parentId))
+    if (!parentSnap.exists()) {
+      throw new Error('La unidad padre no existe — elige otra en Vinculación')
+    }
+    const parent = mapOrgUnidad(parentSnap.id, parentSnap.data() as Record<string, unknown>)
+    if (u.tipo === 'DEPARTAMENTO' && parent.tipo !== 'DIRECCION') {
+      throw new Error('Un DEPARTAMENTO solo puede pertenecer a una DIRECCIÓN')
+    }
+    if (u.tipo === 'JEFATURA' && parent.tipo !== 'DIRECCION' && parent.tipo !== 'DEPARTAMENTO') {
+      throw new Error('Una JEFATURA solo puede pertenecer a DIRECCIÓN o DEPARTAMENTO')
+    }
+  }
+  await setDoc(
+    doc(db(), 'orgUnidades', u.unidadId),
+    {
+      unidadId: u.unidadId,
+      tipo: u.tipo,
+      parentId: u.parentId,
+      nombre: u.nombre,
+      activo: u.activo !== false,
+      telefonoOficina: u.telefonoOficina || '',
+      correoOficina: u.correoOficina || '',
+      encargadoNombre: u.encargadoNombre || '',
+      encargadoTelefono: u.encargadoTelefono || '',
+      encargadoCorreo: u.encargadoCorreo || '',
+      enlaceNombre: u.enlaceNombre || '',
+      enlaceTelefono: u.enlaceTelefono || '',
+      enlaceCorreo: u.enlaceCorreo || '',
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  )
+  audit(actorEmail, 'actualizar', 'orgUnidad', u.unidadId, u.nombre)
+}
+
+/**
+ * Elimina una unidad orgánica.
+ * Bloquea si tiene hijos. Cascada: servicios de la unidad + sus sedeServicios + sedeUnidades.
+ */
+export async function deleteOrgUnidad(
+  unidadId: string,
+  allUnidades: OrgUnidad[],
+  allServicios: Servicio[],
+  actorEmail?: string
+): Promise<void> {
+  const id = unidadId.trim()
+  if (!id) throw new Error('unidadId requerido')
+
+  const hijos = allUnidades.filter((u) => u.parentId === id)
+  if (hijos.length) {
+    throw new Error(
+      `No se puede eliminar: tiene ${hijos.length} unidad(es) hija(s). Elimine o mueva primero los departamentos/jefaturas.`
+    )
+  }
+
+  const srvs = allServicios.filter((s) => s.unidadId === id)
+  for (const s of srvs) {
+    await deleteServicioCascade(s.servicioId, actorEmail)
+  }
+
+  const suSnap = await getDocs(query(collection(db(), 'sedeUnidades'), where('unidadId', '==', id)))
+  for (const d of suSnap.docs) {
+    await deleteDoc(d.ref)
+    audit(actorEmail, 'eliminar', 'sedeUnidad', d.id)
+  }
+
+  await deleteDoc(doc(db(), 'orgUnidades', id))
+  audit(actorEmail, 'eliminar', 'orgUnidad', id)
+}
+
+/** Borra servicio y todos los vínculos sedeServicios de ese servicio. */
+export async function deleteServicioCascade(servicioId: string, actorEmail?: string): Promise<void> {
+  const id = servicioId.trim()
+  if (!id) throw new Error('servicioId requerido')
+  const ssSnap = await getDocs(query(collection(db(), 'sedeServicios'), where('servicioId', '==', id)))
+  for (const d of ssSnap.docs) {
+    await deleteDoc(d.ref)
+    audit(actorEmail, 'eliminar', 'sedeServicio', d.id)
+  }
+  await deleteDoc(doc(db(), 'servicios', id))
+  audit(actorEmail, 'eliminar', 'servicio', id)
+}
+
+export function sedeUnidadDocId(sedeId: string, unidadId: string): string {
+  return `${sedeId}_${unidadId}`
+}
+
+export async function fetchSedeUnidades(sedeId: string): Promise<SedeUnidad[]> {
+  if (!sedeId.trim()) return []
+  const q = query(collection(db(), 'sedeUnidades'), where('sedeId', '==', sedeId))
+  const snap = await getDocs(q)
   return snap.docs.map((d) => {
     const data = d.data()
     return {
-      unidadId: String(data.unidadId || d.id),
-      tipo: data.tipo === 'JEFATURA' ? 'JEFATURA' : 'DIRECCION',
-      parentId: data.parentId ? String(data.parentId) : null,
-      nombre: String(data.nombre || d.id),
-      activo: Boolean(data.activo),
-    } satisfies OrgUnidad
+      sedeId: String(data.sedeId || ''),
+      unidadId: String(data.unidadId || ''),
+      activo: data.activo !== false,
+    } satisfies SedeUnidad
   })
 }
 
-export async function upsertOrgUnidad(u: OrgUnidad): Promise<void> {
+export async function upsertSedeUnidad(su: SedeUnidad, actorEmail?: string): Promise<void> {
+  if (!su.sedeId.trim() || !su.unidadId.trim()) {
+    throw new Error('sedeId y unidadId requeridos')
+  }
+  const id = sedeUnidadDocId(su.sedeId, su.unidadId)
   await setDoc(
-    doc(db(), 'orgUnidades', u.unidadId),
-    { ...u, updatedAt: new Date().toISOString() },
+    doc(db(), 'sedeUnidades', id),
+    {
+      id,
+      sedeId: su.sedeId,
+      unidadId: su.unidadId,
+      activo: su.activo !== false,
+      updatedAt: new Date().toISOString(),
+    },
     { merge: true }
   )
+  audit(actorEmail, 'actualizar', 'sedeUnidad', id)
+}
+
+export async function deleteSedeUnidad(
+  sedeId: string,
+  unidadId: string,
+  actorEmail?: string
+): Promise<void> {
+  if (!sedeId.trim() || !unidadId.trim()) throw new Error('sedeId y unidadId requeridos')
+  const id = sedeUnidadDocId(sedeId, unidadId)
+  await deleteDoc(doc(db(), 'sedeUnidades', id))
+  audit(actorEmail, 'eliminar', 'sedeUnidad', id)
 }
 
 export async function fetchServicios(): Promise<Servicio[]> {
@@ -121,12 +335,20 @@ export async function fetchServicios(): Promise<Servicio[]> {
   })
 }
 
-export async function upsertServicio(s: Servicio): Promise<void> {
+export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<void> {
   await setDoc(
     doc(db(), 'servicios', s.servicioId),
-    { ...s, updatedAt: new Date().toISOString() },
+    {
+      servicioId: s.servicioId,
+      unidadId: s.unidadId,
+      nombre: s.nombre,
+      descripcion: (s.descripcion || '').trim(),
+      activo: s.activo !== false,
+      updatedAt: new Date().toISOString(),
+    },
     { merge: true }
   )
+  audit(actorEmail, 'actualizar', 'servicio', s.servicioId, s.nombre)
 }
 
 export async function fetchColasBySede(sedeId: string): Promise<Cola[]> {
@@ -141,17 +363,43 @@ export async function fetchColasBySede(sedeId: string): Promise<Cola[]> {
       nombre: String(data.nombre || d.id),
       prefijoTicket: String(data.prefijoTicket || data.codigo || ''),
       modoAtencion: data.modoAtencion || 'VENTANILLA',
-      activo: Boolean(data.activo),
+      activo: data.activo !== false,
+      edificio: data.edificio ? String(data.edificio) : undefined,
+      nivel: data.nivel ? String(data.nivel) : undefined,
+      zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
+      tvAnuncioDeviceId: data.tvAnuncioDeviceId ? String(data.tvAnuncioDeviceId) : undefined,
     } satisfies Cola
   })
 }
 
-export async function upsertCola(c: Cola): Promise<void> {
+export async function upsertCola(c: Cola, actorEmail?: string): Promise<void> {
+  // Firestore rechaza `undefined`; zona es opcional → string vacío si no hay.
   await setDoc(
     doc(db(), 'colas', c.colaId),
-    { ...c, updatedAt: new Date().toISOString() },
+    {
+      colaId: c.colaId,
+      sedeId: c.sedeId,
+      codigo: c.codigo,
+      nombre: c.nombre,
+      prefijoTicket: c.prefijoTicket || c.codigo,
+      modoAtencion: c.modoAtencion || 'VENTANILLA',
+      activo: c.activo !== false,
+      edificio: (c.edificio || '').trim(),
+      nivel: (c.nivel || '').trim(),
+      zonaLabel: (c.zonaLabel || '').trim(),
+      tvAnuncioDeviceId: (c.tvAnuncioDeviceId || '').trim(),
+      updatedAt: new Date().toISOString(),
+    },
     { merge: true }
   )
+  audit(actorEmail, 'actualizar', 'cola', c.colaId, c.nombre)
+}
+
+export async function deleteCola(colaId: string, actorEmail?: string): Promise<void> {
+  const id = colaId.trim()
+  if (!id) throw new Error('colaId requerido')
+  await deleteDoc(doc(db(), 'colas', id))
+  audit(actorEmail, 'eliminar', 'cola', id)
 }
 
 export async function fetchSedeServicios(sedeId: string): Promise<SedeServicio[]> {
@@ -168,11 +416,120 @@ export async function fetchSedeServicios(sedeId: string): Promise<SedeServicio[]
   })
 }
 
-export async function upsertSedeServicio(ss: SedeServicio): Promise<void> {
+export async function upsertSedeServicio(ss: SedeServicio, actorEmail?: string): Promise<void> {
   const id = sedeServicioDocId(ss.sedeId, ss.servicioId)
   await setDoc(
     doc(db(), 'sedeServicios', id),
     { ...ss, id, updatedAt: new Date().toISOString() },
     { merge: true }
   )
+  audit(actorEmail, 'actualizar', 'sedeServicio', id)
+}
+
+export async function deleteSedeServicio(
+  sedeId: string,
+  servicioId: string,
+  actorEmail?: string
+): Promise<void> {
+  if (!sedeId.trim() || !servicioId.trim()) throw new Error('sedeId y servicioId requeridos')
+  const id = sedeServicioDocId(sedeId, servicioId)
+  await deleteDoc(doc(db(), 'sedeServicios', id))
+  audit(actorEmail, 'eliminar', 'sedeServicio', id)
+}
+
+/**
+ * Crea (idempotente) la ruta org + cola de registro ATUS para una sede (doc 28).
+ * No requiere service account: escribe con la sesión admin del navegador.
+ *
+ * Dir. Administrativa → Jefatura Atención al Usuario → Cola «Registro de Usuario»
+ */
+export async function asegurarColaRegistroUsuario(
+  sedeId = 'SS-CENTRAL',
+  actorEmail?: string
+): Promise<{ colaId: string; servicioId: string; pasos: string[] }> {
+  const sede = sedeId.trim() || 'SS-CENTRAL'
+  const pasos: string[] = []
+  const DIR = 'DIR-ADMIN'
+  const JEF = 'JEF-ATU'
+  const SRV = 'SRV-REG-USUARIO'
+  const COLA = sede === 'SS-CENTRAL' ? 'COLA-SS-REG' : `COLA-${sede}-REG`
+  const PUESTO = sede === 'SS-CENTRAL' ? 'PUESTO-SS-REG1' : `PUESTO-${sede}-REG1`
+
+  await upsertOrgUnidad(
+    {
+      unidadId: DIR,
+      tipo: 'DIRECCION',
+      parentId: null,
+      nombre: 'Dirección Administrativa',
+      activo: true,
+    },
+    actorEmail
+  )
+  pasos.push('Dirección Administrativa')
+
+  await upsertOrgUnidad(
+    {
+      unidadId: JEF,
+      tipo: 'JEFATURA',
+      parentId: DIR,
+      nombre: 'Jefatura Atención al Usuario',
+      activo: true,
+    },
+    actorEmail
+  )
+  pasos.push('Jefatura Atención al Usuario')
+
+  await upsertSedeUnidad({ sedeId: sede, unidadId: DIR, activo: true }, actorEmail)
+  await upsertSedeUnidad({ sedeId: sede, unidadId: JEF, activo: true }, actorEmail)
+  pasos.push(`Unidades habilitadas en ${sede}`)
+
+  await upsertServicio(
+    {
+      servicioId: SRV,
+      unidadId: JEF,
+      nombre: 'Registro de Usuario',
+      descripcion: 'Alta en ATUS — Atención al Usuario (doc 28)',
+      activo: true,
+    },
+    actorEmail
+  )
+  pasos.push('Servicio Registro de Usuario')
+
+  await upsertCola(
+    {
+      colaId: COLA,
+      sedeId: sede,
+      codigo: 'R',
+      nombre: 'Registro de Usuario',
+      prefijoTicket: 'R',
+      modoAtencion: 'VENTANILLA',
+      zonaLabel: 'Atención al Usuario — Registro',
+      activo: true,
+    },
+    actorEmail
+  )
+  pasos.push(`Cola ${COLA}`)
+
+  await upsertSedeServicio(
+    { sedeId: sede, servicioId: SRV, colaId: COLA, activo: true },
+    actorEmail
+  )
+  pasos.push('Disposición sede → cola')
+
+  await setDoc(
+    doc(db(), 'puestos', PUESTO),
+    {
+      puestoId: PUESTO,
+      sedeId: sede,
+      colaId: COLA,
+      etiqueta: 'Registro de Usuario',
+      activo: true,
+      updatedAt: new Date().toISOString(),
+    },
+    { merge: true }
+  )
+  audit(actorEmail, 'actualizar', 'puesto', PUESTO, 'Registro de Usuario')
+  pasos.push('Puesto Registro de Usuario')
+
+  return { colaId: COLA, servicioId: SRV, pasos }
 }

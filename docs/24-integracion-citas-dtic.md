@@ -281,4 +281,4 @@ No hay colección `citas` caliente en F0.
 - [18-infraestructura-siac.md](18-infraestructura-siac.md)  
 - [12-firestore-lecturas-minimo-cero.md](12-firestore-lecturas-minimo-cero.md)  
 - Plantilla: `infra/drive-templates/SIAC_CITAS_DIA.csv`  
-- GAS: `gas/CitasLookup.js`
+- GAS: `gas/siac/CitasLookup.js`

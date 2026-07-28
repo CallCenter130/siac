@@ -29,7 +29,7 @@ Alineado a “Central + 13” (14 puntos) y a la práctica MTPS (central SS + of
 
 | `sedeId` | Tipo | Nombre sugerido | Notas |
 |----------|------|-----------------|-------|
-| `SS-CENTRAL` | CENTRAL | Sede Central — San Salvador | Entrada principal / kiosco HQ |
+| `SS-CENTRAL` | CENTRAL | Sede Central — San Salvador | Campus: varios edificios/niveles (§9); no fragmentar sedeId |
 | `AHU-DEP` | DEPARTAMENTAL | Oficina Departamental Ahuachapán | |
 | `SA-REG` | REGIONAL | Oficina Regional Occidente — Santa Ana | Hub regional (también cubre depto Santa Ana) |
 | `SON-DEP` | DEPARTAMENTAL | Oficina Departamental Sonsonate | |
@@ -54,10 +54,15 @@ Si más adelante Central y una “SS-DEP” deben separarse (mismo edificio, dis
 
 ```text
 Dirección
-  └── Jefatura (0..n)
-        └── Servicio (1..n)
-  └── Servicio “directo” (sin jefatura)  ← permitido
+  └── Departamento (0..n)     ← tipo DEPARTAMENTO (F0.5e)
+        └── Jefatura (0..n)
+              └── Servicio (1..n)
+  └── Jefatura (sin depto)    ← permitido
+  └── Servicio “directo”      ← permitido (unidadId = DIRECCION)
 ```
+
+Contactos opcionales en `orgUnidades`: `telefonoOficina`, `correoOficina`, encargado*, enlace*.
+Baja = `activo: false` (desactivar unidad también desactiva sus servicios en Mant.).
 
 Por **sede**:
 
@@ -73,7 +78,7 @@ sede
 | Colección | Rol |
 |-----------|-----|
 | `sedes/{sedeId}` | Catálogo + `tipo` |
-| `orgUnidades/{unidadId}` | DIRECCION \| JEFATURA + `parentId` |
+| `orgUnidades/{unidadId}` | DIRECCION \| DEPARTAMENTO \| JEFATURA + `parentId` + contactos opcionales |
 | `servicios/{servicioId}` | Catálogo nacional + `unidadId` |
 | `sedeUnidades/{sedeId}_{unidadId}` | Qué unidades existen en la sede |
 | `sedeServicios/{sedeId}_{servicioId}` | Oferta + **`colaId`** (disposición) |
@@ -213,21 +218,126 @@ Disposición sede (servicio→cola) **sí o sí** en estructura tipada (`sedeSer
 
 ---
 
-## 9. Flujo ciudadano (referencia)
+## 9. Sede Central SS — campus (edificio / nivel)
+
+**Decisión 2026-07-27.** En San Salvador Central la atención **no** es un solo salón: se atiende por **dirección orgánica**, por **edificio** (p. ej. 2 / 3 / 4) y por **nivel** (p. ej. 1 / 2).  
+`SS-CENTRAL` sigue siendo **una** sede administrativa (no se fragmenta en N “sedes” por piso).
 
 ```text
-Entrada sede (Central / Reg / Dep)
-  → Kiosco: DUI (lector PDF417 o digitación)
-  → Datos + menú servicios habilitados en ESA sede
-  → Turno: correlativo de la COLA dispuesta
-  → Sala de espera + TV (colaState)
-  → Anuncio → puesto / colaborador integral
-  → Cierre (+ encuesta más adelante)
+SS-CENTRAL (sede)
+  └── zona física = edificio + nivel (+ etiqueta legible)
+        └── cola(s)          ← correlativo, ventanilla, TV de sala
+              └── servicios  ← sedeServicios (disposición)
+                    └── unidad orgánica (Dir / Depto / Jef)
+```
+
+### 9.1 Flujo principal — toma en entrada + traslado
+
+Patrón operativo preferente (campus):
+
+```text
+Entrada principal (kiosco campus)
+  → Ciudadano elige servicio (oferta de toda la sede Central)
+  → Sistema resuelve cola vía sedeServicios
+  → Ticket imprime: número (prefijo cola) + edificio + nivel
+       (+ dirección/unidad legible si ayuda)
+  → Ciudadano se traslada al edificio/nivel indicado
+  → Verifica en TV / lista de espera de ESA zona
+  → Espera o se mueve al puesto donde le atienden
+  → Anuncio → atención
+```
+
+| Pieza | Comportamiento |
+|-------|----------------|
+| **Kiosco entrada** | Alcance `SEDE`: lista = todos los `sedeServicios` activos de `SS-CENTRAL` |
+| **Ticket** | Obligatorio mostrar **dónde ir** (`edificio`, `nivel`, `zonaLabel`) además del correlativo |
+| **TV / sala** | Solo turnos de la **zona** (o de la cola de esa sala), no de todo el campus |
+| **Ventanilla** | Atiende colas de su zona (+ alcance del agente) |
+| **Turno FS** | `sedeId` + `colaId` + `servicioId` + snapshot de zona al emitir |
+
+La zona **no** redefine el correlativo: el número sigue siendo **por cola**; edificio/nivel son **guía de traslado**.
+
+### 9.2 Flujo opcional — kiosco en edificio/nivel
+
+Alta gerencia puede pedir **toma-turno adicional** en un edificio/nivel:
+
+| Alcance dispositivo | Menú kiosco | Uso típico |
+|---------------------|-------------|------------|
+| `SEDE` (campus) | Toda la oferta Central | Entrada principal |
+| `ZONA` | Solo servicios cuyas colas tienen ese edificio+nivel | Punto en edificio |
+| `COLA` | Servicios de una o más colas (`colaIds[]`) | Sala muy acotada |
+
+Mismo motor de turnos; cambia solo el **filtro del menú** del dispositivo.
+
+### 9.3 Campos de zona (colas y dispositivos)
+
+En `colas` y `devices` (sobre todo Central; opcionales en regionales):
+
+| Campo | Ejemplo | Notas |
+|-------|---------|--------|
+| `edificio` | `"2"` | En colas de Central con sala física |
+| `nivel` | `"1"` | Idem |
+| `zonaLabel` | `"Edificio 2 · Nivel 1"` | Texto ticket / TV |
+| `alcanceKiosco` | `SEDE` \| `ZONA` \| `COLA` | Solo dispositivos tipo KIOSCO |
+| `colaIds[]` | `["COLA-A", …]` | Solo kiosco `COLA`: menú = unión de servicios de esas colas |
+| `colaId` | (legacy) | No usar en TV nuevas; anuncio = zona o `tvAnuncioDeviceId` |
+
+Regionales: zona vacía; una sede ≈ una zona.
+
+### 9.4 Anuncio TV: ¿hay TV en edificio/nivel?
+
+**Regla 2026-07-27 (ajustada).** Al configurar una cola con zona:
+
+1. El sistema **pregunta**: ¿existe TV en ese edificio y nivel?  
+2. **Sí** → se asigna/elige la TV de la zona → el anuncio sale **en el lugar**.  
+3. **No** → el anuncio sale en la **TV de respaldo** elegida en la cola (`tvAnuncioDeviceId`).
+
+La TV **no** se “asigna a una cola” en Dispositivos: se ubica por sede + edificio + nivel. El vínculo de anuncio vive en **Colas**.
+
+Resolución en runtime (`resolveTvsAnuncio`):
+
+```text
+1. TVs activas con misma sede + edificio + nivel que la cola
+2. Si no → cola.tvAnuncioDeviceId (TV de respaldo elegida en Mant. Colas)
+3. Si no → legacy: TVs con colaId/colaIds que incluyan esa cola
+```
+
+El ticket **siempre** puede mostrar edificio/nivel (guía de traslado) aunque el anuncio sea en otra TV de respaldo.
+
+### 9.5 Qué no hacer
+
+- No crear `sedeId` por piso (`SS-CENTRAL-E2-N1`, …).  
+- No mezclar en una TV de sala los turnos de **todo** Central.  
+- No omitir edificio/nivel en el ticket del kiosco campus.  
+- No dejar cola de Central con zona sin responder la pregunta de TV (lugar vs vinculada).
+
+---
+
+## 10. Flujo ciudadano (referencia)
+
+**Regional / departamental (simple):**
+
+```text
+Entrada sede
+  → Kiosco (oferta de ESA sede)
+  → Turno: correlativo de la COLA
+  → Sala + TV de la sede
+  → Anuncio → puesto
+```
+
+**Central (campus) — ver §9:**
+
+```text
+Entrada principal (o kiosco de zona)
+  → Servicio → cola + zona (edificio/nivel)
+  → Ticket con guía de traslado
+  → Ciudadano se traslada
+  → TV/espera de la zona → atención
 ```
 
 ---
 
-## 10. Checklist cierre F0.2 (código)
+## 11. Checklist cierre F0.2 (código)
 
 - [x] `src/types/siac.ts` con tipos de esta doc  
 - [x] `firestore.rules` mínimas por colección  
@@ -236,13 +346,14 @@ Entrada sede (Central / Reg / Dep)
 - [ ] Deploy rules/indexes a `mtpssv` / DB `siac` (push o `firebase deploy --only firestore`)  
 - [ ] Ejecutar seed con SA en el entorno local/CI  
 - [x] Actualizar `TRACKING-F0.md`  
-- [x] No implementar aún motor turnos ni dashboard live
+- [x] No implementar aún motor turnos ni dashboard live  
+- [ ] UI Mant. + seed: `edificio` / `nivel` / `zonaLabel` / `alcanceKiosco` (F0.5 / F05)
 
 ---
 
-## 11. Relacionado
+## 12. Relacionado
 
 - Plan: [13-plan-de-trabajo.md](13-plan-de-trabajo.md) F0.2 / F05  
 - Listas: [15-listas-maestras-y-aclaracion-hardware.md](15-listas-maestras-y-aclaracion-hardware.md)  
 - Lecturas: [12-firestore-lecturas-minimo-cero.md](12-firestore-lecturas-minimo-cero.md)  
-- Mant.: [04-modulo-mantenimiento.md](04-modulo-mantenimiento.md)
+- Mant.: [04-modulo-mantenimiento.md](04-modulo-mantenimiento.md) (R7 sede central multi-área)

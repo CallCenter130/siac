@@ -1,38 +1,62 @@
-# GAS SIAC — Bootstrap Drive + Firestore sync
+# GAS — SIAC + puente ATUS
 
-## Archivos
+`clasp` usa `"rootDir": "gas"` (ver `.clasp.json` en la raíz de TomaTurno).  
+`appsscript.json` queda en esta carpeta; el código vive en subcarpetas.
+
+```text
+gas/
+  appsscript.json          ← scopes del proyecto SIAC (scriptId 16xTf…)
+  siac/                    ← núcleo SIAC (Drive, listas, citas, turnos BQ)
+  atus/                    ← puente Sheet ATUS → Firestore espejo (mismo deploy SIAC)
+  README.md
+```
+
+**Importante:** esto **no** es el proyecto Apps Script “ATUS Sistema”.  
+El Web App ATUS (dominio) está en el repo hermano [`../atus/`](../../atus/).  
+`gas/atus/` solo contiene el **job SIAC** que lee el Sheet ATUS y escribe `atusEspejo` en Firestore `siac`.
+
+## Carpetas
+
+| Carpeta | Deploy | Contenido |
+|---------|--------|-----------|
+| [`siac/`](siac/) | `clasp push` → proyecto **SIAC** | Config, Drive, Firestore client, listas, citas, export turnos, menú |
+| [`atus/`](atus/) | mismo `clasp push` | `SyncEspejoAtus.js` — espejo KEY_ATUS |
+
+## Push
+
+Desde la raíz `TomaTurno/`:
+
+```bash
+clasp.cmd push --force
+```
+
+En el editor GAS verás las carpetas `siac` y `atus`.
+
+## Archivos SIAC (`siac/`)
 
 | Archivo | Rol |
 |---------|-----|
 | `Config.js` | `getProp`, `syncConfigFromSheet`, `saveConfigProperty`, `logAction` |
-| `SetupDrive.js` | **Crea** carpetas + Spreadsheets + semillas (F0.0) |
-| `Firestore.js` | Cliente REST Firestore DB `siac` (SA o OAuth) |
-| `ListasSync.js` | **`publicarListasMaestras`** Sheet → FS (F0.4) |
-| `CitasLookup.js` | Lookup citas DTIC en Sheet diario — doc 24 |
+| `SetupDrive.js` | Crea carpetas + Spreadsheets + semillas (F0.0) |
+| `Firestore.js` | Cliente REST Firestore DB `siac` |
+| `ListasSync.js` | `publicarListasMaestras` Sheet → FS (F0.4) |
+| `CitasLookup.js` | Lookup citas DTIC — doc 24 |
+| `ExportTurnosBq.js` | Turnos del día → CSV `07_EXPORT_BQ` |
 | `Menu.js` | Menú **SIAC** en Spreadsheet |
-| `appsscript.json` | Scopes Drive, Sheets, Datastore, UrlFetch |
 
-## Cómo ejecutar bootstrap (una vez)
+## Archivos puente ATUS (`atus/`)
 
-1. Desde la **raíz** `TomaTurno/` (`.clasp.json` → `"rootDir": "gas"`):
-   ```bash
-   clasp.cmd push --force
-   ```
-2. Editor GAS: autorizar permisos.
-3. **`bootstrapSiacDriveInfrastructure`** → `"success": true`.
-4. **`reportSiacDriveIds`** → IDs en log / `docs/TRACKING-F0.md`.
+| Archivo | Rol |
+|---------|-----|
+| `SyncEspejoAtus.js` | Sheet `dba_DATOS_USUARIO` → `atusEspejo/{KEY_ATUS}` + trigger 03:00 |
 
-## Publicar listas (F0.4)
+Requisitos: `FIREBASE_SA_JSON` (igual que listas), Sheet ATUS compartido con el ejecutor.  
+Detalle: [`atus/README.md`](atus/README.md).
 
-Ver **[docs/26-publicar-listas-f04.md](../docs/26-publicar-listas-f04.md)**.
+## Bootstrap / listas / BQ
 
-Resumen: propiedad script `FIREBASE_SA_JSON` = JSON de la SA → ejecutar **`publicarListasMaestras`**.
-
-## Qué crea el bootstrap
-
-Bajo Drive `1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT`:
-
-- Carpetas `01_CONFIG` … `08_BACKUP`
-- `SIAC_CONFIG`, `SIAC_LISTAS_MAESTRAS`, `SIAC_LOGS`, HIST_*
-
-Idempotente: re-ejecutar no duplica por nombre.
+1. `clasp.cmd push --force`
+2. Autorizar → `bootstrapSiacDriveInfrastructure` → `reportSiacDriveIds`
+3. Listas: [docs/26-publicar-listas-f04.md](../docs/26-publicar-listas-f04.md)
+4. BI: [infra/bigquery/README.md](../infra/bigquery/README.md)
+5. Espejo kiosko: menú **Sincronizar espejo ATUS → Firestore** → `VITE_ATUS_ESPEJO_ENABLED=S`

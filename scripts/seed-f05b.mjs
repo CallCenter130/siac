@@ -81,6 +81,23 @@ async function main() {
     n++
   }
 
+  // Legacy F0.5b: "Depto DSHO" se sembraba como JEFATURA (JEF-DSHO). Migrar a DEPARTAMENTO.
+  const legacy = await db.collection('orgUnidades').doc('JEF-DSHO').get()
+  if (legacy.exists) {
+    batch.set(
+      db.collection('orgUnidades').doc('JEF-DSHO'),
+      { activo: false, migratedTo: 'DEP-DSHO', updatedAt: now, seedVersion: 'F0.5e-depto' },
+      { merge: true }
+    )
+    n++
+    batch.set(
+      db.collection('sedeUnidades').doc('SS-CENTRAL_JEF-DSHO'),
+      { activo: false, migratedTo: 'SS-CENTRAL_DEP-DSHO', updatedAt: now },
+      { merge: true }
+    )
+    n++
+  }
+
   await batch.commit()
   console.log(`OK — seed F0.5b DB "${DB_ID}" (${n} docs, piloto SS-CENTRAL / DGPS).`)
 }

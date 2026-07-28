@@ -8,24 +8,38 @@
       "activo": true
     },
     {
-      "unidadId": "JEF-DSHO",
-      "tipo": "JEFATURA",
+      "unidadId": "DEP-DSHO",
+      "tipo": "DEPARTAMENTO",
       "parentId": "DIR-DGPS",
       "nombre": "Depto. de Seguridad e Higiene Ocupacional",
+      "activo": true
+    },
+    {
+      "unidadId": "DIR-ADMIN",
+      "tipo": "DIRECCION",
+      "parentId": null,
+      "nombre": "Dirección Administrativa",
+      "activo": true
+    },
+    {
+      "unidadId": "JEF-ATU",
+      "tipo": "JEFATURA",
+      "parentId": "DIR-ADMIN",
+      "nombre": "Jefatura Atención al Usuario",
       "activo": true
     }
   ],
   "servicios": [
     {
       "servicioId": "SRV-CSSO-DOCS",
-      "unidadId": "JEF-DSHO",
+      "unidadId": "DEP-DSHO",
       "nombre": "Recepción de documentos para conformación CSSO",
       "descripcion": "Piloto F0.5b — texto alineado a citas DTIC",
       "activo": true
     },
     {
       "servicioId": "SRV-CSSO-CONST",
-      "unidadId": "JEF-DSHO",
+      "unidadId": "DEP-DSHO",
       "nombre": "Constancia de capacitación CSSO",
       "descripcion": "Piloto",
       "activo": true
@@ -35,6 +49,13 @@
       "unidadId": "DIR-DGPS",
       "nombre": "Orientación general Previsión Social",
       "descripcion": "Servicio directo de dirección (sin jefatura)",
+      "activo": true
+    },
+    {
+      "servicioId": "SRV-REG-USUARIO",
+      "unidadId": "JEF-ATU",
+      "nombre": "Registro de Usuario",
+      "descripcion": "Alta en ATUS — Dirección Administrativa / Atención al Usuario (doc 28)",
       "activo": true
     }
   ],
@@ -56,11 +77,23 @@
       "prefijoTicket": "B",
       "modoAtencion": "MIXTO",
       "activo": true
+    },
+    {
+      "colaId": "COLA-SS-REG",
+      "sedeId": "SS-CENTRAL",
+      "codigo": "R",
+      "nombre": "Registro de Usuario",
+      "prefijoTicket": "R",
+      "modoAtencion": "VENTANILLA",
+      "zonaLabel": "Atención al Usuario — Registro",
+      "activo": true
     }
   ],
   "sedeUnidades": [
     { "id": "SS-CENTRAL_DIR-DGPS", "sedeId": "SS-CENTRAL", "unidadId": "DIR-DGPS", "activo": true },
-    { "id": "SS-CENTRAL_JEF-DSHO", "sedeId": "SS-CENTRAL", "unidadId": "JEF-DSHO", "activo": true }
+    { "id": "SS-CENTRAL_DEP-DSHO", "sedeId": "SS-CENTRAL", "unidadId": "DEP-DSHO", "activo": true },
+    { "id": "SS-CENTRAL_DIR-ADMIN", "sedeId": "SS-CENTRAL", "unidadId": "DIR-ADMIN", "activo": true },
+    { "id": "SS-CENTRAL_JEF-ATU", "sedeId": "SS-CENTRAL", "unidadId": "JEF-ATU", "activo": true }
   ],
   "sedeServicios": [
     {
@@ -83,6 +116,13 @@
       "servicioId": "SRV-DGPS-ORI",
       "colaId": "COLA-SS-B",
       "activo": true
+    },
+    {
+      "id": "SS-CENTRAL_SRV-REG-USUARIO",
+      "sedeId": "SS-CENTRAL",
+      "servicioId": "SRV-REG-USUARIO",
+      "colaId": "COLA-SS-REG",
+      "activo": true
     }
   ],
   "puestos": [
@@ -98,6 +138,13 @@
       "sedeId": "SS-CENTRAL",
       "colaId": "COLA-SS-B",
       "etiqueta": "Módulo orientación",
+      "activo": true
+    },
+    {
+      "puestoId": "PUESTO-SS-REG1",
+      "sedeId": "SS-CENTRAL",
+      "colaId": "COLA-SS-REG",
+      "etiqueta": "Registro de Usuario",
       "activo": true
     }
   ]

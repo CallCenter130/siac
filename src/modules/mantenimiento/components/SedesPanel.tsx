@@ -20,34 +20,81 @@ type SedesPanelProps = {
   loading: boolean
   error: string | null
   canWrite: boolean
+  currentEmail?: string
   onReload: () => void
 }
 
-export function SedesPanel({ sedes, loading, error, canWrite, onReload }: SedesPanelProps) {
+export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onReload }: SedesPanelProps) {
+  const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [sedeId, setSedeId] = useState('')
   const [nombre, setNombre] = useState('')
+  const [tipo, setTipo] = useState<SedeTipo>('REGIONAL')
+  const [departamentoGeo, setDepartamentoGeo] = useState('')
   const [orden, setOrden] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
-  function startEdit(s: Sede) {
-    setEditingId(s.sedeId)
-    setNombre(s.nombre)
-    setOrden(s.orden != null ? String(s.orden) : '')
-    setMsg(null)
+  function resetForm() {
+    setShowForm(false)
+    setEditingId(null)
+    setSedeId('')
+    setNombre('')
+    setTipo('REGIONAL')
+    setDepartamentoGeo('')
+    setOrden('')
   }
 
-  async function saveEdit(s: Sede) {
+  function startCreate() {
+    setEditingId(null)
+    setSedeId('')
+    setNombre('')
+    setTipo('REGIONAL')
+    setDepartamentoGeo('')
+    setOrden(String((sedes.reduce((m, s) => Math.max(m, s.orden || 0), 0) || 0) + 1))
+    setShowForm(true)
+    setMsg(null)
+    requestAnimationFrame(() =>
+      document.getElementById('sede-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    )
+  }
+
+  function startEdit(s: Sede) {
+    setEditingId(s.sedeId)
+    setSedeId(s.sedeId)
+    setNombre(s.nombre)
+    setTipo(s.tipo)
+    setDepartamentoGeo(s.departamentoGeo || '')
+    setOrden(s.orden != null ? String(s.orden) : '')
+    setShowForm(true)
+    setMsg(null)
+    requestAnimationFrame(() =>
+      document.getElementById('sede-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    )
+  }
+
+  async function save() {
     setBusy(true)
     setMsg(null)
     try {
-      await upsertSede({
-        ...s,
-        nombre: nombre.trim() || s.nombre,
-        orden: orden.trim() === '' ? s.orden : Number(orden),
-      })
-      setEditingId(null)
+      const id = (editingId || sedeId).trim().toUpperCase()
+      if (!id) throw new Error('Código de sede requerido (ej. SS-CENTRAL)')
+      if (!nombre.trim()) throw new Error('Nombre requerido')
+      const existing = sedes.find((s) => s.sedeId === id)
+      await upsertSede(
+        {
+          sedeId: id,
+          tipo,
+          nombre: nombre.trim(),
+          activo: existing ? existing.activo !== false : true,
+          departamentoGeo: departamentoGeo.trim() || undefined,
+          orden: orden.trim() === '' ? undefined : Number(orden),
+        },
+        currentEmail
+      )
+      resetForm()
       onReload()
+      setMsg('Sede guardada')
     } catch (err: unknown) {
       setMsg(err instanceof Error ? err.message : 'No se pudo guardar sede')
     } finally {
@@ -59,7 +106,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, onReload }: SedesP
     setBusy(true)
     setMsg(null)
     try {
-      await upsertSede({ ...s, activo: !s.activo })
+      await upsertSede({ ...s, activo: !s.activo }, currentEmail)
       onReload()
     } catch (err: unknown) {
       setMsg(err instanceof Error ? err.message : 'No se pudo cambiar estado')
@@ -83,21 +130,106 @@ export function SedesPanel({ sedes, loading, error, canWrite, onReload }: SedesP
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-end justify-between gap-3">
-        <p className="text-sm text-slate-600">
-          Catálogo Firestore <code className="text-xs">sedes</code> · {sedes.length} registros
-        </p>
-        <button
-          type="button"
-          onClick={onReload}
-          className="text-sm text-emerald-700 hover:underline"
-        >
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="siac-section-title">Sedes</h2>
+          <p className="text-sm font-medium text-slate-600">{sedes.length} registros</p>
+        </div>
+        <button type="button" onClick={onReload} className="text-sm font-semibold text-mtps-navy hover:underline">
           Actualizar
         </button>
       </div>
-      {msg ? <p className="text-sm text-red-700">{msg}</p> : null}
-      <div className="overflow-x-auto rounded border border-slate-200">
+
+      {msg ? (
+        <p className="rounded border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700">{msg}</p>
+      ) : null}
+
+      {canWrite && showForm ? (
+        <form
+          id="sede-form"
+          className="siac-form-panel text-sm"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-mtps-navy">
+              {editingId ? 'Editar sede' : 'Nueva sede'}
+            </p>
+            <button type="button" className="text-xs text-slate-600 underline" onClick={resetForm}>
+              Cerrar
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-sm">
+              <span className="siac-field-label">Código</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
+                placeholder="SS-…"
+                value={sedeId}
+                onChange={(e) => setSedeId(e.target.value.toUpperCase())}
+                disabled={busy || !!editingId}
+                required
+              />
+            </label>
+            <label className="text-sm sm:col-span-2">
+              <span className="siac-field-label">Nombre</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                placeholder="Nombre de la sede"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                disabled={busy}
+                required
+              />
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Tipo</span>
+              <select
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                value={tipo}
+                onChange={(e) => setTipo(e.target.value as SedeTipo)}
+                disabled={busy}
+              >
+                <option value="CENTRAL">Central</option>
+                <option value="REGIONAL">Regional</option>
+                <option value="DEPARTAMENTAL">Departamental</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Depto. geográfico</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                placeholder="Opcional"
+                value={departamentoGeo}
+                onChange={(e) => setDepartamentoGeo(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Orden</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                type="number"
+                value={orden}
+                onChange={(e) => setOrden(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+          </div>
+          <button
+            type="submit"
+            className="rounded bg-mtps-navy px-3 py-1.5 font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
+            disabled={busy}
+          >
+            {editingId ? 'Guardar cambios' : 'Guardar sede'}
+          </button>
+        </form>
+      ) : null}
+
+      <div className="overflow-x-auto rounded border border-slate-200 bg-white">
         <table className="min-w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
@@ -111,99 +243,58 @@ export function SedesPanel({ sedes, loading, error, canWrite, onReload }: SedesP
             </tr>
           </thead>
           <tbody>
-            {sedes.map((s) => {
-              const editing = editingId === s.sedeId
-              return (
-                <tr key={s.sedeId} className="border-t border-slate-100">
-                  <td className="px-3 py-2 font-mono text-xs">{s.sedeId}</td>
-                  <td className="px-3 py-2">
-                    {editing ? (
-                      <input
-                        className="w-full min-w-[12rem] rounded border border-slate-300 px-2 py-1"
-                        value={nombre}
-                        onChange={(e) => setNombre(e.target.value)}
-                        disabled={busy}
-                      />
-                    ) : (
-                      s.nombre
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span
-                      className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${TIPO_CLASS[s.tipo]}`}
+            {sedes.map((s) => (
+              <tr key={s.sedeId} className="border-t border-slate-100">
+                <td className="px-3 py-2 font-mono text-xs">{s.sedeId}</td>
+                <td className="px-3 py-2">{s.nombre}</td>
+                <td className="px-3 py-2">
+                  <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${TIPO_CLASS[s.tipo]}`}>
+                    {TIPO_LABEL[s.tipo]}
+                  </span>
+                </td>
+                <td className="px-3 py-2 text-slate-600">{s.departamentoGeo || '—'}</td>
+                <td className="px-3 py-2">{s.orden ?? '—'}</td>
+                <td className="px-3 py-2">
+                  <EstadoLabel activo={s.activo} />
+                </td>
+                {canWrite ? (
+                  <td className="space-x-2 whitespace-nowrap px-3 py-2">
+                    <button
+                      type="button"
+                      className="text-xs text-mtps-navy hover:underline disabled:opacity-50"
+                      disabled={busy}
+                      onClick={() => startEdit(s)}
                     >
-                      {TIPO_LABEL[s.tipo]}
-                    </span>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs text-slate-600 hover:underline disabled:opacity-50"
+                      disabled={busy}
+                      onClick={() => void toggleActivo(s)}
+                    >
+                      {s.activo ? 'Desactivar' : 'Activar'}
+                    </button>
                   </td>
-                  <td className="px-3 py-2 text-slate-600">{s.departamentoGeo || '—'}</td>
-                  <td className="px-3 py-2">
-                    {editing ? (
-                      <input
-                        className="w-16 rounded border border-slate-300 px-2 py-1"
-                        value={orden}
-                        onChange={(e) => setOrden(e.target.value)}
-                        disabled={busy}
-                        inputMode="numeric"
-                      />
-                    ) : (
-                      s.orden ?? '—'
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    <EstadoLabel activo={s.activo} />
-                  </td>
-                  {canWrite ? (
-                    <td className="px-3 py-2 space-x-2 whitespace-nowrap">
-                      {editing ? (
-                        <>
-                          <button
-                            type="button"
-                            className="text-emerald-700 hover:underline disabled:opacity-50"
-                            disabled={busy}
-                            onClick={() => void saveEdit(s)}
-                          >
-                            Guardar
-                          </button>
-                          <button
-                            type="button"
-                            className="text-slate-500 hover:underline"
-                            disabled={busy}
-                            onClick={() => setEditingId(null)}
-                          >
-                            Cancelar
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="text-emerald-700 hover:underline disabled:opacity-50"
-                            disabled={busy}
-                            onClick={() => startEdit(s)}
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            className="text-slate-600 hover:underline disabled:opacity-50"
-                            disabled={busy}
-                            onClick={() => void toggleActivo(s)}
-                          >
-                            {s.activo ? 'Desactivar' : 'Activar'}
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  ) : null}
-                </tr>
-              )
-            })}
+                ) : null}
+              </tr>
+            ))}
+            {sedes.length === 0 ? (
+              <tr>
+                <td colSpan={canWrite ? 7 : 6} className="px-3 py-3 text-slate-500">
+                  Sin sedes. Usa el botón flotante para crear la primera.
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500">
-        Baja lógica = desactivar. Alta de nuevas sedes: seed / iteración posterior.
-      </p>
+
+      {canWrite ? (
+        <button type="button" className="siac-fab" title="Nueva sede" onClick={startCreate}>
+          + Sede
+        </button>
+      ) : null}
     </div>
   )
 }
