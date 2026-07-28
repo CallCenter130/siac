@@ -216,7 +216,7 @@ export const ROADMAP: RoadmapFase[] = [
     resumen: 'Fuera del árbol de fases pero con fecha/dueño.',
     tareas: [
       { id: 'DTIC', tarea: 'Enviar a DTIC §3 doc 24 (integración citas)', estado: 'diferido', detalle: 'Diferido → semana del 2026-07-28' },
-      { id: 'GATE', tarea: 'Activar gate TV/Kiosco en preproducción', estado: 'pendiente', detalle: '`DEVICE_GATE_ENABLED=true` en `src/core/deviceGate.ts`' },
+      { id: 'GATE', tarea: 'Activar gate TV/Kiosco en preproducción', estado: 'pendiente', detalle: '`VITE_DEVICE_GATE_ENABLED=S` + secret en Actions; devices activos con ?d=' },
     ],
   },
 ]

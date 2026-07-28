@@ -49,10 +49,25 @@ service cloud.firestore {
       return isRoot() || hasRole('ADMIN_SEDE') || hasRole('ADMIN');
     }
 
-    function isStaff() {
-      return isMtps() && hasUserDoc();
+    // Personal operativo: Auth @mtps + ficha users/{uid} ACTIVA con rol de módulo.
+    // Existir el doc con roles vacíos NO basta (evita escalada tras solo Google login).
+    function hasStaffRole() {
+      return hasUserDoc()
+        && userDoc().activo != false
+        && (
+          hasRole('ROOT')
+          || hasRole('ADMIN')
+          || hasRole('ADMIN_SEDE')
+          || hasRole('SUPERVISOR')
+          || hasRole('VENTANILLA')
+          || hasRole('AUDITOR')
+          || hasRole('ADMIN_COMUNICACION')
+        );
     }
 
+    function isStaff() {
+      return isMtps() && hasStaffRole();
+    }
     // ── Catálogo sedes / org / servicios / colas ───────────────
     match /sedes/{sedeId} {
       allow read: if true;

@@ -1,0 +1,29 @@
+---
+description: UX Mantenimiento SIAC — listas para relacionar, IDs autogenerados
+alwaysApply: true
+---
+
+# SIAC — Mantenimiento UX (catálogo)
+
+## Regla de oro
+
+En pantallas de **Mantenimiento** (y cualquier alta futura de catálogo operativo):
+
+1. **Relacionar** entidades siempre con **listas de selección** por nombre (padre, unidad, sede, cola, servicio, etc.).
+2. **No pedir códigos técnicos** (`DIR-…`, `SRV-…`, `COLA-…`) al usuario simple en el alta.
+3. Los IDs de documento Firestore se **generan en código** (`src/modules/mantenimiento/lib/ids.ts` o equivalente).
+4. Tras guardar, el código puede mostrarse **solo lectura** (auditoría), no como input obligatorio.
+5. Excepción legítima de campo corto visible: **prefijo de ticket de cola** (`A`, `B`) — lo ve el ciudadano; no confundir con `colaId`.
+6. Excepción Auth: `users/{uid}` viene de Firebase Auth (pegar uid / seed:root), no es catálogo orgánico.
+7. Baja = `activo: false` (no delete físico de catálogo en F0).
+
+## Al implementar formularios nuevos
+
+- Campos visibles: nombres, tipos (enum), contactos, flags, selectores a padres/hijos.
+- Llamar `nextUnidadId` / `nextServicioId` / `nextColaId` / `nextDeviceCode` (o ampliar ese módulo).
+- Comprobar unicidad contra la lista ya cargada en cliente antes de `setDoc`.
+
+## Prohibido en UI operativa
+
+- Inputs tipo “escribe el código FK para relacionar”.
+- Obligar al operador de sede a conocer convenciones `DIR-` / `JEF-` / `SRV-`.

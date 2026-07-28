@@ -1,7 +1,11 @@
 /**
  * Auth SIAC — personal @mtps.gob.sv (Google o email/contraseña)
- * Hosting: Google usa redirect (evita COOP / popup bloqueado).
- * Localhost: popup (más cómodo en dev).
+ *
+ * Hosting (`siac-mtps.web.app`) usa el mismo popup que localhost.
+ * Motivo: `authDomain` = `mtpssv.firebaseapp.com` ≠ origen del sitio custom;
+ * `signInWithRedirect` + `getRedirectResult` fallan o vuelven sin sesión
+ * (último acceso Auth no se actualiza). COOP en firebase.json ya permite popups.
+ *
  * @see docs/06-rbac-acceso-modulos.md
  */
 
@@ -42,10 +46,13 @@ function assertMtpsEmail(email: string): void {
   }
 }
 
+/**
+ * Popup en todos los orígenes (local + Hosting).
+ * Redirect solo si se fuerza con VITE_AUTH_GOOGLE_REDIRECT=S (y authDomain alineado al host).
+ */
 function preferGoogleRedirect(): boolean {
-  if (typeof window === 'undefined') return true
-  const host = window.location.hostname
-  return host !== 'localhost' && host !== '127.0.0.1'
+  if (typeof window === 'undefined') return false
+  return String(import.meta.env.VITE_AUTH_GOOGLE_REDIRECT || 'N').toUpperCase() === 'S'
 }
 
 export async function loadUserProfile(uid: string): Promise<SiacUserProfile | null> {
@@ -69,6 +76,8 @@ type AuthContextValue = {
   ready: boolean
   profileReady: boolean
   isAuthenticated: boolean
+  /** Auth OK + users/{uid} activo con al menos un rol de módulo operativo. */
+  isStaffRegistered: boolean
   canWrite: boolean
   error: string | null
   loginWithGoogle: () => Promise<void>
@@ -93,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const auth = getFirebaseAuth()
     let cancelled = false
 
-    // Completa retorno de signInWithRedirect (producción / Hosting)
+    // Compat: si algún build viejo dejó un redirect a medias
     getRedirectResult(auth)
       .then(async (result) => {
         if (cancelled || !result?.user) return
@@ -108,7 +117,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Error al volver de Google')
+          const msg = err instanceof Error ? err.message : 'Error al volver de Google'
+          if (!/missing.*initial.*state|no.*redirect/i.test(msg)) {
+            setError(msg)
+          }
         }
       })
 
@@ -167,7 +179,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const auth = getFirebaseAuth()
     try {
       if (preferGoogleRedirect()) {
-        // Navega a Google y vuelve a esta URL — no hay resultado síncrono aquí
         await signInWithRedirect(auth, provider)
         return
       }
@@ -188,6 +199,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       assertMtpsEmail(normalized)
       await signInWithEmailAndPassword(getFirebaseAuth(), normalized, password)
     } catch (err: unknown) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : ''
+      if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        setError(
+          'Credencial inválida. Esta cuenta puede ser solo Google (sin contraseña en Firebase). Usá «Continuar con Google» o vinculá Email/Password en Authentication → Users.'
+        )
+        return
+      }
       setError(err instanceof Error ? err.message : 'Usuario o contraseña incorrectos')
     }
   }, [])
@@ -214,6 +237,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const roles = profile?.activo === false ? [] : profile?.roles
   const isAuthenticated = Boolean(user?.email?.toLowerCase().endsWith(MTPS_DOMAIN))
+  const isStaffRegistered = Boolean(
+    isAuthenticated &&
+      profile &&
+      profile.activo !== false &&
+      (canAccessModule(roles, 'MANTENIMIENTO') || canAccessModule(roles, 'VENTANILLA'))
+  )
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -222,6 +251,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       profileReady,
       isAuthenticated,
+      isStaffRegistered,
       canWrite: isWriteAdmin(roles),
       error,
       loginWithGoogle,
@@ -238,6 +268,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       profileReady,
       isAuthenticated,
+      isStaffRegistered,
       roles,
       error,
       loginWithGoogle,

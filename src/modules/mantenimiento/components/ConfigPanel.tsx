@@ -238,7 +238,8 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
         </ul>
         <p className="text-xs text-slate-500">
           Flags citas: <code>CITAS_LOOKUP_ENABLED=N</code> hasta contrato DTIC (semana ≥ 2026-07-28).
-          Gate TV/Kiosco: <code>DEVICE_GATE_ENABLED=false</code> en app hasta preprod.
+          Gate TV/Kiosco: <code>VITE_DEVICE_GATE_ENABLED=S</code> en preprod/prod (+ devices con{' '}
+          <code>?d=</code>).
           El JSON de cuenta de servicio <strong>no</strong> va en el Sheet — solo Script Properties.
         </p>
       </section>

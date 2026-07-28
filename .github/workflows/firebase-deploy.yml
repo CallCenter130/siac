@@ -47,6 +47,8 @@ jobs:
           VITE_ATUS_COLA_REGISTRO: ${{ secrets.VITE_ATUS_COLA_REGISTRO }}
           VITE_ATUS_ESPEJO_ENABLED: ${{ secrets.VITE_ATUS_ESPEJO_ENABLED }}
           VITE_ATUS_LOOKUP_URL: ${{ secrets.VITE_ATUS_LOOKUP_URL }}
+          VITE_DEVICE_GATE_ENABLED: ${{ secrets.VITE_DEVICE_GATE_ENABLED }}
+          VITE_AUTH_GOOGLE_REDIRECT: ${{ secrets.VITE_AUTH_GOOGLE_REDIRECT }}
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v2

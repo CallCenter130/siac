@@ -65,7 +65,7 @@ export function LoginPage() {
               Continuar con Google
             </button>
             <p className="mt-2 text-center text-[11px] text-slate-400">
-              En el sitio publicado Google abre en la misma pestaña.
+              En el sitio publicado Google abre en una ventana emergente (mismo flujo que en local).
             </p>
 
             <div className="relative my-6">

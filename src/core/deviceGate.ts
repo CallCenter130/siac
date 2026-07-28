@@ -1,9 +1,10 @@
 /**
  * Gate TV/Kiosco por dispositivo.
- * false = libre hasta preproducción (acordado F0.5d).
- * Activar en preprod: true + devices activos con ?d=CODIGO
+ * Activar en preprod/prod: VITE_DEVICE_GATE_ENABLED=S + devices activos con ?d=CODIGO
+ * @see docs/23 §9 · TRACKING preproducción
  */
-export const DEVICE_GATE_ENABLED = false
+export const DEVICE_GATE_ENABLED =
+  String(import.meta.env.VITE_DEVICE_GATE_ENABLED || 'N').toUpperCase() === 'S'
 
 export function deviceLinkPath(tipo: 'TV' | 'KIOSCO', deviceCode: string): string {
   const path = tipo === 'TV' ? '/tv' : '/kiosco'
