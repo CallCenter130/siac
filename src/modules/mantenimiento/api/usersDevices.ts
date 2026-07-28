@@ -8,7 +8,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore'
-import type { SiacDevice, SiacUserProfile } from '@/types/siac'
+import type { SiacDevice, SiacDirectoryUser, SiacUserInvite, SiacUserProfile } from '@/types/siac'
 import { getSiacFirestore, logAdminAction } from '@/core'
 
 function db(): Firestore {
@@ -23,7 +23,24 @@ function audit(
   detalle?: string
 ): void {
   if (!actorEmail) return
-  void logAdminAction({ actorEmail, modulo: entidad === 'usuario' ? 'usuarios' : 'dispositivos', accion, entidad, entidadId, detalle })
+  void logAdminAction({
+    actorEmail,
+    modulo: entidad === 'usuario' || entidad === 'userInvite' ? 'usuarios' : 'dispositivos',
+    accion,
+    entidad,
+    entidadId,
+    detalle,
+  })
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+function assertMtpsEmail(email: string): void {
+  if (!email.endsWith('@mtps.gob.sv')) {
+    throw new Error('El correo debe ser @mtps.gob.sv')
+  }
 }
 
 export async function fetchUsers(): Promise<SiacUserProfile[]> {
@@ -42,13 +59,56 @@ export async function fetchUsers(): Promise<SiacUserProfile[]> {
   })
 }
 
-export async function upsertUser(profile: SiacUserProfile, actorEmail?: string): Promise<void> {
-  const email = profile.email.trim().toLowerCase()
-  if (!email.endsWith('@mtps.gob.sv')) {
-    throw new Error('El correo debe ser @mtps.gob.sv')
+export async function fetchPendingInvites(): Promise<SiacUserInvite[]> {
+  const snap = await getDocs(collection(db(), 'userInvites'))
+  return snap.docs
+    .map((d) => {
+      const data = d.data()
+      return {
+        email: String(data.email || d.id).toLowerCase(),
+        roles: Array.isArray(data.roles) ? data.roles.map(String) : [],
+        sedeIds: Array.isArray(data.sedeIds) ? data.sedeIds.map(String) : [],
+        unidadIds: Array.isArray(data.unidadIds) ? data.unidadIds.map(String) : [],
+        colaIds: Array.isArray(data.colaIds) ? data.colaIds.map(String) : [],
+        activo: data.activo !== false,
+        status: data.status === 'linked' ? 'linked' : 'pending',
+        linkedUid: data.linkedUid ? String(data.linkedUid) : undefined,
+        createdAt: data.createdAt ? String(data.createdAt) : undefined,
+        updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
+        createdBy: data.createdBy ? String(data.createdBy) : undefined,
+        linkedAt: data.linkedAt ? String(data.linkedAt) : undefined,
+      } satisfies SiacUserInvite
+    })
+    .filter((i) => i.status === 'pending')
+}
+
+/** Perfiles vinculados + invitaciones pendientes (sin UID aún). */
+export async function fetchDirectoryUsers(): Promise<SiacDirectoryUser[]> {
+  const [linked, invites] = await Promise.all([fetchUsers(), fetchPendingInvites()])
+  const emailsLinked = new Set(linked.map((u) => u.email.toLowerCase()))
+  const rows: SiacDirectoryUser[] = linked.map((u) => ({ ...u, kind: 'linked' as const }))
+  for (const inv of invites) {
+    if (emailsLinked.has(inv.email)) continue
+    rows.push({
+      kind: 'pending',
+      uid: '',
+      inviteEmail: inv.email,
+      email: inv.email,
+      roles: inv.roles,
+      sedeIds: inv.sedeIds,
+      unidadIds: inv.unidadIds,
+      colaIds: inv.colaIds,
+      activo: inv.activo,
+    })
   }
+  return rows
+}
+
+export async function upsertUser(profile: SiacUserProfile, actorEmail?: string): Promise<void> {
+  const email = normalizeEmail(profile.email)
+  assertMtpsEmail(email)
   if (!profile.uid.trim()) {
-    throw new Error('uid de Firebase Auth requerido')
+    throw new Error('uid de Firebase Auth requerido para editar un perfil vinculado')
   }
   await setDoc(
     doc(db(), 'users', profile.uid),
@@ -67,12 +127,56 @@ export async function upsertUser(profile: SiacUserProfile, actorEmail?: string):
   audit(actorEmail, 'actualizar', 'usuario', profile.uid, `${email} · ${profile.roles.join(',')}`)
 }
 
+/**
+ * Alta sin UID: guarda invitación. Al primer login Google se crea users/{uid} automáticamente.
+ */
+export async function upsertUserInvite(
+  input: {
+    email: string
+    roles: string[]
+    sedeIds: string[]
+    unidadIds?: string[]
+    colaIds?: string[]
+    activo?: boolean
+  },
+  actorEmail?: string
+): Promise<void> {
+  const email = normalizeEmail(input.email)
+  assertMtpsEmail(email)
+  if (!input.roles.length) {
+    throw new Error('Asigná al menos un rol')
+  }
+  const now = new Date().toISOString()
+  await setDoc(doc(db(), 'userInvites', email), {
+    email,
+    roles: input.roles,
+    sedeIds: input.sedeIds || [],
+    unidadIds: input.unidadIds || [],
+    colaIds: input.colaIds || [],
+    activo: input.activo !== false,
+    status: 'pending',
+    linkedUid: null,
+    linkedAt: null,
+    updatedAt: now,
+    createdAt: now,
+    createdBy: actorEmail || '',
+  })
+  audit(actorEmail, 'crear', 'userInvite', email, `${email} · ${input.roles.join(',')}`)
+}
+
 /** Solo ROOT (rules). Borra el perfil FS; no elimina la cuenta de Firebase Auth. */
 export async function deleteUserProfile(uid: string, actorEmail?: string): Promise<void> {
   const id = uid.trim()
   if (!id) throw new Error('uid requerido')
   await deleteDoc(doc(db(), 'users', id))
   audit(actorEmail, 'eliminar', 'usuario', id)
+}
+
+export async function deleteUserInvite(email: string, actorEmail?: string): Promise<void> {
+  const id = normalizeEmail(email)
+  if (!id) throw new Error('correo requerido')
+  await deleteDoc(doc(db(), 'userInvites', id))
+  audit(actorEmail, 'eliminar', 'userInvite', id)
 }
 
 export async function fetchDevices(): Promise<SiacDevice[]> {
@@ -96,11 +200,11 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
   const id = device.deviceId.trim() || code
   const colaIds =
     device.tipo === 'KIOSCO' && device.alcanceKiosco === 'COLA'
-      ? (device.colaIds?.length
-          ? device.colaIds.map((c) => c.trim()).filter(Boolean)
-          : device.colaId?.trim()
-            ? [device.colaId.trim()]
-            : [])
+      ? device.colaIds?.length
+        ? device.colaIds.map((c) => c.trim()).filter(Boolean)
+        : device.colaId?.trim()
+          ? [device.colaId.trim()]
+          : []
       : []
   const colaId = colaIds[0] || ''
   await setDoc(

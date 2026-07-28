@@ -154,12 +154,42 @@ service cloud.firestore {
     // ── Usuarios / dispositivos ────────────────────────────────
     match /users/{uid} {
       allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR'));
-      allow create: if isMtps() && isRoot();
+      // ROOT alta directa, o el propio usuario reclamando invitación (roles/sedes = invite).
+      allow create: if isMtps() && (
+        isRoot()
+        || (
+          request.auth.uid == uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.email == email().lower()
+          && exists(/databases/$(database)/documents/userInvites/$(email().lower()))
+          && get(/databases/$(database)/documents/userInvites/$(email().lower())).data.activo != false
+          && get(/databases/$(database)/documents/userInvites/$(email().lower())).data.status != 'linked'
+          && request.resource.data.roles == get(/databases/$(database)/documents/userInvites/$(email().lower())).data.roles
+          && request.resource.data.sedeIds == get(/databases/$(database)/documents/userInvites/$(email().lower())).data.sedeIds
+        )
+      );
       allow update: if isMtps() && (
         isRoot()
         || (request.auth.uid == uid
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'sedeIds', 'unidadIds', 'colaIds']))
       );
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Altas por correo antes del primer login (doc id = email minúsculas).
+    match /userInvites/{emailId} {
+      allow read: if isMtps() && (isAdmin() || email().lower() == emailId);
+      allow create, update: if isMtps() && isAdmin()
+        && request.resource.data.email == emailId
+        && emailId.matches('(?i).*@mtps\\.gob\\.sv$');
+      // El invitado solo puede marcar linked + linkedUid al reclamar.
+      allow update: if isMtps()
+        && email().lower() == emailId
+        && resource.data.status != 'linked'
+        && request.resource.data.status == 'linked'
+        && request.resource.data.linkedUid == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo']);
       allow delete: if isMtps() && isRoot();
     }
 

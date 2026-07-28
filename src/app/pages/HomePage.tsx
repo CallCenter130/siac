@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useAuth, useIdentity, useUiCopy } from '@/core'
+import { roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
 
 const ACCESOS = [
   {
@@ -37,7 +37,7 @@ export function HomePage() {
         <p className="mt-4 text-sm text-mtps-ink">
           Hola, <span className="font-semibold">{name}</span>
           {auth.profile?.roles?.length ? (
-            <span className="text-mtps-ink/60"> · {auth.profile.roles.join(', ')}</span>
+            <span className="text-mtps-ink/60"> · {auth.profile.roles.map(roleLabel).join(', ')}</span>
           ) : null}
         </p>
       </section>

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { SiacDevice, SiacUserProfile } from '@/types/siac'
-import { fetchDevices, fetchUsers } from '../api/usersDevices'
+import type { SiacDevice, SiacDirectoryUser } from '@/types/siac'
+import { fetchDevices, fetchDirectoryUsers } from '../api/usersDevices'
 
 export function useUsers() {
-  const [data, setData] = useState<SiacUserProfile[]>([])
+  const [data, setData] = useState<SiacDirectoryUser[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
@@ -12,7 +12,7 @@ export function useUsers() {
     let cancelled = false
     setLoading(true)
     setError(null)
-    fetchUsers()
+    fetchDirectoryUsers()
       .then((rows) => {
         if (!cancelled) setData(rows)
       })

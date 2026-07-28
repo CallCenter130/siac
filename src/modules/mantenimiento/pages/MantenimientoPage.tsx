@@ -166,6 +166,7 @@ npm run seed:root`}
             error={users.error}
             canWrite={auth.canWrite && auth.hasRole('ROOT')}
             canDelete={auth.hasRole('ROOT')}
+            actorIsRoot={auth.hasRole('ROOT')}
             currentUid={auth.user?.uid}
             currentEmail={currentEmail}
             onReload={users.reload}

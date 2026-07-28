@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { useAuth, useIdentity, useUiCopy } from '@/core'
+import { roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
 import { MaintenanceBanner, MtpsLogo } from '@/modules/shared-ui'
 
 type NavItem = {
@@ -49,7 +49,9 @@ export function AppLayout({ children }: AppLayoutProps) {
               {auth.user?.email}
             </p>
             {auth.profile?.roles?.length ? (
-              <p className="text-xs text-white/70">Roles: {auth.profile.roles.join(', ')}</p>
+              <p className="text-xs text-white/70">
+                Roles: {auth.profile.roles.map(roleLabel).join(', ')}
+              </p>
             ) : null}
             <button
               type="button"

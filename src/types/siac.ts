@@ -112,6 +112,34 @@ export interface SiacUserProfile {
   codPausa?: CodPausa
 }
 
+/**
+ * Alta previa (sin UID Auth). Doc id = email en minúsculas.
+ * Al primer login Google/@mtps se crea users/{uid} y status → linked.
+ */
+export interface SiacUserInvite {
+  email: string
+  roles: string[]
+  sedeIds: string[]
+  unidadIds: string[]
+  colaIds: string[]
+  activo: boolean
+  status: 'pending' | 'linked'
+  linkedUid?: string
+  createdAt?: string
+  updatedAt?: string
+  createdBy?: string
+  linkedAt?: string
+}
+
+/** Fila unificada del directorio (vinculado o pendiente de primer login). */
+export type SiacDirectoryUser =
+  | (SiacUserProfile & { kind: 'linked' })
+  | (Omit<SiacUserProfile, 'uid'> & {
+      kind: 'pending'
+      uid: ''
+      inviteEmail: string
+    })
+
 export type DeviceTipo = 'TV' | 'KIOSCO'
 
 /** Alcance del menú de un kiosco (Central campus). TV ignora este campo. */

@@ -69,9 +69,9 @@ export function StaffNotRegisteredPage() {
             </div>
           </dl>
           <p className="mt-4 text-xs text-red-800/80">
-            Pedí a ROOT que te agregue en <strong>Mantenimiento → Usuarios</strong> con el mismo
-            correo y este UID. Kiosco y TV son pantallas de sala (otro canal); no sustituyen el alta
-            de personal.
+            Pedí a ROOT que te agregue en <strong>Mantenimiento → Usuarios</strong> (correo, roles y
+            sedes). No hace falta el UID: al iniciar sesión se vincula solo. Kiosco y TV son
+            pantallas de sala; no sustituyen el alta de personal.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <button

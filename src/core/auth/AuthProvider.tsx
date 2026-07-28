@@ -19,7 +19,6 @@ import {
   signOut,
   type User,
 } from 'firebase/auth'
-import { doc, getDoc } from 'firebase/firestore'
 import {
   createContext,
   useCallback,
@@ -30,13 +29,16 @@ import {
   type ReactNode,
 } from 'react'
 import type { SiacUserProfile } from '@/types/siac'
-import { getFirebaseAuth, getSiacFirestore } from '../firebase'
+import { getFirebaseAuth } from '../firebase'
+import { resolveStaffProfile } from './claimUserInvite'
 import {
   canAccessModule,
   hasAnyRole,
   isWriteAdmin,
   type SiacModuleId,
 } from './roles'
+
+export { loadUserProfile } from './userProfile'
 
 export const MTPS_DOMAIN = '@mtps.gob.sv'
 
@@ -53,21 +55,6 @@ function assertMtpsEmail(email: string): void {
 function preferGoogleRedirect(): boolean {
   if (typeof window === 'undefined') return false
   return String(import.meta.env.VITE_AUTH_GOOGLE_REDIRECT || 'N').toUpperCase() === 'S'
-}
-
-export async function loadUserProfile(uid: string): Promise<SiacUserProfile | null> {
-  const snap = await getDoc(doc(getSiacFirestore(), 'users', uid))
-  if (!snap.exists()) return null
-  const data = snap.data()
-  return {
-    uid: String(data.uid || uid),
-    email: String(data.email || ''),
-    roles: Array.isArray(data.roles) ? data.roles.map(String) : [],
-    sedeIds: Array.isArray(data.sedeIds) ? data.sedeIds.map(String) : [],
-    unidadIds: Array.isArray(data.unidadIds) ? data.unidadIds.map(String) : [],
-    colaIds: Array.isArray(data.colaIds) ? data.colaIds.map(String) : [],
-    activo: data.activo !== false,
-  }
 }
 
 type AuthContextValue = {
@@ -154,14 +141,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     setProfileReady(false)
-    loadUserProfile(user.uid)
+    resolveStaffProfile(user)
       .then((p) => {
         if (!cancelled) setProfile(p)
       })
       .catch((err: unknown) => {
         if (!cancelled) {
           setProfile(null)
-          setError(err instanceof Error ? err.message : 'No se pudo leer users/{uid}')
+          setError(err instanceof Error ? err.message : 'No se pudo resolver perfil SIAC')
         }
       })
       .finally(() => {
@@ -227,9 +214,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setProfileReady(false)
     try {
-      setProfile(await loadUserProfile(user.uid))
+      setProfile(await resolveStaffProfile(user))
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo leer users/{uid}')
+      setError(err instanceof Error ? err.message : 'No se pudo resolver perfil SIAC')
     } finally {
       setProfileReady(true)
     }
