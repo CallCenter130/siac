@@ -49,6 +49,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools@13.29.1
+
       - name: Validar build, lint y reglas Firestore
         run: |
           npm ci
