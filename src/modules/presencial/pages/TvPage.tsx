@@ -17,6 +17,13 @@ const MAX_ATENDIDOS = 12
 /** Segundos que el turno recién llamado se muestra resaltado. */
 const SEGUNDOS_RESALTADO = 12
 
+/**
+ * Cuánto queda el audio del video mientras habla la locución. Prácticamente mudo: la voz de
+ * `speechSynthesis` no se puede amplificar más allá de 1, así que el margen para que se entienda
+ * el llamado hay que sacarlo de aquí. No se pone en 0 para no dar sensación de corte.
+ */
+const FACTOR_ATENUACION_VIDEO = 0.05
+
 type LlamadoZona = ColaStateLlamado & { colaId: string }
 
 function useRelojZona() {
@@ -131,6 +138,11 @@ export function TvPage() {
     dingId: locCfg?.dingId || 'clasico',
   })
 
+  // Ducking: mientras suena el anuncio el video baja a un fondo audible pero no competitivo.
+  const videoVolumenEfectivo = locucion.anunciando
+    ? videoVolumen * FACTOR_ATENUACION_VIDEO
+    : videoVolumen
+
   const sedeNombre = sedes.find((s) => s.sedeId === sedeId)?.nombre || ''
   const youtubeId = identity.medios?.tvYoutubeId?.trim()
   const youtubePlaylistId = identity.medios?.tvYoutubePlaylistId?.trim()
@@ -207,11 +219,15 @@ export function TvPage() {
                 </button>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-14 shrink-0">Video</span>
+                {/* Solo silencia/activa el audio del video: no lo enciende ni lo apaga. */}
+                <span className="w-14 shrink-0" title="Audio del video institucional">
+                  Audio video
+                </span>
                 <button
                   type="button"
                   className="rounded border border-white/25 px-1.5 py-0.5 hover:bg-white/10"
                   onClick={() => setVideoSilencio(videoConAudio ? '1' : '0')}
+                  title="Silencia o activa el audio del video (el video reproduce siempre)"
                 >
                   {videoConAudio ? 'On' : 'Off'}
                 </button>
@@ -330,7 +346,7 @@ export function TvPage() {
                   <TvBrandedPlayer
                     videoId={youtubeId}
                     playlistId={youtubePlaylistId}
-                    volumen={videoVolumen}
+                    volumen={videoVolumenEfectivo}
                     silenciado={!videoConAudio}
                     cropTopPx={identity.medios?.cropTopPx ?? 55}
                     cropBottomPx={identity.medios?.cropBottomPx ?? 58}

@@ -328,6 +328,277 @@ async function testColaStateEmisionDiaNuevo() {
 
 
 
+const TURNO_PUBLICO_BASE = {
+
+  turnoId: 'T-001',
+
+  sedeId: 'sede-centro',
+
+  colaId: 'cola-a',
+
+  codigo: 'A-001',
+
+  estado: 'ESPERA',
+
+  prioridad: false,
+
+  fecha: '2026-07-29',
+
+  actualizadoEn: '2026-07-29T10:00:00.000Z',
+
+}
+
+
+
+/** La fila virtual del móvil se lee sin sesión: es lo mismo que ya muestra la TV en sala. */
+
+async function testTurnoPublicoGetAnonimo() {
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+
+    await setDoc(doc(db(ctx), 'turnosPublicos/T-001'), TURNO_PUBLICO_BASE)
+
+  })
+
+  const anon = testEnv.unauthenticatedContext()
+
+  await assertSucceeds(getDoc(doc(db(anon), 'turnosPublicos/T-001')))
+
+}
+
+
+
+/** Nadie debe poder recorrer los turnos del día, ni siquiera sin PII. */
+
+async function testTurnoPublicoListDenegado() {
+
+  const anon = testEnv.unauthenticatedContext()
+
+  await assertFails(getDocs(collection(db(anon), 'turnosPublicos')))
+
+}
+
+
+
+/** La whitelist debe rechazar cualquier intento de copiar datos personales acá. */
+
+async function testTurnoPublicoRechazaPii() {
+
+  const anon = testEnv.unauthenticatedContext()
+
+  await assertFails(
+
+    setDoc(doc(db(anon), 'turnosPublicos/T-002'), {
+
+      ...TURNO_PUBLICO_BASE,
+
+      turnoId: 'T-002',
+
+      ciudadanoNombre: 'JUAN PEREZ',
+
+    })
+
+  )
+
+}
+
+/** Finalizar toca tres documentos; si uno falla, Firestore revierte toda la transacción. */
+async function testFinalizarVentanillaPermitidoEnTresColecciones() {
+
+  await seedStaff('ventanilla-finaliza', ['VENTANILLA'])
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+
+    await setDoc(doc(db(ctx), 'turnos/T-FIN'), {
+      ...TURNO_BASE,
+      turnoId: 'T-FIN',
+      estado: 'ATENDIENDO',
+      llamadoAt: '2026-07-29T10:05:00.000Z',
+      inicioAtencionAt: '2026-07-29T10:06:00.000Z',
+    })
+
+    await setDoc(doc(db(ctx), 'turnosPublicos/T-FIN'), {
+      ...TURNO_PUBLICO_BASE,
+      turnoId: 'T-FIN',
+      estado: 'ATENDIENDO',
+      puestoEtiqueta: 'Ventanilla 1',
+    })
+
+    await setDoc(doc(db(ctx), 'colaState/sede-centro_cola-a'), {
+      ...COLA_STATE_BASE,
+      secuencia: 1,
+      totalEmitidos: 1,
+      llamando: {
+        turnoId: 'T-FIN',
+        codigo: 'A-001',
+        puestoEtiqueta: 'Ventanilla 1',
+        ts: '2026-07-29T10:05:00.000Z',
+        atendiendo: true,
+      },
+      version: 3,
+    })
+
+  })
+
+  const staff = testEnv.authenticatedContext('ventanilla-finaliza', {
+    email: 'agente@mtps.gob.sv',
+    email_verified: true,
+  })
+
+  await assertSucceeds(
+    updateDoc(doc(db(staff), 'turnos/T-FIN'), {
+      estado: 'ATENDIDO',
+      finAtencionAt: '2026-07-29T10:15:00.000Z',
+    })
+  )
+
+  await assertSucceeds(
+    updateDoc(doc(db(staff), 'turnosPublicos/T-FIN'), {
+      estado: 'ATENDIDO',
+      actualizadoEn: '2026-07-29T10:15:00.000Z',
+    })
+  )
+
+  await assertSucceeds(
+    updateDoc(doc(db(staff), 'colaState/sede-centro_cola-a'), {
+      ...COLA_STATE_BASE,
+      secuencia: 1,
+      totalEmitidos: 1,
+      totalAtendidos: 1,
+      llamando: null,
+      atendidosRecientes: [
+        {
+          turnoId: 'T-FIN',
+          codigo: 'A-001',
+          puestoEtiqueta: 'Ventanilla 1',
+          ts: '2026-07-29T10:15:00.000Z',
+        },
+      ],
+      version: 4,
+      actualizadoEn: '2026-07-29T10:15:00.000Z',
+    })
+  )
+
+}
+
+/** Un perfil de solo lectura no puede fabricar peticiones operativas fuera de la UI. */
+async function testAuditorNoPuedeOperarTurnos() {
+
+  await seedStaff('auditor-1', ['AUDITOR'])
+
+  const auditor = testEnv.authenticatedContext('auditor-1', {
+    email: 'agente@mtps.gob.sv',
+    email_verified: true,
+  })
+
+  await assertFails(updateDoc(doc(db(auditor), 'turnos/T-FIN'), { estado: 'CANCELADO' }))
+
+  await assertFails(
+    updateDoc(doc(db(auditor), 'turnosPublicos/T-FIN'), {
+      estado: 'CANCELADO',
+      actualizadoEn: '2026-07-29T10:16:00.000Z',
+    })
+  )
+
+  await assertFails(
+    updateDoc(doc(db(auditor), 'colaState/sede-centro_cola-a'), {
+      version: 5,
+      actualizadoEn: '2026-07-29T10:16:00.000Z',
+    })
+  )
+
+}
+
+/** Aun un operador debe respetar la forma pública y no puede filtrar PII. */
+async function testVentanillaNoPuedeFiltrarPiiEnTurnoPublico() {
+
+  await seedStaff('ventanilla-pii', ['VENTANILLA'])
+
+  const staff = testEnv.authenticatedContext('ventanilla-pii', {
+    email: 'agente@mtps.gob.sv',
+    email_verified: true,
+  })
+
+  await assertFails(
+    updateDoc(doc(db(staff), 'turnosPublicos/T-FIN'), {
+      ciudadanoNombre: 'NOMBRE QUE NO DEBE SER PUBLICO',
+    })
+  )
+
+}
+
+/** Todos los perfiles que acceden a Ventanilla deben poder operar, no solo VENTANILLA. */
+async function testTodosLosRolesOperativosPuedenActualizar() {
+
+  const roles = ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA']
+
+  for (let i = 0; i < roles.length; i += 1) {
+
+    const role = roles[i]
+    const uid = `operador-${role.toLowerCase()}`
+    const turnoId = `T-ROL-${i}`
+    const stateId = `sede-centro_cola-rol-${i}`
+
+    await seedStaff(uid, [role])
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+
+      await setDoc(doc(db(ctx), `turnos/${turnoId}`), {
+        ...TURNO_BASE,
+        turnoId,
+        colaId: `cola-rol-${i}`,
+      })
+
+      await setDoc(doc(db(ctx), `turnosPublicos/${turnoId}`), {
+        ...TURNO_PUBLICO_BASE,
+        turnoId,
+        colaId: `cola-rol-${i}`,
+      })
+
+      await setDoc(doc(db(ctx), `colaState/${stateId}`), {
+        ...COLA_STATE_BASE,
+        colaId: `cola-rol-${i}`,
+      })
+
+    })
+
+    const staff = testEnv.authenticatedContext(uid, {
+      email: 'agente@mtps.gob.sv',
+      email_verified: true,
+    })
+
+    await assertSucceeds(
+      updateDoc(doc(db(staff), `turnos/${turnoId}`), {
+        estado: 'LLAMADO',
+        llamadoAt: '2026-07-29T11:00:00.000Z',
+      })
+    )
+
+    await assertSucceeds(
+      updateDoc(doc(db(staff), `turnosPublicos/${turnoId}`), {
+        estado: 'LLAMADO',
+        actualizadoEn: '2026-07-29T11:00:00.000Z',
+      })
+    )
+
+    await assertSucceeds(
+      updateDoc(doc(db(staff), `colaState/${stateId}`), {
+        llamando: {
+          turnoId,
+          codigo: 'A-001',
+          ts: '2026-07-29T11:00:00.000Z',
+        },
+        version: 2,
+        actualizadoEn: '2026-07-29T11:00:00.000Z',
+      })
+    )
+
+  }
+
+}
+
+
+
 async function run() {
 
   await before()
@@ -346,7 +617,21 @@ async function run() {
 
     await testColaStateEmisionDiaNuevo()
 
-    console.log('firestore rules: OK (6 tests)')
+    await testTurnoPublicoGetAnonimo()
+
+    await testTurnoPublicoListDenegado()
+
+    await testTurnoPublicoRechazaPii()
+
+    await testFinalizarVentanillaPermitidoEnTresColecciones()
+
+    await testAuditorNoPuedeOperarTurnos()
+
+    await testVentanillaNoPuedeFiltrarPiiEnTurnoPublico()
+
+    await testTodosLosRolesOperativosPuedenActualizar()
+
+    console.log('firestore rules: OK (9 tests)')
 
   } finally {
 

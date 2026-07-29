@@ -1,7 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ColaState } from '@/types/turnos'
-import { fechaOperativa, fetchTurnosDelDia, subscribeColaState } from '../api/turnos'
+import { colaStateDelDia, fechaOperativa, fetchTurnosDelDia, subscribeColaState } from '../api/turnos'
 import type { Turno } from '@/types/turnos'
+
+/**
+ * Fecha operativa vigente, revisada cada minuto (reloj local, sin lecturas Firestore).
+ * Una TV de sala queda encendida toda la noche: al cruzar la medianoche no llega ningún
+ * snapshot nuevo, así que sin este chequeo seguiría pintando la fila del día anterior.
+ */
+function useFechaOperativa(): string {
+  const [fecha, setFecha] = useState(() => fechaOperativa())
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const hoy = fechaOperativa()
+      setFecha((prev) => (prev === hoy ? prev : hoy))
+    }, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
+  return fecha
+}
 
 type ColaStateHook = {
   /** `null` mientras carga o si la cola aún no tiene turnos emitidos. */
@@ -19,6 +36,7 @@ export function useColaState(sedeId: string, colaId: string): ColaStateHook {
   const [estado, setEstado] = useState<ColaState | null>(null)
   const [loading, setLoading] = useState(Boolean(sedeId && colaId))
   const [error, setError] = useState<string | null>(null)
+  const fecha = useFechaOperativa()
 
   useEffect(() => {
     if (!sedeId || !colaId) {
@@ -43,7 +61,9 @@ export function useColaState(sedeId: string, colaId: string): ColaStateHook {
     return unsubscribe
   }, [sedeId, colaId])
 
-  return { estado, loading, error }
+  const estadoVigente = useMemo(() => colaStateDelDia(estado, fecha), [estado, fecha])
+
+  return { estado: estadoVigente, loading, error }
 }
 
 type ColasStateHook = {
@@ -62,6 +82,7 @@ export function useColasState(sedeId: string, colaIds: string[]): ColasStateHook
   const [porCola, setPorCola] = useState<Record<string, ColaState>>({})
   const [loading, setLoading] = useState(Boolean(sedeId && colaIds.length))
   const [error, setError] = useState<string | null>(null)
+  const fecha = useFechaOperativa()
   // Las listas se recrean en cada render del padre: la clave estable evita re-suscribir de más.
   const clave = colaIds.join('|')
 
@@ -100,7 +121,13 @@ export function useColasState(sedeId: string, colaIds: string[]): ColasStateHook
     return () => unsubs.forEach((u) => u())
   }, [sedeId, clave])
 
-  const estados = useMemo(() => Object.values(porCola), [porCola])
+  const estados = useMemo(
+    () =>
+      Object.values(porCola)
+        .map((e) => colaStateDelDia(e, fecha))
+        .filter((e): e is ColaState => e !== null),
+    [porCola, fecha]
+  )
 
   return { estados, loading, error }
 }

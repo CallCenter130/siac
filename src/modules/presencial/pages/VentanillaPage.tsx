@@ -14,6 +14,7 @@ import {
   rellamarTurno,
 } from '../api/turnos'
 import { useColaState, useColasState } from '../hooks/useColaState'
+import { esColaRegistro } from '../lib/colaRegistro'
 import {
   useDireccionesSede,
   usePuestosCola,
@@ -84,9 +85,10 @@ export function VentanillaPage() {
   const { puestos } = usePuestosCola(sedeId, colaIdUnica || colasDireccion[0]?.colaId || '')
   const colaActiva = colasSede.find((c) => c.colaId === colaIdUnica) || colasDireccion[0]
 
+  /** Temporal: puesto editable hasta contar con mantenimiento/asignación de supervisor. */
   const puestoEtiqueta = useMemo(() => {
     if (puestoManual.trim()) return puestoManual.trim()
-    if (puestos.length === 1) return puestos[0].etiqueta
+    if (puestos.length) return puestos[0].etiqueta
     if (colaActiva) return `Ventanilla ${colaActiva.prefijoTicket || colaActiva.codigo}`
     if (mixto) return 'Ventanilla mixta'
     return ''
@@ -145,20 +147,43 @@ export function VentanillaPage() {
     estados.find((e) => e.llamando)?.llamando?.turnoId ||
     ''
   useEffect(() => {
-    if (!llamandoId || turno?.turnoId === llamandoId) return
+    // Con turno en mano no se adopta otro: evita que un llamado ajeno pise el que se está atendiendo.
+    if (!llamandoId || turno) return
     let cancelled = false
     fetchTurno(llamandoId)
       .then((next) => {
-        if (!cancelled && next) setTurno(next)
+        if (cancelled || !next) return
+        // Varias ventanillas comparten cola y `colaState.llamando` es un único campo: sin este
+        // filtro una ventanilla adoptaría el turno que está atendiendo otra.
+        const esDeOtroAgente = Boolean(
+          next.atendidoPorUid && next.atendidoPorUid !== auth.user?.uid
+        )
+        if (!esDeOtroAgente) setTurno(next)
       })
       .catch(() => undefined)
     return () => {
       cancelled = true
     }
-  }, [llamandoId, turno?.turnoId])
+  }, [llamandoId, turno, auth.user?.uid])
 
-  async function ejecutar(accion: () => Promise<Turno | null>, exito: string, vacioMsg?: string) {
-    if (busy) return
+  function mensajeAccion(err: unknown): string {
+    const raw = err instanceof Error ? err.message : String(err || '')
+    if (/permission-denied|Missing or insufficient permissions/i.test(raw)) {
+      const roles = auth.profile?.roles?.join(', ') || 'sin roles'
+      return (
+        `Firestore rechazó la operación principal. Perfil actual: ${roles}. ` +
+        'Verifique que las reglas operativas de turnos y colaState estén desplegadas.'
+      )
+    }
+    return raw || 'No se pudo completar la acción'
+  }
+
+  async function ejecutar(
+    accion: () => Promise<Turno | null>,
+    exito: string,
+    vacioMsg?: string
+  ): Promise<boolean> {
+    if (busy) return false
     setBusy(true)
     setMsg(null)
     try {
@@ -169,16 +194,52 @@ export function VentanillaPage() {
           ? exito
           : vacioMsg || t('ventanilla.filaVacia', 'No hay turnos en espera')
       )
+      return true
     } catch (err: unknown) {
-      setMsg(err instanceof Error ? err.message : 'No se pudo completar la acción')
+      setMsg(mensajeAccion(err))
+      return false
     } finally {
       setBusy(false)
     }
   }
 
   const puedeOperar = Boolean(sedeId && direccionId && colaIdsOperacion.length)
+
+  /** Cola real del turno en mano (en mixto puede diferir de la seleccionada). */
+  const colaDelTurno = useMemo(
+    () => (turno ? colasSede.find((c) => c.colaId === turno.colaId) : undefined),
+    [turno, colasSede]
+  )
+
+  /** Cola seleccionada en el header (no mixto). */
+  const colaSeleccionada = !mixto && colaSel ? colasSede.find((c) => c.colaId === colaSel) : undefined
+
+  /** Mostrar ATUS-SIAC: por turno REG en mano, o por cola RU/Atención seleccionada. */
+  const mostrarFormularioAtus = Boolean(
+    puedeOperar &&
+      auth.canAccess('ATUS') &&
+      (Boolean(
+        turno &&
+          (turno.requiereRegistro ||
+            esColaRegistro(colaDelTurno) ||
+            esColaRegistro({ colaId: turno.colaId, nombre: '', codigo: '' }))
+      ) ||
+        (!turno && esColaRegistro(colaSeleccionada)))
+  )
+
+  const turnoEsAtusSinPermiso = Boolean(
+    turno &&
+      !auth.canAccess('ATUS') &&
+      (turno.requiereRegistro ||
+        esColaRegistro(colaDelTurno) ||
+        esColaRegistro({ colaId: turno.colaId, nombre: '', codigo: '' }))
+  )
+
   /** Bloqueado mientras hay turno en mano; se libera al finalizar / reencolar / no presentado. */
   const turnoEnMano = Boolean(turno)
+  const turnoLlamado = turno?.estado === 'LLAMADO'
+  const turnoAtendiendo = turno?.estado === 'ATENDIENDO'
+  const turnoOperable = turnoLlamado || turnoAtendiendo
   const botonBase = 'w-full rounded px-4 py-2 text-sm font-semibold transition disabled:opacity-40'
 
   const sedesVisibles = auth.hasRole('ROOT', 'ADMIN')
@@ -205,21 +266,53 @@ export function VentanillaPage() {
   return (
     <MaintenanceGate bypassRoot>
       <div className="space-y-2">
-        <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div>
+        <header className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <div className="shrink-0 pb-0.5">
             <h1 className="font-display text-lg font-bold uppercase leading-tight tracking-wide text-mtps-navy">
               Ventanilla
             </h1>
             <p className="text-xs text-slate-500">Turnos en vivo de la cola seleccionada</p>
+            <div className="mt-1 text-xs">
+              {editandoPuesto ? (
+                <input
+                  className="w-40 rounded border border-slate-300 bg-white px-2 py-1"
+                  autoFocus
+                  value={puestoManual}
+                  disabled={turnoEnMano}
+                  placeholder={puestoEtiqueta || 'Ventanilla'}
+                  onChange={(e) => setPuestoManual(e.target.value)}
+                  onBlur={() => setEditandoPuesto(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') setEditandoPuesto(false)
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="text-left text-mtps-navy underline decoration-dotted"
+                  disabled={turnoEnMano}
+                  onClick={() => setEditandoPuesto(true)}
+                  title={
+                    turnoEnMano
+                      ? 'Cierre el turno actual antes de cambiar el puesto'
+                      : 'Asignación temporal mientras se implementa el mantenimiento de puestos'
+                  }
+                >
+                  Puesto: <strong>{puestoEtiqueta || 'Sin asignar'}</strong>
+                </button>
+              )}
+            </div>
           </div>
 
-          <section className="flex-1 rounded-md border border-mtps-line bg-mtps-paper/90 px-3 py-1.5 shadow-sm">
-            <div className="flex flex-wrap items-end justify-center gap-3">
-              <label className="text-sm">
+          <section className="min-w-0 flex-1 rounded-md border border-mtps-line bg-mtps-paper/90 px-3 py-1.5 shadow-sm">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <label className="min-w-0 text-sm">
                 <span className="siac-field-label">Sede</span>
                 <select
-                  className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={sedeId}
+                  disabled={turnoEnMano}
+                  title={turnoEnMano ? 'Cierre el turno actual antes de cambiar de sede' : undefined}
                   onChange={(e) => {
                     setSedeId(e.target.value)
                     setDireccionId('')
@@ -235,12 +328,13 @@ export function VentanillaPage() {
                 </select>
               </label>
 
-              <label className="text-sm">
+              <label className="min-w-0 text-sm">
                 <span className="siac-field-label">Dirección</span>
                 <select
-                  className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={direccionId}
-                  disabled={!sedeId || dirLoading}
+                  disabled={!sedeId || dirLoading || turnoEnMano}
+                  title={turnoEnMano ? 'Cierre el turno actual antes de cambiar de dirección' : undefined}
                   onChange={(e) => {
                     setDireccionId(e.target.value)
                     setColaSel('')
@@ -256,12 +350,13 @@ export function VentanillaPage() {
                 </select>
               </label>
 
-              <label className="text-sm">
+              <label className="min-w-0 text-sm">
                 <span className="siac-field-label">Cola</span>
                 <select
-                  className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={colaSel}
-                  disabled={!direccionId}
+                  disabled={!direccionId || turnoEnMano}
+                  title={turnoEnMano ? 'Cierre el turno actual antes de cambiar de cola' : undefined}
                   onChange={(e) => setColaSel(e.target.value)}
                 >
                   <option value="">Selecciona una cola</option>
@@ -275,35 +370,8 @@ export function VentanillaPage() {
                   ))}
                 </select>
               </label>
-
-              <div className="text-sm">
-                <span className="siac-field-label">Puesto / ventanilla</span>
-                {editandoPuesto ? (
-                  <input
-                    className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                    autoFocus
-                    value={puestoManual}
-                    placeholder={puestoEtiqueta}
-                    onChange={(e) => setPuestoManual(e.target.value)}
-                    onBlur={() => setEditandoPuesto(false)}
-                  />
-                ) : (
-                  <span className="flex items-center gap-2">
-                    <span className="rounded border border-mtps-line bg-mtps-mist/60 px-2.5 py-1 font-semibold text-mtps-navy">
-                      {puestoEtiqueta || '—'}
-                    </span>
-                    <button
-                      type="button"
-                      className="text-xs text-slate-500 underline hover:text-mtps-navy"
-                      onClick={() => setEditandoPuesto(true)}
-                    >
-                      Cambiar
-                    </button>
-                  </span>
-                )}
-              </div>
             </div>
-            {dirError ? <p className="mt-1 text-center text-xs text-red-700">{dirError}</p> : null}
+            {dirError ? <p className="mt-1 text-xs text-red-700">{dirError}</p> : null}
           </section>
         </header>
 
@@ -312,12 +380,18 @@ export function VentanillaPage() {
             Selecciona sede, dirección y cola (o mixto) para comenzar a atender.
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-4">
-            <section className="siac-form-panel space-y-2 p-3 lg:col-span-1">
+          <div className="grid grid-cols-1 gap-2 lg:grid-cols-[repeat(16,minmax(0,1fr))]">
+            <section className="siac-form-panel space-y-2 p-3 lg:col-span-4">
               <p className="siac-field-label">Turno en atención</p>
               {turno ? (
                 <div className="rounded border border-mtps-line bg-white p-4 text-center">
                   <p className="font-display text-5xl font-bold text-mtps-navy">{turno.codigo}</p>
+                  {/* Solo en la pantalla del agente: la TV nunca expone datos personales. */}
+                  {turno.ciudadanoNombre ? (
+                    <p className="mt-2 text-sm font-semibold uppercase leading-tight text-mtps-navy">
+                      {turno.ciudadanoNombre}
+                    </p>
+                  ) : null}
                   <p className="mt-2 text-xs text-slate-600">
                     {turno.estado}
                     {turno.prioridad ? ' · preferencial' : ''}
@@ -395,7 +469,7 @@ export function VentanillaPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !turno}
+                  disabled={busy || !turnoOperable}
                   onClick={() => void ejecutar(() => rellamarTurno(turno!.turnoId), 'Anuncio repetido')}
                   className={`${botonBase} border border-mtps-navy text-mtps-navy hover:bg-mtps-navy/5`}
                 >
@@ -403,7 +477,7 @@ export function VentanillaPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !turno || turno.estado === 'ATENDIENDO'}
+                  disabled={busy || !turnoLlamado}
                   onClick={() =>
                     void ejecutar(() => iniciarAtencion(turno!.turnoId, agente), 'Atención iniciada')
                   }
@@ -413,7 +487,7 @@ export function VentanillaPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !turno}
+                  disabled={busy || !turnoOperable}
                   onClick={() =>
                     void ejecutar(
                       async () => {
@@ -430,7 +504,7 @@ export function VentanillaPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !turno}
+                  disabled={busy || !turnoOperable}
                   onClick={abrirReencolar}
                   className={`${botonBase} border border-mtps-warning text-mtps-warning hover:bg-mtps-warning/5`}
                 >
@@ -438,7 +512,7 @@ export function VentanillaPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !turno}
+                  disabled={busy || !turnoLlamado}
                   onClick={() =>
                     void ejecutar(
                       async () => {
@@ -486,7 +560,12 @@ export function VentanillaPage() {
                       value={colaDestino}
                       onChange={(e) => setColaDestino(e.target.value)}
                     >
-                      <option value="">Misma cola (vuelve al final)</option>
+                      {/* Un turno de registro no vuelve a la fila de RU: su destino es el trámite. */}
+                      <option value="">
+                        {turno.requiereRegistro && turno.colaDestinoId
+                          ? `Cola sugerida del trámite (${turno.colaDestinoId})`
+                          : 'Misma cola (vuelve al final)'}
+                      </option>
                       {colasDestino
                         .filter((c) => c.colaId !== turno.colaId)
                         .map((c) => (
@@ -524,7 +603,6 @@ export function VentanillaPage() {
                           )
                           return
                         }
-                        setReencolarAbierto(false)
                         void ejecutar(
                           async () => {
                             await reencolarTurno(
@@ -537,14 +615,17 @@ export function VentanillaPage() {
                           destinoEfectivo && destinoEfectivo !== turno.colaId
                             ? 'Turno enviado a la cola destino — puedes llamar al siguiente'
                             : 'Turno devuelto a la fila — puedes llamar al siguiente'
-                        )
+                        ).then((ok) => {
+                          if (ok) setReencolarAbierto(false)
+                        })
                       }}
                     >
                       Confirmar
                     </button>
                     <button
                       type="button"
-                      className="rounded border border-slate-300 px-2 py-1.5 text-xs"
+                      className="rounded border border-slate-300 px-2 py-1.5 text-xs disabled:opacity-40"
+                      disabled={busy}
                       onClick={() => setReencolarAbierto(false)}
                     >
                       Cancelar
@@ -557,39 +638,51 @@ export function VentanillaPage() {
               {error ? <p className="text-xs text-red-700">{error}</p> : null}
             </section>
 
-            <section className="siac-form-panel space-y-2 p-3 lg:col-span-2">
+            <section className="siac-form-panel space-y-2 p-3 lg:col-span-9">
               <p className="siac-field-label">Formulario de atención</p>
-              {turno &&
-              (turno.requiereRegistro ||
-                /REG|RU/i.test(turno.colaId) ||
-                /registro/i.test(turno.colaId)) ? (
+              {mostrarFormularioAtus ? (
                 <FormularioAtusSiac
                   turno={turno}
                   sedeIdInicial={sedeId}
                   currentEmail={auth.user?.email || undefined}
-                  canWrite={auth.canAccess('ATUS')}
+                  canWrite
+                  integradoEnVentanilla
                   onResuelto={() => {
+                    setReencolarAbierto(false)
                     setTurno(null)
                     setMsg('Registro ATUS completado — turno reencolado')
                   }}
                 />
+              ) : turnoEsAtusSinPermiso ? (
+                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-900">
+                  Este turno es de Atención al Usuario y su cuenta no tiene el módulo ATUS
+                  habilitado. Solicite el permiso en Mantenimiento → Usuarios.
+                </div>
               ) : turno ? (
                 <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line p-4 text-center text-sm text-slate-500">
                   Formulario del servicio «{turno.servicioId}» — pendiente de implementar para esta
                   cola.
                   <br />
                   <span className="mt-2 block text-xs text-slate-400">
-                    En modo mixto el formulario cambia según el turno llamado ({turno.colaId}).
+                    El formulario ATUS-SIAC solo se carga en la cola de Atención al Usuario
+                    (actual: {turno.colaId}).
                   </span>
                 </div>
+              ) : esColaRegistro(colaSeleccionada) && !auth.canAccess('ATUS') ? (
+                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-900">
+                  Cola de Atención al Usuario seleccionada, pero su cuenta no tiene el módulo ATUS
+                  habilitado.
+                </div>
               ) : (
-                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line text-sm text-slate-400">
-                  Llame un turno para cargar el formulario de su cola
+                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line p-4 text-center text-sm text-slate-400">
+                  {mixto
+                    ? 'Modo mixto: el formulario ATUS-SIAC aparece al llamar un turno de Atención al Usuario.'
+                    : 'Seleccione la cola «Registro de Usuario» / Atención al Usuario para cargar el formulario ATUS-SIAC, o llame un turno de otra cola.'}
                 </div>
               )}
             </section>
 
-            <aside className="siac-form-panel space-y-2 p-3 lg:col-span-1">
+            <aside className="siac-form-panel space-y-2 p-3 lg:col-span-3">
               <p className="siac-field-label">
                 En espera {enEspera.length ? `(${enEspera.length})` : ''}
                 {mixto ? ' · mixto' : ''}

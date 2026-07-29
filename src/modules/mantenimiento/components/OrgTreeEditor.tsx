@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { OrgUnidad, Sede, SedeUnidad, Servicio } from '@/types/siac'
 import { useConfirm } from '@/modules/shared-ui'
 import { upsertOrgUnidad, upsertSedeUnidad, upsertServicio, deleteOrgUnidad } from '../api/catalog'
+import { useListasMaestras } from '../hooks/useCatalog'
 import { nextServicioId, nextUnidadId } from '../lib/ids'
 import { EstadoLabel } from './EstadoLabel'
 
@@ -77,6 +78,8 @@ export function OrgTreeEditor({
   /** Departamento padre opcional (solo JEFATURA). Si vacío → cuelga de la dirección. */
   const [formDeptoId, setFormDeptoId] = useState('')
   const [formNombre, setFormNombre] = useState('')
+  /** unidadId de la opción LIST_DIREC elegida al crear una DIRECCIÓN. */
+  const [formDireccionCatalogoId, setFormDireccionCatalogoId] = useState('')
   const [formSedeId, setFormSedeId] = useState(sedeId)
   const [contact, setContact] = useState<EmptyContact>(emptyContact())
   const [lastCreatedId, setLastCreatedId] = useState<string | null>(null)
@@ -92,6 +95,20 @@ export function OrgTreeEditor({
   const [formAnchorId, setFormAnchorId] = useState('')
   /** Nodo bajo el cual se muestra el formulario de servicio. */
   const [srvAnchorId, setSrvAnchorId] = useState('')
+  const listas = useListasMaestras(true)
+
+  const direccionesCatalogo = useMemo(
+    () =>
+      listas.data
+        .filter(
+          (item) =>
+            item.codCategoria === 'LIST_DIREC' &&
+            item.activo !== false &&
+            Boolean(item.unidadId)
+        )
+        .sort((a, b) => a.orden - b.orden || a.lista.localeCompare(b.lista)),
+    [listas.data]
+  )
 
   useEffect(() => {
     if (!editingId) setFormSedeId(sedeId)
@@ -233,6 +250,7 @@ export function OrgTreeEditor({
     setFormTipo(tipo)
     applyParentFromId(parentId)
     setFormNombre('')
+    setFormDireccionCatalogoId('')
     setFormSedeId(sedeId)
     setContact(emptyContact())
     setLastCreatedId(null)
@@ -252,6 +270,7 @@ export function OrgTreeEditor({
     setFormTipo(u.tipo)
     applyParentFromId(u.parentId)
     setFormNombre(u.nombre)
+    setFormDireccionCatalogoId(u.tipo === 'DIRECCION' ? u.unidadId : '')
     setFormSedeId(sedeId)
     setContact({
       telefonoOficina: u.telefonoOficina || '',
@@ -278,6 +297,7 @@ export function OrgTreeEditor({
     setFormDirId('')
     setFormDeptoId('')
     setFormNombre('')
+    setFormDireccionCatalogoId('')
     setFormSedeId(sedeId)
     setContact(emptyContact())
     setShowUnidadForm(false)
@@ -320,6 +340,13 @@ export function OrgTreeEditor({
     onMsg(null)
     try {
       if (!formNombre.trim()) throw new Error('Nombre de unidad requerido')
+      const direccionCatalogo =
+        formTipo === 'DIRECCION'
+          ? direccionesCatalogo.find((item) => item.unidadId === formDireccionCatalogoId)
+          : undefined
+      if (formTipo === 'DIRECCION' && !editingId && !direccionCatalogo) {
+        throw new Error('Elige una Dirección de la lista maestra LIST_DIREC')
+      }
       if (!formSedeId.trim()) throw new Error('Elige la sede de pertenencia')
       if (formTipo === 'DEPARTAMENTO' && !formDirId) {
         throw new Error('Elige la Dirección a la que pertenece el departamento')
@@ -339,6 +366,7 @@ export function OrgTreeEditor({
       const parentId = resolvedParentId
       const id =
         editingId ||
+        (formTipo === 'DIRECCION' ? direccionCatalogo?.unidadId : '') ||
         nextUnidadId(
           formTipo,
           formNombre,
@@ -349,7 +377,7 @@ export function OrgTreeEditor({
           unidadId: id,
           tipo: formTipo,
           parentId,
-          nombre: formNombre.trim(),
+          nombre: direccionCatalogo?.lista || formNombre.trim(),
           activo: true,
           ...contact,
         },
@@ -376,6 +404,7 @@ export function OrgTreeEditor({
         setFormDirId(id)
         setFormDeptoId('')
         setFormNombre('')
+        setFormDireccionCatalogoId('')
         setContact(emptyContact())
       } else if (!editingId && formTipo === 'DEPARTAMENTO') {
         setEditingId(null)
@@ -526,6 +555,8 @@ export function OrgTreeEditor({
                   title={hint}
                   onClick={() => {
                     setFormTipo(value)
+                    setFormNombre('')
+                    setFormDireccionCatalogoId('')
                     if (value === 'DIRECCION') {
                       setFormDirId('')
                       setFormDeptoId('')
@@ -655,16 +686,60 @@ export function OrgTreeEditor({
             </p>
           ) : null}
         </div>
-        <label className="block text-sm">
-          <span className="siac-field-label">Nombre</span>
-          <input
-            className="w-full max-w-md rounded border border-slate-300 px-2 py-1.5 text-sm"
-            placeholder="Nombre"
-            value={formNombre}
-            onChange={(e) => setFormNombre(e.target.value)}
-            disabled={busy}
-          />
-        </label>
+        {formTipo === 'DIRECCION' ? (
+          <label className="block text-sm">
+            <span className="siac-field-label">
+              Dirección <span className="text-red-600">*</span>
+            </span>
+            <select
+              className="w-full max-w-md rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              value={formDireccionCatalogoId}
+              onChange={(e) => {
+                const unidadId = e.target.value
+                const opcion = direccionesCatalogo.find((item) => item.unidadId === unidadId)
+                setFormDireccionCatalogoId(unidadId)
+                setFormNombre(opcion?.lista || '')
+              }}
+              disabled={busy || Boolean(editingId) || listas.loading}
+              required
+            >
+              <option value="">
+                {listas.loading
+                  ? 'Cargando LIST_DIREC…'
+                  : direccionesCatalogo.length
+                    ? 'Selecciona dirección…'
+                    : 'No hay direcciones activas en LIST_DIREC'}
+              </option>
+              {editingId &&
+              !direccionesCatalogo.some((item) => item.unidadId === editingId) ? (
+                <option value={editingId}>{formNombre}</option>
+              ) : null}
+              {direccionesCatalogo.map((item) => (
+                <option key={item.unidadId} value={item.unidadId}>
+                  {item.lista}
+                  {linkedIds.has(item.unidadId || '') ? ' · vinculada a esta sede' : ''}
+                </option>
+              ))}
+            </select>
+            {listas.error ? (
+              <span className="mt-1 block text-xs text-red-700">
+                No se pudo cargar LIST_DIREC: {listas.error}
+              </span>
+            ) : null}
+          </label>
+        ) : (
+          <label className="block text-sm">
+            <span className="siac-field-label">Nombre</span>
+            <input
+              className="w-full max-w-md rounded border border-slate-300 px-2 py-1.5 text-sm"
+              placeholder={formTipo === 'DEPARTAMENTO' ? 'Nombre del departamento' : 'Nombre de la jefatura'}
+              value={formNombre}
+              onChange={(e) => setFormNombre(e.target.value)}
+              disabled={busy}
+              required
+            />
+          </label>
+        )}
         <button
           type="button"
           className="text-xs text-mtps-navy underline"

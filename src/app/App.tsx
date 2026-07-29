@@ -5,7 +5,7 @@ import { HomePage } from '@/app/pages/HomePage'
 import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
 import { MantenimientoPage } from '@/modules/mantenimiento'
-import { KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
+import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { ConfirmProvider } from '@/modules/shared-ui'
 
 export default function App() {
@@ -21,6 +21,9 @@ export default function App() {
         <Route path="kiosco" element={<KioscoPage />} />
         <Route path="kiosko" element={<KioscoPage />} />
         <Route path="tv" element={<TvPage />} />
+
+        {/* Fila virtual del ciudadano en su móvil: sin login, solo lee proyecciones sin PII. */}
+        <Route path="consulta" element={<ConsultaTurnoPage />} />
 
         {/* Personal: nada visible hasta autenticar @mtps.gob.sv */}
         <Route element={<StaffAuthGate />}>

@@ -68,6 +68,19 @@ service cloud.firestore {
     function isStaff() {
       return isMtps() && hasStaffRole();
     }
+
+    // Solo roles operativos pueden mover turnos. AUDITOR y ADMIN_COMUNICACION son personal para
+    // lectura, pero no deben poder llamar/finalizar/reencolar aunque fabriquen la petición.
+    function canOperateTurnos() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (
+          isAdmin()
+          || hasRole('SUPERVISOR')
+          || hasRole('VENTANILLA')
+        );
+    }
     // ── Catálogo sedes / org / servicios / colas ───────────────
     match /sedes/{sedeId} {
       allow read: if true;
@@ -291,8 +304,38 @@ service cloud.firestore {
       // Lectura solo personal: el turno lleva PII (nombre/DUI). Kiosco y TV no lo necesitan
       // — el kiosco imprime lo que acaba de crear y la TV se guía por colaState.
       allow read: if isStaff();
-      allow create: if isStaff() || turnoNuevoValido(turnoId);
-      allow update: if isStaff();
+      allow create: if turnoNuevoValido(turnoId);
+      allow update: if canOperateTurnos();
+      allow delete: if false;
+    }
+
+    // Proyección pública del turno (fila virtual en móvil). Whitelist estricta: si algún día
+    // alguien intenta copiar acá un nombre o un DUI, la escritura se rechaza.
+    function turnoPublicoValido(turnoId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'turnoId', 'sedeId', 'colaId', 'codigo', 'estado', 'prioridad', 'fecha',
+          'zonaLabel', 'edificio', 'nivel', 'puestoEtiqueta', 'actualizadoEn'
+        ])
+        && d.keys().hasAll(['turnoId', 'sedeId', 'colaId', 'codigo', 'estado', 'prioridad', 'fecha'])
+        && d.turnoId == turnoId
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaId is string && d.colaId.size() > 0 && d.colaId.size() <= 60
+        && d.codigo is string && d.codigo.size() <= 20
+        && d.fecha is string && d.fecha.size() == 10
+        && d.prioridad is bool
+        && d.estado in ['ESPERA', 'LLAMADO', 'ATENDIENDO', 'ATENDIDO',
+                        'NO_PRESENTADO', 'ABANDONADO', 'CANCELADO'];
+    }
+
+    match /turnosPublicos/{turnoId} {
+      // Lectura anónima: es el equivalente por turno de lo que la TV ya muestra en sala.
+      allow get: if true;
+      // Sin listado: nadie debe poder recorrer los turnos del día.
+      allow list: if false;
+      // El kiosco emite sin sesión, igual que en `turnos`.
+      allow create: if turnoPublicoValido(turnoId);
+      allow update: if canOperateTurnos() && turnoPublicoValido(turnoId);
       allow delete: if false;
     }
 
@@ -342,12 +385,14 @@ service cloud.firestore {
     match /colaState/{stateId} {
       // Lectura pública: es exactamente lo que la TV escucha (1 doc, sin PII).
       allow read: if true;
-      allow create: if isStaff()
+      // Los operadores conservan la compatibilidad histórica de documentos colaState antiguos.
+      // La validación estricta se aplica a la emisión anónima del kiosco.
+      allow create: if canOperateTurnos()
         || (colaStateValido(stateId)
             && request.resource.data.secuencia == 1
             && request.resource.data.version == 1
             && request.resource.data.llamando == null);
-      allow update: if isStaff()
+      allow update: if canOperateTurnos()
         || (colaStateValido(stateId)
             && request.resource.data.version == resource.data.version + 1
             && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo()));

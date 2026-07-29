@@ -1,8 +1,12 @@
 /**
  * Lectura runtime de `identity/current` con caché (memoria + localStorage TTL).
  * Público (rules: allow read: if true) — usado también en Kiosco/TV sin sesión.
+ *
+ * `subscribeIdentity` mantiene un único `onSnapshot` por pestaña, compartido entre todos los
+ * consumidores: 1 lectura al conectar y 1 por publicación, cero en reposo. Es lo que permite que
+ * una TV colgada en sala tome los cambios de Identidad sin que nadie vaya a recargar el navegador.
  */
-import { doc, getDoc } from 'firebase/firestore'
+import { doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core/firebase'
 import type { IdentityDoc } from '@/types/cms'
 import { DEFAULT_IDENTITY } from './defaults'
@@ -113,5 +117,53 @@ export function invalidateIdentityCache(): void {
     window.localStorage.removeItem(CACHE_KEY)
   } catch {
     // no-op
+  }
+}
+
+type IdentityListener = (identity: IdentityDoc) => void
+
+const listeners = new Set<IdentityListener>()
+let unsubscribeSnapshot: (() => void) | null = null
+
+function emitir(data: IdentityDoc) {
+  memoryCache = { data, fetchedAt: Date.now() }
+  writeLocalStorageCache(data, memoryCache.fetchedAt)
+  listeners.forEach((l) => l(data))
+}
+
+/**
+ * Suscribe a `identity/current` en vivo. Devuelve la función de baja; cuando no queda ningún
+ * consumidor se cierra el listener compartido.
+ */
+export function subscribeIdentity(listener: IdentityListener): () => void {
+  listeners.add(listener)
+
+  // Pintado inmediato con lo que ya se tenga, para no mostrar los valores por defecto un instante.
+  if (memoryCache) {
+    listener(memoryCache.data)
+  } else {
+    const stored = readLocalStorageCache()
+    if (stored) listener(stored.data)
+  }
+
+  if (!unsubscribeSnapshot) {
+    unsubscribeSnapshot = onSnapshot(
+      doc(getSiacFirestore(), 'identity', 'current'),
+      (snap) => {
+        const raw = snap.exists() ? (snap.data() as Partial<IdentityDoc>) : undefined
+        emitir(mergeIdentityWithDefaults(raw))
+      },
+      () => {
+        // Sin red o sin permisos: se conserva la caché en vez de degradar a los valores por defecto.
+      }
+    )
+  }
+
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0 && unsubscribeSnapshot) {
+      unsubscribeSnapshot()
+      unsubscribeSnapshot = null
+    }
   }
 }

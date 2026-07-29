@@ -5,6 +5,7 @@ import type { IdentityColors, IdentityDoc, IdentityLogos, IdentityVersionDoc } f
 import { DING_PRESETS } from '@/modules/presencial/lib/dingPresets'
 import { hablar, listarVoces, sonarDing } from '@/modules/presencial/hooks/useLocucion'
 import { discardIdentityDraft, publishIdentity, restoreIdentityVersion, saveIdentityDraft } from '../api/cms'
+import { esPlaylistTemporal, extraerPlaylistId, extraerVideoId } from '../lib/youtube'
 
 export type IdentidadSection = 'marca' | 'medios'
 
@@ -591,13 +592,28 @@ export function IdentidadPanel({
               <span className="siac-field-label">YouTube videoId (fondo TV)</span>
               <input
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
-                placeholder="dQw4w9WgXcQ"
+                placeholder="dQw4w9WgXcQ o pegue el enlace completo"
                 value={form.medios.tvYoutubeId || ''}
-                onChange={(e) => setForm((f) => ({ ...f, medios: { ...f.medios, tvYoutubeId: e.target.value } }))}
+                onChange={(e) => {
+                  // Se acepta la URL pegada: el ID se extrae solo.
+                  const bruto = e.target.value
+                  const id = extraerVideoId(bruto)
+                  const lista = extraerPlaylistId(bruto)
+                  setForm((f) => ({
+                    ...f,
+                    medios: {
+                      ...f.medios,
+                      tvYoutubeId: id || bruto.trim(),
+                      // Si el enlace traía una lista real, se aprovecha.
+                      tvYoutubePlaylistId: lista || f.medios.tvYoutubePlaylistId,
+                    },
+                  }))
+                }}
                 disabled={disabledField}
               />
               <span className="mt-1 block text-[11px] text-slate-500">
-                Un solo video, o el video de arranque si usás playlist.
+                Un solo video, o el video de arranque si usás playlist. Podés pegar el enlace de
+                YouTube y se extrae el ID.
               </span>
             </label>
             <label className="text-sm">
@@ -606,18 +622,33 @@ export function IdentidadPanel({
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
                 placeholder="PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
                 value={form.medios.tvYoutubePlaylistId || ''}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const bruto = e.target.value
+                  const lista = extraerPlaylistId(bruto)
                   setForm((f) => ({
                     ...f,
-                    medios: { ...f.medios, tvYoutubePlaylistId: e.target.value.trim() },
+                    medios: { ...f.medios, tvYoutubePlaylistId: lista || bruto.trim() },
                   }))
-                }
+                }}
                 disabled={disabledField}
               />
               <span className="mt-1 block text-[11px] text-slate-500">
-                ID de lista (<code>PL…</code>). Si está definido, la TV reproduce varios videos en loop.
-                Dejá vacío para un solo video.
+                ID de lista (<code>PL…</code>). Si está definido, la TV reproduce varios videos en loop
+                y requiere además el videoId de arranque. Dejá vacío para un solo video.
               </span>
+              {esPlaylistTemporal(form.medios.tvYoutubePlaylistId || '') ? (
+                <span className="mt-1 block text-[11px] font-medium text-amber-800">
+                  Esa lista (<code>TL…</code>) es temporal de tu sesión de YouTube y no funciona en la
+                  TV. Usá una lista guardada, cuyo ID empieza con <code>PL</code>, o dejá el campo vacío.
+                </span>
+              ) : null}
+              {(form.medios.tvYoutubePlaylistId || '').trim() &&
+              !(form.medios.tvYoutubeId || '').trim() ? (
+                <span className="mt-1 block text-[11px] font-medium text-amber-800">
+                  Con playlist hay que llenar también «YouTube videoId» con el primer video de la
+                  lista: YouTube ya no permite insertar una lista sola y devuelve «Error 153».
+                </span>
+              ) : null}
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Privacidad del video</span>

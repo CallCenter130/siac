@@ -9,6 +9,25 @@ import { dingPreset, duracionDingMs, type DingPresetId } from '../lib/dingPreset
 
 let contexto: AudioContext | null = null
 
+/**
+ * Un seno de WebAudio se percibe mucho más fuerte que la voz al mismo valor nominal, por eso el
+ * ding va deliberadamente por debajo del deslizador: si sale parejo se come la locución.
+ */
+const GANANCIA_DING = 0.35
+
+/**
+ * `speechSynthesis` topa en `volume = 1` y no hay forma de amplificar más (su salida no se puede
+ * enrutar por WebAudio). Para que la voz no se pierda bajo el video, el deslizador de la TV se
+ * escala hacia arriba: llega al máximo digital cerca del 65 % y sigue siendo monótono, así que
+ * bajarlo continúa surtiendo efecto.
+ */
+const BOOST_VOZ = 1.55
+
+/** Volumen real que recibe la locución a partir del deslizador de la TV. */
+export function volumenVoz(volumen: number): number {
+  return Math.min(1, Math.max(0, volumen) * BOOST_VOZ)
+}
+
 function audioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null
   if (!contexto) {
@@ -34,7 +53,10 @@ export function sonarDing(volumen: number, dingId?: string): Promise<void> {
     osc.type = 'sine'
     osc.frequency.value = frecuencia
     gain.gain.setValueAtTime(0.0001, inicio + offset)
-    gain.gain.linearRampToValueAtTime(Math.max(0.0001, volumen * 0.5), inicio + offset + 0.02)
+    gain.gain.linearRampToValueAtTime(
+      Math.max(0.0001, volumen * GANANCIA_DING),
+      inicio + offset + 0.02
+    )
     gain.gain.exponentialRampToValueAtTime(0.0001, inicio + offset + duracion)
     osc.connect(gain)
     gain.connect(ctx.destination)
@@ -54,21 +76,51 @@ function resolverVoz(vozUri?: string): SpeechSynthesisVoice | undefined {
   return es('es-sv') || es('es-419') || es('es-mx') || es('es')
 }
 
+/**
+ * `onFin` se invoca siempre, incluso si no hay síntesis disponible o el texto va vacío: quien
+ * atenúa el video necesita la señal de cierre sí o sí para no quedarse con el audio bajo.
+ */
 export function hablar(
   texto: string,
   volumen: number,
-  opts?: { vozUri?: string; velocidad?: number }
+  opts?: { vozUri?: string; velocidad?: number; onFin?: () => void }
 ): void {
   const synth = window.speechSynthesis
-  if (!synth || !texto.trim()) return
+  if (!synth || !texto.trim()) {
+    opts?.onFin?.()
+    return
+  }
   synth.cancel()
   const frase = new SpeechSynthesisUtterance(texto)
   frase.lang = 'es-SV'
-  frase.volume = Math.min(1, Math.max(0, volumen))
+  frase.volume = volumenVoz(volumen)
   frase.rate = Math.min(1.4, Math.max(0.6, opts?.velocidad ?? 0.95))
   const voz = resolverVoz(opts?.vozUri)
   if (voz) frase.voice = voz
+
+  if (opts?.onFin) {
+    const fin = opts.onFin
+    let cerrado = false
+    const cerrarUnaVez = () => {
+      if (cerrado) return
+      cerrado = true
+      fin()
+    }
+    frase.onend = cerrarUnaVez
+    frase.onerror = cerrarUnaVez
+    // Chrome a veces no dispara `onend` si la pestaña pasa a segundo plano. Sin este respaldo
+    // el video se quedaría atenuado para siempre.
+    window.setTimeout(cerrarUnaVez, estimarDuracionMs(texto, frase.rate))
+  }
+
   synth.speak(frase)
+}
+
+/** Cota superior de la locución, para el respaldo de `onend`. */
+function estimarDuracionMs(texto: string, rate: number): number {
+  const palabras = Math.max(1, texto.trim().split(/\s+/).length)
+  const msPorPalabra = 700 / Math.max(0.6, rate)
+  return Math.min(30_000, 2_000 + palabras * msPorPalabra)
 }
 
 /** Lista las voces del sistema (puede llegar vacía hasta el evento `voiceschanged`). */
@@ -89,6 +141,9 @@ const MS_ENTRE_LLAMADOS = 8_000
 const MS_ENTRE_TANDAS = 20_000
 const MAX_TANDAS = 2
 
+/** Margen antes de devolverle el volumen al video, para que no pise la última palabra. */
+const MS_LIBERAR_VIDEO = 700
+
 export interface LocucionOpciones {
   clave?: string
   texto: string | null
@@ -104,6 +159,8 @@ export interface LocucionHook {
   bloqueado: boolean
   desbloquear: () => void
   repetir: () => void
+  /** `true` mientras suena el ding o la voz — la TV baja el volumen del video mientras dure. */
+  anunciando: boolean
 }
 
 export function useLocucion({
@@ -117,11 +174,41 @@ export function useLocucion({
   dingId = 'clasico',
 }: LocucionOpciones): LocucionHook {
   const [bloqueado, setBloqueado] = useState(true)
+  const [anunciando, setAnunciando] = useState(false)
   const anunciado = useRef<string | null>(null)
   const temporizadores = useRef<number[]>([])
   const opciones = useRef({ texto, volumen, habilitado, bloqueado, vozUri, velocidad, dingId })
   opciones.current = { texto, volumen, habilitado, bloqueado, vozUri, velocidad, dingId }
   const ultimoTexto = useRef<string | null>(null)
+  /** Locuciones en curso: con varias tandas encimadas el video no debe subir a medias. */
+  const enCurso = useRef(0)
+  const liberacion = useRef<number | null>(null)
+
+  const abrirAnuncio = useCallback(() => {
+    if (liberacion.current) {
+      window.clearTimeout(liberacion.current)
+      liberacion.current = null
+    }
+    enCurso.current += 1
+    setAnunciando(true)
+  }, [])
+
+  const cerrarAnuncio = useCallback(() => {
+    enCurso.current = Math.max(0, enCurso.current - 1)
+    if (enCurso.current > 0) return
+    if (liberacion.current) window.clearTimeout(liberacion.current)
+    liberacion.current = window.setTimeout(() => {
+      liberacion.current = null
+      setAnunciando(false)
+    }, MS_LIBERAR_VIDEO)
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (liberacion.current) window.clearTimeout(liberacion.current)
+    },
+    []
+  )
 
   const cancelarPendientes = useCallback(() => {
     temporizadores.current.forEach((id) => window.clearTimeout(id))
@@ -175,17 +262,19 @@ export function useLocucion({
           window.setTimeout(() => {
             const actual = opciones.current
             if (!actual.habilitado || actual.bloqueado || !actual.texto) return
+            abrirAnuncio()
             void sonarDing(actual.volumen, actual.dingId).then(() =>
               hablar(actual.texto || '', actual.volumen, {
                 vozUri: actual.vozUri,
                 velocidad: actual.velocidad,
+                onFin: cerrarAnuncio,
               })
             )
           }, retraso)
         )
       }
     }
-  }, [clave, cancelarPendientes])
+  }, [clave, cancelarPendientes, abrirAnuncio, cerrarAnuncio])
 
   useEffect(() => {
     if (confirmado || !clave) cancelarPendientes()
@@ -195,10 +284,15 @@ export function useLocucion({
 
   const repetir = useCallback(() => {
     if (!ultimoTexto.current) return
+    abrirAnuncio()
     void sonarDing(volumen, dingId).then(() =>
-      hablar(ultimoTexto.current || '', volumen, { vozUri, velocidad })
+      hablar(ultimoTexto.current || '', volumen, {
+        vozUri,
+        velocidad,
+        onFin: cerrarAnuncio,
+      })
     )
-  }, [volumen, dingId, vozUri, velocidad])
+  }, [volumen, dingId, vozUri, velocidad, abrirAnuncio, cerrarAnuncio])
 
-  return { bloqueado, desbloquear, repetir }
+  return { bloqueado, desbloquear, repetir, anunciando }
 }

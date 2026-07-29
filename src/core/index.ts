@@ -35,7 +35,12 @@ export {
   DEFAULT_TICKET_TEMPLATE,
   buildDefaultUiCopyDocs,
 } from './cms/defaults'
-export { fetchIdentity, invalidateIdentityCache, mergeIdentityWithDefaults } from './cms/identity'
+export {
+  fetchIdentity,
+  invalidateIdentityCache,
+  mergeIdentityWithDefaults,
+  subscribeIdentity,
+} from './cms/identity'
 export { fetchUiCopyMap, invalidateUiCopyCache } from './cms/uiCopy'
 export { fetchTicketTemplate, invalidateTicketCache, mergeTicketWithDefaults } from './cms/ticket'
 export { applyIdentityTheme, hexToRgbTriplet } from './cms/theme'

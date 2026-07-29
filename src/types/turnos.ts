@@ -153,6 +153,41 @@ export interface ColaState {
   actualizadoEn: string
 }
 
+/**
+ * Proyección pública de un turno (`turnosPublicos/{turnoId}`) para la fila virtual en móvil.
+ *
+ * `turnos` no es legible sin sesión porque lleva PII. Esta copia mínima existe solo para que el
+ * ciudadano siga su turno aunque el agente ATUS lo reencole a otra cola: sin ella, al salir de la
+ * cola original su código desaparece de `colaState.espera` y no hay forma de distinguir un
+ * reencolado de una atención terminada.
+ *
+ * Regla: acá no entra ningún dato personal. Solo lo que ya es visible en la TV.
+ */
+export interface TurnoPublico {
+  turnoId: string
+  sedeId: string
+  colaId: string
+  codigo: string
+  estado: TurnoEstado
+  prioridad: boolean
+  fecha: string
+  /** Snapshot de zona para indicarle a dónde dirigirse. */
+  zonaLabel?: string
+  edificio?: string
+  nivel?: string
+  /** Puesto que lo llamó, cuando aplica. */
+  puestoEtiqueta?: string
+  actualizadoEn: string
+}
+
+/** Estados en los que ya no hay nada que seguir: el móvil cierra el listener. */
+export const TURNO_ESTADOS_TERMINALES: readonly TurnoEstado[] = [
+  'ATENDIDO',
+  'NO_PRESENTADO',
+  'ABANDONADO',
+  'CANCELADO',
+]
+
 export interface CrearTurnoInput {
   sedeId: string
   colaId: string

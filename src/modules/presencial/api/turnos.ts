@@ -7,6 +7,8 @@
  *
  * Toda transición operativa actualiza `colaState` en la misma transacción, porque ese documento es
  * lo único que escuchan las TV (1 listener, 0 lecturas en reposo — doc 12 §2, estrategia S2).
+ * `turnosPublicos` es una proyección posterior best-effort: una falla de la fila móvil nunca
+ * bloquea la atención presencial.
  *
  * No se escribe `auditLog` aquí a propósito: la auditoría es para cambios de configuración admin,
  * y un turno ya es su propio registro. Escribir un log por turno duplicaría el volumen de escrituras
@@ -25,6 +27,7 @@ import {
   orderBy,
   query,
   runTransaction,
+  setDoc,
   where,
   type Firestore,
   type Transaction,
@@ -38,6 +41,7 @@ import type {
   CrearTurnoInput,
   Turno,
   TurnoEstado,
+  TurnoPublico,
 } from '@/types/turnos'
 
 function db(): Firestore {
@@ -53,6 +57,14 @@ export const MAX_ATENDIDOS_RECIENTES = 8
 /** Antirrebote manual de rellamado (evita escrituras duplicadas en colaState). */
 const RELLAMAR_MIN_MS = 5_000
 const ultimoRellamadoPorTurno = new Map<string, number>()
+
+function exigirEstado(turno: Turno, accion: string, permitidos: TurnoEstado[]): void {
+  if (!permitidos.includes(turno.estado)) {
+    throw new Error(
+      `No se puede ${accion} el turno ${turno.codigo}: su estado actual es ${turno.estado}.`
+    )
+  }
+}
 
 /** Fecha operativa `YYYY-MM-DD` — marca el corte diario del correlativo. */
 export function fechaOperativa(now: Date = new Date()): string {
@@ -182,6 +194,44 @@ function turnoRef(turnoId: string) {
   return doc(db(), 'turnos', turnoId)
 }
 
+function turnoPublicoRef(turnoId: string) {
+  return doc(db(), 'turnosPublicos', turnoId)
+}
+
+/**
+ * Proyección sin PII del turno para el seguimiento móvil.
+ */
+function proyeccionPublica(turno: Turno, puestoEtiqueta?: string): Record<string, unknown> {
+  const publico: TurnoPublico = {
+    turnoId: turno.turnoId,
+    sedeId: turno.sedeId,
+    colaId: turno.colaId,
+    codigo: turno.codigo,
+    estado: turno.estado,
+    prioridad: turno.prioridad,
+    fecha: turno.fecha,
+    zonaLabel: turno.zonaLabel,
+    edificio: turno.edificio,
+    nivel: turno.nivel,
+    puestoEtiqueta,
+    actualizadoEn: new Date().toISOString(),
+  }
+  return sinUndefined({ ...publico })
+}
+
+/**
+ * La fila móvil es una proyección secundaria: nunca debe impedir la operación presencial.
+ * Se reemplaza completa (no merge) para sanear documentos viejos con campos fuera de whitelist.
+ */
+async function sincronizarTurnoPublico(turno: Turno, puestoEtiqueta?: string): Promise<void> {
+  try {
+    await setDoc(turnoPublicoRef(turno.turnoId), proyeccionPublica(turno, puestoEtiqueta))
+  } catch {
+    // La TV y Ventanilla operan con `colaState`/`turnos`. Una rules antigua o un fallo temporal
+    // de esta proyección no puede bloquear llamar, iniciar, finalizar ni reencolar.
+  }
+}
+
 /** Estado inicial de una cola en un día sin turnos emitidos. */
 function colaStateVacio(sedeId: string, colaId: string, prefijo: string, fecha: string): ColaState {
   return {
@@ -216,6 +266,30 @@ function estadoVigente(
     return { ...base, version: prev?.version || 0, mensajeTicker: prev?.mensajeTicker }
   }
   return prefijo ? { ...prev, prefijo } : prev
+}
+
+/**
+ * Vista de HOY de un `colaState`.
+ *
+ * El documento persiste entre días y solo se reinicia al emitir el primer turno (ver
+ * `estadoVigente`). Sin este filtro, TV y ventanilla pintarían la fila y los atendidos del día
+ * anterior mientras `llamarSiguiente` —que sí aplica el corte— responde "no hay turnos".
+ */
+export function colaStateDelDia(
+  estado: ColaState | null,
+  fecha: string = fechaOperativa()
+): ColaState | null {
+  if (!estado || estado.fecha === fecha) return estado
+  return {
+    ...estado,
+    fecha,
+    secuencia: 0,
+    llamando: null,
+    espera: [],
+    atendidosRecientes: [],
+    totalEmitidos: 0,
+    totalAtendidos: 0,
+  }
 }
 
 /** Sella el estado que se va a escribir: versión monotónica + marca de tiempo (lo exigen las rules). */
@@ -284,7 +358,7 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
   const fecha = fechaOperativa()
   const ahora = new Date().toISOString()
 
-  return runTransaction(db(), async (tx) => {
+  const emitido = await runTransaction(db(), async (tx) => {
     const prev = await leerColaState(tx, sedeId, colaId)
     const base = estadoVigente(prev, sedeId, colaId, input.prefijo.trim(), fecha)
 
@@ -340,6 +414,8 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
     tx.set(colaStateRef(sedeId, colaId), serializarColaState(nuevoEstado))
     return { turno, estado: nuevoEstado }
   })
+  await sincronizarTurnoPublico(emitido.turno)
+  return emitido
 }
 
 /** Cambios a aplicar sobre el turno y el estado de cola dentro de una transición. */
@@ -359,7 +435,7 @@ async function transicionTurno(
   const id = turnoId.trim()
   if (!id) throw new Error('turnoId requerido')
 
-  return runTransaction(db(), async (tx) => {
+  const actualizado = await runTransaction(db(), async (tx) => {
     const turnoSnap = await tx.get(turnoRef(id))
     if (!turnoSnap.exists()) throw new Error(`El turno ${id} ya no existe`)
     const turno = mapTurno(turnoSnap.id, turnoSnap.data() as Record<string, unknown>)
@@ -368,14 +444,17 @@ async function transicionTurno(
     const base = estadoVigente(prev, turno.sedeId, turno.colaId, turno.prefijo, turno.fecha)
 
     const { turnoPatch, estado } = calcular(turno, base)
+    const actualizado = { ...turno, ...turnoPatch }
 
     tx.set(turnoRef(id), sinUndefined({ ...turnoPatch }), { merge: true })
     if (!colaStateOperativoIgual(base, estado)) {
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(sellar(estado)))
     }
 
-    return { ...turno, ...turnoPatch }
+    return actualizado
   })
+  await sincronizarTurnoPublico(actualizado, actualizado.puestoEtiqueta)
+  return actualizado
 }
 
 function quitarDeEspera(estado: ColaState, turnoId: string): ColaStateEnEspera[] {
@@ -400,24 +479,42 @@ export async function llamarSiguiente(
 ): Promise<Turno | null> {
   const fecha = fechaOperativa()
 
-  return runTransaction(db(), async (tx) => {
+  const llamado = await runTransaction(db(), async (tx) => {
     const prev = await leerColaState(tx, sedeId, colaId)
     const base = estadoVigente(prev, sedeId, colaId, '', fecha)
     if (base.espera.length === 0) return null
 
-    const siguiente = base.espera.find((e) => e.prioridad) || base.espera[0]
+    // Prioritarios primero, conservando el orden de llegada dentro de cada grupo.
+    const candidatos = [
+      ...base.espera.filter((e) => e.prioridad),
+      ...base.espera.filter((e) => !e.prioridad),
+    ]
+    const huerfanos = new Set<string>()
+    let turno: Turno | null = null
+    for (const candidato of candidatos) {
+      const snap = await tx.get(turnoRef(candidato.turnoId))
+      if (snap.exists()) {
+        const encontrado = mapTurno(snap.id, snap.data() as Record<string, unknown>)
+        if (encontrado.estado === 'ESPERA') {
+          turno = encontrado
+          break
+        }
+      }
+      huerfanos.add(candidato.turnoId)
+    }
 
-    const ref = turnoRef(siguiente.turnoId)
-    const turnoSnap = await tx.get(ref)
-    if (!turnoSnap.exists()) {
-      // La fila quedó apuntando a un turno borrado: se depura y se reintenta en el próximo llamado.
+    if (!turno) {
+      // La fila solo contenía referencias borradas: se depuran en este mismo clic.
       tx.set(
         colaStateRef(sedeId, colaId),
-        serializarColaState(sellar({ ...base, espera: quitarDeEspera(base, siguiente.turnoId) }))
+        serializarColaState(
+          sellar({ ...base, espera: base.espera.filter((e) => !huerfanos.has(e.turnoId)) })
+        )
       )
       return null
     }
-    const turno = mapTurno(turnoSnap.id, turnoSnap.data() as Record<string, unknown>)
+
+    const ref = turnoRef(turno.turnoId)
     const ahora = new Date().toISOString()
 
     const patch: Partial<Turno> = {
@@ -432,7 +529,9 @@ export async function llamarSiguiente(
 
     const nuevoEstado = sellar({
       ...base,
-      espera: quitarDeEspera(base, turno.turnoId),
+      espera: base.espera.filter(
+        (e) => e.turnoId !== turno.turnoId && !huerfanos.has(e.turnoId)
+      ),
       llamando: {
         turnoId: turno.turnoId,
         codigo: turno.codigo,
@@ -446,6 +545,8 @@ export async function llamarSiguiente(
 
     return { ...turno, ...patch }
   })
+  if (llamado) await sincronizarTurnoPublico(llamado, agente.puestoEtiqueta)
+  return llamado
 }
 
 /**
@@ -479,7 +580,12 @@ export async function llamarSiguienteEnColas(
     return (a.siguiente.desdeTs || '').localeCompare(b.siguiente.desdeTs || '')
   })
 
-  return llamarSiguiente(sedeId, candidatos[0].colaId, agente)
+  // Si la cola elegida quedó vacía entre el snapshot y la transacción, se prueba la siguiente.
+  for (const candidato of candidatos) {
+    const llamado = await llamarSiguiente(sedeId, candidato.colaId, agente)
+    if (llamado) return llamado
+  }
+  return null
 }
 
 /** Repite el anuncio del turno en pantalla (sube `ts` para que la TV lo vuelva a resaltar). */
@@ -490,16 +596,23 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
   const ahoraMs = Date.now()
   const ultimo = ultimoRellamadoPorTurno.get(id) || 0
   if (ahoraMs - ultimo < RELLAMAR_MIN_MS) {
-    const snap = await getDoc(turnoRef(id))
-    if (!snap.exists()) throw new Error(`El turno ${id} ya no existe`)
-    return mapTurno(snap.id, snap.data() as Record<string, unknown>)
+    const segundos = Math.ceil((RELLAMAR_MIN_MS - (ahoraMs - ultimo)) / 1000)
+    throw new Error(`Espere ${segundos} s antes de volver a anunciar el turno.`)
   }
-  ultimoRellamadoPorTurno.set(id, ahoraMs)
 
-  return transicionTurno(id, (turno, estado) => {
+  const actualizado = await transicionTurno(id, (turno, estado) => {
+    exigirEstado(turno, 'rellamar', ['LLAMADO', 'ATENDIENDO'])
     const ahora = new Date().toISOString()
+    const yaAtendiendo =
+      turno.estado === 'ATENDIENDO' || estado.llamando?.atendiendo === true
     return {
-      turnoPatch: { estado: 'LLAMADO', llamadoAt: ahora, vecesLlamado: turno.vecesLlamado + 1 },
+      turnoPatch: {
+        // Si la atención ya arrancó no se degrada a LLAMADO: eso reabriría «Iniciar atención» y
+        // el segundo clic pisaría `inicioAtencionAt`, falseando el tiempo de atención.
+        estado: yaAtendiendo ? 'ATENDIENDO' : 'LLAMADO',
+        llamadoAt: ahora,
+        vecesLlamado: turno.vecesLlamado + 1,
+      },
       estado: {
         ...estado,
         llamando: {
@@ -507,11 +620,16 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
           codigo: turno.codigo,
           puestoEtiqueta: turno.puestoEtiqueta,
           ts: ahora,
+          // Sin esto la TV pierde la confirmación y reinicia el bucle de locución.
+          ...(yaAtendiendo ? { atendiendo: true } : {}),
         },
         espera: quitarDeEspera(estado, turno.turnoId),
       },
     }
   })
+  // Solo bloquea después de una escritura exitosa. Un rechazo de rules debe poder reintentarse.
+  ultimoRellamadoPorTurno.set(id, Date.now())
+  return actualizado
 }
 
 /**
@@ -521,20 +639,34 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
  * confirmación que corta la repetición automática de la locución (si no llega, la TV vuelve a llamar).
  */
 export async function iniciarAtencion(turnoId: string, agente: AgenteAtencion = {}): Promise<Turno> {
-  return transicionTurno(turnoId, (turno, estado) => ({
-    turnoPatch: {
+  return transicionTurno(turnoId, (turno, estado) => {
+    exigirEstado(turno, 'iniciar la atención de', ['LLAMADO', 'ATENDIENDO'])
+    const puesto = agente.puestoEtiqueta || turno.puestoEtiqueta
+    const patch: Partial<Turno> = {
       estado: 'ATENDIENDO',
-      inicioAtencionAt: new Date().toISOString(),
+      // Idempotente: un segundo clic (o un rellamado intermedio) no debe reiniciar el cronómetro.
+      inicioAtencionAt: turno.inicioAtencionAt || new Date().toISOString(),
       atendidoPorUid: agente.uid || turno.atendidoPorUid,
       atendidoPorEmail: agente.email || turno.atendidoPorEmail,
       puestoId: agente.puestoId || turno.puestoId,
-      puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
-    },
-    estado:
-      estado.llamando?.turnoId === turno.turnoId
-        ? { ...estado, llamando: { ...estado.llamando, atendiendo: true } }
-        : estado,
-  }))
+      puestoEtiqueta: puesto,
+    }
+    // Si otro llamado pisó `colaState.llamando`, se reclama para este turno: sin eso la TV
+    // nunca recibe `atendiendo` y sigue anunciando.
+    const llamando: ColaStateLlamado = {
+      turnoId: turno.turnoId,
+      codigo: turno.codigo,
+      puestoEtiqueta: puesto,
+      ts: estado.llamando?.turnoId === turno.turnoId
+        ? estado.llamando.ts
+        : turno.llamadoAt || new Date().toISOString(),
+      atendiendo: true,
+    }
+    return {
+      turnoPatch: patch,
+      estado: { ...estado, llamando },
+    }
+  })
 }
 
 /** Cierra la atención y lo pasa a la lista de atendidos recientes de la TV. */
@@ -544,6 +676,11 @@ export async function finalizarAtencion(
   notas?: string
 ): Promise<Turno> {
   return transicionTurno(turnoId, (turno, estado) => {
+    // Idempotente: un segundo clic (otra pestaña / carrera) no debe inflar totalAtendidos.
+    if (turno.estado === 'ATENDIDO') {
+      return { turnoPatch: {}, estado }
+    }
+    exigirEstado(turno, 'finalizar', ['LLAMADO', 'ATENDIENDO'])
     const ahora = new Date().toISOString()
     const atendido: ColaStateLlamado = {
       turnoId: turno.turnoId,
@@ -551,6 +688,7 @@ export async function finalizarAtencion(
       puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
       ts: ahora,
     }
+    const yaEnRecientes = estado.atendidosRecientes.some((a) => a.turnoId === turno.turnoId)
     return {
       turnoPatch: {
         estado: 'ATENDIDO',
@@ -567,23 +705,42 @@ export async function finalizarAtencion(
         ...estado,
         llamando: limpiarLlamando(estado, turno.turnoId),
         espera: quitarDeEspera(estado, turno.turnoId),
-        atendidosRecientes: [atendido, ...estado.atendidosRecientes].slice(0, MAX_ATENDIDOS_RECIENTES),
-        totalAtendidos: estado.totalAtendidos + 1,
+        atendidosRecientes: yaEnRecientes
+          ? estado.atendidosRecientes
+          : [atendido, ...estado.atendidosRecientes].slice(0, MAX_ATENDIDOS_RECIENTES),
+        totalAtendidos: yaEnRecientes ? estado.totalAtendidos : estado.totalAtendidos + 1,
       },
     }
   })
 }
 
 /** Devuelve el turno al final de la fila (u otra cola). Conserva el mismo código de ticket. */
-export async function reencolarTurno(turnoId: string, colaDestinoId?: string): Promise<Turno> {
+/** Identidad capturada durante el registro, para que la ventanilla destino la vea. */
+export type IdentidadReencolado = {
+  ciudadanoNombre?: string
+  ciudadanoTipoDoc?: string
+  ciudadanoDocNorm?: string
+  ciudadanoKeyAtus?: string
+  ciudadanoDui?: string
+}
+
+export async function reencolarTurno(
+  turnoId: string,
+  colaDestinoId?: string,
+  identidad?: IdentidadReencolado
+): Promise<Turno> {
   const id = turnoId.trim()
   if (!id) throw new Error('turnoId requerido')
   const destinoId = colaDestinoId?.trim() || ''
+  const identidadPatch: Partial<Turno> = identidad
+    ? (sinUndefined({ ...identidad }) as Partial<Turno>)
+    : {}
 
-  return runTransaction(db(), async (tx) => {
+  const actualizado = await runTransaction(db(), async (tx) => {
     const turnoSnap = await tx.get(turnoRef(id))
     if (!turnoSnap.exists()) throw new Error(`El turno ${id} ya no existe`)
     const turno = mapTurno(turnoSnap.id, turnoSnap.data() as Record<string, unknown>)
+    exigirEstado(turno, 'reencolar', ['ESPERA', 'LLAMADO', 'ATENDIENDO'])
     const ahora = new Date().toISOString()
     const mismaCola = !destinoId || destinoId === turno.colaId
 
@@ -595,6 +752,7 @@ export async function reencolarTurno(turnoId: string, colaDestinoId?: string): P
         estado: 'ESPERA',
         reencolados: turno.reencolados + 1,
         requiereRegistro: false,
+        ...identidadPatch,
       }
       const nuevoOrigen = sellar({
         ...origen,
@@ -609,9 +767,23 @@ export async function reencolarTurno(turnoId: string, colaDestinoId?: string): P
           },
         ],
       })
-      tx.set(turnoRef(id), sinUndefined({ ...patch }), { merge: true })
+      tx.set(
+        turnoRef(id),
+        {
+          ...sinUndefined({ ...patch }),
+          // Misma limpieza que al cambiar de cola: el destino del trámite ya no aplica.
+          colaDestinoId: null,
+          servicioDestinoId: null,
+        },
+        { merge: true }
+      )
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(nuevoOrigen))
-      return { ...turno, ...patch }
+      return {
+        ...turno,
+        ...patch,
+        colaDestinoId: undefined,
+        servicioDestinoId: undefined,
+      }
     }
 
     // Lecturas de la cola destino + metadatos (antes de cualquier escritura).
@@ -637,6 +809,7 @@ export async function reencolarTurno(turnoId: string, colaDestinoId?: string): P
       edificio: colaDest.edificio ? String(colaDest.edificio) : undefined,
       nivel: colaDest.nivel ? String(colaDest.nivel) : undefined,
       zonaLabel: colaDest.zonaLabel ? String(colaDest.zonaLabel) : undefined,
+      ...identidadPatch,
     }
 
     const nuevoOrigen = sellar({
@@ -676,34 +849,42 @@ export async function reencolarTurno(turnoId: string, colaDestinoId?: string): P
       servicioDestinoId: undefined,
     }
   })
+  await sincronizarTurnoPublico(actualizado, actualizado.puestoEtiqueta)
+  return actualizado
 }
 
 /** Se llamó y nadie se presentó. */
 export async function marcarNoPresentado(turnoId: string): Promise<Turno> {
-  return transicionTurno(turnoId, (turno, estado) => ({
-    turnoPatch: { estado: 'NO_PRESENTADO', finAtencionAt: new Date().toISOString() },
-    estado: {
-      ...estado,
-      llamando: limpiarLlamando(estado, turno.turnoId),
-      espera: quitarDeEspera(estado, turno.turnoId),
-    },
-  }))
+  return transicionTurno(turnoId, (turno, estado) => {
+    exigirEstado(turno, 'marcar como no presentado', ['LLAMADO'])
+    return {
+      turnoPatch: { estado: 'NO_PRESENTADO', finAtencionAt: new Date().toISOString() },
+      estado: {
+        ...estado,
+        llamando: limpiarLlamando(estado, turno.turnoId),
+        espera: quitarDeEspera(estado, turno.turnoId),
+      },
+    }
+  })
 }
 
 /** Anula un turno emitido por error (no cuenta como atendido). */
 export async function cancelarTurno(turnoId: string, motivo?: string): Promise<Turno> {
-  return transicionTurno(turnoId, (turno, estado) => ({
-    turnoPatch: {
-      estado: 'CANCELADO',
-      finAtencionAt: new Date().toISOString(),
-      notas: motivo?.trim() || turno.notas,
-    },
-    estado: {
-      ...estado,
-      llamando: limpiarLlamando(estado, turno.turnoId),
-      espera: quitarDeEspera(estado, turno.turnoId),
-    },
-  }))
+  return transicionTurno(turnoId, (turno, estado) => {
+    exigirEstado(turno, 'cancelar', ['ESPERA', 'LLAMADO'])
+    return {
+      turnoPatch: {
+        estado: 'CANCELADO',
+        finAtencionAt: new Date().toISOString(),
+        notas: motivo?.trim() || turno.notas,
+      },
+      estado: {
+        ...estado,
+        llamando: limpiarLlamando(estado, turno.turnoId),
+        espera: quitarDeEspera(estado, turno.turnoId),
+      },
+    }
+  })
 }
 
 /** Lectura puntual de un turno — ventanilla la usa para recuperar el turno en curso tras recargar. */
@@ -718,7 +899,7 @@ export async function fetchTurno(turnoId: string): Promise<Turno | null> {
 export async function fetchColaState(sedeId: string, colaId: string): Promise<ColaState | null> {
   const snap = await getDoc(colaStateRef(sedeId, colaId))
   if (!snap.exists()) return null
-  return mapColaState(snap.data() as Record<string, unknown>)
+  return colaStateDelDia(mapColaState(snap.data() as Record<string, unknown>))
 }
 
 /**
@@ -733,7 +914,46 @@ export function subscribeColaState(
 ): () => void {
   return onSnapshot(
     colaStateRef(sedeId, colaId),
-    (snap) => onChange(snap.exists() ? mapColaState(snap.data() as Record<string, unknown>) : null),
+    (snap) =>
+      onChange(
+        snap.exists()
+          ? colaStateDelDia(mapColaState(snap.data() as Record<string, unknown>))
+          : null
+      ),
+    (err) => onError?.(err)
+  )
+}
+
+function mapTurnoPublico(id: string, data: Record<string, unknown>): TurnoPublico {
+  return {
+    turnoId: id,
+    sedeId: String(data.sedeId || ''),
+    colaId: String(data.colaId || ''),
+    codigo: String(data.codigo || ''),
+    estado: (data.estado as TurnoEstado) || 'ESPERA',
+    prioridad: data.prioridad === true,
+    fecha: String(data.fecha || ''),
+    zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
+    edificio: data.edificio ? String(data.edificio) : undefined,
+    nivel: data.nivel ? String(data.nivel) : undefined,
+    puestoEtiqueta: data.puestoEtiqueta ? String(data.puestoEtiqueta) : undefined,
+    actualizadoEn: String(data.actualizadoEn || ''),
+  }
+}
+
+/**
+ * Suscripción pública a la proyección de un turno (fila virtual en móvil).
+ * 1 lectura al conectar y 1 por cambio real; cero en reposo. Sin PII.
+ */
+export function subscribeTurnoPublico(
+  turnoId: string,
+  onChange: (turno: TurnoPublico | null) => void,
+  onError?: (error: Error) => void
+): () => void {
+  return onSnapshot(
+    turnoPublicoRef(turnoId),
+    (snap) =>
+      onChange(snap.exists() ? mapTurnoPublico(snap.id, snap.data() as Record<string, unknown>) : null),
     (err) => onError?.(err)
   )
 }

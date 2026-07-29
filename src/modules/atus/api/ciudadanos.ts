@@ -25,6 +25,15 @@ function db() {
   return getSiacFirestore()
 }
 
+/** Firestore rechaza `undefined`: los opcionales se omiten en vez de enviarse vacíos. */
+function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
 /** Parte el nombre completo del espejo ATUS en nombres / apellidos (heurística SV). */
 export function partirNombreCompleto(nombre: string): { nombres: string; apellidos: string } {
   const parts = nombre
@@ -210,13 +219,16 @@ export async function upsertCiudadano(
     actualizadoPor: actorEmail,
   }
 
-  await setDoc(doc(db(), COL, keyAtus), payload, { merge: true })
+  await setDoc(doc(db(), COL, keyAtus), sinUndefined({ ...payload }), { merge: true })
 
-  await addDoc(collection(db(), COL, keyAtus, 'versiones'), {
-    ...payload,
-    versionAt: ahora,
-    actorEmail: actorEmail || null,
-  })
+  await addDoc(
+    collection(db(), COL, keyAtus, 'versiones'),
+    sinUndefined({
+      ...payload,
+      versionAt: ahora,
+      actorEmail: actorEmail || null,
+    })
+  )
 
   // Proyección kiosco (6 campos)
   await upsertEspejoAtus(

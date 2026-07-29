@@ -9,6 +9,7 @@ import { crearTurno } from '../api/turnos'
 import { SelectorSedeCola } from '../components/SelectorSedeCola'
 import { TecladoNumerico } from '../components/TecladoNumerico'
 import { BotoneraServicios } from '../components/BotoneraServicios'
+import { QrConsultaTurno } from '../components/QrConsultaTurno'
 import { useDeviceGate } from '../hooks/useDeviceGate'
 import {
   useOfertaSede,
@@ -505,6 +506,10 @@ export function KioscoPage() {
               <p className="mt-6 text-sm text-slate-500">
                 {t('kiosco.conserve', 'Conserva tu número y espera a ser llamado en pantalla.')}
               </p>
+
+              <div className="mt-4 flex justify-center">
+                <QrConsultaTurno turnoId={comprobante.turno.turnoId} tamano={132} />
+              </div>
 
               <button
                 type="button"

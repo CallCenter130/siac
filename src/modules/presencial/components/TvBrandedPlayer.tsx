@@ -3,7 +3,8 @@
  * El chrome (título superior y barra inferior) queda fuera del cajón con overflow:hidden.
  *
  * - Un video: loop del mismo `videoId`.
- * - Playlist YouTube (`PLxxxx`): reproduce la lista en loop vía `list=`.
+ * - Playlist YouTube (`PLxxxx`): reproduce la lista en loop vía `list=`, y necesita el `videoId`
+ *   de arranque porque YouTube retiró `/embed/videoseries`.
  */
 import { useEffect, useMemo, useRef } from 'react'
 
@@ -11,9 +12,9 @@ const CROP_TOP_DEFAULT = 55
 const CROP_BOTTOM_DEFAULT = 58
 
 type TvBrandedPlayerProps = {
-  /** Video único o video de arranque de la playlist. Obligatorio si no hay playlistId. */
+  /** Video único o video de arranque de la playlist. Requerido en ambos casos. */
   videoId?: string
-  /** Lista YouTube (`PL…`). Si hay valor, tiene prioridad sobre el loop de un solo video. */
+  /** Lista YouTube (`PL…`). Requiere `videoId`; sin él YouTube devuelve Error 153. */
   playlistId?: string
   /** 0…1 — se aplica vía postMessage cuando el video no está silenciado. */
   volumen: number
@@ -34,16 +35,12 @@ function buildEmbedSrc(
     `&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0` +
     `&enablejsapi=1&origin=${origen}`
 
-  if (playlistId) {
-    // Playlist oficial: videoseries o video + list=
-    if (videoId) {
-      return (
-        `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
-        `?list=${encodeURIComponent(playlistId)}&loop=1&${common}`
-      )
-    }
+  // Playlist: YouTube retiró el endpoint `/embed/videoseries` y ahora responde «Error 153 ·
+  // Error de configuración del reproductor». La única forma soportada es
+  // `/embed/{videoId}?list={playlistId}`, así que la playlist exige un video de arranque.
+  if (playlistId && videoId) {
     return (
-      `https://www.youtube-nocookie.com/embed/videoseries` +
+      `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
       `?list=${encodeURIComponent(playlistId)}&loop=1&${common}`
     )
   }
@@ -121,6 +118,21 @@ export function TvBrandedPlayer({
         className={`flex min-h-[18rem] items-center justify-center bg-black text-sm text-white/40 ${className}`}
       >
         Sin video ni playlist configurados
+      </div>
+    )
+  }
+
+  // Diagnóstico explícito en vez del «Error 153» opaco de YouTube.
+  if (list && !vid) {
+    return (
+      <div
+        className={`flex min-h-[18rem] flex-col items-center justify-center gap-2 bg-black p-6 text-center text-sm text-white/60 ${className}`}
+      >
+        <p className="font-semibold text-white/80">Falta el video de arranque de la playlist</p>
+        <p className="max-w-md">
+          YouTube ya no permite insertar una lista sola. En Mantenimiento → Identidad → Medios,
+          complete «YouTube videoId» con el primer video de la lista.
+        </p>
       </div>
     )
   }

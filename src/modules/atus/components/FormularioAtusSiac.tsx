@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useIdentity } from '@/core'
 import type { CiudadanoDoc, ListaMaestraDoc } from '@/types/siac'
 import type { Turno } from '@/types/turnos'
-import { MtpsLogo } from '@/modules/shared-ui'
 import { fetchListasMaestras } from '@/modules/mantenimiento/api/catalog'
 import { BotoneraServicios } from '@/modules/presencial/components/BotoneraServicios'
+import { QrConsultaTurno } from '@/modules/presencial/components/QrConsultaTurno'
 import {
   useOfertaSede,
   useSedesActivas,
@@ -18,9 +17,30 @@ import {
   numeroDocumentoValido,
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
-import { crearTurno, fechaOperativa, fetchTurnosDelDia, reencolarTurno } from '@/modules/presencial/api/turnos'
+import {
+  crearTurno,
+  fechaOperativa,
+  fetchTurnosDelDia,
+  reencolarTurno,
+  type TurnoEmitido,
+} from '@/modules/presencial/api/turnos'
 import { buscarCiudadano, upsertCiudadano } from '../api/ciudadanos'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
+
+/** Comprobante que el agente muestra al visitante (mismo patrón del kiosco). */
+type ComprobanteAtus = {
+  codigo: string
+  turnoId: string
+  reencolado: boolean
+  servicioNombre: string
+  colaNombre: string
+  personasAntes: number
+  zonaLabel?: string
+  edificio?: string
+  nivel?: string
+  keyAtus: string
+  nombre: string
+}
 
 export type FormularioAtusSiacProps = {
   /** Turno en mano (Ventanilla REG). null = recepción directa /atus */
@@ -28,6 +48,8 @@ export type FormularioAtusSiacProps = {
   sedeIdInicial?: string
   currentEmail?: string
   canWrite?: boolean
+  /** Montado dentro de Ventanilla: sede heredada y presentación compacta. */
+  integradoEnVentanilla?: boolean
   /** Tras resolver (emitir/reencolar + gestión). */
   onResuelto?: (info: { turnoId?: string; keyAtus: string; gestionId?: string }) => void
 }
@@ -49,9 +71,9 @@ export function FormularioAtusSiac({
   sedeIdInicial = '',
   currentEmail,
   canWrite = true,
+  integradoEnVentanilla = false,
   onResuelto,
 }: FormularioAtusSiacProps) {
-  const { identity } = useIdentity()
   const { sedes } = useSedesActivas()
   const [sedeId, setSedeId] = useSeleccionRecordada('atus.sede', sedeIdInicial || '')
 
@@ -88,7 +110,21 @@ export function FormularioAtusSiac({
 
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const [servicioSel, setServicioSel] = useState<ServicioDisponible | null>(null)
+  /** Tono explícito del aviso — no deducirlo del texto. */
+  const [msgTono, setMsgTono] = useState<'ok' | 'warn'>('warn')
+
+  function avisoOk(texto: string) {
+    setMsgTono('ok')
+    setMsg(texto)
+  }
+
+  function avisoWarn(texto: string) {
+    setMsgTono('warn')
+    setMsg(texto)
+  }
+  const [comprobante, setComprobante] = useState<ComprobanteAtus | null>(null)
+  /** Conserva el turnoId aunque se cierre el comprobante para vincular la bitácora. */
+  const [ultimoTurnoId, setUltimoTurnoId] = useState<string | undefined>()
 
   const { oferta, loading: ofertaLoading, error: ofertaError } = useOfertaSede(sedeId)
   const servicios = useMemo(
@@ -103,16 +139,23 @@ export function FormularioAtusSiac({
   }, [])
 
   useEffect(() => {
-    if (sedeIdInicial && !sedeId) setSedeId(sedeIdInicial)
-  }, [sedeIdInicial, sedeId, setSedeId])
+    if (
+      sedeIdInicial &&
+      ((!sedeId && !integradoEnVentanilla) || (integradoEnVentanilla && sedeId !== sedeIdInicial))
+    ) {
+      setSedeId(sedeIdInicial)
+    }
+  }, [sedeIdInicial, sedeId, setSedeId, integradoEnVentanilla])
 
-  // Prefill desde turno llamado (Fase 2 kiosco → REG)
+  // Al llamar un turno REG: coloca el documento y consulta padrón/espejo automáticamente.
   useEffect(() => {
     if (!turno) return
-    if (turno.ciudadanoTipoDoc) {
-      setTipoDoc(turno.ciudadanoTipoDoc as TipoDocumentoAtus)
-    }
-    if (turno.ciudadanoDocNorm) setNumero(turno.ciudadanoDocNorm)
+    let cancelled = false
+    const tipo = (turno.ciudadanoTipoDoc as TipoDocumentoAtus | undefined) || 'DUI-'
+    const docNorm = turno.ciudadanoDocNorm || turno.ciudadanoDui || ''
+    setTipoDoc(tipo)
+    setNumero(docNorm)
+
     if (turno.ciudadanoNombre) {
       const parts = turno.ciudadanoNombre.trim().split(/\s+/)
       if (parts.length >= 2) {
@@ -122,14 +165,54 @@ export function FormularioAtusSiac({
         setNombres(turno.ciudadanoNombre)
       }
     }
-    if (turno.ciudadanoKeyAtus) {
-      void buscarCiudadano({ keyAtus: turno.ciudadanoKeyAtus }).then((r) => {
+
+    if (!turno.ciudadanoKeyAtus && !docNorm) {
+      setCiudadano(null)
+      setBuscado(false)
+      setOrigenBusqueda(null)
+      avisoWarn(`El turno ${turno.codigo} no contiene documento. Ingréselo para buscar o registrar.`)
+      return
+    }
+
+    setBusy(true)
+    avisoWarn('Consultando documento del turno…')
+    void buscarCiudadano(
+      turno.ciudadanoKeyAtus
+        ? { keyAtus: turno.ciudadanoKeyAtus }
+        : { tipoDoc: tipo, numero: docNorm }
+    )
+      .then((r) => {
+        if (cancelled) return
+        setBuscado(true)
         if (r.ciudadano) {
           aplicarCiudadano(r.ciudadano)
           setOrigenBusqueda(r.fuente === 'espejo' ? 'espejo' : 'padron')
+          if (r.fuente === 'espejo') {
+            avisoWarn('Documento encontrado en espejo ATUS. Verifique los datos y guarde el visitante.')
+          } else {
+            avisoOk(`Visitante identificado: ${r.ciudadano.nombreCompleto}`)
+          }
+        } else {
+          setCiudadano(null)
+          setOrigenBusqueda(null)
+          avisoWarn(
+            `El documento ${docNorm || turno.ciudadanoKeyAtus} no existe. Complete y guarde los datos del visitante.`
+          )
         }
-        setBuscado(true)
       })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setBuscado(true)
+        setCiudadano(null)
+        setOrigenBusqueda(null)
+        avisoWarn(err instanceof Error ? err.message : 'No se pudo consultar el documento del turno')
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false)
+      })
+
+    return () => {
+      cancelled = true
     }
   }, [turno?.turnoId])
 
@@ -196,8 +279,25 @@ export function FormularioAtusSiac({
     setTelefono('')
     setCorreo('')
     setCaracteristica('NINGUNA')
-    setServicioSel(null)
     setMsg(null)
+  }
+
+  function siguienteVisitante() {
+    setComprobante(null)
+    setUltimoTurnoId(undefined)
+    limpiarVisitante()
+    setTramiteCod('')
+    setProviene('')
+    setComentario('')
+    setTipoAudiencia('')
+    setFechaDocumento('')
+    setRefDocumento('')
+    setRemitente('')
+    setDestinatario('')
+    setAsunto('')
+    setTipoCorr('')
+    setPrioridad(false)
+    setPestana('atencion')
   }
 
   async function buscar() {
@@ -207,12 +307,12 @@ export function FormularioAtusSiac({
     setOrigenBusqueda(null)
     try {
       if (!numero.trim()) {
-        setMsg('Ingrese el número de documento')
+        avisoWarn('Ingrese el número de documento')
         return
       }
       const docNorm = normalizarNumeroDocumento(tipoDoc, numero)
       if (!numeroDocumentoValido(tipoDoc, docNorm)) {
-        setMsg('Número de documento inválido para el tipo seleccionado')
+        avisoWarn('Número de documento inválido para el tipo seleccionado')
         return
       }
 
@@ -221,11 +321,13 @@ export function FormularioAtusSiac({
       if (result.ciudadano) {
         aplicarCiudadano(result.ciudadano)
         setOrigenBusqueda(result.fuente === 'espejo' ? 'espejo' : 'padron')
-        setMsg(
-          result.fuente === 'espejo'
-            ? `Encontrado en espejo ATUS · ${result.ciudadano.keyAtus}. Verifique nombres/apellidos y complete sexo.`
-            : `Identificado en padrón · ${result.ciudadano.nombreCompleto}`
-        )
+        if (result.fuente === 'espejo') {
+          avisoWarn(
+            `Encontrado en espejo ATUS · ${result.ciudadano.keyAtus}. Verifique nombres/apellidos, complete sexo y guarde.`
+          )
+        } else {
+          avisoOk(`Identificado en padrón · ${result.ciudadano.nombreCompleto}`)
+        }
       } else {
         setCiudadano(null)
         setNombres('')
@@ -235,13 +337,13 @@ export function FormularioAtusSiac({
         setCorreo('')
         setCaracteristica('NINGUNA')
         setOrigenBusqueda(null)
-        setMsg('No existe en el padrón ni en el espejo. Complete los datos para registrarlo.')
+        avisoWarn('No existe en el padrón ni en el espejo. Complete los datos para registrarlo.')
       }
     } catch (err: unknown) {
       setBuscado(true)
       setCiudadano(null)
       setOrigenBusqueda(null)
-      setMsg(err instanceof Error ? err.message : 'Error al buscar')
+      avisoWarn(err instanceof Error ? err.message : 'Error al buscar')
     } finally {
       setBusy(false)
     }
@@ -249,6 +351,7 @@ export function FormularioAtusSiac({
 
   async function asegurarCiudadano(): Promise<CiudadanoDoc> {
     if (!canWrite) throw new Error('Sin permiso de escritura')
+    if (!sexo) throw new Error('Seleccione sexo')
     return upsertCiudadano(
       {
         tipoDoc,
@@ -264,25 +367,117 @@ export function FormularioAtusSiac({
     )
   }
 
+  const datosVisitanteCompletos = Boolean(
+    numero.trim() && nombres.trim() && apellidos.trim() && sexo
+  )
+  /** Para asignar turno, la ficha debe existir ya en `ciudadanos`. */
+  const visitanteListo = Boolean(
+    ciudadano && origenBusqueda === 'padron' && datosVisitanteCompletos
+  )
+
+  /** Qué le falta al agente para poder usar la botonera. */
+  const pendienteVisitante = useMemo(() => {
+    if (visitanteListo) return null
+    const faltan: string[] = []
+    if (!numero.trim()) faltan.push('documento')
+    if (!nombres.trim()) faltan.push('nombres')
+    if (!apellidos.trim()) faltan.push('apellidos')
+    if (!sexo) faltan.push('sexo')
+    if (faltan.length) {
+      return `Complete ${faltan.join(', ')} y pulse «Guardar datos del visitante» para habilitar los servicios.`
+    }
+    return 'Pulse «Guardar datos del visitante» para habilitar los servicios.'
+  }, [visitanteListo, numero, nombres, apellidos, sexo])
+
+  /** Qué le falta para poder emitir el turno / registrar la gestión. */
+  const pendienteGestion = useMemo(() => {
+    if (!visitanteListo) return pendienteVisitante
+    if (!tramiteCod) return 'Seleccione el trámite para guardar la bitácora.'
+    return null
+  }, [visitanteListo, pendienteVisitante, tramiteCod])
+
+  function mensajeErrorFirestore(err: unknown): string {
+    const raw = err instanceof Error ? err.message : String(err || '')
+    if (/permission-denied|Missing or insufficient permissions/i.test(raw)) {
+      return (
+        'Sin permiso para escribir en ciudadanos. ' +
+        'Desplegá las rules: Actions → «Deploy SIAC — Firestore rules/indexes (manual)» → Run workflow.'
+      )
+    }
+    return raw || 'No se pudieron guardar los datos del visitante'
+  }
+
+  /** Guarda únicamente la ficha personal (`ciudadanos` + versión + espejo). */
+  async function guardarDatosVisitante() {
+    setBusy(true)
+    setMsg(null)
+    try {
+      if (!datosVisitanteCompletos) {
+        throw new Error('Complete documento, nombres, apellidos y sexo')
+      }
+      const docNorm = normalizarNumeroDocumento(tipoDoc, numero)
+      if (!numeroDocumentoValido(tipoDoc, docNorm)) {
+        throw new Error('Número de documento inválido para el tipo seleccionado')
+      }
+      // Si aún no buscaron, marcamos buscado para no bloquear el alta manual.
+      setBuscado(true)
+      const civ = await asegurarCiudadano()
+      setCiudadano(civ)
+      setOrigenBusqueda('padron')
+      avisoOk(
+        `Visitante guardado: ${civ.nombreCompleto} (${civ.keyAtus}). Ya puede elegir el servicio en la pestaña Atención.`
+      )
+      setPestana('atencion')
+    } catch (err: unknown) {
+      avisoWarn(mensajeErrorFirestore(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function resolverTurno(
     civ: CiudadanoDoc,
     servicio: ServicioDisponible
-  ): Promise<{ turnoId: string; reencolado: boolean }> {
-    // Si hay turno en mano (REG) → reencolar
+  ): Promise<ComprobanteAtus> {
+    // El ticket del kiosco puede venir anónimo: al reencolar le adjuntamos la identidad.
+    const identidad = {
+      ciudadanoNombre: civ.nombreCompleto,
+      ciudadanoTipoDoc: civ.tipoDoc,
+      ciudadanoDocNorm: civ.docNorm,
+      ciudadanoKeyAtus: civ.keyAtus,
+      ciudadanoDui: civ.tipoDoc === 'DUI-' ? civ.docNorm : undefined,
+    }
+
+    const base = {
+      servicioNombre: servicio.nombre,
+      colaNombre: servicio.cola.nombre,
+      keyAtus: civ.keyAtus,
+      nombre: civ.nombreCompleto,
+      zonaLabel: servicio.cola.zonaLabel,
+      edificio: servicio.cola.edificio,
+      nivel: servicio.cola.nivel,
+    }
+
+    // Si hay turno en mano (REG) → reencolar (conserva el número)
     if (turno?.turnoId) {
-      const t = await reencolarTurno(turno.turnoId, servicio.cola.colaId)
-      return { turnoId: t.turnoId, reencolado: true }
+      const t = await reencolarTurno(turno.turnoId, servicio.cola.colaId, identidad)
+      return {
+        ...base,
+        codigo: t.codigo,
+        turnoId: t.turnoId,
+        reencolado: true,
+        personasAntes: 0,
+        zonaLabel: t.zonaLabel || base.zonaLabel,
+        edificio: t.edificio || base.edificio,
+        nivel: t.nivel || base.nivel,
+      }
     }
 
     // Buscar turno REG activo del mismo keyAtus hoy (kiosco ya emitió)
     if (sedeId) {
       const fecha = fechaOperativa()
-      // Escaneo acotado: colas de la sede vía oferta (incluye REG si existe)
       const colasUnicas = Array.from(new Set(oferta.map((s) => s.cola.colaId)))
       for (const colaId of colasUnicas) {
-        if (!/REG|RU|registro/i.test(colaId) && !/registro/i.test(colaId)) {
-          // también revisar por nombre de cola
-        }
         const delDia = await fetchTurnosDelDia(sedeId, colaId, fecha)
         const candidato = delDia.find(
           (t) =>
@@ -291,14 +486,23 @@ export function FormularioAtusSiac({
             (t.requiereRegistro || /REG|RU/i.test(t.colaId))
         )
         if (candidato) {
-          const t = await reencolarTurno(candidato.turnoId, servicio.cola.colaId)
-          return { turnoId: t.turnoId, reencolado: true }
+          const t = await reencolarTurno(candidato.turnoId, servicio.cola.colaId, identidad)
+          return {
+            ...base,
+            codigo: t.codigo,
+            turnoId: t.turnoId,
+            reencolado: true,
+            personasAntes: 0,
+            zonaLabel: t.zonaLabel || base.zonaLabel,
+            edificio: t.edificio || base.edificio,
+            nivel: t.nivel || base.nivel,
+          }
         }
       }
     }
 
-    // Sin ticket previo → crear turno nuevo (Fase 1 / walk-in)
-    const emitido = await crearTurno({
+    // Sin ticket previo → crear turno nuevo (igual que el kiosco)
+    const emitido: TurnoEmitido = await crearTurno({
       sedeId,
       colaId: servicio.cola.colaId,
       servicioId: servicio.servicioId,
@@ -315,45 +519,66 @@ export function FormularioAtusSiac({
       requiereRegistro: false,
       duiVerificado: true,
     })
-    return { turnoId: emitido.turno.turnoId, reencolado: false }
+    return {
+      ...base,
+      codigo: emitido.turno.codigo,
+      turnoId: emitido.turno.turnoId,
+      reencolado: false,
+      personasAntes: Math.max(0, emitido.estado.espera.length - 1),
+      zonaLabel: emitido.turno.zonaLabel || base.zonaLabel,
+      edificio: emitido.turno.edificio || base.edificio,
+      nivel: emitido.turno.nivel || base.nivel,
+    }
   }
 
-  async function enviar() {
+  /** Un clic en el servicio = emitir/reencolar (mismo patrón del kiosco). */
+  async function asignarServicio(servicio: ServicioDisponible) {
     if (!sedeId) {
-      setMsg('Seleccione sede')
+      avisoWarn('Seleccione sede')
       return
     }
-    if (!servicioSel && valorExtra !== 'CORRESPONDENCIA' && !['V_PERS', 'V_COLAB', 'PROVEEDORES', 'CFL'].includes(tramiteCod)) {
-      // Bitácora pura puede no requerir botonera; el resto sí
-      if (!['CORRESPONDENCIA', 'V_PERS', 'V_COLAB', 'PROVEEDORES', 'CFL'].includes(tramiteCod)) {
-        setMsg('Seleccione un servicio en la pestaña Atención')
-        setPestana('atencion')
-        return
-      }
-    }
-    if (!tramiteCod) {
-      setMsg('Seleccione trámite en la pestaña Visitante')
-      setPestana('visitante')
+    if (!ciudadano || origenBusqueda !== 'padron') {
+      avisoWarn('Guarde primero los datos del visitante')
       return
     }
 
     setBusy(true)
     setMsg(null)
     try {
-      const civ = await asegurarCiudadano()
-      setCiudadano(civ)
+      const comp = await resolverTurno(ciudadano, servicio)
+      setComprobante(comp)
+      setUltimoTurnoId(comp.turnoId)
+      avisoOk(
+        comp.reencolado
+          ? `Reencolado ${comp.codigo} → ${comp.colaNombre}. Informe este número al visitante.`
+          : `Turno ${comp.codigo} emitido. Informe este número al visitante.`
+      )
+      onResuelto?.({ turnoId: comp.turnoId, keyAtus: comp.keyAtus })
+    } catch (err: unknown) {
+      avisoWarn(mensajeErrorFirestore(err))
+    } finally {
+      setBusy(false)
+    }
+  }
 
+  /** Solo bitácora (pestaña Visitante). El turno ya se emite al tocar el servicio. */
+  async function guardarGestion() {
+    if (!tramiteCod) {
+      avisoWarn('Seleccione trámite')
+      return
+    }
+    if (!ciudadano || origenBusqueda !== 'padron') {
+      avisoWarn('Guarde primero los datos del visitante')
+      return
+    }
+
+    setBusy(true)
+    setMsg(null)
+    try {
+      const civ = ciudadano
       const dir = direcciones.find((d) => d.codLista === oficinaCod)
       const audi = audiencias.find((a) => a.codLista === tipoAudiencia)
       const tc = tiposCorr.find((c) => c.codLista === tipoCorr)
-
-      let turnoId: string | undefined
-      let reencolado = false
-      if (servicioSel) {
-        const r = await resolverTurno(civ, servicioSel)
-        turnoId = r.turnoId
-        reencolado = r.reencolado
-      }
 
       const gestion = await registrarGestion({
         keyAtus: civ.keyAtus,
@@ -376,27 +601,19 @@ export function FormularioAtusSiac({
         asunto: asunto || undefined,
         tipoCorrespondenciaCod: tipoCorr || undefined,
         tipoCorrespondenciaNombre: tc?.lista,
-        turnoId,
+        turnoId: ultimoTurnoId || turno?.turnoId,
         sedeId,
         agenteEmail: currentEmail || 'desconocido@mtps.gob.sv',
       })
 
-      setMsg(
-        turnoId
-          ? `${reencolado ? 'Reencolado' : 'Turno emitido'} · gestión ${gestion.gestionId}`
-          : `Gestión registrada · ${gestion.gestionId}`
-      )
-      onResuelto?.({ turnoId, keyAtus: civ.keyAtus, gestionId: gestion.gestionId })
-      if (!turno) {
-        // Recepción directa: limpiar para siguiente visitante
-        limpiarVisitante()
-        setTramiteCod('')
-        setProviene('')
-        setComentario('')
-        setServicioSel(null)
-      }
+      avisoOk(`Gestión registrada · ${gestion.gestionId}`)
+      onResuelto?.({
+        turnoId: ultimoTurnoId || turno?.turnoId,
+        keyAtus: civ.keyAtus,
+        gestionId: gestion.gestionId,
+      })
     } catch (err: unknown) {
-      setMsg(err instanceof Error ? err.message : 'No se pudo completar')
+      avisoWarn(mensajeErrorFirestore(err))
     } finally {
       setBusy(false)
     }
@@ -413,44 +630,95 @@ export function FormularioAtusSiac({
     }
   }, [tipoDoc, numero])
 
-  const visitanteListo = Boolean(ciudadano || (buscado && nombres.trim() && apellidos.trim() && numero.trim()))
-
   return (
     <div className="space-y-4">
-      <header className="relative overflow-hidden rounded-2xl border border-mtps-navy/10 bg-gradient-to-br from-[#111E60] via-[#1A2A75] to-[#243a8c] px-5 py-5 text-white shadow-sm sm:px-7">
-        <div className="flex flex-wrap items-center gap-4">
-          <MtpsLogo className="h-14" variant="dark" />
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/70">
-              {identity.acronimo || 'SIAC'} · Atención al Usuario
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-bold tracking-tight">ATUS-SIAC</h2>
-            <p className="mt-1 max-w-2xl text-sm text-white/80">
-              {identity.nombreOficial || 'Sistema Integral de Atención al Ciudadano'}
-            </p>
-          </div>
-        </div>
+      <header className="flex items-center justify-between rounded-lg border border-mtps-navy/15 bg-mtps-mist/50 px-3 py-2">
+        <h2 className="font-display text-base font-bold text-mtps-navy">ATUS-SIAC</h2>
+        <span className="text-xs text-slate-500">Registro y gestión de visitantes</span>
       </header>
 
+      {comprobante ? (
+        <section className="rounded-2xl border-2 border-mtps-navy bg-white p-6 text-center shadow-sm">
+          <p className="text-sm font-bold uppercase tracking-wide text-slate-500">
+            {comprobante.reencolado ? 'Turno reencolado — informe al visitante' : 'Turno emitido — informe al visitante'}
+          </p>
+          <p className="my-3 font-display text-6xl font-bold text-mtps-navy">{comprobante.codigo}</p>
+          <p className="text-base font-semibold uppercase text-mtps-navy">{comprobante.nombre}</p>
+          <p className="mt-1 text-sm text-slate-600">
+            {comprobante.servicioNombre} → {comprobante.colaNombre}
+          </p>
+          {comprobante.zonaLabel || comprobante.edificio ? (
+            <p className="mt-2 text-sm text-mtps-ink">
+              Diríjase a:{' '}
+              <strong>
+                {comprobante.zonaLabel ||
+                  `Edificio ${comprobante.edificio} · Nivel ${comprobante.nivel}`}
+              </strong>
+            </p>
+          ) : null}
+          {!comprobante.reencolado ? (
+            <p className="mt-2 text-sm text-slate-600">
+              Personas antes: <strong>{comprobante.personasAntes}</strong>
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-amber-900">
+              Conserva el mismo número. Ya está en la cola de destino.
+            </p>
+          )}
+          <p className="mt-1 text-xs text-slate-500">Doc. {comprobante.keyAtus}</p>
+
+          <div className="mt-4 flex justify-center">
+            <QrConsultaTurno
+              turnoId={comprobante.turnoId}
+              tamano={120}
+              leyenda="Muestre este código al visitante para que siga su turno desde el celular"
+            />
+          </div>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              className="rounded-xl bg-mtps-navy px-5 py-3 text-sm font-bold text-white hover:bg-mtps-navy-mid"
+              onClick={siguienteVisitante}
+            >
+              Siguiente visitante
+            </button>
+            <button
+              type="button"
+              className="rounded-xl border border-mtps-line bg-white px-5 py-3 text-sm font-semibold text-mtps-navy hover:bg-slate-50"
+              onClick={() => {
+                setComprobante(null)
+                setPestana('visitante')
+              }}
+            >
+              Agregar bitácora (opcional)
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {!comprobante ? (
+        <>
       <section className="rounded-2xl border border-mtps-line bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2 border-b border-mtps-navy/20 pb-2">
           <h3 className="font-display text-base font-bold text-mtps-navy">Datos del Visitante</h3>
-          <label className="text-xs">
-            <span className="siac-field-label">Sede</span>
-            <select
-              className="ml-2 rounded border border-slate-300 bg-white px-2 py-1"
-              value={sedeId}
-              onChange={(e) => setSedeId(e.target.value)}
-              disabled={busy || Boolean(turno)}
-            >
-              <option value="">Seleccione sede</option>
-              {sedes.map((s) => (
-                <option key={s.sedeId} value={s.sedeId}>
-                  {s.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!integradoEnVentanilla ? (
+            <label className="text-xs">
+              <span className="siac-field-label">Sede</span>
+              <select
+                className="ml-2 rounded border border-slate-300 bg-white px-2 py-1"
+                value={sedeId}
+                onChange={(e) => setSedeId(e.target.value)}
+                disabled={busy || Boolean(turno)}
+              >
+                <option value="">Seleccione sede</option>
+                {sedes.map((s) => (
+                  <option key={s.sedeId} value={s.sedeId}>
+                    {s.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -510,7 +778,7 @@ export function FormularioAtusSiac({
             />
           </label>
           <label className="text-sm">
-            <span className="siac-field-label">Sexo</span>
+            <span className="siac-field-label">Sexo *</span>
             <select
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={sexo}
@@ -582,21 +850,26 @@ export function FormularioAtusSiac({
           >
             Limpiar
           </button>
+          <button
+            type="button"
+            className="rounded-lg bg-mtps-navy px-4 py-2 text-sm font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
+            disabled={busy || !canWrite || !datosVisitanteCompletos}
+            onClick={() => void guardarDatosVisitante()}
+          >
+            {ciudadano && origenBusqueda === 'padron'
+              ? 'Actualizar datos del visitante'
+              : 'Guardar datos del visitante'}
+          </button>
         </div>
 
-        {buscado && origenBusqueda === 'padron' && ciudadano ? (
-          <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950" role="status">
-            Existe en padrón · {ciudadano.nombreCompleto} ({ciudadano.keyAtus})
+        {buscado && ciudadano && origenBusqueda === 'padron' ? (
+          <p className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-950" role="status">
+            Ficha en padrón · {ciudadano.nombreCompleto} ({ciudadano.keyAtus})
           </p>
         ) : null}
-        {buscado && origenBusqueda === 'espejo' && ciudadano ? (
+        {buscado && ciudadano && origenBusqueda === 'espejo' ? (
           <p className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950" role="status">
-            Existe en espejo ATUS · {ciudadano.nombreCompleto} ({ciudadano.keyAtus}). Verifique nombres/apellidos y complete sexo.
-          </p>
-        ) : null}
-        {buscado && !ciudadano ? (
-          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="status">
-            No existe. Complete Nombres, Apellidos y Sexo para registrarlo.
+            Existe en espejo ATUS · {ciudadano.nombreCompleto} ({ciudadano.keyAtus}). Verifique nombres/apellidos, complete sexo y guarde.
           </p>
         ) : null}
       </section>
@@ -627,7 +900,7 @@ export function FormularioAtusSiac({
           <h3 className="mb-3 font-display text-base font-bold text-mtps-navy">Servicios de la sede</h3>
           {!visitanteListo ? (
             <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-              Busque o complete los datos del visitante antes de asignar cola.
+              {pendienteVisitante}
             </p>
           ) : (
             <>
@@ -640,27 +913,19 @@ export function FormularioAtusSiac({
                 />
                 Atención preferencial
               </label>
-              {servicioSel ? (
-                <p className="mb-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-                  Seleccionado: <strong>{servicioSel.nombre}</strong> → cola {servicioSel.cola.nombre}
-                  <button
-                    type="button"
-                    className="ml-2 underline"
-                    onClick={() => setServicioSel(null)}
-                  >
-                    cambiar
-                  </button>
-                </p>
-              ) : null}
+              <p className="mb-2 text-xs text-slate-500">
+                Un toque emite el turno (igual que el kiosco) y muestra el código para informar al visitante.
+              </p>
               <BotoneraServicios
                 servicios={servicios}
                 loading={ofertaLoading}
                 error={ofertaError}
                 disabled={busy || !canWrite}
                 requiereRegistro={false}
-                leyendaDirecto="Asignar a esta cola"
-                onSelect={setServicioSel}
+                leyendaDirecto={turno ? 'Reencolar a esta cola' : 'Emitir turno a esta cola'}
+                onSelect={(s) => void asignarServicio(s)}
               />
+              {busy ? <p className="mt-2 text-sm text-slate-500">Generando turno…</p> : null}
             </>
           )}
         </section>
@@ -830,14 +1095,29 @@ export function FormularioAtusSiac({
               </div>
             ) : null}
           </div>
+          <button
+            type="button"
+            className="mt-4 w-full rounded-xl bg-mtps-navy px-4 py-3 text-sm font-bold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
+            disabled={busy || !canWrite || !visitanteListo || !tramiteCod}
+            onClick={() => void guardarGestion()}
+          >
+            {busy ? 'Procesando…' : 'Guardar gestión de visitante'}
+          </button>
+          {pendienteGestion ? (
+            <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              {pendienteGestion}
+            </p>
+          ) : null}
         </section>
       )}
+        </>
+      ) : null}
 
       {msg ? (
         <p
           className={`rounded-lg border px-3 py-2 text-sm ${
-            msg.includes('emitido') || msg.includes('Reencolado') || msg.includes('registrada') || msg.startsWith('Identificado')
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+            msgTono === 'ok'
+              ? 'border-emerald-300 bg-emerald-50 font-medium text-emerald-950'
               : 'border-amber-200 bg-amber-50 text-amber-950'
           }`}
           role="status"
@@ -846,14 +1126,6 @@ export function FormularioAtusSiac({
         </p>
       ) : null}
 
-      <button
-        type="button"
-        className="w-full rounded-xl bg-mtps-navy px-4 py-3 text-sm font-bold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
-        disabled={busy || !canWrite || !visitanteListo || !tramiteCod}
-        onClick={() => void enviar()}
-      >
-        {busy ? 'Procesando…' : turno ? 'Registrar y reencolar' : 'Registrar y asignar turno'}
-      </button>
     </div>
   )
 }
