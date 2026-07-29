@@ -6,6 +6,7 @@ import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
+import { SupervisionPage } from '@/modules/supervision'
 import { ConfirmProvider } from '@/modules/shared-ui'
 
 export default function App() {
@@ -49,6 +50,14 @@ export default function App() {
             element={
               <RequireAuth module="ATUS">
                 <AtusPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="supervision"
+            element={
+              <RequireAuth module="SUPERVISION">
+                <SupervisionPage />
               </RequireAuth>
             }
           />

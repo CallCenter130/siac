@@ -230,7 +230,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile.activo !== false &&
       (canAccessModule(roles, 'MANTENIMIENTO') ||
         canAccessModule(roles, 'VENTANILLA') ||
-        canAccessModule(roles, 'ATUS'))
+        canAccessModule(roles, 'ATUS') ||
+        canAccessModule(roles, 'SUPERVISION'))
   )
 
   const value = useMemo<AuthContextValue>(

@@ -16,7 +16,7 @@ export const SIAC_ROLES = [
 
 export type SiacRole = (typeof SIAC_ROLES)[number]
 
-export type SiacModuleId = 'MANTENIMIENTO' | 'VENTANILLA' | 'ATUS' | 'STT_PUBLIC'
+export type SiacModuleId = 'MANTENIMIENTO' | 'VENTANILLA' | 'ATUS' | 'SUPERVISION' | 'STT_PUBLIC'
 
 /** Nombre a presentar en UI (código Firestore se mantiene estable). */
 export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
@@ -60,6 +60,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   VENTANILLA: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   // Mismo perfil operativo que ventanilla: agentes de sala / registro
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
+  SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
   STT_PUBLIC: [],
 }
 

@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import { mergeIdentityWithDefaults } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
-import type { IdentityColors, IdentityDoc, IdentityLogos, IdentityVersionDoc } from '@/types/cms'
+import type {
+  IdentityColors,
+  IdentityDoc,
+  IdentityLocucion,
+  IdentityLogos,
+  IdentityVersionDoc,
+} from '@/types/cms'
 import { DING_PRESETS } from '@/modules/presencial/lib/dingPresets'
-import { hablar, listarVoces, sonarDing } from '@/modules/presencial/hooks/useLocucion'
+import {
+  CALIBRACION_DEFAULT,
+  CALIBRACION_LIMITES,
+  hablar,
+  listarVoces,
+  normalizarCalibracion,
+  sonarDing,
+} from '@/modules/presencial/hooks/useLocucion'
 import { discardIdentityDraft, publishIdentity, restoreIdentityVersion, saveIdentityDraft } from '../api/cms'
 import { esPlaylistTemporal, extraerPlaylistId, extraerVideoId } from '../lib/youtube'
 
@@ -93,6 +106,9 @@ export function IdentidadPanel({
     [form.colores]
   )
 
+  /** Valores efectivos del atenuado, acotados igual que en la TV. */
+  const calibracion = useMemo(() => normalizarCalibracion(form.medios?.locucion), [form.medios])
+
   function patchColor(key: ColorKey, patch: Partial<IdentityColors[ColorKey]>) {
     setForm((f) => ({ ...f, colores: { ...f.colores, [key]: { ...f.colores[key], ...patch } } }))
   }
@@ -105,6 +121,13 @@ export function IdentidadPanel({
     setForm((f) => ({
       ...f,
       logos: { ...f.logos, [key]: { ...f.logos[key], [side]: Number.isFinite(value) ? value : 0 } },
+    }))
+  }
+
+  function patchLocucion(patch: Partial<IdentityLocucion>) {
+    setForm((f) => ({
+      ...f,
+      medios: { ...f.medios, locucion: { ...f.medios.locucion, ...patch } },
     }))
   }
 
@@ -773,10 +796,11 @@ export function IdentidadPanel({
                 className="rounded border border-mtps-navy px-3 py-1.5 text-sm font-semibold text-mtps-navy hover:bg-mtps-mist disabled:opacity-50"
                 disabled={disabledField}
                 onClick={() => {
-                  void sonarDing(0.7, form.medios.locucion?.dingId).then(() =>
+                  void sonarDing(0.7, form.medios.locucion?.dingId, calibracion.gananciaDing).then(() =>
                     hablar('Turno A 45, favor pasar a ventanilla 3', 0.8, {
                       vozUri: form.medios.locucion?.vozUri,
                       velocidad: form.medios.locucion?.velocidad,
+                      boostVoz: calibracion.boostVoz,
                     })
                   )
                 }}
@@ -823,7 +847,7 @@ export function IdentidadPanel({
                     disabled={disabledField}
                     onClick={(e) => {
                       e.preventDefault()
-                      void sonarDing(0.7, p.id)
+                      void sonarDing(0.7, p.id, calibracion.gananciaDing)
                     }}
                   >
                     Oír
@@ -831,6 +855,99 @@ export function IdentidadPanel({
                 </label>
               )
             })}
+          </div>
+
+          <div className="mt-4 space-y-2 rounded border border-slate-200 bg-slate-50/70 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="siac-field-label !mb-0">Atenuado automático del video</p>
+              <button
+                type="button"
+                className="text-xs text-mtps-navy underline disabled:opacity-50"
+                disabled={disabledField}
+                onClick={() => patchLocucion(CALIBRACION_DEFAULT)}
+              >
+                Valores sugeridos
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              La TV baja el audio del video mientras suena el ding y la voz, y lo devuelve al terminar. Calibra hasta
+              que el llamado se entienda sin que el video dé sensación de corte. Aplica al publicar, sin recargar las
+              pantallas.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-sm">
+                <span className="siac-field-label">
+                  Bajada · volumen del video al anunciar ({Math.round(calibracion.atenuacionVideo * 100)} %)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  className="w-full accent-mtps-navy"
+                  value={Math.round(calibracion.atenuacionVideo * 100)}
+                  onChange={(e) => patchLocucion({ atenuacionVideo: Number(e.target.value) / 100 })}
+                  disabled={disabledField}
+                />
+                <span className="mt-1 block text-[11px] text-slate-500">
+                  Porcentaje del volumen de video configurado en la TV. 0 % lo deja mudo; sugerido 5 %.
+                </span>
+              </label>
+
+              <label className="text-sm">
+                <span className="siac-field-label">Subida · espera antes de devolver el volumen (ms)</span>
+                <input
+                  type="number"
+                  min={CALIBRACION_LIMITES.liberarVideoMs.min}
+                  max={CALIBRACION_LIMITES.liberarVideoMs.max}
+                  step={100}
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                  value={calibracion.liberarVideoMs}
+                  onChange={(e) => patchLocucion({ liberarVideoMs: Number(e.target.value) })}
+                  disabled={disabledField}
+                />
+                <span className="mt-1 block text-[11px] text-slate-500">
+                  Margen para que el video no pise la última palabra; sugerido 700 ms.
+                </span>
+              </label>
+
+              <label className="text-sm">
+                <span className="siac-field-label">Refuerzo de voz (×{calibracion.boostVoz.toFixed(2)})</span>
+                <input
+                  type="range"
+                  min={Math.round(CALIBRACION_LIMITES.boostVoz.min * 100)}
+                  max={Math.round(CALIBRACION_LIMITES.boostVoz.max * 100)}
+                  step={5}
+                  className="w-full accent-mtps-navy"
+                  value={Math.round(calibracion.boostVoz * 100)}
+                  onChange={(e) => patchLocucion({ boostVoz: Number(e.target.value) / 100 })}
+                  disabled={disabledField}
+                />
+                <span className="mt-1 block text-[11px] text-slate-500">
+                  Adelanta el techo del deslizador de audio de la TV. La voz del navegador no pasa de su máximo
+                  digital: si aún se oye suave, sube el volumen del televisor.
+                </span>
+              </label>
+
+              <label className="text-sm">
+                <span className="siac-field-label">
+                  Nivel del ding ({Math.round(calibracion.gananciaDing * 100)} % del deslizador)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  className="w-full accent-mtps-navy"
+                  value={Math.round(calibracion.gananciaDing * 100)}
+                  onChange={(e) => patchLocucion({ gananciaDing: Number(e.target.value) / 100 })}
+                  disabled={disabledField}
+                />
+                <span className="mt-1 block text-[11px] text-slate-500">
+                  El timbre se percibe más fuerte que la voz al mismo valor; sugerido 35 %.
+                </span>
+              </label>
+            </div>
           </div>
         </section>
         </>

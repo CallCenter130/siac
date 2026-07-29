@@ -12,7 +12,7 @@ const navItems: NavItem[] = [
   { to: '/', label: 'Inicio' },
   { to: '/mantenimiento', label: 'Mantenimiento', module: 'MANTENIMIENTO' },
   { to: '/ventanilla', label: 'Ventanilla', module: 'VENTANILLA' },
-  { to: '/atus', label: 'ATUS', module: 'ATUS' },
+  { to: '/supervision', label: 'Supervisión', module: 'SUPERVISION' },
 ]
 
 type AppLayoutProps = {

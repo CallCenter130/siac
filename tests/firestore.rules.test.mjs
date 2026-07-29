@@ -599,6 +599,94 @@ async function testTodosLosRolesOperativosPuedenActualizar() {
 
 
 
+async function testMetricsDailyOperadorPuedeEscribir() {
+  await seedStaff('metrics-op', ['VENTANILLA'])
+  const staff = testEnv.authenticatedContext('metrics-op', {
+    email: 'agente@mtps.gob.sv',
+    email_verified: true,
+  })
+  await assertSucceeds(
+    setDoc(doc(db(staff), 'metricsDaily/sede-centro_2026-07-29'), {
+      sedeId: 'sede-centro',
+      fecha: '2026-07-29',
+      porCola: { 'cola-a': { emitidos: 1, iniciados: 0, finalizados: 0, reencolados: 0, noPresentados: 0 } },
+      porAgente: {},
+      reencoladosA: {},
+      version: 1,
+      actualizadoEn: '2026-07-29T12:00:00.000Z',
+    })
+  )
+}
+
+async function testPresenceSoloPropioUid() {
+  await seedStaff('pres-a', ['VENTANILLA'])
+  await seedStaff('pres-b', ['VENTANILLA'])
+  const a = testEnv.authenticatedContext('pres-a', {
+    email: 'agente@mtps.gob.sv',
+    email_verified: true,
+  })
+  const b = testEnv.authenticatedContext('pres-b', {
+    email: 'otro@mtps.gob.sv',
+    email_verified: true,
+  })
+  await assertSucceeds(
+    setDoc(doc(db(a), 'agentPresence/pres-a'), {
+      uid: 'pres-a',
+      email: 'agente@mtps.gob.sv',
+      sedeId: 'sede-centro',
+      colaIds: ['cola-a'],
+      sessionId: 's1',
+      lastSeenAt: '2026-07-29T12:00:00.000Z',
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(b), 'agentPresence/pres-a'), {
+      uid: 'pres-a',
+      email: 'otro@mtps.gob.sv',
+      sedeId: 'sede-centro',
+      colaIds: [],
+      sessionId: 's2',
+      lastSeenAt: '2026-07-29T12:01:00.000Z',
+    })
+  )
+}
+
+async function testAssignmentSoloSupervisor() {
+  await seedStaff('asig-vent', ['VENTANILLA'])
+  await seedStaff('asig-sup', ['SUPERVISOR'])
+  const vent = testEnv.authenticatedContext('asig-vent', {
+    email: 'agente@mtps.gob.sv',
+    email_verified: true,
+  })
+  const sup = testEnv.authenticatedContext('asig-sup', {
+    email: 'supervisor@mtps.gob.sv',
+    email_verified: true,
+  })
+  await assertFails(
+    setDoc(doc(db(vent), 'agentAssignments/asig-vent'), {
+      uid: 'asig-vent',
+      sedeId: 'sede-centro',
+      colaId: 'cola-a',
+      puestoEtiqueta: 'Ventanilla 1',
+      assignedByUid: 'asig-vent',
+      assignedAt: '2026-07-29T12:00:00.000Z',
+      revision: 1,
+    })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(sup), 'agentAssignments/asig-vent'), {
+      uid: 'asig-vent',
+      sedeId: 'sede-centro',
+      colaId: 'cola-a',
+      puestoEtiqueta: 'Ventanilla 2',
+      assignedByUid: 'asig-sup',
+      assignedByEmail: 'supervisor@mtps.gob.sv',
+      assignedAt: '2026-07-29T12:00:00.000Z',
+      revision: 1,
+    })
+  )
+}
+
 async function run() {
 
   await before()
@@ -631,7 +719,13 @@ async function run() {
 
     await testTodosLosRolesOperativosPuedenActualizar()
 
-    console.log('firestore rules: OK (9 tests)')
+    await testMetricsDailyOperadorPuedeEscribir()
+
+    await testPresenceSoloPropioUid()
+
+    await testAssignmentSoloSupervisor()
+
+    console.log('firestore rules: OK (12 tests)')
 
   } finally {
 

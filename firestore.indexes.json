@@ -69,6 +69,14 @@
         { "fieldPath": "keyAtus", "order": "ASCENDING" },
         { "fieldPath": "registradoEn", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "agentPresence",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "sedeId", "order": "ASCENDING" },
+        { "fieldPath": "lastSeenAt", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

@@ -15,10 +15,10 @@ const ACCESOS = [
     desc: 'Atención de turnos en sede.',
   },
   {
-    to: '/atus',
-    module: 'ATUS' as const,
-    title: 'ATUS',
-    desc: 'Registro / espejo KEY_ATUS: buscar y dar de alta ciudadanos para el kiosco.',
+    to: '/supervision',
+    module: 'SUPERVISION' as const,
+    title: 'Supervisión',
+    desc: 'Dashboard del día, agentes activos y asignación de ventanillas.',
   },
 ]
 

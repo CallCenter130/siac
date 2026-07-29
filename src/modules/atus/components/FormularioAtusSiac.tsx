@@ -460,7 +460,9 @@ export function FormularioAtusSiac({
 
     // Si hay turno en mano (REG) → reencolar (conserva el número)
     if (turno?.turnoId) {
-      const t = await reencolarTurno(turno.turnoId, servicio.cola.colaId, identidad)
+      const t = await reencolarTurno(turno.turnoId, servicio.cola.colaId, identidad, {
+        email: currentEmail,
+      })
       return {
         ...base,
         codigo: t.codigo,
@@ -486,7 +488,9 @@ export function FormularioAtusSiac({
             (t.requiereRegistro || /REG|RU/i.test(t.colaId))
         )
         if (candidato) {
-          const t = await reencolarTurno(candidato.turnoId, servicio.cola.colaId, identidad)
+          const t = await reencolarTurno(candidato.turnoId, servicio.cola.colaId, identidad, {
+            email: currentEmail,
+          })
           return {
             ...base,
             codigo: t.codigo,

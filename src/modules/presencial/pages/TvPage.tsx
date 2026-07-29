@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useIdentity, useUiCopy } from '@/core'
 import type { ColaState, ColaStateLlamado } from '@/types/turnos'
@@ -6,7 +6,12 @@ import { MaintenanceGate, MtpsLogo } from '@/modules/shared-ui'
 import { useColasState } from '../hooks/useColaState'
 import { useDeviceGate } from '../hooks/useDeviceGate'
 import { useSedesActivas, useSeleccionRecordada, useZonasSede } from '../hooks/useCatalogoPresencial'
-import { codigoParaVoz, useLocucion } from '../hooks/useLocucion'
+import {
+  codigoParaVoz,
+  normalizarCalibracion,
+  useLocucion,
+  type AnuncioLocucion,
+} from '../hooks/useLocucion'
 import { TvBrandedPlayer } from '../components/TvBrandedPlayer'
 
 /** Cuántos turnos caben en cada lista sin encoger la tipografía de sala. */
@@ -16,13 +21,6 @@ const MAX_ATENDIDOS = 12
 
 /** Segundos que el turno recién llamado se muestra resaltado. */
 const SEGUNDOS_RESALTADO = 12
-
-/**
- * Cuánto queda el audio del video mientras habla la locución. Prácticamente mudo: la voz de
- * `speechSynthesis` no se puede amplificar más allá de 1, así que el margen para que se entienda
- * el llamado hay que sacarlo de aquí. No se pone en 0 para no dar sensación de corte.
- */
-const FACTOR_ATENUACION_VIDEO = 0.05
 
 type LlamadoZona = ColaStateLlamado & { colaId: string }
 
@@ -115,32 +113,54 @@ export function TvPage() {
   const videoConAudio = videoSilencio !== '1'
 
   const locCfg = identity.medios?.locucion
+  /** Calibración del atenuado: Mantenimiento → Identidad → Medios (doc 02 · Locución). */
+  const calibracion = useMemo(() => normalizarCalibracion(locCfg), [locCfg])
 
   // El texto vive en `uiCopy` (doc 14 §11.2): se ajusta desde Mantenimiento sin tocar código.
-  const textoLocucion = useMemo(() => {
-    if (!llamandoAhora) return null
-    const plantilla = llamandoAhora.puestoEtiqueta
-      ? t('tv.locucion', 'Turno {codigo}, favor pasar a {puesto}')
-      : t('tv.locucionSinPuesto', 'Turno {codigo}, favor acercarse')
-    return plantilla
-      .replace(/\{codigo\}/g, codigoParaVoz(llamandoAhora.codigo))
-      .replace(/\{puesto\}/g, llamandoAhora.puestoEtiqueta || '')
-  }, [llamandoAhora, t])
+  const textoLocucion = useCallback(
+    (llamado: LlamadoZona) => {
+      const plantilla = llamado.puestoEtiqueta
+        ? t('tv.locucion', 'Turno {codigo}, favor pasar a {puesto}')
+        : t('tv.locucionSinPuesto', 'Turno {codigo}, favor acercarse')
+      return plantilla
+        .replace(/\{codigo\}/g, codigoParaVoz(llamado.codigo))
+        .replace(/\{puesto\}/g, llamado.puestoEtiqueta || '')
+    },
+    [t]
+  )
+
+  /**
+   * Todos los llamados vivos de la zona, del más antiguo al más reciente: si dos ventanillas
+   * llaman casi a la vez, la locución los encola en lugar de que el segundo tape al primero.
+   */
+  const anuncios = useMemo<AnuncioLocucion[]>(
+    () =>
+      anunciados
+        .map((llamado) => ({
+          clave: `${llamado.colaId}|${llamado.ts}`,
+          texto: textoLocucion(llamado),
+          ts: llamado.ts,
+          confirmado: Boolean(llamado.atendiendo),
+        }))
+        .reverse(),
+    [anunciados, textoLocucion]
+  )
 
   const locucion = useLocucion({
-    clave: llamandoTs,
-    texto: textoLocucion,
+    anuncios,
     habilitado: conAudio,
     volumen,
-    confirmado: Boolean(llamandoAhora?.atendiendo),
     vozUri: locCfg?.vozUri,
     velocidad: locCfg?.velocidad ?? 0.95,
     dingId: locCfg?.dingId || 'clasico',
+    boostVoz: calibracion.boostVoz,
+    gananciaDing: calibracion.gananciaDing,
+    liberarVideoMs: calibracion.liberarVideoMs,
   })
 
   // Ducking: mientras suena el anuncio el video baja a un fondo audible pero no competitivo.
   const videoVolumenEfectivo = locucion.anunciando
-    ? videoVolumen * FACTOR_ATENUACION_VIDEO
+    ? videoVolumen * calibracion.atenuacionVideo
     : videoVolumen
 
   const sedeNombre = sedes.find((s) => s.sedeId === sedeId)?.nombre || ''
@@ -213,10 +233,13 @@ export function TvPage() {
                   type="button"
                   className="rounded border border-white/25 px-1.5 py-0.5 hover:bg-white/10 disabled:opacity-40"
                   onClick={locucion.repetir}
-                  disabled={!conAudio || !textoLocucion}
+                  disabled={!conAudio || !llamandoAhora}
                 >
                   Probar
                 </button>
+                {locucion.enCola > 0 ? (
+                  <span title="Llamados esperando para sonar">+{locucion.enCola}</span>
+                ) : null}
               </div>
               <div className="flex items-center gap-1.5">
                 {/* Solo silencia/activa el audio del video: no lo enciende ni lo apaga. */}

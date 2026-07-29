@@ -91,6 +91,21 @@ export interface Turno {
   puestoId?: string
   puestoEtiqueta?: string
 
+  /** Cola donde se emitió originalmente (no cambia al reencolar). */
+  colaEmisionId?: string
+  /** Último reencolado a otra cola — detalle para Supervisión. */
+  ultimoReencoladoA?: {
+    colaId: string
+    ts: string
+    porUid?: string
+    porEmail?: string
+  }
+  /**
+   * Historial compacto de transiciones (tope en el motor).
+   * Permite reconstruir métricas y destinos sin escanear logs.
+   */
+  eventos?: TurnoEvento[]
+
   /** Cuántas veces se anunció (rellamados incluidos). */
   vecesLlamado: number
   /** Cuántas veces volvió a la fila tras no presentarse / se redirigió a otra cola. */
@@ -98,6 +113,85 @@ export interface Turno {
   /** Código del kiosco que lo emitió, si vino de un dispositivo registrado. */
   origenDeviceCode?: string
   notas?: string
+}
+
+export type TurnoEventoTipo =
+  | 'LLAMADO'
+  | 'INICIADO'
+  | 'REENCOLADO'
+  | 'FINALIZADO'
+  | 'NO_PRESENTADO'
+
+/** Evento operativo mínimo — sin PII del ciudadano. */
+export interface TurnoEvento {
+  tipo: TurnoEventoTipo
+  ts: string
+  uid?: string
+  email?: string
+  puestoEtiqueta?: string
+  colaId?: string
+  colaDestinoId?: string
+}
+
+/** Contadores diarios de una cola (`metricsDaily`). */
+export interface MetricasColaDia {
+  emitidos: number
+  iniciados: number
+  finalizados: number
+  reencolados: number
+  noPresentados: number
+}
+
+/** Contadores diarios de un agente (`metricsDaily`). */
+export interface MetricasAgenteDia {
+  llamados: number
+  iniciados: number
+  finalizados: number
+  reencolados: number
+  noPresentados: number
+  email?: string
+}
+
+/**
+ * Agregado diario por sede — 1 documento, 1 listener en Supervisión.
+ * Se actualiza en las mismas transacciones de `turnos`/`colaState`.
+ */
+export interface MetricsDaily {
+  sedeId: string
+  fecha: string
+  porCola: Record<string, MetricasColaDia>
+  porAgente: Record<string, MetricasAgenteDia>
+  /** Destinos de reencolado del día: colaDestinoId → cantidad. */
+  reencoladosA: Record<string, number>
+  version: number
+  actualizadoEn: string
+}
+
+/** Latido de presencia mientras el agente tiene Ventanilla abierta. */
+export interface AgentPresence {
+  uid: string
+  email: string
+  sedeId: string
+  direccionId?: string
+  colaIds: string[]
+  puestoId?: string
+  puestoEtiqueta?: string
+  sessionId: string
+  lastSeenAt: string
+}
+
+/** Asignación autoritativa de ventanilla hecha por Supervisión. */
+export interface AgentAssignment {
+  uid: string
+  sedeId: string
+  direccionId?: string
+  colaId: string
+  puestoId?: string
+  puestoEtiqueta: string
+  assignedByUid: string
+  assignedByEmail?: string
+  assignedAt: string
+  revision: number
 }
 
 /** Turno en anuncio / recién atendido, tal como lo muestra la TV. */

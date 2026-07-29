@@ -2,7 +2,7 @@
  * Catálogo que consumen kiosco/TV/ventanilla. Lee las mismas colecciones que Mantenimiento
  * (lectura pública en rules), pero expone solo lo activo y ya cruzado servicio→cola.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import type { Cola, OrgUnidad, Puesto, Sede, Servicio } from '@/types/siac'
@@ -387,6 +387,19 @@ export function useSeleccionRecordada(clave: string, inicial = ''): [string, (v:
       return ''
     }
   })
+
+  // Claves por usuario (`…puesto.<uid>`) se resuelven después del primer render, cuando llega
+  // el perfil: al cambiar la clave hay que releer para no arrastrar el valor de otra cuenta.
+  const claveLeida = useRef(storageKey)
+  useEffect(() => {
+    if (claveLeida.current === storageKey) return
+    claveLeida.current = storageKey
+    try {
+      setValor(window.localStorage.getItem(storageKey) || '')
+    } catch {
+      setValor('')
+    }
+  }, [storageKey])
 
   function guardar(next: string) {
     setValor(next)

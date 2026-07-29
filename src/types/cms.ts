@@ -80,6 +80,22 @@ export interface IdentityLocucion {
   velocidad?: number
   /** Preset del ding antes de hablar: clasico | grave | agudo | triple | campana. */
   dingId?: string
+
+  // ── Calibración del atenuado automático del video (ducking) ──
+  /**
+   * Bajada: fracción del volumen que conserva el video mientras habla la locución (0…1).
+   * 0 = mudo, 1 = sin atenuar. Default 0.05.
+   */
+  atenuacionVideo?: number
+  /** Subida: margen antes de devolverle el volumen al video, en ms (0…5000). Default 700. */
+  liberarVideoMs?: number
+  /**
+   * Refuerzo de la voz sobre el deslizador de audio de la TV (1…3).
+   * `speechSynthesis` topa en 1, así que este factor solo adelanta el techo. Default 1.55.
+   */
+  boostVoz?: number
+  /** Nivel del ding respecto al deslizador (0…1). Bajo para que no tape la voz. Default 0.35. */
+  gananciaDing?: number
 }
 
 export interface IdentityMedios {

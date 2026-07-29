@@ -41,8 +41,17 @@ import type {
   CrearTurnoInput,
   Turno,
   TurnoEstado,
+  TurnoEvento,
   TurnoPublico,
 } from '@/types/turnos'
+import {
+  appendTurnoEvento,
+  aplicarMetricsDelta,
+  leerMetricsDaily,
+  metricsDailyRef,
+  serializarMetricsDaily,
+  type MetricsDelta,
+} from './metricsDaily'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -179,11 +188,55 @@ export function mapTurno(id: string, data: Record<string, unknown>): Turno {
     atendidoPorEmail: opt('atendidoPorEmail'),
     puestoId: opt('puestoId'),
     puestoEtiqueta: opt('puestoEtiqueta'),
+    colaEmisionId: opt('colaEmisionId'),
+    ultimoReencoladoA: mapUltimoReencolado(data.ultimoReencoladoA),
+    eventos: mapEventos(data.eventos),
     vecesLlamado: Number(data.vecesLlamado || 0),
     reencolados: Number(data.reencolados || 0),
     origenDeviceCode: opt('origenDeviceCode'),
     notas: opt('notas'),
   }
+}
+
+function mapUltimoReencolado(raw: unknown): Turno['ultimoReencoladoA'] {
+  if (!raw || typeof raw !== 'object') return undefined
+  const d = raw as Record<string, unknown>
+  if (!d.colaId || !d.ts) return undefined
+  return {
+    colaId: String(d.colaId),
+    ts: String(d.ts),
+    porUid: d.porUid ? String(d.porUid) : undefined,
+    porEmail: d.porEmail ? String(d.porEmail) : undefined,
+  }
+}
+
+function mapEventos(raw: unknown): TurnoEvento[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: TurnoEvento[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const d = item as Record<string, unknown>
+    const tipo = String(d.tipo || '')
+    if (
+      tipo !== 'LLAMADO' &&
+      tipo !== 'INICIADO' &&
+      tipo !== 'REENCOLADO' &&
+      tipo !== 'FINALIZADO' &&
+      tipo !== 'NO_PRESENTADO'
+    ) {
+      continue
+    }
+    out.push({
+      tipo,
+      ts: String(d.ts || ''),
+      uid: d.uid ? String(d.uid) : undefined,
+      email: d.email ? String(d.email) : undefined,
+      puestoEtiqueta: d.puestoEtiqueta ? String(d.puestoEtiqueta) : undefined,
+      colaId: d.colaId ? String(d.colaId) : undefined,
+      colaDestinoId: d.colaDestinoId ? String(d.colaDestinoId) : undefined,
+    })
+  }
+  return out.length ? out : undefined
 }
 
 function colaStateRef(sedeId: string, colaId: string) {
@@ -395,6 +448,7 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
       citaEnVentana: input.citaEnVentana,
       citaDependencia: input.citaDependencia,
       tomadoAt: ahora,
+      colaEmisionId: colaId,
       vecesLlamado: 0,
       reencolados: 0,
       origenDeviceCode: input.origenDeviceCode,
@@ -415,17 +469,39 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
     return { turno, estado: nuevoEstado }
   })
   await sincronizarTurnoPublico(emitido.turno)
+  // Emisión anónima del kiosco: metricsDaily exige personal autenticado, así que el
+  // incremento de emitidos va best-effort fuera de la txn (no bloquea el ticket).
+  await incrementarEmitidosMetrics(sedeId, fecha, colaId)
   return emitido
+}
+
+async function incrementarEmitidosMetrics(
+  sedeId: string,
+  fecha: string,
+  colaId: string
+): Promise<void> {
+  try {
+    await runTransaction(db(), async (tx) => {
+      const prev = await leerMetricsDaily(tx, sedeId, fecha)
+      tx.set(
+        metricsDailyRef(sedeId, fecha),
+        serializarMetricsDaily(aplicarMetricsDelta(prev, { colaId, emitidos: 1 }))
+      )
+    })
+  } catch {
+    // Supervisión puede quedar un emitido corto si falla; la colaState sí cuenta.
+  }
 }
 
 /** Cambios a aplicar sobre el turno y el estado de cola dentro de una transición. */
 type ResultadoTransicion = {
   turnoPatch: Partial<Turno>
   estado: ColaState
+  metricsDelta?: MetricsDelta
 }
 
 /**
- * Lee turno + `colaState` y escribe ambos en una transacción.
+ * Lee turno + `colaState` (+ metricsDaily si aplica) y escribe en una transacción.
  * Centraliza el orden lecturas→escrituras que Firestore exige.
  */
 async function transicionTurno(
@@ -442,13 +518,20 @@ async function transicionTurno(
 
     const prev = await leerColaState(tx, turno.sedeId, turno.colaId)
     const base = estadoVigente(prev, turno.sedeId, turno.colaId, turno.prefijo, turno.fecha)
+    const metricsPrev = await leerMetricsDaily(tx, turno.sedeId, turno.fecha)
 
-    const { turnoPatch, estado } = calcular(turno, base)
+    const { turnoPatch, estado, metricsDelta } = calcular(turno, base)
     const actualizado = { ...turno, ...turnoPatch }
 
     tx.set(turnoRef(id), sinUndefined({ ...turnoPatch }), { merge: true })
     if (!colaStateOperativoIgual(base, estado)) {
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(sellar(estado)))
+    }
+    if (metricsDelta) {
+      tx.set(
+        metricsDailyRef(turno.sedeId, turno.fecha),
+        serializarMetricsDaily(aplicarMetricsDelta(metricsPrev, metricsDelta))
+      )
     }
 
     return actualizado
@@ -514,6 +597,7 @@ export async function llamarSiguiente(
       return null
     }
 
+    const metricsPrev = await leerMetricsDaily(tx, sedeId, fecha)
     const ref = turnoRef(turno.turnoId)
     const ahora = new Date().toISOString()
 
@@ -525,6 +609,14 @@ export async function llamarSiguiente(
       atendidoPorEmail: agente.email,
       puestoId: agente.puestoId,
       puestoEtiqueta: agente.puestoEtiqueta,
+      colaEmisionId: turno.colaEmisionId || turno.colaId,
+      eventos: appendTurnoEvento(turno, 'LLAMADO', {
+        ts: ahora,
+        uid: agente.uid,
+        email: agente.email,
+        puestoEtiqueta: agente.puestoEtiqueta,
+        colaId: turno.colaId,
+      }),
     }
 
     const nuevoEstado = sellar({
@@ -540,8 +632,16 @@ export async function llamarSiguiente(
       },
     })
 
+    const metrics = aplicarMetricsDelta(metricsPrev, {
+      colaId,
+      agenteUid: agente.uid,
+      agenteEmail: agente.email,
+      llamados: 1,
+    })
+
     tx.set(ref, sinUndefined({ ...patch }), { merge: true })
     tx.set(colaStateRef(sedeId, colaId), serializarColaState(nuevoEstado))
+    tx.set(metricsDailyRef(sedeId, fecha), serializarMetricsDaily(metrics))
 
     return { ...turno, ...patch }
   })
@@ -641,15 +741,28 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
 export async function iniciarAtencion(turnoId: string, agente: AgenteAtencion = {}): Promise<Turno> {
   return transicionTurno(turnoId, (turno, estado) => {
     exigirEstado(turno, 'iniciar la atención de', ['LLAMADO', 'ATENDIENDO'])
+    const yaIniciado = Boolean(turno.inicioAtencionAt) || turno.estado === 'ATENDIENDO'
     const puesto = agente.puestoEtiqueta || turno.puestoEtiqueta
+    const ahora = new Date().toISOString()
     const patch: Partial<Turno> = {
       estado: 'ATENDIENDO',
       // Idempotente: un segundo clic (o un rellamado intermedio) no debe reiniciar el cronómetro.
-      inicioAtencionAt: turno.inicioAtencionAt || new Date().toISOString(),
+      inicioAtencionAt: turno.inicioAtencionAt || ahora,
       atendidoPorUid: agente.uid || turno.atendidoPorUid,
       atendidoPorEmail: agente.email || turno.atendidoPorEmail,
       puestoId: agente.puestoId || turno.puestoId,
       puestoEtiqueta: puesto,
+      ...(yaIniciado
+        ? {}
+        : {
+            eventos: appendTurnoEvento(turno, 'INICIADO', {
+              ts: ahora,
+              uid: agente.uid || turno.atendidoPorUid,
+              email: agente.email || turno.atendidoPorEmail,
+              puestoEtiqueta: puesto,
+              colaId: turno.colaId,
+            }),
+          }),
     }
     // Si otro llamado pisó `colaState.llamando`, se reclama para este turno: sin eso la TV
     // nunca recibe `atendiendo` y sigue anunciando.
@@ -659,12 +772,20 @@ export async function iniciarAtencion(turnoId: string, agente: AgenteAtencion = 
       puestoEtiqueta: puesto,
       ts: estado.llamando?.turnoId === turno.turnoId
         ? estado.llamando.ts
-        : turno.llamadoAt || new Date().toISOString(),
+        : turno.llamadoAt || ahora,
       atendiendo: true,
     }
     return {
       turnoPatch: patch,
       estado: { ...estado, llamando },
+      metricsDelta: yaIniciado
+        ? undefined
+        : {
+            colaId: turno.colaId,
+            agenteUid: agente.uid || turno.atendidoPorUid,
+            agenteEmail: agente.email || turno.atendidoPorEmail,
+            iniciados: 1,
+          },
     }
   })
 }
@@ -682,10 +803,13 @@ export async function finalizarAtencion(
     }
     exigirEstado(turno, 'finalizar', ['LLAMADO', 'ATENDIENDO'])
     const ahora = new Date().toISOString()
+    const puesto = agente.puestoEtiqueta || turno.puestoEtiqueta
+    const uid = agente.uid || turno.atendidoPorUid
+    const email = agente.email || turno.atendidoPorEmail
     const atendido: ColaStateLlamado = {
       turnoId: turno.turnoId,
       codigo: turno.codigo,
-      puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
+      puestoEtiqueta: puesto,
       ts: ahora,
     }
     const yaEnRecientes = estado.atendidosRecientes.some((a) => a.turnoId === turno.turnoId)
@@ -695,11 +819,18 @@ export async function finalizarAtencion(
         finAtencionAt: ahora,
         // Si se cerró sin pasar por "iniciar", se toma el llamado como inicio para no romper el AST.
         inicioAtencionAt: turno.inicioAtencionAt || turno.llamadoAt || ahora,
-        atendidoPorUid: agente.uid || turno.atendidoPorUid,
-        atendidoPorEmail: agente.email || turno.atendidoPorEmail,
+        atendidoPorUid: uid,
+        atendidoPorEmail: email,
         puestoId: agente.puestoId || turno.puestoId,
-        puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
+        puestoEtiqueta: puesto,
         notas: notas?.trim() || turno.notas,
+        eventos: appendTurnoEvento(turno, 'FINALIZADO', {
+          ts: ahora,
+          uid,
+          email,
+          puestoEtiqueta: puesto,
+          colaId: turno.colaId,
+        }),
       },
       estado: {
         ...estado,
@@ -710,6 +841,14 @@ export async function finalizarAtencion(
           : [atendido, ...estado.atendidosRecientes].slice(0, MAX_ATENDIDOS_RECIENTES),
         totalAtendidos: yaEnRecientes ? estado.totalAtendidos : estado.totalAtendidos + 1,
       },
+      metricsDelta: yaEnRecientes
+        ? undefined
+        : {
+            colaId: turno.colaId,
+            agenteUid: uid,
+            agenteEmail: email,
+            finalizados: 1,
+          },
     }
   })
 }
@@ -727,7 +866,8 @@ export type IdentidadReencolado = {
 export async function reencolarTurno(
   turnoId: string,
   colaDestinoId?: string,
-  identidad?: IdentidadReencolado
+  identidad?: IdentidadReencolado,
+  agente: AgenteAtencion = {}
 ): Promise<Turno> {
   const id = turnoId.trim()
   if (!id) throw new Error('turnoId requerido')
@@ -743,15 +883,27 @@ export async function reencolarTurno(
     exigirEstado(turno, 'reencolar', ['ESPERA', 'LLAMADO', 'ATENDIENDO'])
     const ahora = new Date().toISOString()
     const mismaCola = !destinoId || destinoId === turno.colaId
+    const uid = agente.uid || turno.atendidoPorUid
+    const email = agente.email || turno.atendidoPorEmail
 
     const prevOrigen = await leerColaState(tx, turno.sedeId, turno.colaId)
     const origen = estadoVigente(prevOrigen, turno.sedeId, turno.colaId, turno.prefijo, turno.fecha)
+    const metricsPrev = await leerMetricsDaily(tx, turno.sedeId, turno.fecha)
 
     if (mismaCola) {
       const patch: Partial<Turno> = {
         estado: 'ESPERA',
         reencolados: turno.reencolados + 1,
         requiereRegistro: false,
+        colaEmisionId: turno.colaEmisionId || turno.colaId,
+        eventos: appendTurnoEvento(turno, 'REENCOLADO', {
+          ts: ahora,
+          uid,
+          email,
+          puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
+          colaId: turno.colaId,
+          colaDestinoId: turno.colaId,
+        }),
         ...identidadPatch,
       }
       const nuevoOrigen = sellar({
@@ -767,6 +919,13 @@ export async function reencolarTurno(
           },
         ],
       })
+      const metrics = aplicarMetricsDelta(metricsPrev, {
+        colaId: turno.colaId,
+        agenteUid: uid,
+        agenteEmail: email,
+        reencolados: 1,
+        reencoladoA: turno.colaId,
+      })
       tx.set(
         turnoRef(id),
         {
@@ -778,6 +937,7 @@ export async function reencolarTurno(
         { merge: true }
       )
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(nuevoOrigen))
+      tx.set(metricsDailyRef(turno.sedeId, turno.fecha), serializarMetricsDaily(metrics))
       return {
         ...turno,
         ...patch,
@@ -806,9 +966,24 @@ export async function reencolarTurno(
       servicioId,
       reencolados: turno.reencolados + 1,
       requiereRegistro: false,
+      colaEmisionId: turno.colaEmisionId || turno.colaId,
+      ultimoReencoladoA: {
+        colaId: destinoId,
+        ts: ahora,
+        porUid: uid,
+        porEmail: email,
+      },
       edificio: colaDest.edificio ? String(colaDest.edificio) : undefined,
       nivel: colaDest.nivel ? String(colaDest.nivel) : undefined,
       zonaLabel: colaDest.zonaLabel ? String(colaDest.zonaLabel) : undefined,
+      eventos: appendTurnoEvento(turno, 'REENCOLADO', {
+        ts: ahora,
+        uid,
+        email,
+        puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
+        colaId: turno.colaId,
+        colaDestinoId: destinoId,
+      }),
       ...identidadPatch,
     }
 
@@ -831,6 +1006,14 @@ export async function reencolarTurno(
       ],
     })
 
+    const metrics = aplicarMetricsDelta(metricsPrev, {
+      colaId: turno.colaId,
+      agenteUid: uid,
+      agenteEmail: email,
+      reencolados: 1,
+      reencoladoA: destinoId,
+    })
+
     tx.set(
       turnoRef(id),
       {
@@ -842,6 +1025,7 @@ export async function reencolarTurno(
     )
     tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(nuevoOrigen))
     tx.set(colaStateRef(turno.sedeId, destinoId), serializarColaState(nuevoDestino))
+    tx.set(metricsDailyRef(turno.sedeId, turno.fecha), serializarMetricsDaily(metrics))
     return {
       ...turno,
       ...patch,
@@ -854,15 +1038,41 @@ export async function reencolarTurno(
 }
 
 /** Se llamó y nadie se presentó. */
-export async function marcarNoPresentado(turnoId: string): Promise<Turno> {
+export async function marcarNoPresentado(
+  turnoId: string,
+  agente: AgenteAtencion = {}
+): Promise<Turno> {
   return transicionTurno(turnoId, (turno, estado) => {
     exigirEstado(turno, 'marcar como no presentado', ['LLAMADO'])
+    const ahora = new Date().toISOString()
+    const uid = agente.uid || turno.atendidoPorUid
+    const email = agente.email || turno.atendidoPorEmail
     return {
-      turnoPatch: { estado: 'NO_PRESENTADO', finAtencionAt: new Date().toISOString() },
+      turnoPatch: {
+        estado: 'NO_PRESENTADO',
+        finAtencionAt: ahora,
+        atendidoPorUid: uid,
+        atendidoPorEmail: email,
+        puestoId: agente.puestoId || turno.puestoId,
+        puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
+        eventos: appendTurnoEvento(turno, 'NO_PRESENTADO', {
+          ts: ahora,
+          uid,
+          email,
+          puestoEtiqueta: agente.puestoEtiqueta || turno.puestoEtiqueta,
+          colaId: turno.colaId,
+        }),
+      },
       estado: {
         ...estado,
         llamando: limpiarLlamando(estado, turno.turnoId),
         espera: quitarDeEspera(estado, turno.turnoId),
+      },
+      metricsDelta: {
+        colaId: turno.colaId,
+        agenteUid: uid,
+        agenteEmail: email,
+        noPresentados: 1,
       },
     }
   })

@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth, useUiCopy } from '@/core'
 import type { Turno } from '@/types/turnos'
 import { FormularioAtusSiac } from '@/modules/atus'
+import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignment'
+import { usePresenceHeartbeat } from '@/modules/supervision/hooks/usePresenceHeartbeat'
+import { subscribeMetricsDaily } from '@/modules/supervision/api/metrics'
 import { MaintenanceGate } from '@/modules/shared-ui'
 import {
   fetchTurno,
@@ -53,8 +56,12 @@ export function VentanillaPage() {
   const [sedeId, setSedeId] = useSeleccionRecordada('ventanilla.sede', auth.profile?.sedeIds?.[0] || '')
   const [direccionId, setDireccionId] = useSeleccionRecordada('ventanilla.direccion')
   const [colaSel, setColaSel] = useSeleccionRecordada('ventanilla.cola', auth.profile?.colaIds?.[0] || '')
-  const [puestoManual, setPuestoManual] = useSeleccionRecordada('ventanilla.puesto')
+  // Por usuario: en un equipo compartido el puesto de una cuenta no debe quedar en la otra.
+  const [puestoManual, setPuestoManual] = useSeleccionRecordada(
+    auth.user?.uid ? `ventanilla.puesto.${auth.user.uid}` : 'ventanilla.puesto'
+  )
   const [editandoPuesto, setEditandoPuesto] = useState(false)
+  const { assignment: asignacionRemota } = useAgentAssignment(auth.user?.uid)
   const [reencolarAbierto, setReencolarAbierto] = useState(false)
   const [dirDestino, setDirDestino] = useState('')
   const [colaDestino, setColaDestino] = useState('')
@@ -83,16 +90,31 @@ export function VentanillaPage() {
   const colaIdUnica = mixto ? '' : colaSel
 
   const { puestos } = usePuestosCola(sedeId, colaIdUnica || colasDireccion[0]?.colaId || '')
-  const colaActiva = colasSede.find((c) => c.colaId === colaIdUnica) || colasDireccion[0]
 
-  /** Temporal: puesto editable hasta contar con mantenimiento/asignación de supervisor. */
+  // Si Supervisión asignó puesto, prevalece sobre la elección local temporal.
+  useEffect(() => {
+    if (!asignacionRemota) return
+    if (asignacionRemota.sedeId && asignacionRemota.sedeId !== sedeId) {
+      setSedeId(asignacionRemota.sedeId)
+    }
+    if (asignacionRemota.direccionId) setDireccionId(asignacionRemota.direccionId)
+    if (asignacionRemota.colaId) setColaSel(asignacionRemota.colaId)
+    if (asignacionRemota.puestoEtiqueta) setPuestoManual(asignacionRemota.puestoEtiqueta)
+  }, [asignacionRemota, sedeId, setSedeId, setDireccionId, setColaSel, setPuestoManual])
+
+  /**
+   * Temporal: puesto elegido por el agente hasta contar con mantenimiento/asignación de supervisor.
+   *
+   * Sin elección explícita solo se autoasigna cuando la cola tiene un único puesto. Con varios no
+   * se puede adivinar: si todos cayeran en el primero, dos agentes anunciarían la misma ventanilla.
+   */
   const puestoEtiqueta = useMemo(() => {
+    if (asignacionRemota?.puestoEtiqueta?.trim()) return asignacionRemota.puestoEtiqueta.trim()
     if (puestoManual.trim()) return puestoManual.trim()
-    if (puestos.length) return puestos[0].etiqueta
-    if (colaActiva) return `Ventanilla ${colaActiva.prefijoTicket || colaActiva.codigo}`
-    if (mixto) return 'Ventanilla mixta'
+    if (puestos.length === 1) return puestos[0].etiqueta
     return ''
-  }, [puestoManual, puestos, colaActiva, mixto])
+  }, [asignacionRemota, puestoManual, puestos])
+  const puestoBloqueadoPorSupervisor = Boolean(asignacionRemota?.puestoEtiqueta)
 
   const una = useColaState(sedeId, colaIdUnica)
   const varias = useColasState(sedeId, mixto ? colaIdsOperacion : [])
@@ -138,8 +160,32 @@ export function VentanillaPage() {
   const agente = {
     uid: auth.user?.uid,
     email: auth.user?.email || undefined,
+    puestoId: asignacionRemota?.puestoId || puestos.find((p) => p.etiqueta === puestoEtiqueta)?.puestoId,
     puestoEtiqueta: puestoEtiqueta || undefined,
   }
+
+  usePresenceHeartbeat({
+    uid: auth.user?.uid,
+    email: auth.user?.email || undefined,
+    sedeId,
+    direccionId,
+    colaIds: colaIdsOperacion,
+    puestoId: agente.puestoId,
+    puestoEtiqueta: puestoEtiqueta || undefined,
+    enabled: Boolean(sedeId && auth.user?.uid),
+  })
+
+  const [atendidosPorMi, setAtendidosPorMi] = useState(0)
+  const miUid = auth.user?.uid || ''
+  useEffect(() => {
+    if (!sedeId || !miUid) {
+      setAtendidosPorMi(0)
+      return
+    }
+    return subscribeMetricsDaily(sedeId, (m) => {
+      setAtendidosPorMi(m.porAgente[miUid]?.finalizados || 0)
+    })
+  }, [sedeId, miUid])
 
   // Recupera el turno en anuncio de cualquiera de las colas que atiende el agente.
   const llamandoId =
@@ -273,32 +319,60 @@ export function VentanillaPage() {
             </h1>
             <p className="text-xs text-slate-500">Turnos en vivo de la cola seleccionada</p>
             <div className="mt-1 text-xs">
-              {editandoPuesto ? (
-                <input
-                  className="w-40 rounded border border-slate-300 bg-white px-2 py-1"
-                  autoFocus
-                  value={puestoManual}
-                  disabled={turnoEnMano}
-                  placeholder={puestoEtiqueta || 'Ventanilla'}
-                  onChange={(e) => setPuestoManual(e.target.value)}
-                  onBlur={() => setEditandoPuesto(false)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') setEditandoPuesto(false)
-                  }}
-                />
+              {editandoPuesto && !puestoBloqueadoPorSupervisor ? (
+                puestos.length ? (
+                  <select
+                    className="w-44 rounded border border-slate-300 bg-white px-2 py-1"
+                    autoFocus
+                    value={puestoManual}
+                    disabled={turnoEnMano}
+                    onChange={(e) => {
+                      setPuestoManual(e.target.value)
+                      setEditandoPuesto(false)
+                    }}
+                    onBlur={() => setEditandoPuesto(false)}
+                  >
+                    <option value="">Sin asignar</option>
+                    {puestos.map((p) => (
+                      <option key={p.puestoId} value={p.etiqueta}>
+                        {p.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    className="w-44 rounded border border-slate-300 bg-white px-2 py-1"
+                    autoFocus
+                    value={puestoManual}
+                    disabled={turnoEnMano}
+                    placeholder="Ventanilla 1"
+                    onChange={(e) => setPuestoManual(e.target.value)}
+                    onBlur={() => setEditandoPuesto(false)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') setEditandoPuesto(false)
+                    }}
+                  />
+                )
               ) : (
                 <button
                   type="button"
-                  className="text-left text-mtps-navy underline decoration-dotted"
-                  disabled={turnoEnMano}
+                  className={`text-left underline decoration-dotted ${
+                    puestoEtiqueta ? 'text-mtps-navy' : 'text-amber-700'
+                  }`}
+                  disabled={turnoEnMano || puestoBloqueadoPorSupervisor}
                   onClick={() => setEditandoPuesto(true)}
                   title={
-                    turnoEnMano
-                      ? 'Cierre el turno actual antes de cambiar el puesto'
-                      : 'Asignación temporal mientras se implementa el mantenimiento de puestos'
+                    puestoBloqueadoPorSupervisor
+                      ? 'Asignado por Supervisión — solo el supervisor puede cambiarlo'
+                      : turnoEnMano
+                        ? 'Cierre el turno actual antes de cambiar el puesto'
+                        : 'Cada agente elige su propia ventanilla (asignación temporal)'
                   }
                 >
-                  Puesto: <strong>{puestoEtiqueta || 'Sin asignar'}</strong>
+                  Puesto: <strong>{puestoEtiqueta || 'Elegir ventanilla'}</strong>
+                  {puestoBloqueadoPorSupervisor ? (
+                    <span className="ml-1 text-[10px] font-normal text-slate-500">(supervisor)</span>
+                  ) : null}
                 </button>
               )}
             </div>
@@ -516,7 +590,7 @@ export function VentanillaPage() {
                   onClick={() =>
                     void ejecutar(
                       async () => {
-                        await marcarNoPresentado(turno!.turnoId)
+                        await marcarNoPresentado(turno!.turnoId, agente)
                         return null
                       },
                       'Marcado como no presentado',
@@ -607,7 +681,9 @@ export function VentanillaPage() {
                           async () => {
                             await reencolarTurno(
                               turno.turnoId,
-                              destinoEfectivo || undefined
+                              destinoEfectivo || undefined,
+                              undefined,
+                              agente
                             )
                             return null
                           },
@@ -713,12 +789,14 @@ export function VentanillaPage() {
 
               <div className="border-t border-mtps-line pt-2 text-xs text-slate-500">
                 <p>
-                  Emitidos hoy:{' '}
-                  {estados.reduce((n, e) => n + (e.totalEmitidos || 0), 0)}
+                  Emitidos hoy en la cola:{' '}
+                  <strong className="text-mtps-navy">
+                    {estados.reduce((n, e) => n + (e.totalEmitidos || 0), 0)}
+                  </strong>
                 </p>
                 <p>
-                  Atendidos hoy:{' '}
-                  {estados.reduce((n, e) => n + (e.totalAtendidos || 0), 0)}
+                  Atendidos por mí hoy:{' '}
+                  <strong className="text-mtps-navy">{atendidosPorMi}</strong>
                 </p>
               </div>
             </aside>

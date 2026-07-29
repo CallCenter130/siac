@@ -399,9 +399,77 @@ service cloud.firestore {
       allow delete: if isMtps() && isAdmin();
     }
 
+    // Agregado diario por sede. Escrito en la misma txn que mueve turnos (canOperateTurnos).
+    function metricsDailyValido() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['sedeId', 'fecha', 'porCola', 'porAgente', 'reencoladosA', 'version', 'actualizadoEn'])
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.fecha is string && d.fecha.size() == 10
+        && d.porCola is map
+        && d.porAgente is map
+        && d.reencoladosA is map
+        && d.version is int
+        && d.actualizadoEn is string;
+    }
+
     match /metricsDaily/{id} {
       allow read: if isStaff();
-      allow write: if false;
+      allow create, update: if canOperateTurnos() && metricsDailyValido();
+      allow delete: if isMtps() && isAdmin();
+    }
+
+    // Presencia de agentes (Ventanilla abierta). Cada quien solo escribe su propio latido.
+    function presenceValido(uid) {
+      let d = request.resource.data;
+      return d.uid == uid
+        && d.uid == request.auth.uid
+        && d.email is string
+        && d.email == email().lower()
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaIds is list
+        && d.sessionId is string
+        && d.lastSeenAt is string
+        && (!('puestoEtiqueta' in d) || d.puestoEtiqueta is string)
+        && (!('puestoId' in d) || d.puestoId is string)
+        && (!('direccionId' in d) || d.direccionId is string);
+    }
+
+    match /agentPresence/{uid} {
+      allow read: if isMtps() && (isAdmin() || hasRole('SUPERVISOR') || request.auth.uid == uid);
+      allow create, update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && presenceValido(uid);
+      allow delete: if isMtps() && (isAdmin() || request.auth.uid == uid);
+    }
+
+    // Asignación remota de ventanilla. Solo Supervisión/Admin escribe; el agente solo lee la suya.
+    function assignmentValido(uid) {
+      let d = request.resource.data;
+      return d.uid == uid
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaId is string && d.colaId.size() <= 60
+        && d.puestoEtiqueta is string && d.puestoEtiqueta.size() > 0 && d.puestoEtiqueta.size() <= 80
+        && d.assignedByUid == request.auth.uid
+        && d.revision is int
+        && d.assignedAt is string
+        && (!('puestoId' in d) || d.puestoId is string)
+        && (!('direccionId' in d) || d.direccionId is string)
+        && (!('assignedByEmail' in d) || d.assignedByEmail is string);
+    }
+
+    match /agentAssignments/{uid} {
+      allow read: if isMtps()
+        && (isAdmin() || hasRole('SUPERVISOR') || request.auth.uid == uid);
+      allow create, update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('SUPERVISOR'))
+        && assignmentValido(uid);
+      allow delete: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('SUPERVISOR'));
     }
 
     // Espejo KEY_ATUS (doc 29 §16): kiosco identifica sin abrir ATUS/BQ.
