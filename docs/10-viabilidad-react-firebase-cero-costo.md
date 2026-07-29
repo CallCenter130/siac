@@ -167,3 +167,22 @@ Si el volumen nacional supera Spark de forma sostenida: **Blaze con presupuesto 
 | ¿Módulo mantenimiento de identidad? | **Sí — obligatorio** mientras el PDF de diseño esté pendiente y después como CMS visual |
 
 El proyecto es **técnicamente viable** bajo filosofía cero costo si se adopta este híbrido y se prioriza Fase 0: Mantenimiento (sedes + RBAC) + Identidad (URLs/tokens) antes del despliegue a 14 sedes.
+
+---
+
+## 8. Actualización 2026 — Blaze + Firestore Enterprise (`mtpssv`)
+
+SIAC en producción opera en **Blaze** con base nombrada **`siac`** (Firestore Enterprise), no en Spark puro.
+
+| Aspecto | Decisión actual |
+|---------|-----------------|
+| Plan Firebase | **Blaze** (tarjeta activa) |
+| Techo de gasto | Presupuesto **USD 25/mes** + alertas 50/75/90/100 % (ver `infra/billing/README.md`) |
+| Firestore | Enterprise DB `siac`; control por diseño (listeners acotados, sin polling) |
+| App Check | Telemetría opt-in (`VITE_FIREBASE_APPCHECK_ENABLED`); enforcement en consola tras piloto |
+| Deploy | Hosting automático; reglas/índices **manual** con dry-run (`production-firestore`) |
+| Factura esperada | **USD 0–10/mes** con arquitectura optimizada (doc 31) |
+
+**No bajar a Spark:** se perdería la base Enterprise y la flexibilidad operativa. El blindaje es por **cuota lógica en código + CI + alertas**, no por plan gratuito.
+
+Ver [31 — Control de costos SIAC](31-control-costos.md) y runbook en `infra/billing/README.md`.

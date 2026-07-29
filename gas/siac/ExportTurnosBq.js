@@ -12,6 +12,18 @@
  * @returns {{ ok: boolean, fileId?: string, fileName?: string, rows?: number, message: string }}
  */
 function exportFactTurnosSiacDia(fechaYmd) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30 * 1000)) {
+    return { ok: false, message: 'Otro export de turnos en curso' };
+  }
+  try {
+    return _exportFactTurnosSiacDiaCore_(fechaYmd);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function _exportFactTurnosSiacDiaCore_(fechaYmd) {
   var fecha =
     fechaYmd ||
     Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
@@ -24,8 +36,11 @@ function exportFactTurnosSiacDia(fechaYmd) {
   }
 
   var docs;
+  var truncated = false;
   try {
-    docs = _siacFsQueryTurnosPorFecha_(fecha);
+    var queryResult = _siacFsQueryTurnosPorFecha_(fecha);
+    docs = queryResult.docs;
+    truncated = queryResult.truncated;
   } catch (err) {
     return { ok: false, message: 'Firestore: ' + (err && err.message ? err.message : err) };
   }
@@ -113,7 +128,13 @@ function exportFactTurnosSiacDia(fechaYmd) {
     fileId: file.getId(),
     fileName: fileName,
     rows: docs.length,
-    message: 'Export OK: ' + docs.length + ' turnos → ' + fileName,
+    truncated: truncated,
+    message:
+      'Export OK: ' +
+      docs.length +
+      ' turnos → ' +
+      fileName +
+      (truncated ? ' (ADVERTENCIA: hay más turnos; aumentar paginación)' : ''),
   };
 }
 
@@ -125,34 +146,58 @@ function _siacFsQueryTurnosPorFecha_(fecha) {
     _siacFsDatabaseId() +
     '/documents:runQuery';
 
-  var body = {
-    structuredQuery: {
-      from: [{ collectionId: 'turnos' }],
-      where: {
-        fieldFilter: {
-          field: { fieldPath: 'fecha' },
-          op: 'EQUAL',
-          value: { stringValue: fecha },
-        },
-      },
-      limit: 2000,
-    },
-  };
-
-  var parsed = _siacFsFetch_(url, { method: 'post', payload: body });
+  var pageSize = 2000;
   var out = [];
-  if (!parsed || !parsed.length) return out;
+  var truncated = false;
+  var startAfter = null;
 
-  for (var i = 0; i < parsed.length; i++) {
-    var item = parsed[i];
-    if (!item.document || !item.document.fields) continue;
-    var data = _siacFsFromFields_(item.document.fields);
-    var name = String(item.document.name || '');
-    var id = name.split('/').pop();
-    if (!data.turnoId) data.turnoId = id;
-    out.push(data);
+  while (true) {
+    var body = {
+      structuredQuery: {
+        from: [{ collectionId: 'turnos' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'fecha' },
+            op: 'EQUAL',
+            value: { stringValue: fecha },
+          },
+        },
+        orderBy: [{ field: { fieldPath: 'secuencia' }, direction: 'ASCENDING' }],
+        limit: pageSize,
+      },
+    };
+    if (startAfter) {
+      body.structuredQuery.startAt = {
+        values: [{ stringValue: startAfter }],
+        before: false,
+      };
+    }
+
+    var parsed = _siacFsFetch_(url, { method: 'post', payload: body });
+    if (!parsed || !parsed.length) break;
+
+    var pageCount = 0;
+    for (var i = 0; i < parsed.length; i++) {
+      var item = parsed[i];
+      if (!item.document || !item.document.fields) continue;
+      pageCount++;
+      var data = _siacFsFromFields_(item.document.fields);
+      var name = String(item.document.name || '');
+      var id = name.split('/').pop();
+      if (!data.turnoId) data.turnoId = id;
+      out.push(data);
+      startAfter = data.codigo || id;
+    }
+
+    if (pageCount < pageSize) break;
+    if (out.length >= 20000) {
+      truncated = true;
+      break;
+    }
   }
-  return out;
+
+  if (out.length >= 20000) truncated = true;
+  return { docs: out, truncated: truncated };
 }
 
 function _siacBqToCsv(rows) {

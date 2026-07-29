@@ -175,8 +175,9 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
         <section className="space-y-2 rounded border border-slate-200 bg-white p-4">
           <h2 className="siac-section-title">Cola Registro de Usuario (ATUS)</h2>
           <p className="text-xs text-slate-500">
-            Para el kiosco: si el DUI no está en ATUS emite ticket automático aquí. No hace falta
-            archivo de service account ni <code>npm run seed</code> — usa tu sesión admin.
+            El espejo KEY_ATUS y el registro operativo están en el menú principal{' '}
+            <strong>ATUS</strong>. Aquí se mantiene el acceso rápido a asegurar la cola en Sede
+            Central (kiosco miss → REG).
           </p>
           {regMsg ? (
             <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">

@@ -8,9 +8,11 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   setDoc,
+  writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import type { IdentityDoc, IdentityVersionDoc, UiCopyDoc } from '@/types/cms'
@@ -106,7 +108,7 @@ export async function publishIdentity(input: Partial<IdentityDoc>, publishedBy: 
 }
 
 export async function fetchIdentityVersions(): Promise<IdentityVersionDoc[]> {
-  const q = query(identityVersionsCol(), orderBy('version', 'desc'))
+  const q = query(identityVersionsCol(), orderBy('version', 'desc'), limit(20))
   const snap = await getDocs(q)
   return snap.docs.map((d) => {
     const data = d.data() as Partial<IdentityVersionDoc>
@@ -167,8 +169,19 @@ export async function deleteUiCopy(clave: string, actorEmail?: string): Promise<
 export async function seedMissingUiCopy(existing: UiCopyDoc[], updatedBy?: string): Promise<number> {
   const existingKeys = new Set(existing.map((e) => e.clave))
   const missing = buildDefaultUiCopyDocs().filter((row) => !existingKeys.has(row.clave))
+  if (!missing.length) return 0
+
+  const batch = writeBatch(db())
+  const now = new Date().toISOString()
   for (const row of missing) {
-    await upsertUiCopy(row, updatedBy)
+    batch.set(doc(db(), 'uiCopy', row.clave), {
+      ...row,
+      updatedAt: now,
+      updatedBy,
+    })
   }
+  await batch.commit()
+  invalidateUiCopyCache()
+  audit(updatedBy, 'crear', 'uiCopy', 'seed', `${missing.length} claves`)
   return missing.length
 }

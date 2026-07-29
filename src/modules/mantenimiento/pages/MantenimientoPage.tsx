@@ -52,16 +52,17 @@ export function MantenimientoPage() {
   const [tab, setTab] = useState<TabId>('sedes')
   const [identidadSubTab, setIdentidadSubTab] = useState<IdentidadSubTabId>('marca')
   const auth = useAuth()
-  const sedes = useSedes()
-  const meta = useListasMeta()
-  const listas = useListasMaestras()
-  const users = useUsers()
-  const devices = useDevices()
-  const identity = useIdentityAdmin()
-  const identityVersions = useIdentityVersions()
-  const uiCopy = useUiCopyAdmin()
-  const ticket = useTicketTemplateAdmin()
-  const auditLog = useAuditLog()
+
+  const sedes = useSedes(true)
+  const meta = useListasMeta(tab === 'listas')
+  const listas = useListasMaestras(tab === 'listas')
+  const users = useUsers(tab === 'usuarios')
+  const devices = useDevices(tab === 'org' || tab === 'dispositivos')
+  const identity = useIdentityAdmin(tab === 'identidad')
+  const identityVersions = useIdentityVersions(tab === 'identidad' && identidadSubTab === 'marca')
+  const uiCopy = useUiCopyAdmin(tab === 'identidad' && identidadSubTab === 'textos')
+  const ticket = useTicketTemplateAdmin(tab === 'ticket')
+  const auditLog = useAuditLog(tab === 'auditoria')
   const currentEmail = auth.user?.email || undefined
 
   const showNoProfile = auth.ready && auth.profileReady && auth.user && !auth.profile

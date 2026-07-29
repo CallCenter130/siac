@@ -1,0 +1,57 @@
+name: Guard anti-costos SIAC
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  guard-cost:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bloquear App Hosting / Functions sin revisión
+        run: |
+          if [ -f apphosting.yaml ] || [ -f apphosting.yml ]; then
+            echo "apphosting.yaml requiere revisión de costos"
+            exit 1
+          fi
+          if [ -d functions ] && [ "$(find functions -name '*.ts' -o -name '*.js' | head -1)" ]; then
+            echo "functions/ detectado — revisar minInstances y maxInstances"
+            exit 1
+          fi
+
+      - name: Bloquear polling Firestore en cliente
+        run: |
+          if rg -n "setInterval\\([^)]*fetchSystemStatus|setInterval\\([^)]*getDoc\\(|setInterval\\([^)]*getDocs\\(" src; then
+            echo "Polling Firestore detectado"
+            exit 1
+          fi
+
+      - name: Bloquear auditLog por turno
+        run: |
+          if rg -n "logAdminAction|auditLog" src/modules/presencial/api/turnos.ts; then
+            echo "No auditar turnos en hot path"
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Setup Java (Firestore emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Validar build, lint y reglas Firestore
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm run test:rules

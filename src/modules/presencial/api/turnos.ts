@@ -20,6 +20,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -48,6 +49,10 @@ const ZONA_HORARIA = 'America/El_Salvador'
 
 /** Tope de la lista que la TV muestra como "atendidos recientemente". */
 export const MAX_ATENDIDOS_RECIENTES = 8
+
+/** Antirrebote manual de rellamado (evita escrituras duplicadas en colaState). */
+const RELLAMAR_MIN_MS = 5_000
+const ultimoRellamadoPorTurno = new Map<string, number>()
 
 /** Fecha operativa `YYYY-MM-DD` — marca el corte diario del correlativo. */
 export function fechaOperativa(now: Date = new Date()): string {
@@ -237,6 +242,23 @@ function serializarColaState(state: ColaState): Record<string, unknown> {
   })
 }
 
+/** Compara estado operativo sin version/actualizadoEn (evita escrituras redundantes). */
+function colaStateOperativoIgual(a: ColaState, b: ColaState): boolean {
+  return (
+    a.sedeId === b.sedeId &&
+    a.colaId === b.colaId &&
+    a.prefijo === b.prefijo &&
+    a.fecha === b.fecha &&
+    a.secuencia === b.secuencia &&
+    a.totalEmitidos === b.totalEmitidos &&
+    a.totalAtendidos === b.totalAtendidos &&
+    a.mensajeTicker === b.mensajeTicker &&
+    JSON.stringify(a.llamando) === JSON.stringify(b.llamando) &&
+    JSON.stringify(a.espera) === JSON.stringify(b.espera) &&
+    JSON.stringify(a.atendidosRecientes) === JSON.stringify(b.atendidosRecientes)
+  )
+}
+
 async function leerColaState(tx: Transaction, sedeId: string, colaId: string): Promise<ColaState | null> {
   const snap = await tx.get(colaStateRef(sedeId, colaId))
   return snap.exists() ? mapColaState(snap.data() as Record<string, unknown>) : null
@@ -348,7 +370,9 @@ async function transicionTurno(
     const { turnoPatch, estado } = calcular(turno, base)
 
     tx.set(turnoRef(id), sinUndefined({ ...turnoPatch }), { merge: true })
-    tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(sellar(estado)))
+    if (!colaStateOperativoIgual(base, estado)) {
+      tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(sellar(estado)))
+    }
 
     return { ...turno, ...turnoPatch }
   })
@@ -431,13 +455,17 @@ export async function llamarSiguiente(
 export async function llamarSiguienteEnColas(
   sedeId: string,
   colaIds: string[],
-  agente: AgenteAtencion = {}
+  agente: AgenteAtencion = {},
+  estadosPrecargados?: (ColaState | null)[]
 ): Promise<Turno | null> {
   const ids = colaIds.filter(Boolean)
   if (ids.length === 0) return null
   if (ids.length === 1) return llamarSiguiente(sedeId, ids[0], agente)
 
-  const estados = await Promise.all(ids.map((colaId) => fetchColaState(sedeId, colaId)))
+  const estados =
+    estadosPrecargados && estadosPrecargados.length === ids.length
+      ? estadosPrecargados
+      : await Promise.all(ids.map((colaId) => fetchColaState(sedeId, colaId)))
   const candidatos: { colaId: string; siguiente: ColaStateEnEspera }[] = []
   for (const estado of estados) {
     if (!estado) continue
@@ -456,7 +484,19 @@ export async function llamarSiguienteEnColas(
 
 /** Repite el anuncio del turno en pantalla (sube `ts` para que la TV lo vuelva a resaltar). */
 export async function rellamarTurno(turnoId: string): Promise<Turno> {
-  return transicionTurno(turnoId, (turno, estado) => {
+  const id = turnoId.trim()
+  if (!id) throw new Error('turnoId requerido')
+
+  const ahoraMs = Date.now()
+  const ultimo = ultimoRellamadoPorTurno.get(id) || 0
+  if (ahoraMs - ultimo < RELLAMAR_MIN_MS) {
+    const snap = await getDoc(turnoRef(id))
+    if (!snap.exists()) throw new Error(`El turno ${id} ya no existe`)
+    return mapTurno(snap.id, snap.data() as Record<string, unknown>)
+  }
+  ultimoRellamadoPorTurno.set(id, ahoraMs)
+
+  return transicionTurno(id, (turno, estado) => {
     const ahora = new Date().toISOString()
     return {
       turnoPatch: { estado: 'LLAMADO', llamadoAt: ahora, vecesLlamado: turno.vecesLlamado + 1 },
@@ -709,7 +749,8 @@ export async function fetchTurnosDelDia(
     where('sedeId', '==', sedeId),
     where('colaId', '==', colaId),
     where('fecha', '==', fecha),
-    orderBy('secuencia', 'asc')
+    orderBy('secuencia', 'asc'),
+    limit(500)
   )
   const snap = await getDocs(q)
   return snap.docs.map((d) => mapTurno(d.id, d.data() as Record<string, unknown>))

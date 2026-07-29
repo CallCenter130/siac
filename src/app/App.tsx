@@ -3,6 +3,7 @@ import { RequireAuth, useIdentity } from '@/core'
 import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
 import { HomePage } from '@/app/pages/HomePage'
 import { NotFoundPage } from '@/app/pages/NotFoundPage'
+import { AtusPage } from '@/modules/atus'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { ConfirmProvider } from '@/modules/shared-ui'
@@ -37,6 +38,14 @@ export default function App() {
             element={
               <RequireAuth module="VENTANILLA">
                 <VentanillaPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="atus"
+            element={
+              <RequireAuth module="ATUS">
+                <AtusPage />
               </RequireAuth>
             }
           />

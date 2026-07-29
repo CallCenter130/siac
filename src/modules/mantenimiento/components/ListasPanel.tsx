@@ -36,6 +36,8 @@ export function ListasPanel({
   const [lista, setLista] = useState('')
   const [descripcion, setDescripcion] = useState('')
   const [valorExtra, setValorExtra] = useState('')
+  const [direccionVinculada, setDireccionVinculada] = useState('')
+  const [unidadId, setUnidadId] = useState('')
   const [orden, setOrden] = useState('0')
   const [sedeId, setSedeId] = useState('')
 
@@ -77,6 +79,8 @@ export function ListasPanel({
     setLista('')
     setDescripcion('')
     setValorExtra('')
+    setDireccionVinculada('')
+    setUnidadId('')
     setOrden('0')
     setSedeId('')
     setShowForm(false)
@@ -90,6 +94,8 @@ export function ListasPanel({
     setLista('')
     setDescripcion('')
     setValorExtra('')
+    setDireccionVinculada('')
+    setUnidadId('')
     setOrden('0')
     setSedeId('')
     setShowForm(true)
@@ -107,6 +113,8 @@ export function ListasPanel({
     setLista(r.lista)
     setDescripcion(r.descripcion || '')
     setValorExtra(r.valorExtra || '')
+    setDireccionVinculada(r.direccionVinculada || '')
+    setUnidadId(r.unidadId || '')
     setOrden(String(r.orden ?? 0))
     setSedeId(r.sedeId || '')
     setShowForm(true)
@@ -146,6 +154,8 @@ export function ListasPanel({
           lista: lista.trim(),
           descripcion: descripcion.trim() || undefined,
           valorExtra: valorExtra.trim() || undefined,
+          direccionVinculada: direccionVinculada.trim() || undefined,
+          unidadId: unidadId.trim() || undefined,
           orden: Number(orden) || 0,
           activo: existing ? existing.activo !== false : true,
           sedeId: sedeId || undefined,
@@ -300,9 +310,29 @@ export function ListasPanel({
               <span className="siac-field-label">Valor extra</span>
               <input
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-                placeholder="Opcional"
+                placeholder="VISITA | AUDIENCIA | CORRESPONDENCIA"
                 value={valorExtra}
                 onChange={(e) => setValorExtra(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Dir. vinculada (LIST_TRAM)</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
+                placeholder="DGE · vacío = selección"
+                value={direccionVinculada}
+                onChange={(e) => setDireccionVinculada(e.target.value.toUpperCase())}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">unidadId (LIST_DIREC)</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
+                placeholder="DIR-DGE"
+                value={unidadId}
+                onChange={(e) => setUnidadId(e.target.value)}
                 disabled={busy}
               />
             </label>
@@ -351,6 +381,7 @@ export function ListasPanel({
               <th className="px-3 py-2 font-medium">Categoría</th>
               <th className="px-3 py-2 font-medium">Código</th>
               <th className="px-3 py-2 font-medium">Lista</th>
+              <th className="px-3 py-2 font-medium">Extra / vínculo</th>
               <th className="px-3 py-2 font-medium">Sede</th>
               <th className="px-3 py-2 font-medium">Estado</th>
               {canWrite ? <th className="px-3 py-2 font-medium">Acciones</th> : null}
@@ -369,6 +400,15 @@ export function ListasPanel({
                   {row.descripcion ? (
                     <div className="text-xs text-slate-500">{row.descripcion}</div>
                   ) : null}
+                </td>
+                <td className="px-3 py-2 font-mono text-[11px] text-slate-600">
+                  {[
+                    row.valorExtra,
+                    row.direccionVinculada ? `→${row.direccionVinculada}` : null,
+                    row.unidadId || null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
                 </td>
                 <td className="px-3 py-2 text-xs text-slate-600">{sedeNombre(row.sedeId)}</td>
                 <td className="px-3 py-2">
@@ -406,7 +446,7 @@ export function ListasPanel({
             ))}
             {sorted.length === 0 ? (
               <tr>
-                <td colSpan={canWrite ? 6 : 5} className="px-3 py-3 text-slate-500">
+                <td colSpan={canWrite ? 7 : 6} className="px-3 py-3 text-slate-500">
                   Sin listas. Crea el primer ítem arriba.
                 </td>
               </tr>

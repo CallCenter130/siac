@@ -7,6 +7,7 @@ export {
   assignableRoles,
   canAccessModule,
   canManageUserProfile,
+  canWriteAtusEspejo,
   hasAnyRole,
   isReservedRole,
   isWriteAdmin,

@@ -8,6 +8,7 @@ import { consultarEspejoAtus, ESPEJO_ATUS_ENABLED } from '../api/atusEspejo'
 import { crearTurno } from '../api/turnos'
 import { SelectorSedeCola } from '../components/SelectorSedeCola'
 import { TecladoNumerico } from '../components/TecladoNumerico'
+import { BotoneraServicios } from '../components/BotoneraServicios'
 import { useDeviceGate } from '../hooks/useDeviceGate'
 import {
   useOfertaSede,
@@ -31,10 +32,9 @@ const SEGUNDOS_COMPROBANTE = 25
 const MS_ANTIRREBOTE_DOC = 5_000
 
 /**
- * Lookup ATUS Web App (Anyone) — apagado en prod.
- * Identificación segura: espejo Firestore (`VITE_ATUS_ESPEJO_ENABLED=S`).
+ * Lookup ATUS Web App (Anyone) — apagado en prod (`VITE_ATUS_LOOKUP_ENABLED=N`).
+ * Identificación kiosco: espejo Firestore (`VITE_ATUS_ESPEJO_ENABLED=S`).
  */
-const MODO_TEMPORAL_SIN_ATUS = String(import.meta.env.VITE_ATUS_LOOKUP_ENABLED || 'N').toUpperCase() !== 'S'
 
 function useRelojKiosco() {
   const [ahora, setAhora] = useState(() => new Date())
@@ -82,6 +82,8 @@ type Ciudadano = {
   /** Miss en espejo o espejo apagado: pasa por REG + colaDestinoId. */
   requiereRegistro: boolean
   duiVerificado: boolean
+  /** Resultado espejo: hit implícito si !requiereRegistro; miss/error/disabled si requiereRegistro. */
+  espejoMotivo?: 'not_found' | 'error' | 'disabled'
   aviso?: string
 }
 
@@ -221,7 +223,7 @@ export function KioscoPage() {
     setDocRaw(docNorm)
     setErrorDoc(null)
 
-    // Espejo Firestore: hit → turno directo; miss / apagado → REG + destino.
+    // Espejo Firestore: hit → turno directo; miss / error / apagado → REG + destino.
     if (ESPEJO_ATUS_ENABLED) {
       setConsultandoEspejo(true)
       try {
@@ -236,11 +238,32 @@ export function KioscoPage() {
             duiVerificado: true,
             aviso: t(
               'kiosco.avisoIdentificado',
-              'Usuario identificado. Elija su trámite para tomar el turno.'
+              'Identificado en ATUS. Elija su trámite: el turno irá directo a esa ventanilla.'
             ),
           })
           return
         }
+        const motivo = espejo.motivo || 'not_found'
+        setCiudadano({
+          tipoDoc: tipo,
+          docNorm,
+          keyAtus,
+          nombre,
+          requiereRegistro: true,
+          duiVerificado: false,
+          espejoMotivo: motivo,
+          aviso:
+            motivo === 'error'
+              ? t(
+                  'kiosco.avisoEspejoError',
+                  'No se pudo verificar el registro ahora. Elija su trámite: pasará por Registro de Usuario y con el mismo número lo enviarán a la ventanilla correspondiente.'
+                )
+              : t(
+                  'kiosco.avisoTemporalReg',
+                  'No aparece registrado en ATUS. Elija su trámite: pasará por Registro de Usuario y con el mismo número lo enviarán a la ventanilla correspondiente.'
+                ),
+        })
+        return
       } finally {
         setConsultandoEspejo(false)
       }
@@ -253,13 +276,11 @@ export function KioscoPage() {
       nombre,
       requiereRegistro: true,
       duiVerificado: false,
-      aviso:
-        MODO_TEMPORAL_SIN_ATUS || ESPEJO_ATUS_ENABLED
-          ? t(
-              'kiosco.avisoTemporalReg',
-              'Tras elegir su trámite, pasará por Registro de Usuario. Con el mismo número lo enviarán a la ventanilla correspondiente.'
-            )
-          : undefined,
+      espejoMotivo: 'disabled',
+      aviso: t(
+        'kiosco.avisoTemporalReg',
+        'Tras elegir su trámite, pasará por Registro de Usuario. Con el mismo número lo enviarán a la ventanilla correspondiente.'
+      ),
     })
   }
 
@@ -315,7 +336,7 @@ export function KioscoPage() {
       return
     }
 
-    // Identificado (futuro con espejo): turno directo a la cola del servicio.
+    // Identificado en espejo ATUS: turno directo a la cola del servicio.
     setEmitiendo(true)
     setErrorEmision(null)
     try {
@@ -651,8 +672,8 @@ export function KioscoPage() {
             </section>
           ) : (
             <section className="space-y-4">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-                <div className="min-w-0">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold uppercase tracking-wide text-mtps-navy/70">
                     Paso 2 de 2
                   </p>
@@ -664,12 +685,22 @@ export function KioscoPage() {
                   </p>
                 </div>
 
-                <div
-                  className="shrink-0 rounded-lg border-2 border-mtps-navy/25 bg-mtps-paper px-4 py-3 sm:min-w-[16rem] sm:max-w-sm"
+                <aside
+                  className={`w-full shrink-0 rounded-lg border-2 px-4 py-3 lg:max-w-sm ${
+                    ciudadano.requiereRegistro
+                      ? 'border-amber-300/80 bg-amber-50'
+                      : 'border-emerald-300/80 bg-emerald-50'
+                  }`}
                   aria-label={t('kiosco.confirmarDatos', 'Confirme sus datos')}
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/60">
-                    {t('kiosco.confirmarDatos', 'Confirme sus datos')}
+                  <p
+                    className={`text-xs font-bold uppercase tracking-wide ${
+                      ciudadano.requiereRegistro ? 'text-amber-900/70' : 'text-emerald-900/70'
+                    }`}
+                  >
+                    {ciudadano.requiereRegistro
+                      ? t('kiosco.estadoAtusNoReg', 'ATUS · No registrado')
+                      : t('kiosco.estadoAtusOk', 'ATUS · Identificado')}
                   </p>
                   {ciudadano.nombre ? (
                     <p className="mt-1 font-display text-xl font-semibold leading-snug text-mtps-navy sm:text-2xl">
@@ -677,11 +708,26 @@ export function KioscoPage() {
                     </p>
                   ) : null}
                   <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800 sm:text-xl">
-                    <span className="text-mtps-navy">{etiquetaTipoDocumento(ciudadano.tipoDoc)}</span>
-                    {' '}
+                    <span className="text-mtps-navy">{etiquetaTipoDocumento(ciudadano.tipoDoc)}</span>{' '}
                     {ciudadano.tipoDoc === 'DUI-'
                       ? formatearDuiVista(ciudadano.docNorm)
                       : ciudadano.docNorm}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-slate-500">{ciudadano.keyAtus}</p>
+                  <p
+                    className={`mt-2 text-sm leading-snug ${
+                      ciudadano.requiereRegistro ? 'text-amber-950' : 'text-emerald-950'
+                    }`}
+                  >
+                    {ciudadano.requiereRegistro
+                      ? t(
+                          'kiosco.hintRegConServicio',
+                          'Al elegir el trámite, el ticket irá primero a Registro; después lo enviarán a esa ventanilla con el mismo número.'
+                        )
+                      : t(
+                          'kiosco.hintDirectoServicio',
+                          'Al elegir el trámite, el ticket irá directo a esa ventanilla.'
+                        )}
                   </p>
                   <button
                     type="button"
@@ -690,16 +736,19 @@ export function KioscoPage() {
                   >
                     {t('kiosco.cambiarDocumento', 'Cambiar documento')}
                   </button>
-                </div>
+                </aside>
               </div>
 
               {ciudadano.aviso ? (
                 <p
                   className={
-                    ciudadano.requiereRegistro
-                      ? 'rounded border border-amber-200 bg-amber-50 px-3 py-2 text-base text-amber-900'
-                      : 'rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-base text-emerald-900'
+                    ciudadano.espejoMotivo === 'error'
+                      ? 'rounded border border-orange-200 bg-orange-50 px-3 py-2 text-base text-orange-950'
+                      : ciudadano.requiereRegistro
+                        ? 'rounded border border-amber-200 bg-amber-50 px-3 py-2 text-base text-amber-900'
+                        : 'rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-base text-emerald-900'
                   }
+                  role="status"
                 >
                   {ciudadano.aviso}
                 </p>
@@ -741,26 +790,17 @@ export function KioscoPage() {
                   ) : null}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {servicios.map((s) => (
-                    <button
-                      key={s.servicioId}
-                      type="button"
-                      disabled={emitiendo}
-                      onClick={() => void emitir(s)}
-                      className="rounded-lg border border-mtps-line bg-mtps-paper p-5 text-left shadow-sm transition hover:border-mtps-navy hover:shadow disabled:opacity-50"
-                    >
-                      <p className="text-xl font-semibold text-mtps-navy">{s.nombre}</p>
-                      {s.descripcion ? (
-                        <p className="mt-1 text-sm text-slate-600">{s.descripcion}</p>
-                      ) : null}
-                      <p className="mt-2 text-xs uppercase tracking-wide text-slate-400">
-                        {s.cola.nombre}
-                        {s.cola.zonaLabel ? ` · ${s.cola.zonaLabel}` : ''}
-                      </p>
-                    </button>
-                  ))}
-                </div>
+                <BotoneraServicios
+                  servicios={servicios}
+                  disabled={emitiendo}
+                  requiereRegistro={ciudadano.requiereRegistro}
+                  leyendaRegistro={t(
+                    'kiosco.servicioDestinoReg',
+                    'Destino tras registro · mismo número'
+                  )}
+                  leyendaDirecto={t('kiosco.servicioDirecto', 'Turno directo a esta cola')}
+                  onSelect={(s) => void emitir(s)}
+                />
               )}
 
               {emitiendo ? (

@@ -13,6 +13,9 @@ var SIAC_FS = {
   DATASTORE_SCOPE: 'https://www.googleapis.com/auth/datastore',
 };
 
+/** Token OAuth cacheado (evita solicitar uno por cada lote batchWrite). */
+var _siacFsTokenCache_ = { value: null, exp: 0 };
+
 function _siacFsProjectId() {
   return getProp(SIAC_FS.PROJECT_ID_PROP) || SIAC_FS.DEFAULT_PROJECT;
 }
@@ -36,12 +39,22 @@ function _siacFsBaseUrl() {
  * Preferir FIREBASE_SA_JSON (mismo JSON que Actions); fallback ScriptApp.getOAuthToken().
  */
 function _siacFsAccessToken() {
+  var now = Math.floor(Date.now() / 1000);
+  if (_siacFsTokenCache_.value && _siacFsTokenCache_.exp > now + 60) {
+    return _siacFsTokenCache_.value;
+  }
   var raw = getProp(SIAC_FS.SA_JSON_PROP);
+  var token;
   if (raw) {
     var sa = JSON.parse(raw);
-    return _siacFsTokenFromServiceAccount_(sa);
+    token = _siacFsTokenFromServiceAccount_(sa);
+  } else {
+    token = ScriptApp.getOAuthToken();
+    _siacFsTokenCache_ = { value: token, exp: now + 3300 };
+    return token;
   }
-  return ScriptApp.getOAuthToken();
+  _siacFsTokenCache_ = { value: token, exp: now + 3300 };
+  return token;
 }
 
 function _siacFsTokenFromServiceAccount_(sa) {

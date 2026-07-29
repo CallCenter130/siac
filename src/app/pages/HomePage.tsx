@@ -12,7 +12,13 @@ const ACCESOS = [
     to: '/ventanilla',
     module: 'VENTANILLA' as const,
     title: 'Ventanilla',
-    desc: 'Atención de turnos en sede (próximo F05).',
+    desc: 'Atención de turnos en sede.',
+  },
+  {
+    to: '/atus',
+    module: 'ATUS' as const,
+    title: 'ATUS',
+    desc: 'Registro / espejo KEY_ATUS: buscar y dar de alta ciudadanos para el kiosco.',
   },
 ]
 

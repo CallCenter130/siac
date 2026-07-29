@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth, useUiCopy } from '@/core'
 import type { Turno } from '@/types/turnos'
+import { FormularioAtusSiac } from '@/modules/atus'
 import { MaintenanceGate } from '@/modules/shared-ui'
 import {
   fetchTurno,
@@ -383,7 +384,7 @@ export function VentanillaPage() {
                     void ejecutar(
                       () =>
                         mixto
-                          ? llamarSiguienteEnColas(sedeId, colaIdsOperacion, agente)
+                          ? llamarSiguienteEnColas(sedeId, colaIdsOperacion, agente, varias.estados)
                           : llamarSiguiente(sedeId, colaIdUnica, agente),
                       'Turno llamado'
                     )
@@ -558,9 +559,34 @@ export function VentanillaPage() {
 
             <section className="siac-form-panel space-y-2 p-3 lg:col-span-2">
               <p className="siac-field-label">Formulario de atención</p>
-              <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line text-sm text-slate-400">
-                Espacio reservado para el formulario de atención
-              </div>
+              {turno &&
+              (turno.requiereRegistro ||
+                /REG|RU/i.test(turno.colaId) ||
+                /registro/i.test(turno.colaId)) ? (
+                <FormularioAtusSiac
+                  turno={turno}
+                  sedeIdInicial={sedeId}
+                  currentEmail={auth.user?.email || undefined}
+                  canWrite={auth.canAccess('ATUS')}
+                  onResuelto={() => {
+                    setTurno(null)
+                    setMsg('Registro ATUS completado — turno reencolado')
+                  }}
+                />
+              ) : turno ? (
+                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line p-4 text-center text-sm text-slate-500">
+                  Formulario del servicio «{turno.servicioId}» — pendiente de implementar para esta
+                  cola.
+                  <br />
+                  <span className="mt-2 block text-xs text-slate-400">
+                    En modo mixto el formulario cambia según el turno llamado ({turno.colaId}).
+                  </span>
+                </div>
+              ) : (
+                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line text-sm text-slate-400">
+                  Llame un turno para cargar el formulario de su cola
+                </div>
+              )}
             </section>
 
             <aside className="siac-form-panel space-y-2 p-3 lg:col-span-1">

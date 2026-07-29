@@ -1,14 +1,20 @@
 /**
  * Player institucional de la TV: iframe YouTube recortado (patrón Academy / doc 11).
  * El chrome (título superior y barra inferior) queda fuera del cajón con overflow:hidden.
+ *
+ * - Un video: loop del mismo `videoId`.
+ * - Playlist YouTube (`PLxxxx`): reproduce la lista en loop vía `list=`.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 
 const CROP_TOP_DEFAULT = 55
 const CROP_BOTTOM_DEFAULT = 58
 
 type TvBrandedPlayerProps = {
-  videoId: string
+  /** Video único o video de arranque de la playlist. Obligatorio si no hay playlistId. */
+  videoId?: string
+  /** Lista YouTube (`PL…`). Si hay valor, tiene prioridad sobre el loop de un solo video. */
+  playlistId?: string
   /** 0…1 — se aplica vía postMessage cuando el video no está silenciado. */
   volumen: number
   silenciado: boolean
@@ -17,8 +23,41 @@ type TvBrandedPlayerProps = {
   className?: string
 }
 
+function buildEmbedSrc(
+  videoId: string,
+  playlistId: string,
+  silenciado: boolean,
+  origen: string
+): string {
+  const common =
+    `autoplay=1&mute=${silenciado ? 1 : 0}&controls=0&rel=0&modestbranding=1` +
+    `&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0` +
+    `&enablejsapi=1&origin=${origen}`
+
+  if (playlistId) {
+    // Playlist oficial: videoseries o video + list=
+    if (videoId) {
+      return (
+        `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
+        `?list=${encodeURIComponent(playlistId)}&loop=1&${common}`
+      )
+    }
+    return (
+      `https://www.youtube-nocookie.com/embed/videoseries` +
+      `?list=${encodeURIComponent(playlistId)}&loop=1&${common}`
+    )
+  }
+
+  // Un solo video: `playlist=` con el mismo id es el truco oficial de YouTube para loop.
+  return (
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
+    `?${common}&loop=1&playlist=${encodeURIComponent(videoId)}`
+  )
+}
+
 export function TvBrandedPlayer({
-  videoId,
+  videoId = '',
+  playlistId = '',
   volumen,
   silenciado,
   cropTopPx = CROP_TOP_DEFAULT,
@@ -27,6 +66,9 @@ export function TvBrandedPlayer({
 }: TvBrandedPlayerProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
+  const vid = videoId.trim()
+  const list = playlistId.trim()
+  const mediaKey = `${vid}|${list}|${silenciado ? 'm' : 'u'}`
 
   useEffect(() => {
     const host = hostRef.current
@@ -50,9 +92,8 @@ export function TvBrandedPlayer({
     const ro = new ResizeObserver(aplicar)
     ro.observe(host)
     return () => ro.disconnect()
-  }, [cropTopPx, cropBottomPx, videoId, silenciado])
+  }, [cropTopPx, cropBottomPx, mediaKey])
 
-  // Volumen vía IFrame API (enablejsapi=1). Silenciado se controla en la URL.
   useEffect(() => {
     const iframe = iframeRef.current
     if (!iframe?.contentWindow || silenciado) return
@@ -66,15 +107,23 @@ export function TvBrandedPlayer({
     iframe.contentWindow.postMessage(unMute, '*')
     iframe.contentWindow.postMessage(msg, '*')
     return () => window.clearInterval(tick)
-  }, [volumen, silenciado, videoId])
+  }, [volumen, silenciado, mediaKey])
 
   const origen = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : ''
-  const src =
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
-    `?autoplay=1&mute=${silenciado ? 1 : 0}&controls=0&rel=0&modestbranding=1` +
-    `&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0` +
-    `&loop=1&playlist=${encodeURIComponent(videoId)}` +
-    `&enablejsapi=1&origin=${origen}`
+  const src = useMemo(
+    () => buildEmbedSrc(vid, list, silenciado, origen),
+    [vid, list, silenciado, origen]
+  )
+
+  if (!vid && !list) {
+    return (
+      <div
+        className={`flex min-h-[18rem] items-center justify-center bg-black text-sm text-white/40 ${className}`}
+      >
+        Sin video ni playlist configurados
+      </div>
+    )
+  }
 
   return (
     <div
@@ -83,7 +132,7 @@ export function TvBrandedPlayer({
       onContextMenu={(e) => e.preventDefault()}
     >
       <iframe
-        key={`${videoId}-${silenciado ? 'm' : 'u'}`}
+        key={mediaKey}
         ref={iframeRef}
         src={src}
         title="Contenido institucional"

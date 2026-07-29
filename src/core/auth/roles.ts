@@ -16,7 +16,7 @@ export const SIAC_ROLES = [
 
 export type SiacRole = (typeof SIAC_ROLES)[number]
 
-export type SiacModuleId = 'MANTENIMIENTO' | 'VENTANILLA' | 'STT_PUBLIC'
+export type SiacModuleId = 'MANTENIMIENTO' | 'VENTANILLA' | 'ATUS' | 'STT_PUBLIC'
 
 /** Nombre a presentar en UI (código Firestore se mantiene estable). */
 export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
@@ -35,7 +35,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
 
 /**
  * Roles del cuadro con módulo futuro (CC / contacto / ética).
- * Hoy no abren Mantenimiento ni Ventanilla → sin acceso al shell de personal.
+ * Hoy no abren Mantenimiento, Ventanilla ni ATUS → sin acceso al shell de personal.
  */
 export const SIAC_ROLES_RESERVED = new Set<string>([
   'AGENTE_CC',
@@ -46,10 +46,20 @@ export const SIAC_ROLES_RESERVED = new Set<string>([
 
 const WRITE_ROLES = new Set<string>(['ROOT', 'ADMIN', 'ADMIN_SEDE'])
 
+/** Quién puede crear/editar fichas en atusEspejo (agentes de registro + admin). */
+const ESPEJO_WRITE_ROLES = new Set<string>([
+  'ROOT',
+  'ADMIN',
+  'ADMIN_SEDE',
+  'SUPERVISOR',
+  'VENTANILLA',
+])
+
 const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   MANTENIMIENTO: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'AUDITOR', 'ADMIN_COMUNICACION'],
-  // SUPERVISOR = SUPERVISOR SIAC (todas las colas operativas del módulo ventanilla)
   VENTANILLA: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
+  // Mismo perfil operativo que ventanilla: agentes de sala / registro
+  ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   STT_PUBLIC: [],
 }
 
@@ -78,6 +88,12 @@ export function hasAnyRole(roles: string[] | undefined, wanted: string[]): boole
 export function isWriteAdmin(roles: string[] | undefined): boolean {
   if (!roles?.length) return false
   return roles.some((r) => WRITE_ROLES.has(r))
+}
+
+/** Alta/edición espejo ATUS (agentes ventanilla/registro + admin). */
+export function canWriteAtusEspejo(roles: string[] | undefined): boolean {
+  if (!roles?.length) return false
+  return roles.some((r) => ESPEJO_WRITE_ROLES.has(r))
 }
 
 export function canAccessModule(

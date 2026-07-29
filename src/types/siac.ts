@@ -205,8 +205,79 @@ export interface ListaMaestraDoc {
   codLista: string
   lista: string
   descripcion?: string
+  /**
+   * Clasificador de formulario ATUS:
+   * VISITA | AUDIENCIA | CORRESPONDENCIA
+   */
   valorExtra?: string
+  /**
+   * Solo LIST_TRAM: código de LIST_DIREC (ej. DGE).
+   * Vacío / ausente = el agente debe seleccionar dirección.
+   */
+  direccionVinculada?: string
+  /**
+   * Solo LIST_DIREC: enlace a orgUnidades/{unidadId}.
+   * Evita una segunda taxonomía de direcciones.
+   */
+  unidadId?: string
   orden: number
   activo: boolean
   sedeId?: string
+}
+
+/** Sexo en padrón SIAC: H = Hombre, M = Mujer. */
+export type SexoCiudadano = 'H' | 'M'
+
+/** Característica opcional (legado ATUS; PII sensible). */
+export type CaracteristicaCiudadano =
+  | 'NINGUNA'
+  | 'DISC'
+  | 'MEMB'
+  | 'MLACT'
+  | 'AMAY'
+  | 'ECRON'
+  | 'SINDI'
+  | 'ADOLE'
+  | 'LGBTQI'
+
+/**
+ * Padrón ciudadano SIAC (colección `ciudadanos/{keyAtus}`).
+ * Lectura solo staff — no exponer al kiosco anónimo.
+ */
+export interface CiudadanoDoc {
+  keyAtus: string
+  tipoDoc: string
+  docNorm: string
+  nombres: string
+  apellidos: string
+  nombreCompleto: string
+  sexo?: SexoCiudadano
+  telefono?: string
+  correo?: string
+  caracteristica?: CaracteristicaCiudadano
+  paisId?: string
+  origen: 'ATUS_LEGACY' | 'SIAC'
+  activo: boolean
+  creadoEn: string
+  actualizadoEn: string
+  creadoPor?: string
+  actualizadoPor?: string
+}
+
+/** Snapshot inmutable del Sheet ATUS (`ciudadanosLegacy/{keyAtus}`). */
+export interface CiudadanoLegacyDoc {
+  keyAtus: string
+  tipoDoc: string
+  docNorm: string
+  nombres: string
+  apellidos: string
+  sexoRaw?: string
+  caracteristica?: string
+  paisId?: string
+  fechaReg?: string
+  agenteReg?: string
+  fechaMod?: string
+  agenteMod?: string
+  congeladoEn: string
+  fuente: 'ATUS_SHEET'
 }

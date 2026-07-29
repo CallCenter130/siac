@@ -596,6 +596,28 @@ export function IdentidadPanel({
                 onChange={(e) => setForm((f) => ({ ...f, medios: { ...f.medios, tvYoutubeId: e.target.value } }))}
                 disabled={disabledField}
               />
+              <span className="mt-1 block text-[11px] text-slate-500">
+                Un solo video, o el video de arranque si usás playlist.
+              </span>
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Playlist YouTube (opcional)</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
+                placeholder="PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                value={form.medios.tvYoutubePlaylistId || ''}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    medios: { ...f.medios, tvYoutubePlaylistId: e.target.value.trim() },
+                  }))
+                }
+                disabled={disabledField}
+              />
+              <span className="mt-1 block text-[11px] text-slate-500">
+                ID de lista (<code>PL…</code>). Si está definido, la TV reproduce varios videos en loop.
+                Dejá vacío para un solo video.
+              </span>
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Privacidad del video</span>

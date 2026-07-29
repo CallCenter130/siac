@@ -1,17 +1,18 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
+import { roleLabel, useAuth, useIdentity, useUiCopy, type SiacModuleId } from '@/core'
 import { MaintenanceBanner, MtpsLogo } from '@/modules/shared-ui'
 
 type NavItem = {
   to: string
   label: string
-  module?: 'MANTENIMIENTO' | 'VENTANILLA'
+  module?: SiacModuleId
 }
 
 const navItems: NavItem[] = [
   { to: '/', label: 'Inicio' },
   { to: '/mantenimiento', label: 'Mantenimiento', module: 'MANTENIMIENTO' },
   { to: '/ventanilla', label: 'Ventanilla', module: 'VENTANILLA' },
+  { to: '/atus', label: 'ATUS', module: 'ATUS' },
 ]
 
 type AppLayoutProps = {

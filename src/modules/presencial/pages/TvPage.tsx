@@ -133,6 +133,8 @@ export function TvPage() {
 
   const sedeNombre = sedes.find((s) => s.sedeId === sedeId)?.nombre || ''
   const youtubeId = identity.medios?.tvYoutubeId?.trim()
+  const youtubePlaylistId = identity.medios?.tvYoutubePlaylistId?.trim()
+  const hasTvMedia = Boolean(youtubeId || youtubePlaylistId)
   const ministerio = t('app.ministerio', 'Ministerio de Trabajo y Previsión Social')
   const etiquetaPantalla =
     device?.etiqueta ||
@@ -324,9 +326,10 @@ export function TvPage() {
 
             <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
               <section className="overflow-hidden rounded-xl border border-white/20 bg-black/30 lg:col-span-2">
-                {youtubeId ? (
+                {hasTvMedia ? (
                   <TvBrandedPlayer
                     videoId={youtubeId}
+                    playlistId={youtubePlaylistId}
                     volumen={videoVolumen}
                     silenciado={!videoConAudio}
                     cropTopPx={identity.medios?.cropTopPx ?? 55}
@@ -337,7 +340,7 @@ export function TvPage() {
                   <div className="flex h-full min-h-[18rem] flex-col items-center justify-center p-8 text-center">
                     <p className="text-lg text-white/50">Espacio para contenido institucional</p>
                     <p className="mt-1 text-sm text-white/35">
-                      Configúralo en Mantenimiento → Identidad → Medios (video de YouTube para TV).
+                      Configúralo en Mantenimiento → Identidad → Medios (video o playlist de YouTube).
                     </p>
                   </div>
                 )}

@@ -1,3 +1,7 @@
-# Módulo — ATUS (bitácora / visitas)
+# Módulo — ATUS (espejo / registro)
 
-**Fase F1** — carpeta reservada; no implementar en F0.
+Menú principal SIAC (`/atus`), mismo nivel que Ventanilla.
+
+- Consulta y alta puntual en `atusEspejo/{KEY_ATUS}`
+- Roles: ROOT, ADMIN, ADMIN_SEDE, SUPERVISOR, VENTANILLA (AGENTE SIAC)
+- Sync masivo Sheet → Firestore: GAS `SyncEspejoAtus.js`

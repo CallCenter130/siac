@@ -21,6 +21,7 @@ import type {
   Servicio,
 } from '@/types/siac'
 import { getSiacFirestore, logAdminAction } from '@/core'
+import { cachedCatalogFetch, invalidateCatalogCache } from '@/core/catalogCache'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -42,18 +43,20 @@ export function sedeServicioDocId(sedeId: string, servicioId: string): string {
 }
 
 export async function fetchSedes(): Promise<Sede[]> {
-  const q = query(collection(db(), 'sedes'), orderBy('orden', 'asc'))
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => {
-    const data = d.data()
-    return {
-      sedeId: String(data.sedeId || d.id),
-      tipo: data.tipo,
-      nombre: String(data.nombre || d.id),
-      activo: Boolean(data.activo),
-      departamentoGeo: data.departamentoGeo ? String(data.departamentoGeo) : undefined,
-      orden: typeof data.orden === 'number' ? data.orden : undefined,
-    } satisfies Sede
+  return cachedCatalogFetch('sedes', async () => {
+    const q = query(collection(db(), 'sedes'), orderBy('orden', 'asc'))
+    const snap = await getDocs(q)
+    return snap.docs.map((d) => {
+      const data = d.data()
+      return {
+        sedeId: String(data.sedeId || d.id),
+        tipo: data.tipo,
+        nombre: String(data.nombre || d.id),
+        activo: Boolean(data.activo),
+        departamentoGeo: data.departamentoGeo ? String(data.departamentoGeo) : undefined,
+        orden: typeof data.orden === 'number' ? data.orden : undefined,
+      } satisfies Sede
+    })
   })
 }
 
@@ -67,6 +70,7 @@ export async function upsertSede(sede: Sede, actorEmail?: string): Promise<void>
     { merge: true }
   )
   audit(actorEmail, 'actualizar', 'sede', sede.sedeId, sede.nombre)
+  invalidateCatalogCache('sedes')
 }
 
 export async function fetchListasMeta(): Promise<ListasMeta | null> {
@@ -92,6 +96,10 @@ export async function fetchListasMaestras(): Promise<ListaMaestraDoc[]> {
       lista: String(data.lista || ''),
       descripcion: data.descripcion ? String(data.descripcion) : undefined,
       valorExtra: data.valorExtra ? String(data.valorExtra) : undefined,
+      direccionVinculada: data.direccionVinculada
+        ? String(data.direccionVinculada).trim().toUpperCase()
+        : undefined,
+      unidadId: data.unidadId ? String(data.unidadId).trim() : undefined,
       orden: Number(data.orden || 0),
       activo: Boolean(data.activo),
       sedeId: data.sedeId ? String(data.sedeId) : undefined,
@@ -132,7 +140,9 @@ export async function upsertListaMaestra(row: ListaMaestraDoc, actorEmail?: stri
       codLista,
       lista: row.lista.trim(),
       descripcion: row.descripcion?.trim() || '',
-      valorExtra: row.valorExtra?.trim() || '',
+      valorExtra: row.valorExtra?.trim().toUpperCase() || '',
+      direccionVinculada: row.direccionVinculada?.trim().toUpperCase() || '',
+      unidadId: row.unidadId?.trim() || '',
       orden: Number.isFinite(row.orden) ? row.orden : 0,
       activo: row.activo !== false,
       sedeId: row.sedeId?.trim() || '',
@@ -178,8 +188,10 @@ function mapOrgUnidad(id: string, data: Record<string, unknown>): OrgUnidad {
 }
 
 export async function fetchOrgUnidades(): Promise<OrgUnidad[]> {
-  const snap = await getDocs(collection(db(), 'orgUnidades'))
-  return snap.docs.map((d) => mapOrgUnidad(d.id, d.data() as Record<string, unknown>))
+  return cachedCatalogFetch('orgUnidades', async () => {
+    const snap = await getDocs(collection(db(), 'orgUnidades'))
+    return snap.docs.map((d) => mapOrgUnidad(d.id, d.data() as Record<string, unknown>))
+  })
 }
 
 export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promise<void> {
@@ -223,6 +235,7 @@ export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promis
     { merge: true }
   )
   audit(actorEmail, 'actualizar', 'orgUnidad', u.unidadId, u.nombre)
+  invalidateCatalogCache('orgUnidades')
 }
 
 /**
@@ -322,16 +335,18 @@ export async function deleteSedeUnidad(
 }
 
 export async function fetchServicios(): Promise<Servicio[]> {
-  const snap = await getDocs(collection(db(), 'servicios'))
-  return snap.docs.map((d) => {
-    const data = d.data()
-    return {
-      servicioId: String(data.servicioId || d.id),
-      unidadId: String(data.unidadId || ''),
-      nombre: String(data.nombre || d.id),
-      descripcion: data.descripcion ? String(data.descripcion) : undefined,
-      activo: Boolean(data.activo),
-    } satisfies Servicio
+  return cachedCatalogFetch('servicios', async () => {
+    const snap = await getDocs(collection(db(), 'servicios'))
+    return snap.docs.map((d) => {
+      const data = d.data()
+      return {
+        servicioId: String(data.servicioId || d.id),
+        unidadId: String(data.unidadId || ''),
+        nombre: String(data.nombre || d.id),
+        descripcion: data.descripcion ? String(data.descripcion) : undefined,
+        activo: Boolean(data.activo),
+      } satisfies Servicio
+    })
   })
 }
 
@@ -352,23 +367,27 @@ export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<
 }
 
 export async function fetchColasBySede(sedeId: string): Promise<Cola[]> {
-  const q = query(collection(db(), 'colas'), where('sedeId', '==', sedeId))
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => {
-    const data = d.data()
-    return {
-      colaId: String(data.colaId || d.id),
-      sedeId: String(data.sedeId || ''),
-      codigo: String(data.codigo || ''),
-      nombre: String(data.nombre || d.id),
-      prefijoTicket: String(data.prefijoTicket || data.codigo || ''),
-      modoAtencion: data.modoAtencion || 'VENTANILLA',
-      activo: data.activo !== false,
-      edificio: data.edificio ? String(data.edificio) : undefined,
-      nivel: data.nivel ? String(data.nivel) : undefined,
-      zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
-      tvAnuncioDeviceId: data.tvAnuncioDeviceId ? String(data.tvAnuncioDeviceId) : undefined,
-    } satisfies Cola
+  const sid = sedeId.trim()
+  if (!sid) return []
+  return cachedCatalogFetch(`colas:${sid}`, async () => {
+    const q = query(collection(db(), 'colas'), where('sedeId', '==', sid))
+    const snap = await getDocs(q)
+    return snap.docs.map((d) => {
+      const data = d.data()
+      return {
+        colaId: String(data.colaId || d.id),
+        sedeId: String(data.sedeId || ''),
+        codigo: String(data.codigo || ''),
+        nombre: String(data.nombre || d.id),
+        prefijoTicket: String(data.prefijoTicket || data.codigo || ''),
+        modoAtencion: data.modoAtencion || 'VENTANILLA',
+        activo: data.activo !== false,
+        edificio: data.edificio ? String(data.edificio) : undefined,
+        nivel: data.nivel ? String(data.nivel) : undefined,
+        zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
+        tvAnuncioDeviceId: data.tvAnuncioDeviceId ? String(data.tvAnuncioDeviceId) : undefined,
+      } satisfies Cola
+    })
   })
 }
 
@@ -403,16 +422,20 @@ export async function deleteCola(colaId: string, actorEmail?: string): Promise<v
 }
 
 export async function fetchSedeServicios(sedeId: string): Promise<SedeServicio[]> {
-  const q = query(collection(db(), 'sedeServicios'), where('sedeId', '==', sedeId))
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => {
-    const data = d.data()
-    return {
-      sedeId: String(data.sedeId || ''),
-      servicioId: String(data.servicioId || ''),
-      colaId: String(data.colaId || ''),
-      activo: Boolean(data.activo),
-    } satisfies SedeServicio
+  const sid = sedeId.trim()
+  if (!sid) return []
+  return cachedCatalogFetch(`sedeServicios:${sid}`, async () => {
+    const q = query(collection(db(), 'sedeServicios'), where('sedeId', '==', sid))
+    const snap = await getDocs(q)
+    return snap.docs.map((d) => {
+      const data = d.data()
+      return {
+        sedeId: String(data.sedeId || ''),
+        servicioId: String(data.servicioId || ''),
+        colaId: String(data.colaId || ''),
+        activo: Boolean(data.activo),
+      } satisfies SedeServicio
+    })
   })
 }
 

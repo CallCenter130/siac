@@ -103,6 +103,7 @@ export const DEFAULT_IDENTITY: IdentityDoc = {
   iconos: {},
   medios: {
     tvYoutubeId: '',
+    tvYoutubePlaylistId: '',
     tvYoutubePrivacy: 'unlisted',
     locucion: { vozUri: '', velocidad: 0.95, dingId: 'clasico' },
     cropTopPx: 55,
@@ -156,6 +157,19 @@ export const DEFAULT_UI_COPY: Record<string, string> = {
     'No aparece registrado en ATUS. Se le dará turno para registrarse; con el mismo número lo enviarán después a la ventanilla de su trámite.',
   'kiosco.paseRegistro':
     'No aparece registrado. Pase primero a registro (ATUS). Con este mismo número lo enviarán después a la ventanilla de su trámite.',
+  'kiosco.avisoIdentificado':
+    'Identificado en ATUS. Elija su trámite: el turno irá directo a esa ventanilla.',
+  'kiosco.avisoTemporalReg':
+    'No aparece registrado en ATUS. Elija su trámite: pasará por Registro de Usuario y con el mismo número lo enviarán a la ventanilla correspondiente.',
+  'kiosco.avisoEspejoError':
+    'No se pudo verificar el registro ahora. Elija su trámite: pasará por Registro de Usuario y con el mismo número lo enviarán a la ventanilla correspondiente.',
+  'kiosco.estadoAtusOk': 'ATUS · Identificado',
+  'kiosco.estadoAtusNoReg': 'ATUS · No registrado',
+  'kiosco.hintDirectoServicio': 'Al elegir el trámite, el ticket irá directo a esa ventanilla.',
+  'kiosco.hintRegConServicio':
+    'Al elegir el trámite, el ticket irá primero a Registro; después lo enviarán a esa ventanilla con el mismo número.',
+  'kiosco.servicioDirecto': 'Turno directo a esta cola',
+  'kiosco.servicioDestinoReg': 'Destino tras registro · mismo número',
   'tv.llamandoAhora': 'Llamando ahora',
   'tv.anunciados': 'Turnos anunciados',
   'tv.enEspera': 'Turnos en espera',
@@ -203,6 +217,15 @@ export const DEFAULT_UI_COPY_META: Record<string, { modulo: string; descripcion:
   'kiosco.sinDui': { modulo: 'kiosco', descripcion: 'Contingencia sin documento' },
   'kiosco.noRegistrado': { modulo: 'kiosco', descripcion: 'Aviso cuando ATUS no tiene al ciudadano' },
   'kiosco.paseRegistro': { modulo: 'kiosco', descripcion: 'Mensaje del comprobante si requiere registro' },
+  'kiosco.avisoIdentificado': { modulo: 'kiosco', descripcion: 'Aviso hit espejo ATUS + selector' },
+  'kiosco.avisoTemporalReg': { modulo: 'kiosco', descripcion: 'Aviso miss espejo + selector (REG)' },
+  'kiosco.avisoEspejoError': { modulo: 'kiosco', descripcion: 'Aviso error de lectura espejo' },
+  'kiosco.estadoAtusOk': { modulo: 'kiosco', descripcion: 'Etiqueta panel identidad ATUS OK' },
+  'kiosco.estadoAtusNoReg': { modulo: 'kiosco', descripcion: 'Etiqueta panel identidad no registrado' },
+  'kiosco.hintDirectoServicio': { modulo: 'kiosco', descripcion: 'Hint turno directo en panel' },
+  'kiosco.hintRegConServicio': { modulo: 'kiosco', descripcion: 'Hint REG+destino en panel' },
+  'kiosco.servicioDirecto': { modulo: 'kiosco', descripcion: 'Pie de botón servicio (hit)' },
+  'kiosco.servicioDestinoReg': { modulo: 'kiosco', descripcion: 'Pie de botón servicio (miss REG)' },
   'tv.llamandoAhora': { modulo: 'tv', descripcion: 'Rótulo del turno que se anuncia en grande' },
   'tv.anunciados': { modulo: 'tv', descripcion: 'Rótulo de los últimos turnos llamados en la zona' },
   'tv.enEspera': { modulo: 'tv', descripcion: 'Rótulo de la lista de espera' },

@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "seed:f02": "node scripts/seed-f02.mjs",
     "seed:f05b": "node scripts/seed-f05b.mjs",
-    "seed:root": "node scripts/seed-root.mjs"
+    "seed:root": "node scripts/seed-root.mjs",
+    "seed:atus-listas": "node scripts/seed-atus-listas.mjs",
+    "test:rules": "firebase emulators:exec --only firestore \"node tests/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "firebase": "^11.6.0",
@@ -32,6 +34,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "firebase-admin": "^13.10.0",
+    "@firebase/rules-unit-testing": "^4.0.1",
     "globals": "^16.0.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",

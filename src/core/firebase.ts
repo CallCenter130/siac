@@ -1,10 +1,12 @@
 /**
  * Firebase client — SIAC (core compartido)
  * Named DB: `siac` · Hosting: https://siac-mtps.web.app
- * @see docs/18-infraestructura-siac.md
+ * App Check: telemetría inicial (enforcement en consola tras piloto).
+ * @see docs/18-infraestructura-siac.md · docs/31-control-costos.md
  */
 
 import { initializeApp, type FirebaseApp } from 'firebase/app'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 import { getAuth, type Auth } from 'firebase/auth'
 import { getFirestore, type Firestore } from 'firebase/firestore'
 
@@ -19,6 +21,9 @@ const firebaseConfig = {
   appId: String(import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
 }
 
+const appCheckSiteKey = String(import.meta.env.VITE_FIREBASE_APPCHECK_KEY || '').trim()
+const appCheckEnabled = String(import.meta.env.VITE_FIREBASE_APPCHECK_ENABLED || 'N').toUpperCase() === 'S'
+
 function createFirebaseApp(): FirebaseApp {
   return initializeApp(firebaseConfig)
 }
@@ -26,10 +31,28 @@ function createFirebaseApp(): FirebaseApp {
 let app: FirebaseApp | undefined
 let auth: Auth | undefined
 let db: Firestore | undefined
+let appCheckReady = false
+
+function ensureAppCheck(): void {
+  if (appCheckReady || typeof window === 'undefined') return
+  appCheckReady = true
+  if (!appCheckEnabled || !appCheckSiteKey) return
+
+  if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG === 'S') {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true
+  }
+
+  initializeAppCheck(getFirebaseApp(), {
+    provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+    isTokenAutoRefreshEnabled: true,
+  })
+}
 
 export function getFirebaseApp(): FirebaseApp {
   if (!app) {
     app = createFirebaseApp()
+    ensureAppCheck()
   }
   return app
 }

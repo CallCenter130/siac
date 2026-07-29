@@ -7,12 +7,17 @@ Datos iniciales para DB named **`siac`** (proyecto `mtpssv`).
 | `sedes.json` | 14 sedes F0.2 |
 | `meta.json` | listasMeta + identity |
 | `org-piloto-central.json` | Org/colas/servicios piloto SS-CENTRAL (F0.5b) |
+| `atus-listas-org.json` | Listas ATUS-SIAC + 14 direcciones `orgUnidades` |
 
 ```powershell
-npm run seed:f02   # sedes
-npm run seed:f05b  # org piloto (requiere GOOGLE_APPLICATION_CREDENTIALS)
-npm run seed:root  # users/{uid} ROOT (ROOT_UID + ROOT_EMAIL recomendado)
+npm run seed:f02          # sedes
+npm run seed:f05b         # org piloto (requiere GOOGLE_APPLICATION_CREDENTIALS)
+npm run seed:root         # users/{uid} ROOT (ROOT_UID + ROOT_EMAIL recomendado)
+npm run seed:atus-listas  # LIST_TRAM/DIREC/AUDI/CORR + SEXO + orgUnidades DIR-*
 ```
+
+> `seed:atus-listas` acepta **SA JSON** o **gcloud ADC**. Sin credenciales locales,
+> usar el Action **Seed Firestore ATUS — listas + orgUnidades**.
 
 O Actions: **Seed Firestore F0.2** / **Seed Firestore F0.5b**.
 

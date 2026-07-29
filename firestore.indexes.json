@@ -53,7 +53,34 @@
         { "fieldPath": "fecha", "order": "ASCENDING" },
         { "fieldPath": "finAtencionAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "turnos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "fecha", "order": "ASCENDING" },
+        { "fieldPath": "secuencia", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "keyAtus", "order": "ASCENDING" },
+        { "fieldPath": "registradoEn", "order": "DESCENDING" }
+      ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "turnos",
+      "fieldPath": "notas",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "turnos",
+      "fieldPath": "ciudadanoNombre",
+      "indexes": []
+    }
+  ]
 }

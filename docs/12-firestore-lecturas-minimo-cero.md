@@ -149,3 +149,30 @@ Holgura amplia bajo Spark. El riesgo solo vuelve si alguien reintroduce poll de 
 | Cero en **toda la plataforma** | No realista (kiosco/lookup escriben y leen); sí “cero costo de plan” |
 
 **Conclusión:** con estado agregado + cache de identidad, las TV operan a **cero lecturas en reposo** y coste mínimo por evento; suficiente para 14 sedes en Spark.
+
+---
+
+## 8. Actualización 2026 — blindaje en Blaze
+
+Tras el despliegue nacional en `mtpssv`, las medidas críticas ya implementadas en código son:
+
+| Fuga / riesgo | Mitigación |
+|---------------|------------|
+| Polling `config/systemStatus` cada 30 s | `SystemStatusProvider` con un solo `onSnapshot` compartido |
+| Bucle `useAuditLog` | Loader estable; auditoría solo con pestaña activa |
+| Escrituras redundantes `colaState` | Comparación de estado antes de escribir |
+| Carga total en Mantenimiento | Hooks con `enabled` por pestaña |
+| Catálogo duplicado | `catalogCache.ts` TTL 15 min |
+| Enumeración `atusEspejo` | Rules: `get` sí, `list` no |
+| Sync ATUS nightly full | GAS incremental por hash + lock |
+
+**Checklist “cuota cero en idle” (revisado):**
+
+- [x] `colaState` actualizado en transiciones de turno (sin escritura si no cambió)
+- [x] TV: un solo `onSnapshot(colaState/…)` — CI bloquea `setInterval` + `getDoc(s)`
+- [x] `systemStatus`: sin polling periódico
+- [x] Catálogo: cache + límites en listados admin
+- [ ] Dashboard cuota Firebase en primera semana piloto (manual)
+- [ ] Test de carga: 3 TV, 100 turnos, medir lecturas (manual — ver `infra/billing/README.md`)
+
+Meta de lecturas con Blaze: **5 000–18 000/día** (doc 31), no el techo Spark de 50k.

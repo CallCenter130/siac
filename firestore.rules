@@ -137,6 +137,47 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
+    // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
+    // El kiosco anónimo NO lee aquí: usa atusEspejo (proyección 6 campos).
+    match /ciudadanos/{keyAtus} {
+      allow read: if isStaff();
+      allow create, update: if isMtps()
+        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
+        && request.resource.data.keyAtus == keyAtus
+        && request.resource.data.tipoDoc is string
+        && request.resource.data.docNorm is string
+        && request.resource.data.nombres is string
+        && request.resource.data.apellidos is string
+        && (!('sexo' in request.resource.data)
+            || request.resource.data.sexo in ['H', 'M']);
+      allow delete: if isMtps() && isRoot();
+
+      match /versiones/{versionId} {
+        allow read: if isStaff();
+        allow create: if isMtps()
+          && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'));
+        allow update, delete: if false;
+      }
+    }
+
+    // Snapshot inmutable del Sheet ATUS (migración).
+    match /ciudadanosLegacy/{keyAtus} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Bitácora de visita / gestión ATUS-SIAC.
+    match /gestiones/{gestionId} {
+      allow read: if isStaff();
+      allow create: if isMtps()
+        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
+        && request.resource.data.keys().hasAll(['keyAtus', 'tramiteCod', 'registradoEn', 'agenteEmail'])
+        && request.resource.data.agenteEmail == email();
+      allow update: if isMtps()
+        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'));
+      allow delete: if isMtps() && isRoot();
+    }
+
     // ── Operación (F0.11) ───────────────────────────────────────
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {
@@ -319,10 +360,22 @@ service cloud.firestore {
     }
 
     // Espejo KEY_ATUS (doc 29 §16): kiosco identifica sin abrir ATUS/BQ.
-    // Solo llave + nombre; sin tel/email. Escritura solo Admin SDK / GAS SA.
+    // Lectura pública (kiosco). Escritura: admin o agentes Ventanilla/Supervisor (menú ATUS).
     match /atusEspejo/{keyAtus} {
-      allow read: if true;
-      allow write: if false;
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if isMtps()
+        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
+        && request.resource.data.keys().hasOnly([
+          'keyAtus', 'tipoDoc', 'docNorm', 'nombre', 'actualizadoEn', 'fuente'
+        ])
+        && request.resource.data.keyAtus == keyAtus
+        && request.resource.data.keyAtus is string
+        && request.resource.data.tipoDoc is string
+        && request.resource.data.docNorm is string
+        && request.resource.data.nombre is string
+        && request.resource.data.fuente is string;
+      allow delete: if isMtps() && isRoot();
     }
 
     // Deny-by-default for anything else

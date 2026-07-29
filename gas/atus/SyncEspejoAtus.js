@@ -1,16 +1,7 @@
 /**
  * SIAC — Espejo KEY_ATUS: Sheet ATUS → Firestore atusEspejo/{keyAtus}
- * Ubicación repo: gas/atus/ (deploy clasp → proyecto SIAC, NO “ATUS Sistema”)
- * Doc 29 §16 · kiosco identifica sin abrir ATUS Web App ni BigQuery.
- *
- * Requisitos Script Properties:
- *   ATUS_SHEET_ID     — Spreadsheet ATUS (default conocido si falta)
- *   ATUS_SHEET_TAB    — pestaña (default dba_DATOS_USUARIO)
- *   FIREBASE_SA_JSON  — SA con write a DB `siac` (igual que ListasSync)
- *   FIREBASE_PROJECT_ID / FIRESTORE_DB_ID — opcionales (defaults mtpssv / siac)
- *
- * Menú: SIAC → Sincronizar espejo ATUS → Firestore
- * Trigger: instalarTriggerEspejoAtus() → diario 03:00 America/El_Salvador
+ * Sync incremental por hash (solo escribe filas nuevas o modificadas).
+ * @see gas/atus/README.md · doc 29 §16
  */
 
 var ESPEJO_ATUS = {
@@ -20,11 +11,19 @@ var ESPEJO_ATUS = {
   TRIGGER_HANDLER: 'sincronizarEspejoAtus',
 };
 
-/**
- * Entrada menú / trigger: lee Sheet y upserta atusEspejo.
- * @returns {{ success: boolean, upserted?: number, skipped?: number, error?: string }}
- */
 function sincronizarEspejoAtus() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30 * 1000)) {
+    return { success: false, error: 'Otra sincronización ATUS en curso' };
+  }
+  try {
+    return _sincronizarEspejoAtusCore_();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function _sincronizarEspejoAtusCore_() {
   try {
     var sheetId = getProp('ATUS_SHEET_ID') || ESPEJO_ATUS.DEFAULT_SHEET_ID;
     var tabName = getProp('ATUS_SHEET_TAB') || ESPEJO_ATUS.DEFAULT_TAB;
@@ -50,22 +49,20 @@ function sincronizarEspejoAtus() {
       return { success: false, error: 'Falta columna KEY_ATUS en fila 1' };
     }
 
+    var hashMap = _espejoAtusLoadHashMap_();
     var ahora = fmtDate();
     var writes = [];
     var seen = {};
     var skipped = 0;
+    var unchanged = 0;
+    var maxWrites = Number(getProp('ATUS_ESPEJO_MAX_WRITES') || '500');
 
     for (var r = 1; r < values.length; r++) {
       var row = values[r];
       var keyAtus = String(row[col.keyAtus] || '')
         .trim()
         .toUpperCase();
-      if (!keyAtus) {
-        skipped++;
-        continue;
-      }
-      // Firestore docId: sin / 
-      if (keyAtus.indexOf('/') !== -1) {
+      if (!keyAtus || keyAtus.indexOf('/') !== -1) {
         skipped++;
         continue;
       }
@@ -92,6 +89,13 @@ function sincronizarEspejoAtus() {
               .toUpperCase()
           : '';
       var nombreCompleto = (nombre + ' ' + apellido).trim();
+      var payloadHash = _espejoAtusRowHash_(tipoDoc, docNorm, nombreCompleto || nombre);
+
+      if (hashMap[keyAtus] === payloadHash) {
+        unchanged++;
+        continue;
+      }
+      hashMap[keyAtus] = payloadHash;
 
       writes.push({
         collection: ESPEJO_ATUS.COLLECTION,
@@ -105,27 +109,75 @@ function sincronizarEspejoAtus() {
           fuente: 'ATUS_SHEET',
         },
       });
+      if (writes.length >= maxWrites) break;
     }
 
-    if (!writes.length) {
-      return { success: false, error: 'Ninguna fila con KEY_ATUS válida', skipped: skipped };
+    var result = {
+      success: true,
+      upserted: 0,
+      skipped: skipped,
+      unchanged: unchanged,
+      capped: writes.length >= maxWrites,
+    };
+    if (writes.length) {
+      var batch = siacFsBatchSet(writes);
+      result.upserted = batch.count;
     }
+    _espejoAtusSaveHashMap_(hashMap);
 
-    var result = siacFsBatchSet(writes);
     Logger.log(
-      'Espejo ATUS: upserted=' + result.count + ' skipped=' + skipped + ' sheet=' + sheetId
+      'Espejo ATUS: upserted=' +
+        result.upserted +
+        ' unchanged=' +
+        unchanged +
+        ' skipped=' +
+        skipped
     );
-    return { success: true, upserted: result.count, skipped: skipped };
+    return result;
   } catch (e) {
     Logger.log('sincronizarEspejoAtus error: ' + e.message);
     return { success: false, error: e.message };
   }
 }
 
-/**
- * Instala (o reinicia) trigger diario 03:00 America/El_Salvador.
- * Ejecutar una vez desde el editor GAS.
- */
+function _espejoAtusRowHash_(tipoDoc, docNorm, nombre) {
+  return [tipoDoc, docNorm, nombre].join('|');
+}
+
+function _espejoAtusLoadHashMap_() {
+  var props = PropertiesService.getDocumentProperties();
+  var chunks = Number(props.getProperty('ATUS_ESPEJO_HASH_CHUNKS') || '0');
+  if (!chunks) return {};
+  var out = {};
+  for (var i = 0; i < chunks; i++) {
+    var raw = props.getProperty('ATUS_ESPEJO_HASH_' + i);
+    if (!raw) continue;
+    var part = JSON.parse(raw);
+    Object.keys(part).forEach(function (k) {
+      out[k] = part[k];
+    });
+  }
+  return out;
+}
+
+function _espejoAtusSaveHashMap_(map) {
+  var keys = Object.keys(map);
+  var chunkSize = 1500;
+  var chunks = Math.ceil(keys.length / chunkSize) || 1;
+  var props = PropertiesService.getDocumentProperties();
+  for (var c = 0; c < chunks; c++) {
+    var slice = {};
+    var start = c * chunkSize;
+    var end = Math.min(start + chunkSize, keys.length);
+    for (var i = start; i < end; i++) {
+      var k = keys[i];
+      slice[k] = map[k];
+    }
+    props.setProperty('ATUS_ESPEJO_HASH_' + c, JSON.stringify(slice));
+  }
+  props.setProperty('ATUS_ESPEJO_HASH_CHUNKS', String(chunks));
+}
+
 function instalarTriggerEspejoAtus() {
   var handlers = ScriptApp.getProjectTriggers();
   for (var i = 0; i < handlers.length; i++) {
@@ -144,8 +196,7 @@ function instalarTriggerEspejoAtus() {
 
 function _espejoAtusColIndex_(headers) {
   function idx(name) {
-    var i = headers.indexOf(name);
-    return i;
+    return headers.indexOf(name);
   }
   return {
     keyAtus: idx('KEY_ATUS'),

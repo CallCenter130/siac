@@ -83,7 +83,14 @@ export interface IdentityLocucion {
 }
 
 export interface IdentityMedios {
+  /** Video inicial / único. Obligatorio si no hay playlist; con playlist es el primer video opcional. */
   tvYoutubeId?: string
+  /**
+   * Lista de reproducción YouTube (`PLxxxx…`).
+   * Si está definida, la TV reproduce la playlist en loop (varios videos).
+   * @see docs/08 · playlist opcional
+   */
+  tvYoutubePlaylistId?: string
   tvYoutubePrivacy?: string
   /** Locución de la TV (voz + ding). Editable en Identidad → Medios. */
   locucion?: IdentityLocucion
