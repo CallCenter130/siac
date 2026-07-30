@@ -13,6 +13,7 @@ export function AtusPage() {
         turno={null}
         sedeIdInicial={auth.profile?.sedeIds?.[0] || ''}
         currentEmail={auth.user?.email || undefined}
+        currentUid={auth.user?.uid || undefined}
         canWrite={canWriteAtusEspejo(roles)}
       />
 

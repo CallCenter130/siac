@@ -185,7 +185,7 @@ service cloud.firestore {
       allow create: if isMtps()
         && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
         && request.resource.data.keys().hasAll(['keyAtus', 'tramiteCod', 'registradoEn', 'agenteEmail'])
-        && request.resource.data.agenteEmail == email();
+        && request.resource.data.agenteEmail == email().lower();
       allow update: if isMtps()
         && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'));
       allow delete: if isMtps() && isRoot();

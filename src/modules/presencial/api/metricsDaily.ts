@@ -144,7 +144,8 @@ export function appendTurnoEvento(
   tipo: TurnoEventoTipo,
   extras: Omit<TurnoEvento, 'tipo' | 'ts'> & { ts?: string } = {}
 ): TurnoEvento[] {
-  const evento: TurnoEvento = {
+  // Firestore rechaza `undefined` anidado: solo persistimos campos con valor.
+  const crudo: Record<string, unknown> = {
     tipo,
     ts: extras.ts || new Date().toISOString(),
     uid: extras.uid,
@@ -153,6 +154,9 @@ export function appendTurnoEvento(
     colaId: extras.colaId || turno.colaId,
     colaDestinoId: extras.colaDestinoId,
   }
+  const evento = Object.fromEntries(
+    Object.entries(crudo).filter(([, v]) => v !== undefined)
+  ) as unknown as TurnoEvento
   const prev = Array.isArray(turno.eventos) ? turno.eventos : []
   return [...prev, evento].slice(-MAX_EVENTOS)
 }

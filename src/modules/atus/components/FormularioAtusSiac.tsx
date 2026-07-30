@@ -47,6 +47,7 @@ export type FormularioAtusSiacProps = {
   turno?: Turno | null
   sedeIdInicial?: string
   currentEmail?: string
+  currentUid?: string
   canWrite?: boolean
   /** Montado dentro de Ventanilla: sede heredada y presentación compacta. */
   integradoEnVentanilla?: boolean
@@ -70,6 +71,7 @@ export function FormularioAtusSiac({
   turno = null,
   sedeIdInicial = '',
   currentEmail,
+  currentUid,
   canWrite = true,
   integradoEnVentanilla = false,
   onResuelto,
@@ -398,13 +400,16 @@ export function FormularioAtusSiac({
 
   function mensajeErrorFirestore(err: unknown): string {
     const raw = err instanceof Error ? err.message : String(err || '')
+    if (/Unsupported field value:\s*undefined/i.test(raw)) {
+      return 'Hay un campo vacío en el turno. Recargá Ventanilla e intentá de nuevo.'
+    }
     if (/permission-denied|Missing or insufficient permissions/i.test(raw)) {
       return (
-        'Sin permiso para escribir en ciudadanos. ' +
+        'Firestore rechazó la escritura (ciudadanos, gestiones o métricas). ' +
         'Desplegá las rules: Actions → «Deploy SIAC — Firestore rules/indexes (manual)» → Run workflow.'
       )
     }
-    return raw || 'No se pudieron guardar los datos del visitante'
+    return raw || 'No se pudieron guardar los datos'
   }
 
   /** Guarda únicamente la ficha personal (`ciudadanos` + versión + espejo). */
@@ -461,6 +466,7 @@ export function FormularioAtusSiac({
     // Si hay turno en mano (REG) → reencolar (conserva el número)
     if (turno?.turnoId) {
       const t = await reencolarTurno(turno.turnoId, servicio.cola.colaId, identidad, {
+        uid: currentUid,
         email: currentEmail,
       })
       return {
@@ -489,6 +495,7 @@ export function FormularioAtusSiac({
         )
         if (candidato) {
           const t = await reencolarTurno(candidato.turnoId, servicio.cola.colaId, identidad, {
+            uid: currentUid,
             email: currentEmail,
           })
           return {

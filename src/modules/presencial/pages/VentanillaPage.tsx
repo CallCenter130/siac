@@ -721,6 +721,7 @@ export function VentanillaPage() {
                   turno={turno}
                   sedeIdInicial={sedeId}
                   currentEmail={auth.user?.email || undefined}
+                  currentUid={auth.user?.uid || undefined}
                   canWrite
                   integradoEnVentanilla
                   onResuelto={() => {

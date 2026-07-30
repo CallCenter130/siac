@@ -97,13 +97,26 @@ export function formatCodigoTurno(prefijo: string, secuencia: number): string {
   return `${prefijo}-${String(secuencia).padStart(3, '0')}`
 }
 
-/** Firestore rechaza `undefined`: los opcionales se omiten en vez de enviarse vacíos. */
-function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+/**
+ * Firestore rechaza `undefined` en cualquier nivel (también dentro de arrays/mapas).
+ * Los opcionales se omiten; `null` se conserva (p. ej. para borrar colaDestinoId).
+ */
+function sinUndefinedDeep(value: unknown): unknown {
+  if (value === undefined) return undefined
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) {
+    return value.map((item) => sinUndefinedDeep(item))
+  }
   const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) out[k] = v
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v === undefined) continue
+    out[k] = sinUndefinedDeep(v)
   }
   return out
+}
+
+function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+  return sinUndefinedDeep(obj) as Record<string, unknown>
 }
 
 function mapLlamado(raw: unknown): ColaStateLlamado | null {
@@ -967,12 +980,12 @@ export async function reencolarTurno(
       reencolados: turno.reencolados + 1,
       requiereRegistro: false,
       colaEmisionId: turno.colaEmisionId || turno.colaId,
-      ultimoReencoladoA: {
+      ultimoReencoladoA: sinUndefined({
         colaId: destinoId,
         ts: ahora,
         porUid: uid,
         porEmail: email,
-      },
+      }) as Turno['ultimoReencoladoA'],
       edificio: colaDest.edificio ? String(colaDest.edificio) : undefined,
       nivel: colaDest.nivel ? String(colaDest.nivel) : undefined,
       zonaLabel: colaDest.zonaLabel ? String(colaDest.zonaLabel) : undefined,
