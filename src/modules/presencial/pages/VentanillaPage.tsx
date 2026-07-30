@@ -16,7 +16,7 @@ import {
   reencolarTurno,
   rellamarTurno,
 } from '../api/turnos'
-import { useColaState, useColasState } from '../hooks/useColaState'
+import { useColaState, useColasState, useFechaOperativa } from '../hooks/useColaState'
 import { esColaRegistro } from '../lib/colaRegistro'
 import {
   useDireccionesSede,
@@ -177,15 +177,22 @@ export function VentanillaPage() {
 
   const [atendidosPorMi, setAtendidosPorMi] = useState(0)
   const miUid = auth.user?.uid || ''
+  // Resuscribe al cruzar medianoche: el contador propio arranca en 0 sin recargar.
+  const fechaHoy = useFechaOperativa()
   useEffect(() => {
     if (!sedeId || !miUid) {
       setAtendidosPorMi(0)
       return
     }
-    return subscribeMetricsDaily(sedeId, (m) => {
-      setAtendidosPorMi(m.porAgente[miUid]?.finalizados || 0)
-    })
-  }, [sedeId, miUid])
+    return subscribeMetricsDaily(
+      sedeId,
+      (m) => {
+        setAtendidosPorMi(m.porAgente[miUid]?.finalizados || 0)
+      },
+      undefined,
+      fechaHoy
+    )
+  }, [sedeId, miUid, fechaHoy])
 
   // Recupera el turno en anuncio de cualquiera de las colas que atiende el agente.
   const llamandoId =
@@ -320,39 +327,29 @@ export function VentanillaPage() {
             <p className="text-xs text-slate-500">Turnos en vivo de la cola seleccionada</p>
             <div className="mt-1 text-xs">
               {editandoPuesto && !puestoBloqueadoPorSupervisor ? (
-                puestos.length ? (
-                  <select
-                    className="w-44 rounded border border-slate-300 bg-white px-2 py-1"
-                    autoFocus
-                    value={puestoManual}
-                    disabled={turnoEnMano}
-                    onChange={(e) => {
-                      setPuestoManual(e.target.value)
-                      setEditandoPuesto(false)
-                    }}
-                    onBlur={() => setEditandoPuesto(false)}
-                  >
-                    <option value="">Sin asignar</option>
-                    {puestos.map((p) => (
-                      <option key={p.puestoId} value={p.etiqueta}>
-                        {p.etiqueta}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
+                <>
+                  {/* Texto libre con sugerencias: no todas las colas tienen puestos en catálogo
+                      y el agente no puede quedar sin poder identificar su ventanilla. */}
                   <input
                     className="w-44 rounded border border-slate-300 bg-white px-2 py-1"
                     autoFocus
+                    list="ventanilla-puestos"
                     value={puestoManual}
                     disabled={turnoEnMano}
                     placeholder="Ventanilla 1"
+                    maxLength={80}
                     onChange={(e) => setPuestoManual(e.target.value)}
                     onBlur={() => setEditandoPuesto(false)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') setEditandoPuesto(false)
                     }}
                   />
-                )
+                  <datalist id="ventanilla-puestos">
+                    {puestos.map((p) => (
+                      <option key={p.puestoId} value={p.etiqueta} />
+                    ))}
+                  </datalist>
+                </>
               ) : (
                 <button
                   type="button"

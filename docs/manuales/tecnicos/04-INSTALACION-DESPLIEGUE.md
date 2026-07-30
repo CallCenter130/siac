@@ -1,26 +1,113 @@
 ﻿# Manual Técnico — Instalación y despliegue
 
-**Tipo:** Técnico  
-**Audiencia:** TI / desarrollo / instaladores  
-**Versión:** 0.1  
-**Estado:** Borrador  
-**Última actualización:** 2026-07-24  
-
-> Completar con [`_PLANTILLA.md`](_PLANTILLA.md). Capturas solo por URL.
+**Tipo:** Técnico
+**Audiencia:** TI / desarrollo
+**Versión:** 1.0
+**Estado:** Vigente
+**Última actualización:** 2026-07-29
 
 ## 1. Objetivo técnico
 
-Levantar Firebase Hosting, Auth dominio, PWA, ambientes y checklist de go-live.
+Levantar el entorno local, publicar el frontend y las reglas de Firestore, y
+sembrar catálogos sin exponer credenciales.
 
-## 2. Alcance y fuera de alcance
+## 2. Stack y proyecto
 
-- **Incluye:** configuración e instalación.  
-- **Excluye:** uso diario de pantallas (ver `../usuarios/`).
+| Pieza | Valor |
+|-------|-------|
+| Frontend | React 19 + Vite 6 + TypeScript + Tailwind |
+| Hosting | Firebase Hosting, sitio `siac-mtps` |
+| Proyecto GCP | `mtpssv` |
+| Base Firestore | **`siac`** (base nombrada, no la default) |
+| Auth | Google Workspace, dominio `@mtps.gob.sv` |
+| Analítica | BigQuery (`infra/bigquery/`) |
 
-## 3–11. _(Pendiente — usar plantilla técnica)_
+## 3. Entorno local
+
+```bash
+npm ci
+cp .env.example .env.local   # completar con los valores del proyecto
+npm run dev                  # http://localhost:5173
+```
+
+`.env.local` nunca se versiona. Con las variables de Firebase apuntando a `mtpssv`,
+el entorno local trabaja contra los **mismos datos** que producción: sirve para ver
+cambios de UI, no para experimentar con datos.
+
+Comprobaciones antes de subir:
+
+```bash
+npm run lint
+npm run build      # incluye tsc -b
+npm run test:rules # requiere Java (emulador Firestore)
+```
+
+## 4. Publicar el frontend
+
+Automático: cada push a `main` dispara *Deploy SIAC — Firebase Hosting*, que compila
+con los secrets del repositorio y publica solo `hosting:siac-mtps`.
+
+También se puede lanzar a mano desde **Actions → Deploy SIAC — Firebase Hosting → Run workflow**.
+
+## 5. Publicar reglas e índices de Firestore
+
+**No** viajan con el deploy de hosting. Es un workflow manual y deliberado:
+
+1. GitHub → **Actions**.
+2. **Deploy SIAC — Firestore rules/indexes (manual)**.
+3. **Run workflow** sobre `main`.
+4. Aprobar el environment `production-firestore` si lo pide.
+
+El workflow corre primero un `--dry-run` y verifica que el proyecto sea `mtpssv`
+antes de publicar. Si una pantalla da `Missing or insufficient permissions` y en
+local funciona, casi siempre falta este paso.
+
+## 6. Semillas de catálogo
+
+| Workflow | Qué siembra |
+|----------|-------------|
+| `seed-firestore-f02.yml` | Catálogo base (sedes, org, colas, servicios) |
+| `seed-firestore-f05b.yml` | Datos de la fase 05b |
+| `seed-firestore-atus.yml` | Listas ATUS (`LIST_TRAM`, `LIST_DIREC`, `LIST_AUDI`, `TIPO_CORR`) |
+
+Todas son idempotentes: repetirlas no duplica documentos. Se ejecutan desde Actions
+con la service account del repositorio; **no** hace falta descargar el JSON de la SA
+a la máquina de nadie.
+
+Para correrlas localmente (excepcional) se necesita
+`GOOGLE_APPLICATION_CREDENTIALS` apuntando a un JSON válido, o
+`gcloud auth application-default login`.
+
+## 7. Guardas de CI
+
+| Workflow | Cuándo | Qué valida |
+|----------|--------|------------|
+| `ci.yml` | PR y push | lint + build |
+| `guard-cost.yml` | PR | patrones de costo (polling, lecturas amplias) + `test:rules` |
+
+`guard-cost.yml` instala Firebase CLI y cachea el emulador para no descargarlo en
+cada corrida.
+
+## 8. Checklist de go-live por sede
+
+1. Sede, direcciones, colas y servicios creados en Mantenimiento.
+2. Listas maestras publicadas (incluidas las de ATUS).
+3. Usuarios con rol y `sedeIds` correctos.
+4. Dispositivos kiosco/TV registrados con su `deviceCode`.
+5. Identidad institucional publicada (logos, colores, video de TV).
+6. Reglas de Firestore desplegadas con la versión de `main`.
+7. Prueba de humo: emitir turno en kiosco → anuncio en TV → atender y finalizar en
+   Ventanilla → verificar el contador en Supervisión.
+
+## 9. Reversión
+
+Hosting conserva versiones anteriores: se revierte desde la consola de Firebase
+Hosting. Las reglas se revierten volviendo a correr el workflow manual desde el
+commit anterior.
 
 ## Historial
 
 | Fecha | Versión | Cambio | Autor |
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
+| 2026-07-29 | 1.0 | Contenido real: entorno local, workflows de hosting/reglas/semillas, guardas de CI y go-live | Equipo |

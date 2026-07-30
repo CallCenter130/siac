@@ -22,6 +22,8 @@ import {
 
 import {
 
+  addDoc,
+
   doc,
 
   getDoc,
@@ -30,9 +32,13 @@ import {
 
   collection,
 
+  query,
+
   setDoc,
 
   updateDoc,
+
+  where,
 
 } from 'firebase/firestore'
 
@@ -147,7 +153,7 @@ async function after() {
 
 
 
-async function seedStaff(uid, roles) {
+async function seedStaff(uid, roles, email = 'agente@mtps.gob.sv') {
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
 
@@ -155,7 +161,7 @@ async function seedStaff(uid, roles) {
 
       uid,
 
-      email: 'agente@mtps.gob.sv',
+      email,
 
       activo: true,
 
@@ -166,6 +172,13 @@ async function seedStaff(uid, roles) {
     })
 
   })
+
+}
+
+/** Contexto autenticado con dominio institucional (lo exige `isMtps`). */
+function ctxStaff(uid, email = 'agente@mtps.gob.sv') {
+
+  return testEnv.authenticatedContext(uid, { email, email_verified: true })
 
 }
 
@@ -686,6 +699,199 @@ async function testAssignmentSoloSupervisor() {
   )
 }
 
+/** Supervisión lista la presencia de su sede; un agente no puede recorrerla. */
+async function testPresenceListSoloSupervision() {
+  await seedStaff('pres-list-sup', ['SUPERVISOR'], 'sup-list@mtps.gob.sv')
+  await seedStaff('pres-list-vent', ['VENTANILLA'], 'vent-list@mtps.gob.sv')
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'agentPresence/pres-list-vent'), {
+      uid: 'pres-list-vent',
+      email: 'vent-list@mtps.gob.sv',
+      sedeId: 'sede-centro',
+      colaIds: ['cola-a'],
+      sessionId: 's-list',
+      lastSeenAt: '2026-07-29T12:00:00.000Z',
+    })
+  })
+
+  const sup = ctxStaff('pres-list-sup', 'sup-list@mtps.gob.sv')
+  const vent = ctxStaff('pres-list-vent', 'vent-list@mtps.gob.sv')
+
+  await assertSucceeds(
+    getDocs(query(collection(db(sup), 'agentPresence'), where('sedeId', '==', 'sede-centro')))
+  )
+  await assertFails(getDocs(collection(db(vent), 'agentPresence')))
+  // El agente sí puede leer su propio documento (Ventanilla muestra su estado).
+  await assertSucceeds(getDoc(doc(db(vent), 'agentPresence/pres-list-vent')))
+}
+
+/** El agente lee su asignación; solo Supervisión recorre todas. */
+async function testAssignmentListSoloSupervision() {
+  await seedStaff('asig-list-sup', ['SUPERVISOR'], 'sup-asig@mtps.gob.sv')
+  await seedStaff('asig-list-vent', ['VENTANILLA'], 'vent-asig@mtps.gob.sv')
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'agentAssignments/asig-list-vent'), {
+      uid: 'asig-list-vent',
+      sedeId: 'sede-centro',
+      colaId: 'cola-a',
+      puestoEtiqueta: 'Ventanilla 3',
+      assignedByUid: 'asig-list-sup',
+      assignedAt: '2026-07-29T12:00:00.000Z',
+      revision: 1,
+    })
+  })
+
+  const sup = ctxStaff('asig-list-sup', 'sup-asig@mtps.gob.sv')
+  const vent = ctxStaff('asig-list-vent', 'vent-asig@mtps.gob.sv')
+
+  await assertSucceeds(getDocs(collection(db(sup), 'agentAssignments')))
+  await assertSucceeds(getDoc(doc(db(vent), 'agentAssignments/asig-list-vent')))
+  await assertFails(getDocs(collection(db(vent), 'agentAssignments')))
+}
+
+const CIUDADANO_BASE = {
+  keyAtus: 'DUI-009998887',
+  tipoDoc: 'DUI-',
+  docNorm: '009998887',
+  nombres: 'ANA',
+  apellidos: 'PEREZ',
+  nombreCompleto: 'ANA PEREZ',
+  sexo: 'M',
+  origen: 'SIAC',
+  activo: true,
+  creadoEn: '2026-07-29T12:00:00.000Z',
+  actualizadoEn: '2026-07-29T12:00:00.000Z',
+}
+
+/** El agente de sala registra padrón; el auditor no, y el sexo es cerrado. */
+async function testCiudadanosSoloOperadores() {
+  await seedStaff('civ-vent', ['VENTANILLA'], 'civ-vent@mtps.gob.sv')
+  await seedStaff('civ-audit', ['AUDITOR'], 'civ-audit@mtps.gob.sv')
+
+  const vent = ctxStaff('civ-vent', 'civ-vent@mtps.gob.sv')
+  const audit = ctxStaff('civ-audit', 'civ-audit@mtps.gob.sv')
+
+  await assertSucceeds(
+    setDoc(doc(db(vent), 'ciudadanos/DUI-009998887'), CIUDADANO_BASE)
+  )
+  await assertSucceeds(
+    addDoc(collection(db(vent), 'ciudadanos/DUI-009998887/versiones'), {
+      ...CIUDADANO_BASE,
+      versionAt: '2026-07-29T12:00:00.000Z',
+    })
+  )
+  // Auditor es personal de lectura: ve el padrón pero no lo modifica.
+  await assertSucceeds(getDoc(doc(db(audit), 'ciudadanos/DUI-009998887')))
+  await assertFails(
+    setDoc(doc(db(audit), 'ciudadanos/DUI-000000001'), {
+      ...CIUDADANO_BASE,
+      keyAtus: 'DUI-000000001',
+      docNorm: '000000001',
+    })
+  )
+  // `sexo` fuera de H/M se rechaza para no contaminar la migración legacy.
+  await assertFails(
+    setDoc(doc(db(vent), 'ciudadanos/DUI-000000002'), {
+      ...CIUDADANO_BASE,
+      keyAtus: 'DUI-000000002',
+      docNorm: '000000002',
+      sexo: 'FEMENINO',
+    })
+  )
+}
+
+/** La bitácora queda atada al agente que la registra. */
+async function testGestionesAtadasAlAgente() {
+  await seedStaff('gest-vent', ['VENTANILLA'], 'gest-vent@mtps.gob.sv')
+  await seedStaff('gest-audit', ['AUDITOR'], 'gest-audit@mtps.gob.sv')
+
+  const vent = ctxStaff('gest-vent', 'gest-vent@mtps.gob.sv')
+  const audit = ctxStaff('gest-audit', 'gest-audit@mtps.gob.sv')
+
+  const base = {
+    keyAtus: 'DUI-009998887',
+    tramiteCod: 'ORI_LABORAL',
+    tramiteNombre: 'ORIENTACION LABORAL',
+    registradoEn: '2026-07-29T12:05:00.000Z',
+  }
+
+  await assertSucceeds(
+    addDoc(collection(db(vent), 'gestiones'), {
+      ...base,
+      agenteEmail: 'gest-vent@mtps.gob.sv',
+    })
+  )
+  // No se puede firmar una gestión con el correo de otro agente.
+  await assertFails(
+    addDoc(collection(db(vent), 'gestiones'), {
+      ...base,
+      agenteEmail: 'otro@mtps.gob.sv',
+    })
+  )
+  await assertFails(
+    addDoc(collection(db(audit), 'gestiones'), {
+      ...base,
+      agenteEmail: 'gest-audit@mtps.gob.sv',
+    })
+  )
+}
+
+/** Auditor y Comunicaciones no pueden alterar las métricas del día. */
+async function testMetricsDailyNiegaLectores() {
+  await seedStaff('met-audit', ['AUDITOR'], 'met-audit@mtps.gob.sv')
+  await seedStaff('met-com', ['ADMIN_COMUNICACION'], 'met-com@mtps.gob.sv')
+
+  const payload = {
+    sedeId: 'sede-centro',
+    fecha: '2026-07-29',
+    porCola: {},
+    porAgente: {},
+    reencoladosA: {},
+    version: 1,
+    actualizadoEn: '2026-07-29T12:00:00.000Z',
+  }
+
+  for (const [uid, email] of [
+    ['met-audit', 'met-audit@mtps.gob.sv'],
+    ['met-com', 'met-com@mtps.gob.sv'],
+  ]) {
+    const ctx = ctxStaff(uid, email)
+    await assertSucceeds(getDoc(doc(db(ctx), 'metricsDaily/sede-centro_2026-07-29')))
+    await assertFails(setDoc(doc(db(ctx), 'metricsDaily/sede-centro_2026-07-29'), payload))
+  }
+}
+
+/** La auditoría es append-only y queda atada al autor. */
+async function testAuditLogAppendOnly() {
+  await seedStaff('audit-actor', ['ADMIN'], 'audit-actor@mtps.gob.sv')
+  const actor = ctxStaff('audit-actor', 'audit-actor@mtps.gob.sv')
+
+  await assertSucceeds(
+    addDoc(collection(db(actor), 'auditLog'), {
+      ts: '2026-07-29T12:00:00.000Z',
+      actorEmail: 'audit-actor@mtps.gob.sv',
+      modulo: 'atus',
+      accion: 'crear',
+      entidad: 'ciudadanos',
+      entidadId: 'DUI-009998887',
+      detalle: 'ANA PEREZ',
+    })
+  )
+  await assertFails(
+    addDoc(collection(db(actor), 'auditLog'), {
+      ts: '2026-07-29T12:00:00.000Z',
+      actorEmail: 'otro@mtps.gob.sv',
+      modulo: 'atus',
+      accion: 'crear',
+      entidad: 'ciudadanos',
+      entidadId: 'DUI-009998887',
+      detalle: 'suplantacion',
+    })
+  )
+}
+
 async function run() {
 
   await before()
@@ -724,7 +930,19 @@ async function run() {
 
     await testAssignmentSoloSupervisor()
 
-    console.log('firestore rules: OK (16 pruebas)')
+    await testPresenceListSoloSupervision()
+
+    await testAssignmentListSoloSupervision()
+
+    await testCiudadanosSoloOperadores()
+
+    await testGestionesAtadasAlAgente()
+
+    await testMetricsDailyNiegaLectores()
+
+    await testAuditLogAppendOnly()
+
+    console.log('firestore rules: OK (22 pruebas)')
 
   } finally {
 

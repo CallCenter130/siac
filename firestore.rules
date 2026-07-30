@@ -69,9 +69,11 @@ service cloud.firestore {
       return isMtps() && hasStaffRole();
     }
 
-    // Solo roles operativos pueden mover turnos. AUDITOR y ADMIN_COMUNICACION son personal para
-    // lectura, pero no deben poder llamar/finalizar/reencolar aunque fabriquen la petición.
-    function canOperateTurnos() {
+    // Solo roles operativos escriben operación (turnos, padrón, bitácora, métricas).
+    // AUDITOR y ADMIN_COMUNICACION son personal de lectura: no deben poder
+    // llamar/finalizar/reencolar ni tocar el padrón aunque fabriquen la petición.
+    // Contrato: docs/06-rbac-acceso-modulos.md §4.
+    function canOperar() {
       return isMtps()
         && hasUserDoc()
         && userDoc().activo != false
@@ -154,8 +156,7 @@ service cloud.firestore {
     // El kiosco anónimo NO lee aquí: usa atusEspejo (proyección 6 campos).
     match /ciudadanos/{keyAtus} {
       allow read: if isStaff();
-      allow create, update: if isMtps()
-        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
+      allow create, update: if canOperar()
         && request.resource.data.keyAtus == keyAtus
         && request.resource.data.tipoDoc is string
         && request.resource.data.docNorm is string
@@ -167,8 +168,7 @@ service cloud.firestore {
 
       match /versiones/{versionId} {
         allow read: if isStaff();
-        allow create: if isMtps()
-          && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'));
+        allow create: if canOperar();
         allow update, delete: if false;
       }
     }
@@ -182,12 +182,12 @@ service cloud.firestore {
     // Bitácora de visita / gestión ATUS-SIAC.
     match /gestiones/{gestionId} {
       allow read: if isStaff();
-      allow create: if isMtps()
-        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
+      allow create: if canOperar()
         && request.resource.data.keys().hasAll(['keyAtus', 'tramiteCod', 'registradoEn', 'agenteEmail'])
-        && request.resource.data.agenteEmail == email().lower();
-      allow update: if isMtps()
-        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'));
+        // Tolerante a mayúsculas: el agente queda atado a su propia sesión.
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.agenteEmail.lower() == email().lower();
+      allow update: if canOperar();
       allow delete: if isMtps() && isRoot();
     }
 
@@ -201,7 +201,9 @@ service cloud.firestore {
     // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
     match /auditLog/{entryId} {
       allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
-      allow create: if isMtps() && isStaff() && request.resource.data.actorEmail == email();
+      allow create: if isStaff()
+        && request.resource.data.actorEmail is string
+        && request.resource.data.actorEmail.lower() == email().lower();
       allow update, delete: if false;
     }
 
@@ -305,7 +307,7 @@ service cloud.firestore {
       // — el kiosco imprime lo que acaba de crear y la TV se guía por colaState.
       allow read: if isStaff();
       allow create: if turnoNuevoValido(turnoId);
-      allow update: if canOperateTurnos();
+      allow update: if canOperar();
       allow delete: if false;
     }
 
@@ -335,7 +337,7 @@ service cloud.firestore {
       allow list: if false;
       // El kiosco emite sin sesión, igual que en `turnos`.
       allow create: if turnoPublicoValido(turnoId);
-      allow update: if canOperateTurnos() && turnoPublicoValido(turnoId);
+      allow update: if canOperar() && turnoPublicoValido(turnoId);
       allow delete: if false;
     }
 
@@ -387,19 +389,19 @@ service cloud.firestore {
       allow read: if true;
       // Los operadores conservan la compatibilidad histórica de documentos colaState antiguos.
       // La validación estricta se aplica a la emisión anónima del kiosco.
-      allow create: if canOperateTurnos()
+      allow create: if canOperar()
         || (colaStateValido(stateId)
             && request.resource.data.secuencia == 1
             && request.resource.data.version == 1
             && request.resource.data.llamando == null);
-      allow update: if canOperateTurnos()
+      allow update: if canOperar()
         || (colaStateValido(stateId)
             && request.resource.data.version == resource.data.version + 1
             && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo()));
       allow delete: if isMtps() && isAdmin();
     }
 
-    // Agregado diario por sede. Escrito en la misma txn que mueve turnos (canOperateTurnos).
+    // Agregado diario por sede. Escrito en la misma txn que mueve turnos (canOperar).
     function metricsDailyValido() {
       let d = request.resource.data;
       return d.keys().hasAll(['sedeId', 'fecha', 'porCola', 'porAgente', 'reencoladosA', 'version', 'actualizadoEn'])
@@ -414,7 +416,7 @@ service cloud.firestore {
 
     match /metricsDaily/{id} {
       allow read: if isStaff();
-      allow create, update: if canOperateTurnos() && metricsDailyValido();
+      allow create, update: if canOperar() && metricsDailyValido();
       allow delete: if isMtps() && isAdmin();
     }
 
@@ -480,12 +482,11 @@ service cloud.firestore {
     }
 
     // Espejo KEY_ATUS (doc 29 §16): kiosco identifica sin abrir ATUS/BQ.
-    // Lectura pública (kiosco). Escritura: admin o agentes Ventanilla/Supervisor (menú ATUS).
+    // Lectura pública (kiosco). Escritura: roles operativos desde el formulario ATUS-SIAC.
     match /atusEspejo/{keyAtus} {
       allow get: if true;
       allow list: if false;
-      allow create, update: if isMtps()
-        && (isAdmin() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'))
+      allow create, update: if canOperar()
         && request.resource.data.keys().hasOnly([
           'keyAtus', 'tipoDoc', 'docNorm', 'nombre', 'actualizadoEn', 'fuente'
         ])

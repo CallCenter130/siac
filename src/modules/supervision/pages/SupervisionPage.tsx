@@ -3,11 +3,10 @@ import { useAuth } from '@/core'
 import { MaintenanceGate } from '@/modules/shared-ui'
 import {
   useDireccionesSede,
-  usePuestosCola,
   useSedesActivas,
   useSeleccionRecordada,
 } from '@/modules/presencial/hooks/useCatalogoPresencial'
-import { useColasState } from '@/modules/presencial/hooks/useColaState'
+import { useColasState, useFechaOperativa } from '@/modules/presencial/hooks/useColaState'
 import type { AgentPresence, MetricsDaily } from '@/types/turnos'
 import { subscribeMetricsDaily } from '../api/metrics'
 import {
@@ -118,15 +117,18 @@ function DashboardTab({ sedeId }: { sedeId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [reencoladosAbiertos, setReencoladosAbiertos] = useState<'cola' | 'agente' | null>(null)
   const [detalleClave, setDetalleClave] = useState<string | null>(null)
+  // Un tablero abierto toda la noche debe pasar al día nuevo sin recargar.
+  const fechaHoy = useFechaOperativa()
 
   useEffect(() => {
     setError(null)
     return subscribeMetricsDaily(
       sedeId,
       (m) => setMetrics(m),
-      (err) => setError(mensajePermiso(err))
+      (err) => setError(mensajePermiso(err)),
+      fechaHoy
     )
-  }, [sedeId])
+  }, [sedeId, fechaHoy])
 
   const nombreCola = useMemo(() => {
     const map = new Map(colas.map((c) => [c.colaId, c.nombre]))
@@ -402,8 +404,6 @@ function AgentesTab({
   const [editPuesto, setEditPuesto] = useState('')
   const [editDir, setEditDir] = useState('')
 
-  const { puestos } = usePuestosCola(sedeId, editCola)
-
   useEffect(() => {
     return subscribePresenceSede(
       sedeId,
@@ -444,7 +444,6 @@ function AgentesTab({
         sedeId,
         direccionId: editDir || undefined,
         colaId: editCola || agente.colaIds[0] || '',
-        puestoId: puestos.find((p) => p.etiqueta === editPuesto)?.puestoId,
         puestoEtiqueta: editPuesto.trim(),
         assignedByUid: actorUid,
         assignedByEmail: actorEmail,
@@ -593,27 +592,15 @@ function AgentesTab({
             </label>
             <label className="block text-xs">
               <span className="siac-field-label">Puesto / ventanilla</span>
-              {puestos.length ? (
-                <select
-                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                  value={editPuesto}
-                  onChange={(e) => setEditPuesto(e.target.value)}
-                >
-                  <option value="">Sin asignar</option>
-                  {puestos.map((p) => (
-                    <option key={p.puestoId} value={p.etiqueta}>
-                      {p.etiqueta}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                  value={editPuesto}
-                  placeholder="Ventanilla 2"
-                  onChange={(e) => setEditPuesto(e.target.value)}
-                />
-              )}
+              {/* Texto libre: la etiqueta la ve el ciudadano en la TV y no todas las sedes
+                  tienen el catálogo de puestos cargado. */}
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                value={editPuesto}
+                placeholder="Ventanilla 2"
+                maxLength={80}
+                onChange={(e) => setEditPuesto(e.target.value)}
+              />
             </label>
             <div className="flex flex-col gap-2">
               <button

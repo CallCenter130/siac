@@ -1,135 +1,149 @@
 # 06 — RBAC y acceso restringido por módulo
 
-**Objetivo:** cada usuario accede solo a los módulos y sedes que le corresponden.  
-**Patrones a reutilizar:** CallCenter (`ROOT`/`SUPERVISOR`/`AGENTE` + menú módulos + OTP) y ATUS (Access/Modifier).
+**Objetivo:** cada usuario accede solo a los módulos y sedes que le corresponden.
+**Estado:** implementado en React + Firestore rules (ya no en Apps Script).
+**Última actualización:** 2026-07-29
+
+> **Este documento es el contrato que implementan `src/core/auth/roles.ts` y `firestore.rules`.**
+> Antes de modificar reglas o permisos hay que actualizar acá y luego alinear el código,
+> nunca al revés. Toda regla nueva necesita su prueba en `tests/firestore.rules.test.mjs`.
 
 ---
 
-## 1. Roles sugeridos
+## 1. Roles vigentes
 
-| Rol | Alcance típico |
-|-----|----------------|
-| **ROOT** | Global: Mantenimiento, todos los módulos, bypass modo mantenimiento |
-| **ADMIN_SEDE** | Config y usuarios de su sede |
-| **SUPERVISOR** | Cola/CRM de su sede, reportes, escalamientos, NC |
-| **AGENTE_CC** | CallCenter (canales remotos) |
-| **VENTANILLA** | STT ventanilla de su(s) cola(s) |
-| **COLABORADOR** | Alta asistida de turno / ATUS |
-| **AUDITOR** | Solo lectura + registro de hallazgos |
-| **ETICA** | Solo canal de denuncias (segregado) |
-| **KIOSCO_TV** | Dispositivo; sin datos sensibles de terceros más allá del flujo público |
+Códigos en Firestore (`users/{uid}.roles`) y etiqueta que ve el usuario:
 
----
+| Código | Etiqueta UI | Alcance típico |
+|--------|-------------|----------------|
+| `ROOT` | ROOT | Global: todos los módulos, bypass modo mantenimiento, borrados |
+| `ADMIN` | ADMINISTRADOR | Global operativo; no administra perfiles ROOT |
+| `ADMIN_SEDE` | SEDE ADMINISTRADOR | Config, usuarios y operación de su sede |
+| `SUPERVISOR` | SUPERVISOR SIAC | Operación y supervisión de su sede; asigna ventanillas |
+| `VENTANILLA` | AGENTE SIAC | Atiende su(s) cola(s); registro ATUS de sala |
+| `AUDITOR` | AUDITOR | Solo lectura + hallazgos |
+| `ADMIN_COMUNICACION` | COMUNICACIONES | Identidad institucional / medios |
+| `AGENTE_CC` | AGENTE CC | Reservado (CallCenter, fase futura) |
+| `SUPERVISOR_CC` | SUPERVISOR CC | Reservado (CallCenter, fase futura) |
+| `COLABORADOR` | CONTACTO | Reservado (alta asistida, fase futura) |
+| `ETICA` | ETICA | Reservado (canal ético, fase futura) |
 
-## 2. Módulos lógicos del sistema
-
-| ID módulo | Nombre | Descripción |
-|-----------|--------|-------------|
-| `MANTENIMIENTO` | Mantenimiento | Sedes, colas, usuarios, dispositivos, catálogos |
-| `IDENTIDAD` | Identidad institucional | Logos, colores, tipografía, iconos, video TV (URLs/YouTube) |
-| `STT` | Toma de turnos | Kiosco (device), ventanilla, TV, colaborador |
-| `ATUS` | Bitácora / identidad | CRUD ciudadano y gestiones |
-| `CALLCENTER` | Atención remota | Llamadas, correo, medios digitales |
-| `SATISFACCION` | Encuestas | Instrumentos y resultados post-atención |
-| `NC_AC` | No conformes / AC | Escalamiento formal y acciones correctivas |
-| `CANAL_ETICO` | Integridad | Denuncias confidenciales |
-| `CAPACITACION` | Competencia | Registro de formación |
-| `RIESGOS` | Matriz de riesgos | Evaluación liviana |
-| `REPORTES` | Indicadores | Dashboards / exportación |
-| `DOCUMENTAL` | Gestión documental | Índice Drive |
+Los cuatro reservados (`SIAC_ROLES_RESERVED`) todavía no abren ningún módulo del shell de personal.
 
 ---
 
-## 3. Matriz módulo × rol
+## 2. Módulos implementados
 
-| Módulo | ROOT | ADMIN_SEDE | SUPER | AGENTE_CC | VENT | COLAB | ETICA | AUDITOR |
-|--------|:----:|:----------:|:----:|:---------:|:----:|:-----:|:-----:|:-------:|
-| Mantenimiento | ✓ | sede | — | — | — | — | — | — |
-| Identidad | ✓ | —* | — | — | — | — | — | R |
-| STT | ✓ | ✓ | ✓ | — | ✓ | ✓ | — | R |
+`SiacModuleId` en `src/core/auth/roles.ts`:
 
-\*Publicación de identidad: solo ROOT (o rol `ADMIN_COMUNICACION` si se crea). Preview lectura puede ser abierta a supervisores.
-| ATUS | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | R |
-| CallCenter | ✓ | ✓ | ✓ | ✓ | — | — | — | R |
-| Satisfacción | ✓ | ✓ | ✓ | — | — | — | — | R |
-| NC / AC | ✓ | ✓ | ✓ | crear* | — | — | — | R |
-| Canal Ético | ✓ | — | — | — | — | — | ✓ | R** |
-| Capacitación | ✓ | ✓ | R | R | R | R | R | R |
-| Riesgos | ✓ | ✓ | R | — | — | — | — | R |
-| Reportes | ✓ | ✓ | ✓ | limitado | limitado | — | — | R |
-| Documental | ✓ | ✓ | ✓ | — | — | — | — | R |
+| ID módulo | Ruta | Descripción |
+|-----------|------|-------------|
+| `MANTENIMIENTO` | `/mantenimiento` | Sedes, org, colas, servicios, usuarios, dispositivos, listas, identidad |
+| `VENTANILLA` | `/ventanilla` | Llamar / iniciar / finalizar / reencolar + formulario ATUS-SIAC embebido |
+| `ATUS` | *(sin menú)* | Padrón ciudadano y bitácora. Se opera dentro de Ventanilla |
+| `SUPERVISION` | `/supervision` | Métricas del día, agentes en línea, asignación de ventanillas |
+| `STT_PUBLIC` | `/kiosco` `/tv` `/consulta` | Público sin sesión (dispositivo o ciudadano) |
 
-\*Agente puede **abrir** escalamiento/NC; cierre y verificación = SUPER/ADMIN.  
-\*\*Auditor sobre canal ético solo si la política institucional lo permite (segregación ISO 37001).
-
-`R` = solo lectura.
+Módulos aún no construidos (CallCenter, Satisfacción, NC/AC, Canal Ético, Capacitación,
+Riesgos, Reportes, Documental) quedan fuera de esta matriz hasta que existan.
 
 ---
 
-## 4. Restricción por sede
+## 3. Matriz módulo × rol (acceso a pantalla)
 
-Además del módulo:
+| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION |
+|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|
+| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R |
+| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
+| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
+| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — |
+| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-1. Todo registro operativo lleva `ID_SEDE` (y `ID_COLA` cuando aplique).
-2. `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA`, `AGENTE_CC` filtran por sede asignada.
-3. `ROOT` puede ver nacional.
-4. Reportes nacionales: ROOT / roles analíticos explícitos.
-5. Dispositivos kiosco/TV quedan fijados a sede/cola en `tbl_Dispositivos`.
+`R` = solo lectura. Escritura de catálogo la controla `isWriteAdmin` (`ROOT`, `ADMIN`, `ADMIN_SEDE`).
+Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
 
 ---
 
-## 5. Implementación técnica (Apps Script)
+## 4. Matriz colección × operación (Firestore rules)
 
-### 5.1 Fuente de verdad
+Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
+(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo).
+`operador` = `canOperateTurnos()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
 
-Hoja `tbl_Usuarios_Sistema` (o Config Master estilo CallCenter):
+| Colección | Leer | Crear | Actualizar | Borrar |
+|-----------|------|-------|------------|--------|
+| `sedes` `orgUnidades` `servicios` `colas` `listasMaestras` | público | admin | admin | admin |
+| `config/*` | público (kiosco/TV/login) | ROOT | ROOT | ROOT |
+| `users` | propio · admin · SUPERVISOR | ROOT · invitado válido | ROOT · propio (sin roles/sedes) | ROOT |
+| `turnos` | staff | anónimo válido (kiosco) o staff | operador | — |
+| `turnosPublicos` | público (`get`, no `list`) | anónimo válido o staff | operador + forma pública | — |
+| `colaState` | público | operador o emisión válida | operador o emisión válida | admin |
+| `metricsDaily` | staff | operador | operador | admin |
+| `agentPresence` | `get` propio · `list` admin/SUPERVISOR | propio uid | propio uid | admin · propio |
+| `agentAssignments` | `get` propio · `list` admin/SUPERVISOR | admin · SUPERVISOR | admin · SUPERVISOR | admin · SUPERVISOR |
+| `ciudadanos` | staff | operador | operador | ROOT |
+| `ciudadanos/{k}/versiones` | staff | operador | — | — |
+| `ciudadanosLegacy` | staff | — | — | — |
+| `gestiones` | staff | operador (email propio) | operador | ROOT |
+| `atusEspejo` | público (`get`, no `list`) | operador | operador | ROOT |
+| `auditLog` | staff | staff (actor propio) | — | — |
+| resto | — | — | — | — |
 
-- `EMAIL`
-- `ROL`
-- `ID_SEDE`
-- `COLAS_ASIGNADAS` (CSV)
-- `MODULOS` (CSV de IDs)
-- `ACTIVO`
+Reglas transversales:
 
-### 5.2 Guardas
+1. **PII fuera de lo público.** `turnosPublicos` usa whitelist estricta de campos; nombre
+   y documento del ciudadano nunca se copian ahí. `atusEspejo` expone solo 6 campos.
+2. **`list` denegado** en `turnos`, `turnosPublicos` y `atusEspejo` para anónimos: el
+   kiosco y la TV consultan por documento o vía `colaState`.
+3. **Emisión anónima acotada.** El kiosco crea turno y avanza `colaState` con forma y
+   versión validadas; no puede llamar, atender ni finalizar.
+4. **`metricsDaily` no bloquea la operación.** El incremento de emitidos del kiosco va
+   best-effort fuera de la transacción porque exige personal autenticado.
+
+---
+
+## 5. Restricción por sede
+
+1. Todo registro operativo lleva `sedeId` (y `colaId` cuando aplique).
+2. `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` filtran por `users/{uid}.sedeIds` en la UI.
+3. `ROOT` y `ADMIN` ven nacional.
+4. Dispositivos kiosco/TV quedan fijados a sede/cola por `deviceCode`.
+
+> Pendiente conocido: el filtro por sede es de UI. Las rules aún no validan
+> `sedeId ∈ users.sedeIds` en `turnos`/`colaState`. Está en la reserva técnica.
+
+---
+
+## 6. Guardas de aplicación
 
 ```text
-doGet / api_*:
-  1. email = Session.getActiveUser().getEmail()
-  2. perfil = cargarUsuario(email)
-  3. si !activo → denegar
-  4. si página/módulo no en MODULOS y rol no implica → denegar
-  5. si entidad.ID_SEDE no autorizada → denegar
-  6. OTP si política del rol lo exige
+Ruta protegida (RequireAuth + módulo):
+  1. Firebase Auth con dominio @mtps.gob.sv
+  2. users/{uid} existe y activo != false
+  3. canAccessModule(roles, moduloId)
+  4. sede del recurso ∈ sedeIds (salvo ROOT/ADMIN)
 ```
 
-**Nunca** confiar solo en ocultar botones en el HTML.
-
-### 5.3 Menú dinámico
-
-Reutilizar patrón `CRM_MODULOS_MENU_DEFAULT_` de CallCenter: cada ítem declara `roles` y/o se cruza con `MODULOS` del usuario.
-
-### 5.4 Modo mantenimiento del sistema
-
-- `SYSTEM_STATUS = MANTENIMIENTO` → bloquea operadores.
-- Bypass: rol `ROOT` (y lista `ROOT_EMAILS` en catálogo).
-- Mensaje configurable (`MAINTENANCE_MESSAGE`).
-
----
-
-## 6. Canal ético — segregación
-
-1. Rol `ETICA` no necesita acceso a gestiones laborales ordinarias.
-2. ROOT ve metadatos mínimos o acceso excepcional auditado.
-3. Formularios pueden permitir anonimato (sin `KEY_ATUS` obligatorio).
-4. Evidencias en carpeta Drive con permisos restringidos.
+**Nunca** confiar solo en ocultar botones: toda operación repite la validación en rules.
+Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 
 ---
 
 ## 7. Criterios de aceptación RBAC
 
-1. Usuario sin módulo no puede invocar la API aunque conozca la URL.
-2. Ventanilla de sede A no finaliza turnos de sede B.
-3. Agente CC sin `CANAL_ETICO` no lista denuncias éticas.
-4. Cambio de módulos de un usuario queda en auditoría admin.
-5. OTP se exige según política (ROOT cada ingreso; operativos sesión extendida — patrón CallCenter).
+1. Usuario sin módulo no entra aunque conozca la URL.
+2. `AUDITOR` y `ADMIN_COMUNICACION` no pueden llamar, finalizar ni reencolar turnos.
+3. Un agente no puede escribir la presencia ni la asignación de otro agente.
+4. Solo `SUPERVISOR`/admin asignan ventanilla remota.
+5. Ningún perfil puede publicar PII en `turnosPublicos` ni listar colecciones cerradas.
+6. Cambio de módulos/roles de un usuario queda en `auditLog`.
+7. Cada criterio anterior tiene prueba en `tests/firestore.rules.test.mjs`.
+
+---
+
+## 8. Historial
+
+| Fecha | Cambio |
+|-------|--------|
+| 2026-07-24 | Alta (matriz sugerida sobre Apps Script) |
+| 2026-07-29 | Reescrito a la implementación real: roles y módulos vigentes, matriz colección × operación, módulo `SUPERVISION`, criterios verificables |

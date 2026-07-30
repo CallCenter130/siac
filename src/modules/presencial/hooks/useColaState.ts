@@ -8,7 +8,7 @@ import type { Turno } from '@/types/turnos'
  * Una TV de sala queda encendida toda la noche: al cruzar la medianoche no llega ningún
  * snapshot nuevo, así que sin este chequeo seguiría pintando la fila del día anterior.
  */
-function useFechaOperativa(): string {
+export function useFechaOperativa(): string {
   const [fecha, setFecha] = useState(() => fechaOperativa())
   useEffect(() => {
     const id = window.setInterval(() => {

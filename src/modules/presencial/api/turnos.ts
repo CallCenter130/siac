@@ -531,16 +531,18 @@ async function transicionTurno(
 
     const prev = await leerColaState(tx, turno.sedeId, turno.colaId)
     const base = estadoVigente(prev, turno.sedeId, turno.colaId, turno.prefijo, turno.fecha)
-    const metricsPrev = await leerMetricsDaily(tx, turno.sedeId, turno.fecha)
 
     const { turnoPatch, estado, metricsDelta } = calcular(turno, base)
+    // Solo las transiciones que mueven contadores leen métricas; rellamar no paga esa lectura.
+    // Sigue siendo lectura antes de escritura, que es lo que exige la transacción.
+    const metricsPrev = metricsDelta ? await leerMetricsDaily(tx, turno.sedeId, turno.fecha) : null
     const actualizado = { ...turno, ...turnoPatch }
 
     tx.set(turnoRef(id), sinUndefined({ ...turnoPatch }), { merge: true })
     if (!colaStateOperativoIgual(base, estado)) {
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(sellar(estado)))
     }
-    if (metricsDelta) {
+    if (metricsDelta && metricsPrev) {
       tx.set(
         metricsDailyRef(turno.sedeId, turno.fecha),
         serializarMetricsDaily(aplicarMetricsDelta(metricsPrev, metricsDelta))

@@ -87,10 +87,12 @@ export async function latirPresencia(input: {
       uid: input.uid,
       email: input.email.trim().toLowerCase(),
       sedeId: input.sedeId,
-      direccionId: input.direccionId || undefined,
+      // Cadena vacía en vez de omitir: con `merge` una clave ausente conserva el valor
+      // anterior y Supervisión seguiría viendo un puesto que el agente ya soltó.
+      direccionId: input.direccionId || '',
       colaIds: input.colaIds,
-      puestoId: input.puestoId,
-      puestoEtiqueta: input.puestoEtiqueta,
+      puestoId: input.puestoId || '',
+      puestoEtiqueta: input.puestoEtiqueta || '',
       sessionId: input.sessionId,
       lastSeenAt: ahora,
       // serverTimestamp como respaldo de auditoría; la UI usa lastSeenAt ISO.

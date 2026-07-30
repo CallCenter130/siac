@@ -26,8 +26,9 @@ export async function logAdminAction(input: LogAdminActionInput): Promise<void> 
   try {
     const entry: Omit<AuditLogEntry, 'id'> = {
       ts: new Date().toISOString(),
-      actorEmail: input.actorEmail,
-      actorUid: input.actorUid,
+      actorEmail: input.actorEmail.trim().toLowerCase(),
+      // Firestore rechaza `undefined`: sin uid se omite la clave.
+      ...(input.actorUid ? { actorUid: input.actorUid } : {}),
       modulo: input.modulo,
       accion: input.accion,
       entidad: input.entidad,

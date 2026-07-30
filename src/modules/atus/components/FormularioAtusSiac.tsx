@@ -216,6 +216,8 @@ export function FormularioAtusSiac({
     return () => {
       cancelled = true
     }
+    // Solo al cambiar de turno: incluir `turno` re-consultaría en cada refresco del snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turno?.turnoId])
 
   const tramites = useMemo(() => listasPorCategoria(listas, 'LIST_TRAM'), [listas])
@@ -254,6 +256,8 @@ export function FormularioAtusSiac({
       setAsunto('')
       setTipoCorr('')
     }
+    // `tramite` se recalcula en cada render; las deps son sus campos relevantes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tramiteCod, tramite?.direccionVinculada, valorExtra])
 
   function aplicarCiudadano(c: CiudadanoDoc) {

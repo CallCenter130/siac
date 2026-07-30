@@ -222,7 +222,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user])
 
-  const roles = profile?.activo === false ? [] : profile?.roles
+  // Estabiliza la referencia: sin esto el value del contexto se recrea en cada render
+  // y arrastra a todos los consumidores (Ventanilla, TV, Supervisión).
+  const roles = useMemo(
+    () => (profile?.activo === false ? [] : profile?.roles),
+    [profile?.activo, profile?.roles]
+  )
   const isAuthenticated = Boolean(user?.email?.toLowerCase().endsWith(MTPS_DOMAIN))
   const isStaffRegistered = Boolean(
     isAuthenticated &&

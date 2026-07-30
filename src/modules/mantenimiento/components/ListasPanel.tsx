@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '@/modules/shared-ui'
-import type { ListaMaestraDoc, ListasMeta, Sede } from '@/types/siac'
-import { deleteListaMaestra, upsertListaMaestra } from '../api/catalog'
+import type { ListaMaestraDoc, ListasMeta, OrgUnidad, Sede } from '@/types/siac'
+import { deleteListaMaestra, fetchOrgUnidades, upsertListaMaestra } from '../api/catalog'
 import { EstadoLabel } from './EstadoLabel'
 
 type ListasPanelProps = {
@@ -40,6 +40,36 @@ export function ListasPanel({
   const [unidadId, setUnidadId] = useState('')
   const [orden, setOrden] = useState('0')
   const [sedeId, setSedeId] = useState('')
+  /** Unidades para relacionar por nombre (regla UX: nunca pedir el código FK). */
+  const [unidades, setUnidades] = useState<OrgUnidad[]>([])
+
+  useEffect(() => {
+    if (!showForm) return
+    // `fetchOrgUnidades` va por caché compartida del catálogo: no agrega lecturas.
+    let cancelado = false
+    void fetchOrgUnidades()
+      .then((rows) => {
+        if (!cancelado) setUnidades(rows)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelado = true
+    }
+  }, [showForm])
+
+  /** Direcciones publicadas en LIST_DIREC: fuente de «dirección vinculada». */
+  const opcionesDireccion = useMemo(
+    () =>
+      listas
+        .filter((l) => l.codCategoria === 'LIST_DIREC' && l.activo !== false)
+        .sort((a, b) => a.orden - b.orden || a.lista.localeCompare(b.lista)),
+    [listas]
+  )
+
+  const direccionesOrg = useMemo(
+    () => unidades.filter((u) => u.tipo === 'DIRECCION' && u.activo !== false),
+    [unidades]
+  )
 
   const sorted = useMemo(
     () =>
@@ -317,24 +347,36 @@ export function ListasPanel({
               />
             </label>
             <label className="text-sm">
-              <span className="siac-field-label">Dir. vinculada (LIST_TRAM)</span>
-              <input
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
-                placeholder="DGE · vacío = selección"
+              <span className="siac-field-label">Dirección que atiende el trámite</span>
+              <select
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={direccionVinculada}
-                onChange={(e) => setDireccionVinculada(e.target.value.toUpperCase())}
+                onChange={(e) => setDireccionVinculada(e.target.value)}
                 disabled={busy}
-              />
+              >
+                <option value="">El agente la elige al registrar</option>
+                {opcionesDireccion.map((d) => (
+                  <option key={d.codLista} value={d.codLista}>
+                    {d.lista}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="text-sm">
-              <span className="siac-field-label">unidadId (LIST_DIREC)</span>
-              <input
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
-                placeholder="DIR-DGE"
+              <span className="siac-field-label">Unidad organizativa (solo LIST_DIREC)</span>
+              <select
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={unidadId}
                 onChange={(e) => setUnidadId(e.target.value)}
                 disabled={busy}
-              />
+              >
+                <option value="">Sin vincular</option>
+                {direccionesOrg.map((u) => (
+                  <option key={u.unidadId} value={u.unidadId}>
+                    {u.nombre}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Orden</span>

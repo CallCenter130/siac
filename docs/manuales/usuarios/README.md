@@ -11,14 +11,16 @@
 | 02 | [Identidad institucional](02-IDENTIDAD.md) | Publicar logos, colores, video TV | Borrador |
 | 03 | [Kiosco](03-STT-KIOSCO.md) | Atención presencial / toma de turno | Borrador |
 | 04 | [Pantalla TV](04-STT-TV.md) | Encendido y verificación display | Borrador |
-| 05 | [Ventanilla](05-STT-VENTANILLA.md) | Llamar / atender / finalizar | Borrador |
+| 05 | [Ventanilla](05-STT-VENTANILLA.md) | Llamar / atender / finalizar | **Vigente** |
 | 06 | [Colaborador](06-STT-COLABORADOR.md) | Alta asistida | Borrador |
-| 07 | [ATUS](07-ATUS.md) | Bitácora ciudadana | Borrador |
+| 07 | [ATUS](07-ATUS.md) | Registro del visitante y bitácora (dentro de Ventanilla) | **Vigente** |
 | 08 | [Call Center](08-CALLCENTER.md) | Canales remotos | Borrador |
 | 09 | [Satisfacción](09-SATISFACCION.md) | Encuestas | Borrador |
 | 10 | [No conformes / AC](10-NC-AC.md) | Escalamiento y cierre | Borrador |
 | 11 | [Canal ético](11-CANAL-ETICO.md) | Denuncias integridad | Borrador |
 | 12 | [Consultar e imprimir informes](12-INFORMES-USUARIO.md) | Generar PDF / abrir tableros | Borrador |
+| 13 | [Supervisión](13-SUPERVISION.md) | Métricas del día y asignación de ventanillas | **Vigente** |
+| 14 | [Fila virtual en el móvil](14-FILA-VIRTUAL.md) | Seguimiento del turno por QR (ciudadano) | **Vigente** |
 
 ## Criterio de un Manual de Usuario
 
