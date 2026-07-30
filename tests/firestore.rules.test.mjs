@@ -34,15 +34,11 @@ import {
 
   updateDoc,
 
-  getFirestore,
-
 } from 'firebase/firestore'
 
 
 
 const PROJECT_ID = 'siac-rules-test'
-
-const DB_ID = 'siac'
 
 const RULES = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8')
 
@@ -120,7 +116,10 @@ let testEnv
 
 function db(ctx) {
 
-  return getFirestore(ctx, DB_ID)
+  // `initializeTestEnvironment` carga firestore.rules en la base por defecto del
+  // proyecto de prueba, no en la base nombrada `siac` que usa producción.
+
+  return ctx.firestore()
 
 }
 
@@ -725,7 +724,7 @@ async function run() {
 
     await testAssignmentSoloSupervisor()
 
-    console.log('firestore rules: OK (12 tests)')
+    console.log('firestore rules: OK (16 pruebas)')
 
   } finally {
 
