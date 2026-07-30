@@ -24,6 +24,14 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'agentes', label: 'Agentes activos' },
 ]
 
+function mensajePermiso(err: Error): string {
+  const m = err.message || ''
+  if (/permission|insufficient|Missing/i.test(m)) {
+    return 'Firestore rechazó la lectura. Desplegá las reglas actuales (workflow «Deploy SIAC — Firestore rules/indexes») e iniciá sesión de nuevo.'
+  }
+  return m
+}
+
 export function SupervisionPage() {
   const auth = useAuth()
   const [tab, setTab] = useState<TabId>('dashboard')
@@ -116,7 +124,7 @@ function DashboardTab({ sedeId }: { sedeId: string }) {
     return subscribeMetricsDaily(
       sedeId,
       (m) => setMetrics(m),
-      (err) => setError(err.message)
+      (err) => setError(mensajePermiso(err))
     )
   }, [sedeId])
 
@@ -400,7 +408,7 @@ function AgentesTab({
     return subscribePresenceSede(
       sedeId,
       (rows) => setPresencias(rows),
-      (err) => setError(err.message)
+      (err) => setError(mensajePermiso(err))
     )
   }, [sedeId])
 

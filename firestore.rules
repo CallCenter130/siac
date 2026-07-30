@@ -434,8 +434,15 @@ service cloud.firestore {
         && (!('direccionId' in d) || d.direccionId is string);
     }
 
+    // Lectura de listado (Supervisión) no puede depender del docId: si no, la query
+    // where(sedeId==…) falla con "Missing or insufficient permissions" aunque seas ROOT.
+    function canSupervisePresence() {
+      return isMtps() && (isAdmin() || hasRole('SUPERVISOR'));
+    }
+
     match /agentPresence/{uid} {
-      allow read: if isMtps() && (isAdmin() || hasRole('SUPERVISOR') || request.auth.uid == uid);
+      allow get: if canSupervisePresence() || (isMtps() && request.auth.uid == uid);
+      allow list: if canSupervisePresence();
       allow create, update: if isMtps()
         && hasUserDoc()
         && userDoc().activo != false
@@ -459,8 +466,8 @@ service cloud.firestore {
     }
 
     match /agentAssignments/{uid} {
-      allow read: if isMtps()
-        && (isAdmin() || hasRole('SUPERVISOR') || request.auth.uid == uid);
+      allow get: if canSupervisePresence() || (isMtps() && request.auth.uid == uid);
+      allow list: if canSupervisePresence();
       allow create, update: if isMtps()
         && hasUserDoc()
         && userDoc().activo != false
