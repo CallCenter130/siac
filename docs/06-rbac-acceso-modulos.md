@@ -68,7 +68,7 @@ Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
 
 Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
 (dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo).
-`operador` = `canOperateTurnos()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
+`operador` = `canOperar()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
 
 | Colección | Leer | Crear | Actualizar | Borrar |
 |-----------|------|-------|------------|--------|
@@ -105,9 +105,12 @@ Reglas transversales:
 ## 5. Restricción por sede
 
 1. Todo registro operativo lleva `sedeId` (y `colaId` cuando aplique).
-2. `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` filtran por `users/{uid}.sedeIds` en la UI.
-3. `ROOT` y `ADMIN` ven nacional.
-4. Dispositivos kiosco/TV quedan fijados a sede/cola por `deviceCode`.
+2. `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` filtran por `users/{uid}.sedeIds` en la UI
+   (`filtrarSedesPorAlcance` en `roles.ts`). **Sin al menos una sede asignada el
+   selector queda vacío a propósito** — no es un fallo de catálogo.
+3. Al crear/editar esos roles, Mantenimiento → Usuarios exige ≥ 1 sede.
+4. `ROOT` y `ADMIN` ven nacional.
+5. Dispositivos kiosco/TV quedan fijados a sede/cola por `deviceCode`.
 
 > Pendiente conocido: el filtro por sede es de UI. Las rules aún no validan
 > `sedeId ∈ users.sedeIds` en `turnos`/`colaState`. Está en la reserva técnica.

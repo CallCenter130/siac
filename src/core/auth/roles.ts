@@ -116,3 +116,56 @@ export function canManageUserProfile(
   if (actorIsRoot) return true
   return !profileHasRoot(targetRoles)
 }
+
+/**
+ * Roles cuyo alcance operativo se filtra por `users.sedeIds` (doc 06 §5).
+ * ROOT y ADMIN ven nacional; el resto de operadores solo ven las sedes asignadas.
+ */
+export const ROLES_ALCANCE_SEDE = ['ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'] as const
+
+export function veTodasLasSedes(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, ['ROOT', 'ADMIN'])
+}
+
+/** Alta/edición de agente o supervisor sin sede deja Ventanilla y Supervisión sin opciones. */
+export function rolesRequierenSede(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, [...ROLES_ALCANCE_SEDE])
+}
+
+/** Filtra el catálogo de sedes al alcance del perfil. */
+export function filtrarSedesPorAlcance<T extends { sedeId: string }>(
+  sedes: T[],
+  roles: string[] | undefined,
+  sedeIds: string[] | undefined
+): T[] {
+  if (veTodasLasSedes(roles)) return sedes
+  if (!sedeIds?.length) return []
+  return sedes.filter((s) => sedeIds.includes(s.sedeId))
+}
+
+/**
+ * Mensaje accionable cuando el selector de sede queda vacío.
+ * Distingue «sin sedes en el catálogo» de «perfil sin asignación».
+ */
+export function mensajeSinSedesAlcance(
+  roles: string[] | undefined,
+  sedeIds: string[] | undefined,
+  sedesEnCatalogo: number,
+  sedesVisibles: number
+): string | null {
+  if (sedesVisibles > 0) return null
+  if (sedesEnCatalogo === 0) {
+    return 'No hay sedes activas en el catálogo. Revisá Mantenimiento → Sedes.'
+  }
+  if (veTodasLasSedes(roles)) return null
+  if (!sedeIds?.length) {
+    return (
+      'Tu perfil no tiene sedes asignadas. Pedí a un administrador que te asigne al menos una sede ' +
+      'en Mantenimiento → Usuarios. Sin eso no aparece ninguna opción en el selector.'
+    )
+  }
+  return (
+    'Las sedes de tu perfil no coinciden con ninguna sede activa. Pedí a un administrador ' +
+    'que revise tu asignación en Mantenimiento → Usuarios.'
+  )
+}

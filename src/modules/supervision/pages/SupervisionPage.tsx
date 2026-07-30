@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth } from '@/core'
+import { useAuth, filtrarSedesPorAlcance, mensajeSinSedesAlcance } from '@/core'
 import { MaintenanceGate } from '@/modules/shared-ui'
 import {
   useDireccionesSede,
@@ -40,9 +40,17 @@ export function SupervisionPage() {
   )
 
   const { sedes } = useSedesActivas()
-  const sedesVisibles = auth.hasRole('ROOT', 'ADMIN')
-    ? sedes
-    : sedes.filter((s) => auth.profile?.sedeIds?.includes(s.sedeId))
+  const sedesVisibles = filtrarSedesPorAlcance(
+    sedes,
+    auth.profile?.roles,
+    auth.profile?.sedeIds
+  )
+  const avisoSinSede = mensajeSinSedesAlcance(
+    auth.profile?.roles,
+    auth.profile?.sedeIds,
+    sedes.length,
+    sedesVisibles.length
+  )
 
   return (
     <MaintenanceGate bypassRoot>
@@ -72,6 +80,12 @@ export function SupervisionPage() {
             </select>
           </label>
         </header>
+
+        {avisoSinSede ? (
+          <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {avisoSinSede}
+          </p>
+        ) : null}
 
         <nav className="siac-sticky-subnav flex flex-wrap gap-1 border-b border-mtps-line pb-1">
           {TABS.map((t) => (

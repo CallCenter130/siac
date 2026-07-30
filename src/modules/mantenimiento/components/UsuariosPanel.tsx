@@ -4,6 +4,7 @@ import {
   canManageUserProfile,
   isReservedRole,
   roleLabel,
+  rolesRequierenSede,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
 import type { Sede, SiacDirectoryUser } from '@/types/siac'
@@ -186,6 +187,15 @@ export function UsuariosPanel({
     if (!target) return
     await run(async () => {
       const normalized = email.trim().toLowerCase()
+      if (!roles.length) {
+        throw new Error('Seleccioná al menos un rol.')
+      }
+      // Sin sede, AGENTE SIAC / SUPERVISOR / SEDE ADMIN ven el selector vacío en Ventanilla.
+      if (rolesRequierenSede(roles) && sedeIds.length === 0) {
+        throw new Error(
+          'AGENTE SIAC, SUPERVISOR SIAC y SEDE ADMINISTRADOR requieren al menos una sede asignada.'
+        )
+      }
       if (target.mode === 'edit-linked') {
         const prev = users.find((u) => u.kind === 'linked' && u.uid === target.uid)
         if (!prev || prev.kind !== 'linked') throw new Error('Usuario no encontrado')
@@ -423,8 +433,19 @@ export function UsuariosPanel({
                 </div>
               </fieldset>
 
-              <fieldset>
-                <legend className="siac-field-label">Sedes</legend>
+              <fieldset
+                className={
+                  rolesRequierenSede(roles) && sedeIds.length === 0
+                    ? 'rounded-md ring-2 ring-amber-400 ring-offset-2'
+                    : undefined
+                }
+              >
+                <legend className="siac-field-label">
+                  Sedes
+                  {rolesRequierenSede(roles) ? (
+                    <span className="ml-1 font-normal text-amber-700">(obligatorio para este rol)</span>
+                  ) : null}
+                </legend>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
                   {sedeColumns.map((col) => (
                     <div key={col.id} className="min-w-0 space-y-1.5">

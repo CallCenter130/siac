@@ -72,6 +72,7 @@ Los contadores se vacían solos al cambiar el día, sin recargar el navegador.
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
+| Selector de sede vacío / solo «Selecciona una sede» | El perfil AGENTE SIAC no tiene `sedeIds` | Pedir a ROOT/ADMIN: Mantenimiento → Usuarios → editar el agente → marcar al menos una sede → Guardar. Luego cerrar sesión y volver a entrar |
 | «Elegir ventanilla» en rojo | No escribió su puesto | Pulsar Puesto y escribirlo |
 | No puede cambiar sede/cola | Tiene un turno en la mano | Finalizar, reencolar o marcar no presentado |
 | Firestore rechazó la operación | Reglas desactualizadas o perfil sin rol | Avisar a TI: hay que correr el despliegue manual de reglas |

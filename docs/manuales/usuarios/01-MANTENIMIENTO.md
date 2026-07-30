@@ -47,6 +47,8 @@ _(Pendiente de captura en UAT del módulo.)_
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
 | Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
+| Al guardar agente: «requieren al menos una sede» | Rol AGENTE/SUPERVISOR/SEDE ADMIN sin sede marcada | Marcar ≥ 1 sede en el formulario y guardar |
+| El agente ve selector de sede vacío en Ventanilla | Perfil sin `sedeIds` | Editar el usuario, asignar sede(s), pedir que cierre sesión y vuelva a entrar |
 
 ## 7. Dependencias
 

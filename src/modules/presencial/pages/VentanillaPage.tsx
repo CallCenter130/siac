@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth, useUiCopy } from '@/core'
+import { useAuth, useUiCopy, filtrarSedesPorAlcance, mensajeSinSedesAlcance } from '@/core'
 import type { Turno } from '@/types/turnos'
 import { FormularioAtusSiac } from '@/modules/atus'
 import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignment'
@@ -295,9 +295,17 @@ export function VentanillaPage() {
   const turnoOperable = turnoLlamado || turnoAtendiendo
   const botonBase = 'w-full rounded px-4 py-2 text-sm font-semibold transition disabled:opacity-40'
 
-  const sedesVisibles = auth.hasRole('ROOT', 'ADMIN')
-    ? sedes
-    : sedes.filter((s) => auth.profile?.sedeIds?.includes(s.sedeId))
+  const sedesVisibles = filtrarSedesPorAlcance(
+    sedes,
+    auth.profile?.roles,
+    auth.profile?.sedeIds
+  )
+  const avisoSinSede = mensajeSinSedesAlcance(
+    auth.profile?.roles,
+    auth.profile?.sedeIds,
+    sedes.length,
+    sedesVisibles.length
+  )
 
   function abrirReencolar() {
     const sugerida = turno?.colaDestinoId || ''
@@ -448,7 +456,8 @@ export function VentanillaPage() {
 
         {!puedeOperar ? (
           <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            Selecciona sede, dirección y cola (o mixto) para comenzar a atender.
+            {avisoSinSede ||
+              'Selecciona sede, dirección y cola (o mixto) para comenzar a atender.'}
           </p>
         ) : (
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-[repeat(16,minmax(0,1fr))]">
