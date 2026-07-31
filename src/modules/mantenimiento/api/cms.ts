@@ -24,6 +24,7 @@ import {
   invalidateIdentityCache,
   invalidateUiCopyCache,
   mergeIdentityWithDefaults,
+  downloadIdentityJson,
 } from '@/core'
 
 function db(): Firestore {
@@ -104,6 +105,12 @@ export async function publishIdentity(input: Partial<IdentityDoc>, publishedBy: 
 
   invalidateIdentityCache()
   audit(publishedBy, 'publicar', 'identity', `v${nextVersion}`)
+  // F0.12: entrega el espejo para Hosting (Actions sync o commit en public/identity.json).
+  try {
+    downloadIdentityJson(payload)
+  } catch {
+    // descarga opcional — no bloquea la publicación en Firestore
+  }
   return payload
 }
 

@@ -53,8 +53,45 @@ export function extraerVideoId(entrada: string): string {
 }
 
 /**
+ * Une el video principal y los IDs adicionales, sin duplicados y en orden.
+ * Acepta ID suelto o URL pegada.
+ */
+export function listaVideosTv(principal: string | undefined, extras: string[] | undefined): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const bruto of [principal || '', ...(extras || [])]) {
+    const id = extraerVideoId(bruto) || (/^[A-Za-z0-9_-]{11}$/.test(bruto.trim()) ? bruto.trim() : '')
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+  }
+  return out
+}
+
+/**
+ * Lista completa para TV / editor.
+ * - Modelo nuevo: `tvYoutubeIds` ya trae todos los IDs.
+ * - Legado: `tvYoutubeId` + extras (extras sin el principal).
+ */
+export function listaVideosTvDesdeMedios(medios: {
+  tvYoutubeId?: string
+  tvYoutubeIds?: string[]
+} | null | undefined): string[] {
+  if (!medios) return []
+  const stored = Array.isArray(medios.tvYoutubeIds) ? medios.tvYoutubeIds : []
+  const fromList = listaVideosTv('', stored)
+  const principalRaw = (medios.tvYoutubeId || '').trim()
+  if (!principalRaw) return fromList
+  const principal = extraerVideoId(principalRaw) || (/^[A-Za-z0-9_-]{11}$/.test(principalRaw) ? principalRaw : '')
+  if (!principal) return fromList
+  if (fromList[0] === principal || fromList.includes(principal)) return fromList.length ? fromList : [principal]
+  return listaVideosTv(principal, stored)
+}
+
+/**
  * Devuelve el playlistId a partir de una URL o del ID suelto.
  * Las listas temporales (`TLPQ…`) devuelven cadena vacía: no sirven en un embed.
+ * @deprecated La TV usa lista local `tvYoutubeIds`; se mantiene por compatibilidad.
  */
 export function extraerPlaylistId(entrada: string): string {
   const v = entrada.trim()

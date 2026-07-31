@@ -132,7 +132,7 @@ Holgura amplia bajo Spark. El riesgo solo vuelve si alguien reintroduce poll de 
 
 - [ ] Colección/doc `colaState` actualizado en **toda** transición de turno
 - [ ] TV: un solo `onSnapshot(colaState/…)` — prohibido `getDocs` en interval
-- [ ] Identidad: cache + opcional `identity.json` en Hosting
+- [x] Identidad: cache + opcional `identity.json` en Hosting
 - [ ] Catálogo: cache + `meta/catalogVersion`
 - [ ] Rules: TV autenticada como device token de solo lectura a su `colaState`
 - [ ] Dashboard admin de cuota (Firebase console) en primera semana piloto

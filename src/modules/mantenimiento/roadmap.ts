@@ -25,7 +25,7 @@ export interface RoadmapFase {
   tareas: RoadmapTarea[]
 }
 
-export const ROADMAP_ACTUALIZADO = '2026-07-27'
+export const ROADMAP_ACTUALIZADO = '2026-07-31'
 
 export const ROADMAP: RoadmapFase[] = [
   {
@@ -63,9 +63,9 @@ export const ROADMAP: RoadmapFase[] = [
       {
         id: 'F0.12',
         tarea: '`identity.json` estático opcional al publicar (0 lecturas Firestore)',
-        estado: 'pendiente',
+        estado: 'hecho',
         detalle:
-          'Optimización de costo, no bloquea nada · decisión 2026-07-27: se hace DESPUÉS de F0.5F/F0.6F, con tráfico real de piloto para medir si hace falta',
+          'Prod: `/identity.json` + soft-refresh · fallback `identity/current` · export en Deploy Hosting + Action Sync · descarga al publicar',
       },
       {
         id: 'F0.13',
@@ -106,19 +106,72 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Ventanilla / colaborador',
         estado: 'hecho',
         detalle:
-          'Sede → Dirección → cola o **mixto** · "Llamar siguiente" bloqueado hasta cerrar el turno · Reencolar con **cola destino** (mismo código, ATUS→servicio) · rellamar/iniciar/finalizar/no presentado · puesto automático · textos `ventanilla.*`. Pendiente: pausas tipificadas y formulario',
+          'Sede → Dirección → cola o mixto (dirección) · turno en mano bloquea llamar · reencolar · ATUS embebido · Supervisión asigna puesto. Pendiente de producto (doc 23 §6): alcance cola/unidad/integral sede + pausas tipificadas',
       },
       {
         id: 'F05.5',
-        tarea: '`BrandedYouTubePlayer` + layout TV',
-        estado: 'en-progreso',
+        tarea: 'TV de sala + player con marca',
+        estado: 'hecho',
         detalle:
-          'Pantalla de sala por **zona**: llamando ahora (placa blanca), anunciados/espera/atendidos, fecha/hora, player YT con **crop Academy** (tapa chrome), locución + audio de video **separados**, voz/ding/velocidad en Identidad→Medios · falta rieles de marca y lista de videos',
+          'Zona · locución FIFO · ducking · playlist · rieles marca (logo/acrónimo/sede + mensaje) · fade al cambiar video',
       },
-      { id: 'F05.6', tarea: 'Device binding por URL', estado: 'pendiente' },
-      { id: 'F05.7', tarea: 'Prueba de cuota de lecturas Firestore', estado: 'pendiente' },
-      { id: 'F05.8', tarea: 'Fin de día → archivo Sheet/Drive', estado: 'pendiente' },
-      { id: 'F05.9', tarea: 'Manuales STT_KIOSCO / STT_TV / STT_VENTANILLA', estado: 'pendiente' },
+      {
+        id: 'F05.6',
+        tarea: 'ATUS nativo en SIAC',
+        estado: 'hecho',
+        detalle: 'Formulario en Ventanilla · ciudadanos/gestiones · botonera emite turno · listas ATUS',
+      },
+      {
+        id: 'F05.7',
+        tarea: 'Fila virtual móvil `/consulta`',
+        estado: 'hecho',
+        detalle: 'QR → turnosPublicos + colaState · sin PII · listeners se cierran al terminar',
+      },
+      {
+        id: 'F05.8',
+        tarea: 'Supervisión (dashboard + agentes)',
+        estado: 'hecho',
+        detalle: 'metricsDaily · presencia · asignación remota de ventanilla',
+      },
+      {
+        id: 'F05.9',
+        tarea: 'Locución TV: cola de anuncios y balance de audio',
+        estado: 'hecho',
+      },
+      {
+        id: 'F05.10',
+        tarea: 'Device binding por URL (`?d=` + DEVICE_GATE)',
+        estado: 'hecho',
+        detalle:
+          'Gate opcional · bind con ?d= aunque gate off · código recordado en localStorage · Copiar link en Dispositivos',
+      },
+      {
+        id: 'F05.11',
+        tarea: 'Prueba de cuota de lecturas Firestore (piloto)',
+        estado: 'hecho',
+        detalle:
+          'Checklist en Config + infra/billing §7 · se mide en Firebase Console Usage (no es pantalla SIAC)',
+      },
+      {
+        id: 'F05.12',
+        tarea: 'Fin de día → archivo Sheet/Drive',
+        estado: 'hecho',
+        detalle:
+          'GAS FinDeDia.js → SIAC_HIST_TURNOS + CSV · menú SIAC · trigger 23:20 · purga FS opcional FIN_DIA_PURGE_FS=S',
+      },
+      {
+        id: 'F05.13',
+        tarea: 'Manuales STT (Kiosco / TV / Ventanilla) con capturas',
+        estado: 'pendiente',
+        detalle: 'Diferido al final (cambios de producto). Borradores vigentes; faltan URLs UAT',
+      },
+      {
+        id: 'F05.14',
+        tarea: 'Alcance de agente: cola / unidad / integral sede (doc 23 §6)',
+        estado: 'hecho',
+        detalle:
+          'Usuarios: modo Integral/Dirección/Cola · Ventanilla filtra dirs/colas + mixto sede. Mismo VENTANILLA (2026-07-31)',
+      },
     ],
   },
   {
@@ -129,11 +182,31 @@ export const ROADMAP: RoadmapFase[] = [
       { id: 'F06.1', tarea: 'Spec de compra + POC impresora ESC/POS 80mm', estado: 'pendiente' },
       { id: 'F06.2', tarea: 'Integración QZ Tray / bridge + plantilla ticket', estado: 'pendiente' },
       { id: 'F06.3', tarea: 'Fallback pantalla + email/SMS si falla térmica', estado: 'pendiente' },
-      { id: 'F06.4', tarea: 'POC lector DUI PDF417 HID → input kiosco', estado: 'pendiente' },
-      { id: 'F06.5', tarea: 'Parse/normalización DUI + anti doble-ticket', estado: 'pendiente' },
-      { id: 'F06.6', tarea: 'Digitación manual siempre disponible', estado: 'pendiente' },
+      {
+        id: 'F06.4',
+        tarea: 'POC lector DUI PDF417 HID → input kiosco',
+        estado: 'hecho',
+        detalle: 'Kiosco: input HID + parse PDF417 (código; UAT con DUI físico = F06.9)',
+      },
+      {
+        id: 'F06.5',
+        tarea: 'Parse/normalización DUI + anti doble-ticket',
+        estado: 'hecho',
+        detalle: 'duiPdf417 + debounce en KioscoPage',
+      },
+      {
+        id: 'F06.6',
+        tarea: 'Digitación manual siempre disponible',
+        estado: 'hecho',
+        detalle: 'TecladoNumerico + digitación en kiosco',
+      },
       { id: 'F06.7', tarea: 'Registro dispositivos LECTOR_DUI/IMPRESORA en Mantenimiento', estado: 'pendiente' },
-      { id: 'F06.8', tarea: 'Manual HARDWARE.md', estado: 'pendiente' },
+      {
+        id: 'F06.8',
+        tarea: 'Manual HARDWARE.md',
+        estado: 'pendiente',
+        detalle: 'Diferido al final (manuales)',
+      },
       { id: 'F06.9', tarea: 'UAT con DUI físicos antes de compra masiva', estado: 'pendiente' },
     ],
   },
@@ -142,12 +215,35 @@ export const ROADMAP: RoadmapFase[] = [
     nombre: 'Fase 1 — Caso único + informes STT',
     resumen: 'Entidad casos, timeline ciudadano, histórico, reportes jsPDF.',
     tareas: [
-      { id: 'F1.1', tarea: 'Entidad `casos`', estado: 'pendiente' },
-      { id: 'F1.2', tarea: 'Catálogo de servicios unificado (Sheet)', estado: 'pendiente' },
-      { id: 'F1.3', tarea: 'Timeline ciudadano / bridge ATUS', estado: 'pendiente' },
+      {
+        id: 'F1.1',
+        tarea: 'Entidad `casos`',
+        estado: 'hecho',
+        detalle:
+          'tipos + API · crearTurno abre caso STT · gestiones vinculan/abren ATUS · rules casos (2026-07-31)',
+      },
+      {
+        id: 'F1.2',
+        tarea: 'Catálogo de servicios unificado (Sheet)',
+        estado: 'hecho',
+        detalle:
+          'servicios.tramiteCod ↔ LIST_TRAM · GAS publicarServicios · Mant. puente · ATUS preselecciona trámite (2026-07-31)',
+      },
+      {
+        id: 'F1.3',
+        tarea: 'Timeline ciudadano / bridge ATUS',
+        estado: 'hecho',
+        detalle:
+          'fetchTimelineCiudadano (turnos+gestiones+casos) · pestaña Historial en ATUS · índices FS (2026-07-31)',
+      },
       { id: 'F1.4', tarea: 'Histórico persistente', estado: 'pendiente' },
       { id: 'F1.5', tarea: 'jsPDF: reimpresión ticket, cierre diario, productividad', estado: 'pendiente' },
-      { id: 'F1.6', tarea: 'Manual ATUS (si aplica)', estado: 'pendiente' },
+      {
+        id: 'F1.6',
+        tarea: 'Manual ATUS (si aplica)',
+        estado: 'pendiente',
+        detalle: 'Diferido al final (manuales)',
+      },
     ],
   },
   {
@@ -157,7 +253,12 @@ export const ROADMAP: RoadmapFase[] = [
     tareas: [
       { id: 'F2.1', tarea: 'Port/bridge CRM + RBAC', estado: 'pendiente' },
       { id: 'F2.2', tarea: 'Gestiones Firestore + archivo', estado: 'pendiente' },
-      { id: 'F2.3', tarea: 'Bridges Gmail/DMS', estado: 'pendiente' },
+      {
+        id: 'F2.3',
+        tarea: 'Bridges Gmail/DMS',
+        estado: 'pendiente',
+        detalle: 'Incluye correo de alta de usuario (opcional); no bloquea F0',
+      },
       { id: 'F2.4', tarea: 'SLA', estado: 'pendiente' },
       { id: 'F2.5', tarea: 'jsPDF productividad agente / ficha gestión', estado: 'pendiente' },
       { id: 'F2.6', tarea: 'Manual CallCenter', estado: 'pendiente' },

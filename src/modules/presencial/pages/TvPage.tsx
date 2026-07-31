@@ -13,6 +13,7 @@ import {
   type AnuncioLocucion,
 } from '../hooks/useLocucion'
 import { TvBrandedPlayer } from '../components/TvBrandedPlayer'
+import { listaVideosTvDesdeMedios } from '@/modules/mantenimiento/lib/youtube'
 
 /** Cuántos turnos caben en cada lista sin encoger la tipografía de sala. */
 const MAX_ANUNCIADOS = 4
@@ -111,6 +112,8 @@ export function TvPage() {
   const [videoVolumenGuardado, setVideoVolumenGuardado] = useSeleccionRecordada('tv.video.volumen', '')
   const videoVolumen = videoVolumenGuardado ? Number(videoVolumenGuardado) : 0.4
   const videoConAudio = videoSilencio !== '1'
+  const [ccGuardado, setCcGuardado] = useSeleccionRecordada('tv.video.cc', '0')
+  const subtitulos = ccGuardado === '1'
 
   const locCfg = identity.medios?.locucion
   /** Calibración del atenuado: Mantenimiento → Identidad → Medios (doc 02 · Locución). */
@@ -164,9 +167,8 @@ export function TvPage() {
     : videoVolumen
 
   const sedeNombre = sedes.find((s) => s.sedeId === sedeId)?.nombre || ''
-  const youtubeId = identity.medios?.tvYoutubeId?.trim()
-  const youtubePlaylistId = identity.medios?.tvYoutubePlaylistId?.trim()
-  const hasTvMedia = Boolean(youtubeId || youtubePlaylistId)
+  const youtubeIds = listaVideosTvDesdeMedios(identity.medios)
+  const hasTvMedia = youtubeIds.length > 0
   const ministerio = t('app.ministerio', 'Ministerio de Trabajo y Previsión Social')
   const etiquetaPantalla =
     device?.etiqueta ||
@@ -265,6 +267,19 @@ export function TvPage() {
                   disabled={!videoConAudio}
                   aria-label="Volumen video"
                 />
+                <button
+                  type="button"
+                  className={`rounded border px-1.5 py-0.5 hover:bg-white/10 ${
+                    subtitulos
+                      ? 'border-mtps-accent bg-mtps-accent/20 text-mtps-accent'
+                      : 'border-white/25'
+                  }`}
+                  onClick={() => setCcGuardado(subtitulos ? '0' : '1')}
+                  title="Subtítulos cerrados del video (CC)"
+                  aria-pressed={subtitulos}
+                >
+                  CC {subtitulos ? 'On' : 'Off'}
+                </button>
               </div>
             </div>
           </div>
@@ -284,52 +299,64 @@ export function TvPage() {
           <main className="flex flex-1 items-center justify-center p-8">
             <div className="w-full max-w-2xl rounded-lg border border-white/20 bg-white/5 p-6">
               <h1 className="font-display text-2xl font-bold">Configura esta pantalla</h1>
-              <p className="mt-1 text-sm text-white/70">
-                Una TV se ubica por <strong>sede y zona física</strong> (edificio + nivel) y anuncia
-                todas las colas que se atienden ahí. Queda recordada en este equipo; también puedes
-                fijarla por URL con <code>?sede=&amp;zona=</code>.
-              </p>
-              <div className="mt-4 flex flex-wrap items-end gap-4">
-                <label className="text-sm">
-                  <span className="mb-1 block text-xs font-medium text-white/70">Sede</span>
-                  <select
-                    className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
-                    value={sedeManual}
-                    onChange={(e) => {
-                      setSedeManual(e.target.value)
-                      setZonaManual('')
-                    }}
-                  >
-                    <option value="" className="text-slate-900">
-                      Selecciona una sede
-                    </option>
-                    {sedes.map((s) => (
-                      <option key={s.sedeId} value={s.sedeId} className="text-slate-900">
-                        {s.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              {device ? (
+                <p className="mt-2 text-sm text-amber-200">
+                  Dispositivo <code className="text-white">{device.deviceCode}</code> vinculado, pero no
+                  hay zona coincidente (edificio/nivel). Revisá Mantenimiento → Dispositivos y que las
+                  colas de la sede usen la misma zona.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm text-white/70">
+                    Una TV se ubica por <strong>sede y zona física</strong> (edificio + nivel) y anuncia
+                    todas las colas que se atienden ahí. Preferible: link con <code>?d=CODIGO</code> desde
+                    Dispositivos. También puedes fijarla aquí o con <code>?sede=&amp;zona=</code>.
+                  </p>
+                  <div className="mt-4 flex flex-wrap items-end gap-4">
+                    <label className="text-sm">
+                      <span className="mb-1 block text-xs font-medium text-white/70">Sede</span>
+                      <select
+                        className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
+                        value={sedeManual}
+                        onChange={(e) => {
+                          setSedeManual(e.target.value)
+                          setZonaManual('')
+                        }}
+                      >
+                        <option value="" className="text-slate-900">
+                          Selecciona una sede
+                        </option>
+                        {sedes.map((s) => (
+                          <option key={s.sedeId} value={s.sedeId} className="text-slate-900">
+                            {s.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                <label className="text-sm">
-                  <span className="mb-1 block text-xs font-medium text-white/70">Zona (edificio · nivel)</span>
-                  <select
-                    className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
-                    value={zonaManual}
-                    onChange={(e) => setZonaManual(e.target.value)}
-                    disabled={!sedeId}
-                  >
-                    <option value="" className="text-slate-900">
-                      {zonas.length ? 'Selecciona una zona' : 'La sede no tiene colas activas'}
-                    </option>
-                    {zonas.map((z) => (
-                      <option key={z.clave} value={z.clave} className="text-slate-900">
-                        {z.label} ({z.colaIds.length} cola{z.colaIds.length === 1 ? '' : 's'})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+                    <label className="text-sm">
+                      <span className="mb-1 block text-xs font-medium text-white/70">
+                        Zona (edificio · nivel)
+                      </span>
+                      <select
+                        className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
+                        value={zonaManual}
+                        onChange={(e) => setZonaManual(e.target.value)}
+                        disabled={!sedeId}
+                      >
+                        <option value="" className="text-slate-900">
+                          {zonas.length ? 'Selecciona una zona' : 'La sede no tiene colas activas'}
+                        </option>
+                        {zonas.map((z) => (
+                          <option key={z.clave} value={z.clave} className="text-slate-900">
+                            {z.label} ({z.colaIds.length} cola{z.colaIds.length === 1 ? '' : 's'})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </>
+              )}
             </div>
           </main>
         ) : (
@@ -367,19 +394,23 @@ export function TvPage() {
               <section className="overflow-hidden rounded-xl border border-white/20 bg-black/30 lg:col-span-2">
                 {hasTvMedia ? (
                   <TvBrandedPlayer
-                    videoId={youtubeId}
-                    playlistId={youtubePlaylistId}
+                    videoIds={youtubeIds}
                     volumen={videoVolumenEfectivo}
                     silenciado={!videoConAudio}
+                    subtitulos={subtitulos}
                     cropTopPx={identity.medios?.cropTopPx ?? 55}
                     cropBottomPx={identity.medios?.cropBottomPx ?? 58}
+                    bottomMessage={
+                      identity.medios?.tvMensajeRail?.trim() ||
+                      t('tv.mensajeRail', 'Ministerio de Trabajo y Previsión Social')
+                    }
                     className="h-full min-h-[18rem]"
                   />
                 ) : (
                   <div className="flex h-full min-h-[18rem] flex-col items-center justify-center p-8 text-center">
                     <p className="text-lg text-white/50">Espacio para contenido institucional</p>
                     <p className="mt-1 text-sm text-white/35">
-                      Configúralo en Mantenimiento → Identidad → Medios (video o playlist de YouTube).
+                      Configúralo en Mantenimiento → Identidad → Medios (lista local de videoIds).
                     </p>
                   </div>
                 )}

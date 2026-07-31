@@ -8,6 +8,15 @@ function stripDiacritics(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '')
 }
 
+/** Comparar nombres de dirección entre árbol legacy y LIST_DIREC (sin acentos/mayúsculas). */
+export function normalizarNombreUnidad(nombre: string): string {
+  return stripDiacritics(nombre)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
 /** Letras/números mayúsculas, sin espacios; vacío → 'X' */
 export function slugCode(nombre: string, maxLen = 10): string {
   const s = stripDiacritics(nombre)

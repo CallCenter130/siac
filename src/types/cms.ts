@@ -99,15 +99,24 @@ export interface IdentityLocucion {
 }
 
 export interface IdentityMedios {
-  /** Video inicial / único. Obligatorio si no hay playlist; con playlist es el primer video opcional. */
+  /**
+   * Espejo del primer ID de `tvYoutubeIds` (compatibilidad / lectura rápida).
+   * La fuente de verdad de la cola de videos es `tvYoutubeIds`.
+   */
   tvYoutubeId?: string
   /**
-   * Lista de reproducción YouTube (`PLxxxx…`).
-   * Si está definida, la TV reproduce la playlist en loop (varios videos).
-   * @see docs/08 · playlist opcional
+   * Lista local completa de videoIds YouTube (1 = único video; N = secuencia en loop).
+   * Se reproduce vía parámetro `playlist=` (sin lista PL ni franja de miniaturas).
+   */
+  tvYoutubeIds?: string[]
+  /**
+   * @deprecated Preferir `tvYoutubeIds`. Se ignora en el player.
+   * Lista PL de YouTube (mostraba la franja de miniaturas).
    */
   tvYoutubePlaylistId?: string
   tvYoutubePrivacy?: string
+  /** Mensaje del riel inferior del player (doc 11). */
+  tvMensajeRail?: string
   /** Locución de la TV (voz + ding). Editable en Identidad → Medios. */
   locucion?: IdentityLocucion
   /** Recorte del chrome de YouTube (px), patrón Academy / doc 11. */

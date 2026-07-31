@@ -1,0 +1,5 @@
+servicioId,unidadId,nombre,descripcion,tramiteCod,activo,orden
+SRV-CSSO-DOCS,DEP-DSHO,Recepción de documentos para conformación CSSO,Piloto F0.5b,CSSO_DOCS,S,1
+SRV-CSSO-CONST,DEP-DSHO,Constancia de capacitación CSSO,Piloto,CSSO_CONST,S,2
+SRV-DGPS-ORI,DIR-DGPS,Orientación general Previsión Social,Servicio directo de dirección,DGPS_ORI,S,3
+SRV-REG-USUARIO,JEF-ATU,Registro de Usuario,Alta en ATUS — Atención al Usuario,REG_USUARIO,S,4

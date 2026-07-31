@@ -113,6 +113,9 @@ export interface Turno {
   /** Código del kiosco que lo emitió, si vino de un dispositivo registrado. */
   origenDeviceCode?: string
   notas?: string
+
+  /** Expediente omnicanal (F1.1). Un turno STT abre `casos/{STT_turnoId}`. */
+  casoId?: string
 }
 
 export type TurnoEventoTipo =

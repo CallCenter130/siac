@@ -9,36 +9,92 @@ type GateState =
   | { status: 'loading' }
   | { status: 'denied'; reason: string }
 
+function storageKey(tipo: DeviceTipo): string {
+  return `siac.device.bind.${tipo}`
+}
+
+function leerCodigoRecordado(tipo: DeviceTipo): string {
+  try {
+    return (window.localStorage.getItem(storageKey(tipo)) || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+function recordarCodigo(tipo: DeviceTipo, code: string) {
+  try {
+    if (code) window.localStorage.setItem(storageKey(tipo), code)
+    else window.localStorage.removeItem(storageKey(tipo))
+  } catch {
+    // kiosco/TV a veces bloquean storage
+  }
+}
+
 /**
- * TV/Kiosco: con DEVICE_GATE_ENABLED=false siempre open (libre hasta preprod).
- * Con true: exige ?d= código de device activo y tipo correcto.
+ * TV/Kiosco — vinculación por `?d=CODIGO` (F05.10).
+ *
+ * - Gate **on** (`VITE_DEVICE_GATE_ENABLED=S`): exige dispositivo activo del tipo correcto.
+ * - Gate **off**: permite selector libre; si hay `?d=` (o código recordado), vincula igual
+ *   para probar binding sin activar el gate global.
+ * - Tras un bind válido, el código queda en localStorage; al reabrir `/tv` o `/kiosco`
+ *   sin `?d=` se reutiliza (y se puede poner `?unbind=1` para olvidarlo).
  */
 export function useDeviceGate(expectedTipo: DeviceTipo): GateState {
-  const [params] = useSearchParams()
-  const code = (params.get('d') || '').trim()
-  const [state, setState] = useState<GateState>(
-    DEVICE_GATE_ENABLED ? { status: 'loading' } : { status: 'open', device: null }
-  )
+  const [params, setParams] = useSearchParams()
+  const codeParam = (params.get('d') || '').trim()
+  const unbind = params.get('unbind') === '1'
+  const [state, setState] = useState<GateState>({ status: 'loading' })
 
   useEffect(() => {
-    if (!DEVICE_GATE_ENABLED) {
-      setState({ status: 'open', device: null })
+    if (unbind) {
+      recordarCodigo(expectedTipo, '')
+      const next = new URLSearchParams(params)
+      next.delete('unbind')
+      next.delete('d')
+      setParams(next, { replace: true })
+      if (!DEVICE_GATE_ENABLED) {
+        setState({ status: 'open', device: null })
+      } else {
+        setState({
+          status: 'denied',
+          reason: 'Dispositivo desvinculado. Abrí el link con ?d=CODIGO desde Mantenimiento → Dispositivos.',
+        })
+      }
       return
     }
+
+    const remembered = leerCodigoRecordado(expectedTipo)
+    const code = codeParam || remembered
+
     if (!code) {
-      setState({
-        status: 'denied',
-        reason: 'Falta código de dispositivo (?d=). Registra el equipo en Mantenimiento → Dispositivos.',
-      })
+      if (DEVICE_GATE_ENABLED) {
+        setState({
+          status: 'denied',
+          reason:
+            'Falta código de dispositivo (?d=). Registra el equipo en Mantenimiento → Dispositivos y abrí el link «Copiar link».',
+        })
+      } else {
+        setState({ status: 'open', device: null })
+      }
       return
     }
+
     let cancelled = false
     setState({ status: 'loading' })
     fetchDeviceByCode(code)
       .then((device) => {
         if (cancelled) return
         if (!device || !device.activo) {
-          setState({ status: 'denied', reason: `Dispositivo "${code}" no encontrado o inactivo.` })
+          if (DEVICE_GATE_ENABLED || codeParam) {
+            setState({
+              status: 'denied',
+              reason: `Dispositivo "${code}" no encontrado o inactivo.`,
+            })
+          } else {
+            // Código recordado obsoleto con gate off → liberar selector manual
+            recordarCodigo(expectedTipo, '')
+            setState({ status: 'open', device: null })
+          }
           return
         }
         if (device.tipo !== expectedTipo) {
@@ -48,20 +104,32 @@ export function useDeviceGate(expectedTipo: DeviceTipo): GateState {
           })
           return
         }
+        recordarCodigo(expectedTipo, device.deviceCode)
+        // Si entró por memoria, deja ?d= en la URL para bookmarks / soporte.
+        if (!codeParam && device.deviceCode) {
+          const next = new URLSearchParams(params)
+          next.set('d', device.deviceCode)
+          setParams(next, { replace: true })
+        }
         setState({ status: 'open', device })
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (cancelled) return
+        if (DEVICE_GATE_ENABLED || codeParam) {
           setState({
             status: 'denied',
             reason: err instanceof Error ? err.message : 'Error validando dispositivo',
           })
+        } else {
+          setState({ status: 'open', device: null })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [code, expectedTipo])
+    // params object identity cambia; usamos valores escalares
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setParams estable; params solo para unbind/d
+  }, [codeParam, expectedTipo, unbind, setParams])
 
   return state
 }

@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   assignableRoles,
   canManageUserProfile,
+  etiquetaAlcanceAgente,
   isReservedRole,
+  modoAlcanceAgente,
   roleLabel,
   rolesRequierenSede,
+  type AlcanceAgenteModo,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
-import type { Sede, SiacDirectoryUser } from '@/types/siac'
+import type { Cola, OrgUnidad, Sede, SiacDirectoryUser } from '@/types/siac'
+import { fetchColasBySede, fetchOrgUnidades } from '../api/catalog'
 import {
   deleteUserInvite,
   deleteUserProfile,
@@ -53,7 +57,60 @@ export function UsuariosPanel({
   const [email, setEmail] = useState('')
   const [roles, setRoles] = useState<string[]>(['VENTANILLA'])
   const [sedeIds, setSedeIds] = useState<string[]>([])
+  /** F05.14: integral (vacío) | por dirección | por cola — mismo rol VENTANILLA. */
+  const [alcanceModo, setAlcanceModo] = useState<AlcanceAgenteModo>('INTEGRAL')
+  const [unidadIds, setUnidadIds] = useState<string[]>([])
+  const [colaIds, setColaIds] = useState<string[]>([])
+  const [direccionesOrg, setDireccionesOrg] = useState<OrgUnidad[]>([])
+  const [colasCatalogo, setColasCatalogo] = useState<Cola[]>([])
   const [target, setTarget] = useState<EditTarget | null>(null)
+
+  const muestraAlcance = rolesRequierenSede(roles)
+
+  useEffect(() => {
+    let cancel = false
+    void fetchOrgUnidades()
+      .then((org) => {
+        if (cancel) return
+        setDireccionesOrg(
+          org
+            .filter((u) => u.activo !== false && u.tipo === 'DIRECCION')
+            .sort((a, b) => a.nombre.localeCompare(b.nombre))
+        )
+      })
+      .catch(() => {
+        if (!cancel) setDireccionesOrg([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!sedeIds.length) {
+      setColasCatalogo([])
+      return
+    }
+    let cancel = false
+    void Promise.all(sedeIds.map((id) => fetchColasBySede(id)))
+      .then((lists) => {
+        if (cancel) return
+        const flat = lists
+          .flat()
+          .filter((c) => c.activo !== false)
+          .sort(
+            (a, b) =>
+              a.sedeId.localeCompare(b.sedeId) || a.nombre.localeCompare(b.nombre)
+          )
+        setColasCatalogo(flat)
+      })
+      .catch(() => {
+        if (!cancel) setColasCatalogo([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [sedeIds])
 
   const visibleUsers = useMemo(
     () => users.filter((u) => canManageUserProfile(actorIsRoot, u.roles)),
@@ -137,11 +194,38 @@ export function UsuariosPanel({
     )
   }
 
+  function toggleUnidad(unidadId: string) {
+    setUnidadIds((prev) =>
+      prev.includes(unidadId) ? prev.filter((id) => id !== unidadId) : [...prev, unidadId]
+    )
+  }
+
+  function toggleCola(colaId: string) {
+    setColaIds((prev) =>
+      prev.includes(colaId) ? prev.filter((id) => id !== colaId) : [...prev, colaId]
+    )
+  }
+
+  function cambiarAlcanceModo(modo: AlcanceAgenteModo) {
+    setAlcanceModo(modo)
+    if (modo === 'INTEGRAL') {
+      setUnidadIds([])
+      setColaIds([])
+    } else if (modo === 'UNIDAD') {
+      setColaIds([])
+    } else {
+      setUnidadIds([])
+    }
+  }
+
   function resetForm() {
     setTarget(null)
     setEmail('')
     setRoles(['VENTANILLA'])
     setSedeIds([])
+    setAlcanceModo('INTEGRAL')
+    setUnidadIds([])
+    setColaIds([])
   }
 
   function startCreate() {
@@ -149,6 +233,9 @@ export function UsuariosPanel({
     setEmail('')
     setRoles(['VENTANILLA'])
     setSedeIds([])
+    setAlcanceModo('INTEGRAL')
+    setUnidadIds([])
+    setColaIds([])
     setMsg(null)
     requestAnimationFrame(() =>
       document.getElementById('usuario-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -164,6 +251,11 @@ export function UsuariosPanel({
     setEmail(u.email)
     setRoles([...u.roles])
     setSedeIds([...(u.sedeIds || [])])
+    const uIds = [...(u.unidadIds || [])]
+    const cIds = [...(u.colaIds || [])]
+    setAlcanceModo(modoAlcanceAgente(uIds, cIds))
+    setUnidadIds(uIds)
+    setColaIds(cIds)
     setMsg(null)
     requestAnimationFrame(() =>
       document.getElementById('usuario-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -196,6 +288,22 @@ export function UsuariosPanel({
           'AGENTE SIAC, SUPERVISOR SIAC y SEDE ADMINISTRADOR requieren al menos una sede asignada.'
         )
       }
+      let nextUnidadIds: string[] = []
+      let nextColaIds: string[] = []
+      if (muestraAlcance) {
+        if (alcanceModo === 'UNIDAD') {
+          if (!unidadIds.length) {
+            throw new Error('Alcance por dirección: seleccioná al menos una dirección.')
+          }
+          nextUnidadIds = [...unidadIds]
+        } else if (alcanceModo === 'COLA') {
+          if (!colaIds.length) {
+            throw new Error('Alcance por cola: seleccioná al menos una cola.')
+          }
+          nextColaIds = [...colaIds]
+        }
+        // INTEGRAL: ambos vacíos = todas las colas de las sedes asignadas (doc 23 §6).
+      }
       if (target.mode === 'edit-linked') {
         const prev = users.find((u) => u.kind === 'linked' && u.uid === target.uid)
         if (!prev || prev.kind !== 'linked') throw new Error('Usuario no encontrado')
@@ -205,8 +313,8 @@ export function UsuariosPanel({
             email: normalized,
             roles,
             sedeIds,
-            unidadIds: prev.unidadIds || [],
-            colaIds: prev.colaIds || [],
+            unidadIds: nextUnidadIds,
+            colaIds: nextColaIds,
             activo: prev.activo !== false,
           },
           currentEmail
@@ -224,8 +332,8 @@ export function UsuariosPanel({
             email: normalized,
             roles,
             sedeIds,
-            unidadIds: [],
-            colaIds: [],
+            unidadIds: nextUnidadIds,
+            colaIds: nextColaIds,
             activo: true,
           },
           currentEmail
@@ -512,6 +620,110 @@ export function UsuariosPanel({
                   </div>
                 ) : null}
               </fieldset>
+
+              {muestraAlcance ? (
+                <fieldset className="mt-4 border-t border-slate-100 pt-4">
+                  <legend className="siac-field-label">Alcance de atención (doc 23 §6)</legend>
+                  <p className="mb-2 text-xs text-slate-500">
+                    Mismo rol AGENTE/SUPERVISOR: limita qué colas ve en Ventanilla. Integral = todas
+                    las de las sedes asignadas (sin hardcode).
+                  </p>
+                  <div className="flex flex-wrap gap-3 text-xs font-semibold text-slate-700">
+                    {(
+                      [
+                        ['INTEGRAL', 'Integral de sede'],
+                        ['UNIDAD', 'Por dirección'],
+                        ['COLA', 'Por cola'],
+                      ] as const
+                    ).map(([modo, label]) => (
+                      <label key={modo} className="inline-flex cursor-pointer items-center gap-1.5">
+                        <input
+                          type="radio"
+                          name="alcance-modo"
+                          className="accent-[rgb(var(--mtps-navy))]"
+                          checked={alcanceModo === modo}
+                          disabled={busy}
+                          onChange={() => cambiarAlcanceModo(modo)}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+
+                  {alcanceModo === 'UNIDAD' ? (
+                    <div className="mt-3 grid max-h-48 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                      {direccionesOrg.map((d) => {
+                        const on = unidadIds.includes(d.unidadId)
+                        return (
+                          <label
+                            key={d.unidadId}
+                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs ${
+                              on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="accent-[rgb(var(--mtps-navy))]"
+                              checked={on}
+                              disabled={busy}
+                              onChange={() => toggleUnidad(d.unidadId)}
+                            />
+                            {d.nombre}
+                          </label>
+                        )
+                      })}
+                      {direccionesOrg.length === 0 ? (
+                        <p className="text-xs text-slate-500">No hay direcciones en el organigrama.</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {alcanceModo === 'COLA' ? (
+                    <div className="mt-3 max-h-52 space-y-1 overflow-y-auto">
+                      {!sedeIds.length ? (
+                        <p className="text-xs text-amber-800">Seleccioná al menos una sede para listar colas.</p>
+                      ) : colasCatalogo.length === 0 ? (
+                        <p className="text-xs text-slate-500">No hay colas activas en las sedes elegidas.</p>
+                      ) : (
+                        colasCatalogo.map((c) => {
+                          const on = colaIds.includes(c.colaId)
+                          const sedeNom = sedes.find((s) => s.sedeId === c.sedeId)?.nombre || c.sedeId
+                          return (
+                            <label
+                              key={c.colaId}
+                              className={`flex cursor-pointer items-start gap-2 rounded-md px-2 py-1 text-xs ${
+                                on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 accent-[rgb(var(--mtps-navy))]"
+                                checked={on}
+                                disabled={busy}
+                                onChange={() => toggleCola(c.colaId)}
+                              />
+                              <span>
+                                {c.nombre}
+                                <span className="font-normal text-slate-400">
+                                  {' '}
+                                  · {c.prefijoTicket} · {sedeNom}
+                                </span>
+                              </span>
+                            </label>
+                          )
+                        })
+                      )}
+                    </div>
+                  ) : null}
+
+                  {alcanceModo === 'INTEGRAL' ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Ventanilla podrá usar «Todas las direcciones (integral)» sobre las sedes
+                      asignadas.
+                    </p>
+                  ) : null}
+                </fieldset>
+              ) : null}
             </div>
           </div>
 
@@ -545,6 +757,7 @@ export function UsuariosPanel({
                 <th className="px-5 py-3">Persona</th>
                 <th className="px-5 py-3">Roles</th>
                 <th className="px-5 py-3">Sedes</th>
+                <th className="px-5 py-3">Alcance</th>
                 <th className="px-5 py-3">Estado</th>
                 {showActions ? <th className="px-5 py-3">Acciones</th> : null}
               </tr>
@@ -586,6 +799,11 @@ export function UsuariosPanel({
                   </td>
                   <td className="max-w-[14rem] px-5 py-3 text-xs leading-relaxed text-slate-600">
                     {sedeNombre(u.sedeIds)}
+                  </td>
+                  <td className="px-5 py-3 text-xs text-slate-600">
+                    {rolesRequierenSede(u.roles)
+                      ? etiquetaAlcanceAgente(modoAlcanceAgente(u.unidadIds, u.colaIds))
+                      : '—'}
                   </td>
                   <td className="px-5 py-3">
                     {u.kind === 'pending' ? (
@@ -636,7 +854,7 @@ export function UsuariosPanel({
               ))}
               {sorted.length === 0 ? (
                 <tr>
-                  <td colSpan={showActions ? 5 : 4} className="px-5 py-10 text-center text-slate-500">
+                  <td colSpan={showActions ? 6 : 5} className="px-5 py-10 text-center text-slate-500">
                     Sin personal. Creá un acceso con correo, rol y sede.
                   </td>
                 </tr>

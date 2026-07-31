@@ -434,14 +434,24 @@ export function KioscoPage() {
           {!sedeId ? (
             <section className="siac-form-panel">
               <h1 className="siac-section-title">Configura este kiosco</h1>
-              <p className="text-sm text-slate-600">
-                Elige la sede cuya oferta de servicios mostrará esta pantalla. Queda recordada en este
-                equipo. Después de elegir sede aparecerá la identificación por documento.
-                {!DEVICE_GATE_ENABLED
-                  ? ' En preproducción se tomará del dispositivo vinculado (?d=) en vez de aquí.'
-                  : ''}
-              </p>
-              <SelectorSedeCola sedeId={sedeManual} onSede={setSedeManual} conCola={false} />
+              {device ? (
+                <p className="text-sm text-amber-900">
+                  El dispositivo <code>{device.deviceCode}</code> no tiene sede asignada. Corregilo en
+                  Mantenimiento → Dispositivos.
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm text-slate-600">
+                    Elige la sede cuya oferta de servicios mostrará esta pantalla, o abrí el link con{' '}
+                    <code>?d=CODIGO</code> desde Mantenimiento → Dispositivos (queda vinculado en este
+                    equipo).
+                    {DEVICE_GATE_ENABLED
+                      ? ' El gate está activo: hace falta el link con ?d=.'
+                      : ''}
+                  </p>
+                  <SelectorSedeCola sedeId={sedeManual} onSede={setSedeManual} conCola={false} />
+                </>
+              )}
             </section>
           ) : comprobante ? (
             <section className="rounded-lg border border-mtps-line bg-mtps-paper p-8 text-center shadow-sm">

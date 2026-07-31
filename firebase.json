@@ -11,6 +11,19 @@
     ],
     "headers": [
       {
+        "source": "/identity.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public,max-age=300,must-revalidate"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json; charset=utf-8"
+          }
+        ]
+      },
+      {
         "source": "/index.html",
         "headers": [
           {

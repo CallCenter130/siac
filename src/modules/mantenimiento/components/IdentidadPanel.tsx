@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { mergeIdentityWithDefaults } from '@/core'
+import { mergeIdentityWithDefaults, downloadIdentityJson } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
 import type {
   IdentityColors,
@@ -18,7 +18,7 @@ import {
   sonarDing,
 } from '@/modules/presencial/hooks/useLocucion'
 import { discardIdentityDraft, publishIdentity, restoreIdentityVersion, saveIdentityDraft } from '../api/cms'
-import { esPlaylistTemporal, extraerPlaylistId, extraerVideoId } from '../lib/youtube'
+import { extraerVideoId, listaVideosTvDesdeMedios } from '../lib/youtube'
 
 export type IdentidadSection = 'marca' | 'medios'
 
@@ -141,8 +141,18 @@ export function IdentidadPanel({
       const k = row.clave.trim()
       if (k && row.url.trim()) iconos[k] = row.url.trim()
     }
+    const videos = listaVideosTvDesdeMedios({
+      tvYoutubeId: '',
+      tvYoutubeIds: form.medios.tvYoutubeIds,
+    })
     return {
       ...form,
+      medios: {
+        ...form.medios,
+        tvYoutubeId: videos[0] || '',
+        tvYoutubeIds: videos,
+        tvYoutubePlaylistId: '',
+      },
       iconos,
       proteccion: {
         ...form.proteccion,
@@ -152,6 +162,44 @@ export function IdentidadPanel({
           .filter(Boolean),
       },
     }
+  }
+
+  function setVideoLista(index: number, bruto: string) {
+    const id = extraerVideoId(bruto) || bruto.trim()
+    setForm((f) => {
+      const list = [...(f.medios.tvYoutubeIds || [])]
+      list[index] = id
+      return {
+        ...f,
+        medios: {
+          ...f.medios,
+          tvYoutubeIds: list,
+          tvYoutubeId: (list.find((x) => x.trim()) || '').trim(),
+        },
+      }
+    })
+  }
+
+  function addVideoLista() {
+    setForm((f) => ({
+      ...f,
+      medios: { ...f.medios, tvYoutubeIds: [...(f.medios.tvYoutubeIds || []), ''] },
+    }))
+  }
+
+  function removeVideoLista(index: number) {
+    setForm((f) => {
+      const list = [...(f.medios.tvYoutubeIds || [])]
+      list.splice(index, 1)
+      return {
+        ...f,
+        medios: {
+          ...f.medios,
+          tvYoutubeIds: list,
+          tvYoutubeId: list.map((x) => x.trim()).find(Boolean) || '',
+        },
+      }
+    })
   }
 
   async function run(action: () => Promise<void>, okMsg: string) {
@@ -188,7 +236,7 @@ export function IdentidadPanel({
       return
     }
     const ok = await confirm(
-      '¿Publicar identidad? Se aplicará de inmediato en Kiosco/TV/Login (según caché, hasta 5 min).',
+      '¿Publicar identidad? Se escribe en Firestore de inmediato. Para 0 lecturas en kiosco/TV hay que sincronizar identity.json en Hosting (Actions → Sync identity.json).',
       { title: 'Publicar identidad', confirmLabel: 'Publicar' }
     )
     if (!ok) return
@@ -196,7 +244,7 @@ export function IdentidadPanel({
       await publishIdentity(buildIdentityToSave(), currentEmail || 'desconocido')
       onReload()
       onReloadVersions()
-    }, 'Identidad publicada')
+    }, 'Identidad publicada · se descargó identity.json — Actions → Sync identity.json (Hosting) para 0 lecturas FS')
   }
 
   async function onDescartarBorrador() {
@@ -603,7 +651,9 @@ export function IdentidadPanel({
         </>
       ) : (
         <>
-        {/* Medios TV + locución */}
+        {/* Medios TV + locución + lista local de videoIds */}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,18rem)]">
+          <div className="min-w-0 space-y-4">
         <section className="space-y-2">
           <p className="text-sm font-bold text-mtps-navy">Medios (TV)</p>
           <p className="text-xs text-slate-500">
@@ -611,67 +661,24 @@ export function IdentidadPanel({
             cada pantalla (sede, edificio, nivel) se hace en Mantenimiento → Dispositivos — son cosas distintas.
           </p>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-sm">
-              <span className="siac-field-label">YouTube videoId (fondo TV)</span>
+            <label className="text-sm sm:col-span-2">
+              <span className="siac-field-label">Mensaje del riel inferior (TV)</span>
               <input
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
-                placeholder="dQw4w9WgXcQ o pegue el enlace completo"
-                value={form.medios.tvYoutubeId || ''}
-                onChange={(e) => {
-                  // Se acepta la URL pegada: el ID se extrae solo.
-                  const bruto = e.target.value
-                  const id = extraerVideoId(bruto)
-                  const lista = extraerPlaylistId(bruto)
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                placeholder="Ministerio de Trabajo y Previsión Social"
+                value={form.medios.tvMensajeRail || ''}
+                onChange={(e) =>
                   setForm((f) => ({
                     ...f,
-                    medios: {
-                      ...f.medios,
-                      tvYoutubeId: id || bruto.trim(),
-                      // Si el enlace traía una lista real, se aprovecha.
-                      tvYoutubePlaylistId: lista || f.medios.tvYoutubePlaylistId,
-                    },
+                    medios: { ...f.medios, tvMensajeRail: e.target.value },
                   }))
-                }}
+                }
                 disabled={disabledField}
               />
               <span className="mt-1 block text-[11px] text-slate-500">
-                Un solo video, o el video de arranque si usás playlist. Podés pegar el enlace de
-                YouTube y se extrae el ID.
+                Texto bajo el video a todo el ancho: fondo blanco, tipografía negra en negrita y desplazamiento
+                continuo (marquee).
               </span>
-            </label>
-            <label className="text-sm">
-              <span className="siac-field-label">Playlist YouTube (opcional)</span>
-              <input
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
-                placeholder="PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-                value={form.medios.tvYoutubePlaylistId || ''}
-                onChange={(e) => {
-                  const bruto = e.target.value
-                  const lista = extraerPlaylistId(bruto)
-                  setForm((f) => ({
-                    ...f,
-                    medios: { ...f.medios, tvYoutubePlaylistId: lista || bruto.trim() },
-                  }))
-                }}
-                disabled={disabledField}
-              />
-              <span className="mt-1 block text-[11px] text-slate-500">
-                ID de lista (<code>PL…</code>). Si está definido, la TV reproduce varios videos en loop
-                y requiere además el videoId de arranque. Dejá vacío para un solo video.
-              </span>
-              {esPlaylistTemporal(form.medios.tvYoutubePlaylistId || '') ? (
-                <span className="mt-1 block text-[11px] font-medium text-amber-800">
-                  Esa lista (<code>TL…</code>) es temporal de tu sesión de YouTube y no funciona en la
-                  TV. Usá una lista guardada, cuyo ID empieza con <code>PL</code>, o dejá el campo vacío.
-                </span>
-              ) : null}
-              {(form.medios.tvYoutubePlaylistId || '').trim() &&
-              !(form.medios.tvYoutubeId || '').trim() ? (
-                <span className="mt-1 block text-[11px] font-medium text-amber-800">
-                  Con playlist hay que llenar también «YouTube videoId» con el primer video de la
-                  lista: YouTube ya no permite insertar una lista sola y devuelve «Error 153».
-                </span>
-              ) : null}
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Privacidad del video</span>
@@ -950,6 +957,61 @@ export function IdentidadPanel({
             </div>
           </div>
         </section>
+
+          </div>
+
+          <aside className="rounded border border-mtps-line bg-slate-50/80 p-3 lg:sticky lg:top-28">
+            <p className="text-sm font-bold text-mtps-navy">Lista local (videoIds)</p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Un video o varios en loop. Pegá ID o enlace. El primero es el de arranque; no hace falta un campo
+              aparte.
+            </p>
+            <ol className="mt-3 space-y-2">
+              {(form.medios.tvYoutubeIds || []).map((vid, i) => (
+                <li key={`lista-${i}`} className="flex items-start gap-1.5">
+                  <span className="mt-1.5 w-5 shrink-0 text-center text-[11px] font-semibold text-slate-400">
+                    {i + 1}
+                  </span>
+                  <input
+                    className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
+                    placeholder="ID o URL de YouTube"
+                    value={vid}
+                    onChange={(e) => setVideoLista(i, e.target.value)}
+                    disabled={disabledField}
+                  />
+                  <button
+                    type="button"
+                    className="mt-0.5 shrink-0 text-xs text-red-700 underline disabled:opacity-40"
+                    disabled={disabledField}
+                    onClick={() => removeVideoLista(i)}
+                  >
+                    Quitar
+                  </button>
+                </li>
+              ))}
+            </ol>
+            {!(form.medios.tvYoutubeIds || []).length ? (
+              <p className="mt-2 text-[11px] text-amber-800">Sin videos: la TV no mostrará contenido.</p>
+            ) : null}
+            <button
+              type="button"
+              className="mt-3 w-full rounded border border-mtps-navy px-2 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-white disabled:opacity-50"
+              disabled={disabledField}
+              onClick={addVideoLista}
+            >
+              + Agregar video
+            </button>
+            <p className="mt-2 text-[11px] text-slate-500">
+              Orden en TV:{' '}
+              <span className="font-mono text-[10px] text-slate-700">
+                {(form.medios.tvYoutubeIds || [])
+                  .map((x) => (x || '').trim())
+                  .filter(Boolean)
+                  .join(' → ') || '—'}
+              </span>
+            </p>
+          </aside>
+        </div>
         </>
       )}
 
@@ -970,6 +1032,15 @@ export function IdentidadPanel({
               onClick={() => void onPublicar()}
             >
               Publicar
+            </button>
+            <button
+              type="button"
+              className="rounded border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              disabled={busy}
+              title="Descarga el JSON publicado para public/identity.json (F0.12)"
+              onClick={() => downloadIdentityJson(mergeIdentityWithDefaults(buildIdentityToSave()))}
+            >
+              Descargar identity.json
             </button>
             {form.draft ? (
               <button

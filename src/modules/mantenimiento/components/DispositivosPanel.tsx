@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { deviceAbsoluteLink } from '@/core'
+import { deviceAbsoluteLink, DEVICE_GATE_ENABLED } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
 import type { AlcanceKiosco, Cola, DeviceTipo, Sede, SiacDevice } from '@/types/siac'
 import { fetchColasBySede } from '../api/catalog'
@@ -278,7 +278,8 @@ export function DispositivosPanel({
         <div>
           <h2 className="siac-section-title">Dispositivos</h2>
           <p className="text-sm font-medium text-slate-600">
-            TV / Kiosco · {devices.length} · gate por <code>?d=</code> hasta preprod
+            TV / Kiosco · {devices.length} · vínculo <code>?d=</code>
+            {DEVICE_GATE_ENABLED ? ' · gate ON' : ' · gate off (bind opcional con link)'}
           </p>
         </div>
         <button type="button" onClick={onReload} className="text-sm font-semibold text-mtps-navy hover:underline">

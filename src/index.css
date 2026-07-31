@@ -36,6 +36,17 @@ body {
     position: relative;
     overflow: hidden;
   }
+  /** Riel inferior TV: texto en bucle a todo el ancho del player. */
+  .tv-rail-scroll__track {
+    animation-name: tv-rail-marquee;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tv-rail-scroll__track {
+      animation: none;
+    }
+  }
   .siac-field-label {
     @apply mb-1 block text-sm font-bold text-mtps-ink;
   }
@@ -52,5 +63,14 @@ body {
   }
   .siac-fab {
     @apply fixed bottom-5 right-5 z-40 rounded-full bg-mtps-navy px-3.5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-mtps-navy-mid;
+  }
+}
+
+@keyframes tv-rail-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
   }
 }

@@ -26,6 +26,8 @@ import {
 } from '@/modules/presencial/api/turnos'
 import { buscarCiudadano, upsertCiudadano } from '../api/ciudadanos'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
+import { resolverTramiteParaServicio } from '@/modules/mantenimiento/lib/catalogoUnificado'
+import { TimelineCiudadano } from '@/modules/casos'
 
 /** Comprobante que el agente muestra al visitante (mismo patrón del kiosco). */
 type ComprobanteAtus = {
@@ -55,7 +57,7 @@ export type FormularioAtusSiacProps = {
   onResuelto?: (info: { turnoId?: string; keyAtus: string; gestionId?: string }) => void
 }
 
-type Pestana = 'atencion' | 'visitante'
+type Pestana = 'atencion' | 'visitante' | 'historial'
 
 function listasPorCategoria(listas: ListaMaestraDoc[], cat: string) {
   return listas
@@ -563,6 +565,10 @@ export function FormularioAtusSiac({
       const comp = await resolverTurno(ciudadano, servicio)
       setComprobante(comp)
       setUltimoTurnoId(comp.turnoId)
+      const puente = resolverTramiteParaServicio(servicio, listas)
+      if (puente) {
+        setTramiteCod(puente.tramiteCod)
+      }
       avisoOk(
         comp.reencolado
           ? `Reencolado ${comp.codigo} → ${comp.colaNombre}. Informe este número al visitante.`
@@ -617,6 +623,7 @@ export function FormularioAtusSiac({
         tipoCorrespondenciaCod: tipoCorr || undefined,
         tipoCorrespondenciaNombre: tc?.lista,
         turnoId: ultimoTurnoId || turno?.turnoId,
+        casoId: turno?.casoId,
         sedeId,
         agenteEmail: currentEmail || 'desconocido@mtps.gob.sv',
       })
@@ -908,6 +915,15 @@ export function FormularioAtusSiac({
         >
           Visitante
         </button>
+        <button
+          type="button"
+          className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
+            pestana === 'historial' ? 'bg-mtps-navy text-white' : 'text-mtps-navy hover:bg-white'
+          }`}
+          onClick={() => setPestana('historial')}
+        >
+          Historial
+        </button>
       </div>
 
       {pestana === 'atencion' ? (
@@ -944,7 +960,9 @@ export function FormularioAtusSiac({
             </>
           )}
         </section>
-      ) : (
+      ) : null}
+
+      {pestana === 'visitante' ? (
         <section className="rounded-2xl border border-mtps-line bg-white p-4 shadow-sm">
           <h3 className="mb-3 font-display text-base font-bold text-mtps-navy">Datos de la visita</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1124,7 +1142,19 @@ export function FormularioAtusSiac({
             </p>
           ) : null}
         </section>
-      )}
+      ) : null}
+
+      {pestana === 'historial' ? (
+        <section className="rounded-2xl border border-mtps-line bg-white p-4 shadow-sm">
+          <h3 className="mb-1 font-display text-base font-bold text-mtps-navy">
+            Historial del ciudadano
+          </h3>
+          <p className="mb-3 text-xs text-slate-500">
+            Turnos STT, gestiones ATUS y casos abiertos unidos por KEY_ATUS (F1.3).
+          </p>
+          <TimelineCiudadano keyAtus={ciudadano?.keyAtus} />
+        </section>
+      ) : null}
         </>
       ) : null}
 

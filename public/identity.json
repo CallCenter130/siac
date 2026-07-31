@@ -1,0 +1,174 @@
+{
+  "nombreOficial": "Sistema Integral de Atención al Ciudadano",
+  "acronimo": "SIAC",
+  "eslogan": "",
+  "version": 1,
+  "draft": false,
+  "logos": {
+    "isotipo": {
+      "url": "",
+      "margenTopPx": 0,
+      "margenBottomPx": 0,
+      "margenLeftPx": 0,
+      "margenRightPx": 0,
+      "fondoVisible": false,
+      "fondoColor": "#FFFFFF",
+      "invertir": false
+    },
+    "imagotipoHorizontal": {
+      "url": "/brand/logo-mtps-completo.webp",
+      "minHeightPx": 24,
+      "margenTopPx": 0,
+      "margenBottomPx": 0,
+      "margenLeftPx": 0,
+      "margenRightPx": 0,
+      "fondoVisible": true,
+      "fondoColor": "#FFFFFF",
+      "invertir": false
+    },
+    "imagotipoVertical": {
+      "url": "",
+      "margenTopPx": 0,
+      "margenBottomPx": 0,
+      "margenLeftPx": 0,
+      "margenRightPx": 0,
+      "fondoVisible": false,
+      "fondoColor": "#FFFFFF",
+      "invertir": false
+    },
+    "monoClaro": {
+      "url": "",
+      "margenTopPx": 0,
+      "margenBottomPx": 0,
+      "margenLeftPx": 0,
+      "margenRightPx": 0,
+      "fondoVisible": false,
+      "fondoColor": "#FFFFFF",
+      "invertir": false
+    },
+    "monoOscuro": {
+      "url": "",
+      "margenTopPx": 0,
+      "margenBottomPx": 0,
+      "margenLeftPx": 0,
+      "margenRightPx": 0,
+      "fondoVisible": false,
+      "fondoColor": "#FFFFFF",
+      "invertir": false
+    },
+    "gris": {
+      "url": "",
+      "margenTopPx": 0,
+      "margenBottomPx": 0,
+      "margenLeftPx": 0,
+      "margenRightPx": 0,
+      "fondoVisible": false,
+      "fondoColor": "#FFFFFF",
+      "invertir": false
+    }
+  },
+  "colores": {
+    "primario": {
+      "hex": "#111E60",
+      "pantone": "2748 C"
+    },
+    "secundario": {
+      "hex": "#1A2A75",
+      "pantone": null
+    },
+    "apoyo": {
+      "hex": "#C9A892",
+      "pantone": "7604 C"
+    },
+    "confirmacion": {
+      "hex": "#168447",
+      "pantone": null
+    },
+    "advertencia": {
+      "hex": "#B07615",
+      "pantone": null
+    },
+    "error": {
+      "hex": "#B22222",
+      "pantone": null
+    },
+    "informacion": {
+      "hex": "#1E60B0",
+      "pantone": null
+    },
+    "prioridad": {
+      "hex": "#942A2A",
+      "pantone": null
+    }
+  },
+  "tipografia": {
+    "principal": {
+      "family": "Libre Baskerville",
+      "fallbacks": [
+        "Georgia",
+        "serif"
+      ]
+    },
+    "secundaria": {
+      "family": "Source Sans 3",
+      "fallbacks": [
+        "Segoe UI",
+        "system-ui",
+        "sans-serif"
+      ]
+    },
+    "escala": {
+      "h1": {
+        "size": "2rem",
+        "weight": 700
+      },
+      "h2": {
+        "size": "1.5rem",
+        "weight": 700
+      },
+      "h3": {
+        "size": "1.25rem",
+        "weight": 600
+      },
+      "h4": {
+        "size": "1.125rem",
+        "weight": 600
+      },
+      "body": {
+        "size": "1rem",
+        "weight": 400
+      },
+      "auxiliar": {
+        "size": "0.875rem",
+        "weight": 400
+      }
+    }
+  },
+  "iconos": {},
+  "medios": {
+    "tvYoutubeId": "",
+    "tvYoutubeIds": [],
+    "tvYoutubePrivacy": "unlisted",
+    "tvMensajeRail": "Ministerio de Trabajo y Previsión Social",
+    "locucion": {
+      "vozUri": "",
+      "velocidad": 0.95,
+      "dingId": "clasico",
+      "atenuacionVideo": 0.05,
+      "liberarVideoMs": 700,
+      "boostVoz": 1.55,
+      "gananciaDing": 0.35
+    },
+    "cropTopPx": 55,
+    "cropBottomPx": 58
+  },
+  "proteccion": {
+    "margenMinPct": 20,
+    "restricciones": [
+      "No distorsionar",
+      "No recolorear fuera de versiones oficiales"
+    ]
+  },
+  "publishedAt": "2026-07-31T00:00:00.000Z",
+  "publishedBy": "bootstrap-f012"
+}

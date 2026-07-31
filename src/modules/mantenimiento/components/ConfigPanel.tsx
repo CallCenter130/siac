@@ -244,6 +244,45 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
           El JSON de cuenta de servicio <strong>no</strong> va en el Sheet — solo Script Properties.
         </p>
       </section>
+
+      <section className="space-y-2 border-t border-mtps-line pt-4">
+        <p className="text-sm font-bold text-mtps-navy">F05.11 · Prueba de cuota Firestore</p>
+        <p className="text-xs text-slate-600">
+          No es una pantalla de SIAC: se mide en{' '}
+          <strong>Firebase Console → Firestore → Usage</strong> durante el piloto. Checklist:
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-600">
+          <li>Abrí 1 TV vinculada (<code>?d=</code>) 30 min en idle → lecturas de <code>colaState</code> ≈ 0 en reposo.</li>
+          <li>Emití ~100 turnos con 1–3 TVs abiertas → suben lecturas solo al cambiar estado.</li>
+          <li>Mantenimiento: abrí una sola pestaña; Auditoría no debe buclar.</li>
+          <li>Meta orientativa: ver <code>infra/billing/README.md</code> §7 y doc 12 / 31.</li>
+        </ol>
+      </section>
+
+      <section className="space-y-2 border-t border-mtps-line pt-4">
+        <p className="text-sm font-bold text-mtps-navy">F05.12 · Fin de día (archivo HIST)</p>
+        <p className="text-xs text-slate-600">
+          Se ejecuta en <strong>Google Apps Script</strong> (menú SIAC del Sheet CONFIG), no en esta UI web:
+        </p>
+        <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-600">
+          <li>
+            Abrí{' '}
+            <a className="text-emerald-700 hover:underline" href={CONFIG_URL} target="_blank" rel="noreferrer">
+              SIAC_CONFIG
+            </a>{' '}
+            → menú <strong>SIAC</strong> → <em>Fin de día → HIST turnos</em> (o el trigger 23:20).
+          </li>
+          <li>
+            Copia turnos del día a Drive <code>03_HISTORICOS / SIAC_HIST_TURNOS</code> (+ CSV).
+          </li>
+          <li>
+            Purga Firestore solo si Property <code>FIN_DIA_PURGE_FS=S</code> (por defecto no borra).
+          </li>
+          <li>
+            Tras cambiar GAS: <code>clasp push</code> al proyecto SIAC. Código: <code>gas/siac/FinDeDia.js</code>.
+          </li>
+        </ol>
+      </section>
     </div>
   )
 }

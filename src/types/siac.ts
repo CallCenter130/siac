@@ -61,6 +61,11 @@ export interface Servicio {
   nombre: string
   descripcion?: string
   activo: boolean
+  /**
+   * Puente F1.2 → `LIST_TRAM.codLista` (bitácora ATUS / gestiones).
+   * Vacío = solo STT (kiosco); con valor = mismo trámite en turno y gestión.
+   */
+  tramiteCod?: string
 }
 
 /** Disposición: servicio disponible en sede → cola */

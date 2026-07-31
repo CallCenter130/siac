@@ -1,0 +1,31 @@
+---
+description: DIRECTRIZ PRIMORDIAL — verificar localmente antes de cualquier despliegue
+alwaysApply: true
+---
+
+# Local primero, deploy después
+
+**Directriz primordial de SIAC.** Todo cambio se implementa, se prueba y se confirma en local antes de push, Actions o despliegue a producción.
+
+## Flujo obligatorio
+
+1. Editar código en el repo local (`TomaTurno`).
+2. Verificar con `npm.cmd run dev` (y, si aplica, `npm.cmd run build` / `npm.cmd run lint`).
+3. El usuario confirma en el navegador local que el comportamiento es el esperado.
+4. Solo entonces: commit → push → workflows de Hosting / rules.
+
+## Prohibido
+
+- Empujar a `main` o disparar deploy **antes** de que el cambio se haya visto funcionar en local.
+- Pedir `Ctrl+Shift+R` en producción como primera prueba de un cambio recién escrito.
+- Tratar el sitio publicado (`siac-mtps.web.app`) como entorno de desarrollo.
+
+## Excepciones (solo con autorización explícita del usuario)
+
+- Hotfix urgente en producción cuando local no puede reproducir el fallo.
+- Despliegue de **solo** `firestore.rules` / índices cuando la UI local ya validó el flujo y lo único pendiente es el permiso en servidor.
+
+## Cómo comunicar
+
+- Si el cambio aún no está en local verificado: decirlo claramente y **no** proponer push.
+- Si el usuario pide deploy: recordar esta directriz y pedir confirmación de que ya validó en `npm.cmd run dev`.

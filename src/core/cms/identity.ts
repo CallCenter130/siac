@@ -1,15 +1,30 @@
 /**
- * Lectura runtime de `identity/current` con caché (memoria + localStorage TTL).
- * Público (rules: allow read: if true) — usado también en Kiosco/TV sin sesión.
+ * Lectura runtime de identidad con caché (memoria + localStorage TTL).
  *
- * `subscribeIdentity` mantiene un único `onSnapshot` por pestaña, compartido entre todos los
- * consumidores: 1 lectura al conectar y 1 por publicación, cero en reposo. Es lo que permite que
- * una TV colgada en sala tome los cambios de Identidad sin que nadie vaya a recargar el navegador.
+ * F0.12: en producción se prefiere `/identity.json` (Hosting, 0 lecturas Firestore).
+ * Firestore `identity/current` queda como fuente de verdad del editor y como fallback
+ * si el JSON estático no está publicado aún.
+ *
+ * `subscribeIdentity` mantiene un único canal por pestaña (estático con soft-refresh
+ * o `onSnapshot`), compartido entre consumidores.
  */
 import { doc, getDoc, onSnapshot } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core/firebase'
 import type { IdentityDoc } from '@/types/cms'
 import { DEFAULT_IDENTITY } from './defaults'
+import {
+  IDENTITY_STATIC_REFRESH_MS,
+  IDENTITY_STATIC_URL,
+  shouldPreferStaticIdentity,
+} from './identityStatic'
+
+// Re-export helpers usados por el panel Identidad.
+export {
+  downloadIdentityJson,
+  IDENTITY_STATIC_REFRESH_MS,
+  IDENTITY_STATIC_URL,
+  shouldPreferStaticIdentity,
+} from './identityStatic'
 
 const CACHE_KEY = 'siac.cms.identity.v1'
 const TTL_MS = 5 * 60 * 1000
@@ -46,6 +61,27 @@ export function mergeIdentityWithDefaults(partial: Partial<IdentityDoc> | undefi
     medios: {
       ...DEFAULT_IDENTITY.medios,
       ...partial.medios,
+      ...(() => {
+        const ids = (() => {
+          const stored = Array.isArray(partial.medios?.tvYoutubeIds)
+            ? partial.medios.tvYoutubeIds.map((id) => String(id || '').trim()).filter(Boolean)
+            : []
+          const principal = String(partial.medios?.tvYoutubeId || '').trim()
+          const out: string[] = []
+          const seen = new Set<string>()
+          for (const bruto of [principal, ...stored]) {
+            const id = bruto.trim()
+            if (!id || seen.has(id)) continue
+            seen.add(id)
+            out.push(id)
+          }
+          return out
+        })()
+        return {
+          tvYoutubeIds: ids,
+          tvYoutubeId: ids[0] || '',
+        }
+      })(),
       locucion: {
         ...DEFAULT_IDENTITY.medios.locucion,
         ...partial.medios?.locucion,
@@ -53,6 +89,23 @@ export function mergeIdentityWithDefaults(partial: Partial<IdentityDoc> | undefi
     },
     proteccion: { ...DEFAULT_IDENTITY.proteccion, ...partial.proteccion },
     iconos: { ...DEFAULT_IDENTITY.iconos, ...partial.iconos },
+  }
+}
+
+async function fetchIdentityFromStatic(): Promise<IdentityDoc | null> {
+  try {
+    const res = await fetch(`${IDENTITY_STATIC_URL}?t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+    if (!res.ok) return null
+    const ct = (res.headers.get('content-type') || '').toLowerCase()
+    if (ct.includes('text/html')) return null
+    const raw = (await res.json()) as Partial<IdentityDoc>
+    if (!raw || typeof raw !== 'object' || !raw.nombreOficial || !raw.acronimo) return null
+    return mergeIdentityWithDefaults(raw)
+  } catch {
+    return null
   }
 }
 
@@ -86,7 +139,7 @@ async function fetchIdentityFromFirestore(): Promise<IdentityDoc> {
   }
 }
 
-/** Lee `identity/current`, con caché en memoria + localStorage (TTL 5 min). */
+/** Lee identidad: estático (Hosting) → Firestore → caché/default. */
 export async function fetchIdentity(opts?: { force?: boolean }): Promise<IdentityDoc> {
   const now = Date.now()
   if (!opts?.force && memoryCache && now - memoryCache.fetchedAt < TTL_MS) {
@@ -101,12 +154,23 @@ export async function fetchIdentity(opts?: { force?: boolean }): Promise<Identit
   }
   if (inflight) return inflight
 
-  inflight = fetchIdentityFromFirestore().then((data) => {
+  inflight = (async () => {
+    if (shouldPreferStaticIdentity()) {
+      const fromStatic = await fetchIdentityFromStatic()
+      if (fromStatic) {
+        memoryCache = { data: fromStatic, fetchedAt: Date.now() }
+        writeLocalStorageCache(fromStatic, memoryCache.fetchedAt)
+        return fromStatic
+      }
+    }
+    const data = await fetchIdentityFromFirestore()
     memoryCache = { data, fetchedAt: Date.now() }
     writeLocalStorageCache(data, memoryCache.fetchedAt)
-    inflight = null
     return data
+  })().finally(() => {
+    inflight = null
   })
+
   return inflight
 }
 
@@ -124,6 +188,9 @@ type IdentityListener = (identity: IdentityDoc) => void
 
 const listeners = new Set<IdentityListener>()
 let unsubscribeSnapshot: (() => void) | null = null
+let staticRefreshTimer: ReturnType<typeof setInterval> | null = null
+let staticVisibilityHandler: (() => void) | null = null
+let staticModeActive = false
 
 function emitir(data: IdentityDoc) {
   memoryCache = { data, fetchedAt: Date.now() }
@@ -131,9 +198,65 @@ function emitir(data: IdentityDoc) {
   listeners.forEach((l) => l(data))
 }
 
+function stopStaticRefresh() {
+  if (staticRefreshTimer) {
+    clearInterval(staticRefreshTimer)
+    staticRefreshTimer = null
+  }
+  if (staticVisibilityHandler && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', staticVisibilityHandler)
+    staticVisibilityHandler = null
+  }
+  staticModeActive = false
+}
+
+async function refreshFromStatic(): Promise<boolean> {
+  const data = await fetchIdentityFromStatic()
+  if (!data) return false
+  const prev = memoryCache?.data
+  if (
+    prev &&
+    prev.version === data.version &&
+    prev.publishedAt === data.publishedAt &&
+    prev.medios?.tvYoutubeId === data.medios?.tvYoutubeId &&
+    JSON.stringify(prev.medios?.tvYoutubeIds || []) === JSON.stringify(data.medios?.tvYoutubeIds || [])
+  ) {
+    memoryCache = { data, fetchedAt: Date.now() }
+    return true
+  }
+  emitir(data)
+  return true
+}
+
+function startStaticRefresh() {
+  if (staticModeActive) return
+  staticModeActive = true
+  staticRefreshTimer = setInterval(() => {
+    void refreshFromStatic()
+  }, IDENTITY_STATIC_REFRESH_MS)
+  staticVisibilityHandler = () => {
+    if (document.visibilityState === 'visible') void refreshFromStatic()
+  }
+  document.addEventListener('visibilitychange', staticVisibilityHandler)
+}
+
+function startFirestoreSubscribe() {
+  if (unsubscribeSnapshot) return
+  unsubscribeSnapshot = onSnapshot(
+    doc(getSiacFirestore(), 'identity', 'current'),
+    (snap) => {
+      const raw = snap.exists() ? (snap.data() as Partial<IdentityDoc>) : undefined
+      emitir(mergeIdentityWithDefaults(raw))
+    },
+    () => {
+      // Sin red o sin permisos: se conserva la caché en vez de degradar a los valores por defecto.
+    }
+  )
+}
+
 /**
- * Suscribe a `identity/current` en vivo. Devuelve la función de baja; cuando no queda ningún
- * consumidor se cierra el listener compartido.
+ * Suscribe a identidad en vivo (estático soft-refresh o Firestore).
+ * Devuelve la función de baja; cuando no queda ningún consumidor se cierra el canal.
  */
 export function subscribeIdentity(listener: IdentityListener): () => void {
   listeners.add(listener)
@@ -146,24 +269,29 @@ export function subscribeIdentity(listener: IdentityListener): () => void {
     if (stored) listener(stored.data)
   }
 
-  if (!unsubscribeSnapshot) {
-    unsubscribeSnapshot = onSnapshot(
-      doc(getSiacFirestore(), 'identity', 'current'),
-      (snap) => {
-        const raw = snap.exists() ? (snap.data() as Partial<IdentityDoc>) : undefined
-        emitir(mergeIdentityWithDefaults(raw))
-      },
-      () => {
-        // Sin red o sin permisos: se conserva la caché en vez de degradar a los valores por defecto.
+  if (listeners.size === 1 && !unsubscribeSnapshot && !staticModeActive) {
+    void (async () => {
+      if (shouldPreferStaticIdentity()) {
+        const ok = await refreshFromStatic()
+        if (listeners.size === 0) return
+        if (ok) {
+          startStaticRefresh()
+          return
+        }
       }
-    )
+      if (listeners.size === 0) return
+      startFirestoreSubscribe()
+    })()
   }
 
   return () => {
     listeners.delete(listener)
-    if (listeners.size === 0 && unsubscribeSnapshot) {
-      unsubscribeSnapshot()
-      unsubscribeSnapshot = null
+    if (listeners.size === 0) {
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot()
+        unsubscribeSnapshot = null
+      }
+      stopStaticRefresh()
     }
   }
 }

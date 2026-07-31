@@ -1,71 +1,129 @@
 /**
- * Player institucional de la TV: iframe YouTube recortado (patrón Academy / doc 11).
- * El chrome (título superior y barra inferior) queda fuera del cajón con overflow:hidden.
+ * Player institucional de la TV: iframe YouTube recortado (doc 11) + riel inferior
+ * a ancho completo con texto desplazable (fondo blanco, tipografía negra bold).
  *
- * - Un video: loop del mismo `videoId`.
- * - Playlist YouTube (`PLxxxx`): reproduce la lista en loop vía `list=`, y necesita el `videoId`
- *   de arranque porque YouTube retiró `/embed/videoseries`.
+ * Lista local: varios `videoId` vía parámetro `playlist=` (coma-separados), sin lista PL
+ * de YouTube ni franja de miniaturas.
+ *
+ * Al cambiar video/lista: transición suave (fade) del cajón.
  */
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 const CROP_TOP_DEFAULT = 55
 const CROP_BOTTOM_DEFAULT = 58
+/** Fondo del marquee a la mitad del riel anterior (~52 → 26); el texto mantiene su tamaño. */
+const RAIL_H = 26
+const FADE_MS = 420
 
 type TvBrandedPlayerProps = {
-  /** Video único o video de arranque de la playlist. Requerido en ambos casos. */
-  videoId?: string
-  /** Lista YouTube (`PL…`). Requiere `videoId`; sin él YouTube devuelve Error 153. */
-  playlistId?: string
+  /** Lista local completa de videoIds (1 = único; N = secuencia en loop). */
+  videoIds?: string[]
   /** 0…1 — se aplica vía postMessage cuando el video no está silenciado. */
   volumen: number
   silenciado: boolean
+  /** Subtítulos cerrados (CC) del video YouTube. */
+  subtitulos?: boolean
   cropTopPx?: number
   cropBottomPx?: number
+  /** Mensaje institucional del riel inferior (scrolling). */
+  bottomMessage?: string
   className?: string
 }
 
+function uniqIds(ids: string[]): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of ids) {
+    const id = raw.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+  }
+  return out
+}
+
 function buildEmbedSrc(
-  videoId: string,
-  playlistId: string,
+  ids: string[],
   silenciado: boolean,
+  subtitulos: boolean,
   origen: string
 ): string {
+  const first = ids[0] || ''
+  if (!first) return ''
   const common =
     `autoplay=1&mute=${silenciado ? 1 : 0}&controls=0&rel=0&modestbranding=1` +
-    `&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=0` +
+    `&fs=0&disablekb=1&iv_load_policy=3&cc_load_policy=${subtitulos ? 1 : 0}` +
     `&enablejsapi=1&origin=${origen}`
-
-  // Playlist: YouTube retiró el endpoint `/embed/videoseries` y ahora responde «Error 153 ·
-  // Error de configuración del reproductor». La única forma soportada es
-  // `/embed/{videoId}?list={playlistId}`, así que la playlist exige un video de arranque.
-  if (playlistId && videoId) {
-    return (
-      `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
-      `?list=${encodeURIComponent(playlistId)}&loop=1&${common}`
-    )
-  }
-
-  // Un solo video: `playlist=` con el mismo id es el truco oficial de YouTube para loop.
+  // `playlist=` con IDs locales: loop de la secuencia sin franja de playlist PL.
+  const lista = ids.join(',')
   return (
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}` +
-    `?${common}&loop=1&playlist=${encodeURIComponent(videoId)}`
+    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(first)}` +
+    `?${common}&loop=1&playlist=${encodeURIComponent(lista)}`
+  )
+}
+
+function TvMensajeRail({ text }: { text: string }) {
+  const msg = text.trim()
+  const durationSec = Math.max(14, Math.min(55, Math.round(msg.length / 2.2)))
+
+  return (
+    <div
+      className="tv-rail-scroll flex w-full shrink-0 items-center overflow-hidden bg-white"
+      style={{ height: RAIL_H, minHeight: RAIL_H }}
+      role="marquee"
+      aria-label={msg}
+    >
+      <div
+        className="tv-rail-scroll__track flex w-max items-center"
+        style={{ animationDuration: `${durationSec}s` }}
+      >
+        <span className="whitespace-nowrap pl-6 pr-16 text-base font-bold leading-none tracking-wide text-black sm:text-lg">
+          {msg}
+        </span>
+        <span
+          className="whitespace-nowrap pl-6 pr-16 text-base font-bold leading-none tracking-wide text-black sm:text-lg"
+          aria-hidden
+        >
+          {msg}
+        </span>
+      </div>
+    </div>
   )
 }
 
 export function TvBrandedPlayer({
-  videoId = '',
-  playlistId = '',
+  videoIds = [],
   volumen,
   silenciado,
+  subtitulos = false,
   cropTopPx = CROP_TOP_DEFAULT,
   cropBottomPx = CROP_BOTTOM_DEFAULT,
+  bottomMessage = '',
   className = '',
 }: TvBrandedPlayerProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
-  const vid = videoId.trim()
-  const list = playlistId.trim()
-  const mediaKey = `${vid}|${list}|${silenciado ? 'm' : 'u'}`
+  const ids = useMemo(() => uniqIds(videoIds), [videoIds])
+  const idsKey = ids.join(',')
+  const mediaKey = `${idsKey}|${silenciado ? 'm' : 'u'}|${subtitulos ? 'cc' : 'nocc'}`
+  const [visible, setVisible] = useState(true)
+  const [activeKey, setActiveKey] = useState(mediaKey)
+  const prevIdsKeyRef = useRef(idsKey)
+
+  useEffect(() => {
+    const prevIds = prevIdsKeyRef.current
+    prevIdsKeyRef.current = idsKey
+    if (idsKey === prevIds) {
+      setActiveKey(mediaKey)
+      return
+    }
+    setVisible(false)
+    const t = window.setTimeout(() => {
+      setActiveKey(mediaKey)
+      setVisible(true)
+    }, FADE_MS / 2)
+    return () => window.clearTimeout(t)
+  }, [mediaKey, idsKey])
 
   useEffect(() => {
     const host = hostRef.current
@@ -77,7 +135,8 @@ export function TvBrandedPlayer({
       const w = host.clientWidth
       const h = host.clientHeight
       if (w < 8 || h < 8) return
-      const fullH = h + cropTopPx + cropBottomPx
+      const cropB = subtitulos ? Math.min(cropBottomPx, 28) : cropBottomPx
+      const fullH = h + cropTopPx + cropB
       iframe.style.position = 'absolute'
       iframe.style.left = '0'
       iframe.style.width = `${w}px`
@@ -89,7 +148,7 @@ export function TvBrandedPlayer({
     const ro = new ResizeObserver(aplicar)
     ro.observe(host)
     return () => ro.disconnect()
-  }, [cropTopPx, cropBottomPx, mediaKey])
+  }, [cropTopPx, cropBottomPx, activeKey, subtitulos])
 
   useEffect(() => {
     const iframe = iframeRef.current
@@ -104,54 +163,61 @@ export function TvBrandedPlayer({
     iframe.contentWindow.postMessage(unMute, '*')
     iframe.contentWindow.postMessage(msg, '*')
     return () => window.clearInterval(tick)
-  }, [volumen, silenciado, mediaKey])
+  }, [volumen, silenciado, activeKey])
+
+  useEffect(() => {
+    const iframe = iframeRef.current
+    if (!iframe?.contentWindow) return
+    const load = JSON.stringify({ event: 'command', func: 'loadModule', args: ['captions'] })
+    const unload = JSON.stringify({ event: 'command', func: 'unloadModule', args: ['captions'] })
+    const tick = window.setInterval(() => {
+      iframe.contentWindow?.postMessage(subtitulos ? load : unload, '*')
+    }, 2000)
+    iframe.contentWindow.postMessage(subtitulos ? load : unload, '*')
+    return () => window.clearInterval(tick)
+  }, [subtitulos, activeKey])
 
   const origen = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : ''
-  const src = useMemo(
-    () => buildEmbedSrc(vid, list, silenciado, origen),
-    [vid, list, silenciado, origen]
-  )
+  const src = useMemo(() => {
+    const [idsPart, mutePart, ccPart] = activeKey.split('|')
+    const activeIds = (idsPart || '').split(',').filter(Boolean)
+    return buildEmbedSrc(activeIds, mutePart === 'm', ccPart === 'cc', origen)
+  }, [activeKey, origen])
 
-  if (!vid && !list) {
+  if (!ids.length) {
     return (
       <div
         className={`flex min-h-[18rem] items-center justify-center bg-black text-sm text-white/40 ${className}`}
       >
-        Sin video ni playlist configurados
+        Sin video configurado
       </div>
     )
   }
 
-  // Diagnóstico explícito en vez del «Error 153» opaco de YouTube.
-  if (list && !vid) {
-    return (
-      <div
-        className={`flex min-h-[18rem] flex-col items-center justify-center gap-2 bg-black p-6 text-center text-sm text-white/60 ${className}`}
-      >
-        <p className="font-semibold text-white/80">Falta el video de arranque de la playlist</p>
-        <p className="max-w-md">
-          YouTube ya no permite insertar una lista sola. En Mantenimiento → Identidad → Medios,
-          complete «YouTube videoId» con el primer video de la lista.
-        </p>
-      </div>
-    )
-  }
+  const railText = bottomMessage.trim()
 
   return (
     <div
-      ref={hostRef}
-      className={`yt-player-host relative min-h-[18rem] w-full overflow-hidden bg-black ${className}`}
+      className={`flex min-h-[18rem] w-full flex-col overflow-hidden bg-black ${className}`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <iframe
-        key={mediaKey}
-        ref={iframeRef}
-        src={src}
-        title="Contenido institucional"
-        allow="autoplay; encrypted-media"
-        referrerPolicy="strict-origin-when-cross-origin"
-        className="border-0"
-      />
+      <div
+        ref={hostRef}
+        className="yt-player-host relative min-h-0 w-full flex-1 overflow-hidden bg-black transition-opacity duration-[210ms] ease-out"
+        style={{ opacity: visible ? 1 : 0 }}
+      >
+        <iframe
+          key={activeKey}
+          ref={iframeRef}
+          src={src}
+          title="Contenido institucional"
+          allow="autoplay; encrypted-media"
+          referrerPolicy="strict-origin-when-cross-origin"
+          className="border-0"
+        />
+      </div>
+
+      {railText ? <TvMensajeRail text={railText} /> : null}
     </div>
   )
 }

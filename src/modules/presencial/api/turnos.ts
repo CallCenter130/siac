@@ -32,7 +32,7 @@ import {
   type Firestore,
   type Transaction,
 } from 'firebase/firestore'
-import { getSiacFirestore } from '@/core'
+import { getFirebaseAuth, getSiacFirestore } from '@/core'
 import type {
   AgenteAtencion,
   ColaState,
@@ -44,6 +44,7 @@ import type {
   TurnoEvento,
   TurnoPublico,
 } from '@/types/turnos'
+import { casoIdDesdeTurno, txAbrirCaso } from '@/modules/casos'
 import {
   appendTurnoEvento,
   aplicarMetricsDelta,
@@ -208,6 +209,7 @@ export function mapTurno(id: string, data: Record<string, unknown>): Turno {
     reencolados: Number(data.reencolados || 0),
     origenDeviceCode: opt('origenDeviceCode'),
     notas: opt('notas'),
+    casoId: opt('casoId'),
   }
 }
 
@@ -423,15 +425,22 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
 
   const fecha = fechaOperativa()
   const ahora = new Date().toISOString()
+  // Kiosco anónimo no puede escribir metricsDaily (rules: canOperar). Agente ATUS sí:
+  // si hay sesión, el emitido entra en la misma txn; si no, best-effort aparte.
+  const emisorAutenticado = Boolean(getFirebaseAuth().currentUser)
 
   const emitido = await runTransaction(db(), async (tx) => {
     const prev = await leerColaState(tx, sedeId, colaId)
     const base = estadoVigente(prev, sedeId, colaId, input.prefijo.trim(), fecha)
+    const metricsPrev = emisorAutenticado
+      ? await leerMetricsDaily(tx, sedeId, fecha)
+      : null
 
     const secuencia = base.secuencia + 1
     const prefijo = base.prefijo
     const codigo = formatCodigoTurno(prefijo, secuencia)
     const id = turnoDocId(sedeId, colaId, fecha, secuencia)
+    const casoId = casoIdDesdeTurno(id)
 
     const turno: Turno = {
       turnoId: id,
@@ -465,6 +474,7 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
       vecesLlamado: 0,
       reencolados: 0,
       origenDeviceCode: input.origenDeviceCode,
+      casoId,
     }
 
     const nuevoEstado = sellar({
@@ -477,14 +487,33 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
       totalEmitidos: base.totalEmitidos + 1,
     })
 
+    txAbrirCaso(tx, {
+      casoId,
+      canalApertura: 'STT',
+      keyAtus: turno.ciudadanoKeyAtus,
+      ciudadanoTipoDoc: turno.ciudadanoTipoDoc,
+      ciudadanoDocNorm: turno.ciudadanoDocNorm,
+      ciudadanoNombre: turno.ciudadanoNombre,
+      sedeId,
+      servicioId,
+      turnoId: id,
+      abiertoAt: ahora,
+    })
     tx.set(turnoRef(id), sinUndefined({ ...turno }))
     tx.set(colaStateRef(sedeId, colaId), serializarColaState(nuevoEstado))
+    if (metricsPrev) {
+      tx.set(
+        metricsDailyRef(sedeId, fecha),
+        serializarMetricsDaily(aplicarMetricsDelta(metricsPrev, { colaId, emitidos: 1 }))
+      )
+    }
     return { turno, estado: nuevoEstado }
   })
   await sincronizarTurnoPublico(emitido.turno)
-  // Emisión anónima del kiosco: metricsDaily exige personal autenticado, así que el
-  // incremento de emitidos va best-effort fuera de la txn (no bloquea el ticket).
-  await incrementarEmitidosMetrics(sedeId, fecha, colaId)
+  // Kiosco anónimo: Supervisión usa colaState.totalEmitidos como fuente de emitidos.
+  if (!emisorAutenticado) {
+    await incrementarEmitidosMetrics(sedeId, fecha, colaId)
+  }
   return emitido
 }
 

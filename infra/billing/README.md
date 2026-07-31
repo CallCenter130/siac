@@ -47,13 +47,17 @@ Eliminar recursos huérfanos (Cloud Run, imágenes Artifact Registry, backends A
 2. Fase piloto: `VITE_FIREBASE_APPCHECK_ENABLED=S` (telemetría)
 3. Tras validar kioscos/TV: **enforcement** en Firestore
 
-## 7. Pruebas de carga (piloto)
+## 7. Pruebas de carga / cuota (F05.11)
 
-| Prueba | Criterio |
-|--------|----------|
-| TV 30 min idle | 0 lecturas periódicas |
-| 100 turnos × 3 TVs | ~300 lecturas `colaState` + escrituras acotadas |
-| Sync ATUS sin cambios | 0 escrituras espejo |
-| Mantenimiento tab Auditoría | 1 fetch de 200 docs, sin bucle |
+Dónde medirlo: **Firebase Console → proyecto `mtpssv` → Firestore → Usage** (lecturas/escrituras del día).
+
+| Prueba | Cómo | Criterio |
+|--------|------|----------|
+| TV idle 30 min | Abrí `/tv?d=…` sin llamar turnos | ≈ 0 lecturas periódicas de `colaState` / `systemStatus` |
+| 100 turnos × 1–3 TVs | Kiosco emite + Ventanilla llama/atiende | Lecturas ≈ eventos de cambio (no poll) |
+| Sync ATUS sin cambios | Trigger espejo / menú SIAC | 0 escrituras `atusEspejo` si hash igual |
+| Mantenimiento → Auditoría | Abrir pestaña una vez | 1 fetch acotado, sin bucle |
+
+Meta Blaze: **5 000–18 000 lecturas/día** (doc 31). Detalle de diseño: [docs/12-firestore-lecturas-minimo-cero.md](../../docs/12-firestore-lecturas-minimo-cero.md).
 
 Ver también [docs/31-control-costos.md](../docs/31-control-costos.md).

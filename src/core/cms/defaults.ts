@@ -103,8 +103,9 @@ export const DEFAULT_IDENTITY: IdentityDoc = {
   iconos: {},
   medios: {
     tvYoutubeId: '',
-    tvYoutubePlaylistId: '',
+    tvYoutubeIds: [],
     tvYoutubePrivacy: 'unlisted',
+    tvMensajeRail: 'Ministerio de Trabajo y Previsión Social',
     locucion: {
       vozUri: '',
       velocidad: 0.95,

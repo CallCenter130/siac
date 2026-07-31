@@ -2,8 +2,16 @@
  * Bitácora de visitas / gestiones ATUS-SIAC
  */
 
-import { addDoc, collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
+import { addDoc, collection, doc, getDocs, limit, orderBy, query, setDoc, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
+import {
+  fetchCaso,
+  casoIdDesdeTurno,
+  nuevoCasoId,
+  payloadCasoNuevo,
+  serializarCaso,
+  vincularGestionACaso,
+} from '@/modules/casos'
 
 const COL = 'gestiones'
 
@@ -46,6 +54,8 @@ export type GestionAtusInput = {
   tipoCorrespondenciaCod?: string
   tipoCorrespondenciaNombre?: string
   turnoId?: string
+  /** Si viene de un turno con caso; si no, se abre caso ATUS. */
+  casoId?: string
   sedeId?: string
   agenteEmail: string
 }
@@ -83,6 +93,11 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
   }
 
   const ahora = new Date().toISOString()
+  const turnoId = input.turnoId?.trim() || undefined
+  let casoId = input.casoId?.trim() || undefined
+  if (!casoId && turnoId) casoId = casoIdDesdeTurno(turnoId)
+  if (!casoId) casoId = nuevoCasoId('ATUS')
+
   const payload = {
     keyAtus: input.keyAtus.trim().toUpperCase(),
     tramiteCod,
@@ -104,14 +119,36 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
     asunto: input.asunto?.trim().toUpperCase() || null,
     tipoCorrespondenciaCod: input.tipoCorrespondenciaCod?.trim().toUpperCase() || null,
     tipoCorrespondenciaNombre: input.tipoCorrespondenciaNombre?.trim() || null,
-    turnoId: input.turnoId || null,
+    turnoId: turnoId || null,
+    casoId,
     sedeId: input.sedeId || null,
     agenteEmail: input.agenteEmail.trim().toLowerCase(),
     registradoEn: ahora,
   }
 
   const ref = await addDoc(collection(db(), COL), payload)
-  return { ...input, gestionId: ref.id, registradoEn: ahora }
+
+  try {
+    const existente = await fetchCaso(casoId)
+    if (existente) {
+      await vincularGestionACaso(casoId, ref.id)
+    } else {
+      const caso = payloadCasoNuevo({
+        casoId,
+        canalApertura: 'ATUS',
+        keyAtus: input.keyAtus,
+        sedeId: input.sedeId,
+        turnoId,
+        gestionId: ref.id,
+        abiertoAt: ahora,
+      })
+      await setDoc(doc(db(), 'casos', caso.casoId), serializarCaso(caso))
+    }
+  } catch {
+    // La gestión ya quedó; el vínculo al caso se puede reparar después.
+  }
+
+  return { ...input, casoId, gestionId: ref.id, registradoEn: ahora }
 }
 
 export async function fetchGestionesByKey(
@@ -158,6 +195,7 @@ export async function fetchGestionesByKey(
         ? String(data.tipoCorrespondenciaNombre)
         : undefined,
       turnoId: data.turnoId ? String(data.turnoId) : undefined,
+      casoId: data.casoId ? String(data.casoId) : undefined,
       sedeId: data.sedeId ? String(data.sedeId) : undefined,
       agenteEmail: String(data.agenteEmail || ''),
       registradoEn: String(data.registradoEn || ''),

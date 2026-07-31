@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth, useUiCopy, filtrarSedesPorAlcance, mensajeSinSedesAlcance } from '@/core'
+import {
+  useAuth,
+  useUiCopy,
+  colasOperacionDesdeDirecciones,
+  filtrarColasDireccionPorAlcance,
+  filtrarDireccionesPorAlcance,
+  filtrarSedesPorAlcance,
+  mensajeSinSedesAlcance,
+  modoAlcanceAgente,
+  veTodasLasSedes,
+} from '@/core'
 import type { Turno } from '@/types/turnos'
 import { FormularioAtusSiac } from '@/modules/atus'
 import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignment'
@@ -28,6 +38,8 @@ import {
 const MAX_FILA_VISIBLE = 12
 /** Valor especial del selector de cola: el agente atiende todas las de la dirección. */
 const COLA_MIXTO = '__MIXTO__'
+/** Dirección sintética: todas las direcciones visibles (alcance integral / ROOT). */
+const DIR_SEDE = '__SEDE__'
 
 function formatDuracion(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))
@@ -67,40 +79,101 @@ export function VentanillaPage() {
   const [colaDestino, setColaDestino] = useState('')
 
   const { sedes } = useSedesActivas()
-  const { direcciones, colas: colasSede, loading: dirLoading, error: dirError } =
+  const { direcciones: direccionesSede, colas: colasSede, loading: dirLoading, error: dirError } =
     useDireccionesSede(sedeId)
 
-  const direccion = direcciones.find((d) => d.unidadId === direccionId)
-  const colasDireccion = useMemo(() => {
-    if (!direccion) return []
-    const permitidas = auth.hasRole('ROOT', 'ADMIN')
-      ? undefined
-      : auth.profile?.colaIds
-    return permitidas?.length
-      ? direccion.colas.filter((c) => permitidas.includes(c.colaId))
-      : direccion.colas
-  }, [direccion, auth])
+  const roles = auth.profile?.roles
+  const perfilUnidadIds = auth.profile?.unidadIds
+  const perfilColaIds = auth.profile?.colaIds
+  const alcanceModo = modoAlcanceAgente(perfilUnidadIds, perfilColaIds)
+  const puedeMixtoSede = veTodasLasSedes(roles) || alcanceModo === 'INTEGRAL'
 
-  const mixto = colaSel === COLA_MIXTO
-  const colaIdsOperacion = mixto
-    ? colasDireccion.map((c) => c.colaId)
-    : colaSel
-      ? [colaSel]
-      : []
+  const direcciones = useMemo(
+    () => filtrarDireccionesPorAlcance(direccionesSede, roles, perfilUnidadIds, perfilColaIds),
+    [direccionesSede, roles, perfilUnidadIds, perfilColaIds]
+  )
+
+  const mixtoSede = direccionId === DIR_SEDE
+  const direccion = mixtoSede ? undefined : direcciones.find((d) => d.unidadId === direccionId)
+  const colasDireccion = useMemo(() => {
+    if (mixtoSede || !direccion) return []
+    return filtrarColasDireccionPorAlcance(direccion.colas, roles, perfilColaIds)
+  }, [mixtoSede, direccion, roles, perfilColaIds])
+
+  /**
+   * Una dirección puede quedarse sin colas por dos motivos distintos, y el agente no
+   * tiene por qué adivinar cuál: falta la disposición servicio→cola en esa sede, o su
+   * perfil está limitado a `colaIds` de otra dirección.
+   */
+  const avisoSinColas = useMemo(() => {
+    if (mixtoSede) {
+      const ids = colasOperacionDesdeDirecciones(direcciones, roles, perfilColaIds)
+      if (!dirLoading && direcciones.length && ids.length === 0) {
+        return (
+          'Tu alcance no incluye colas en esta sede. Pedí a un administrador que ajuste ' +
+          'direcciones o colas en Mantenimiento → Usuarios.'
+        )
+      }
+      return null
+    }
+    if (!direccionId || dirLoading || !direccion) return null
+    if (direccion.colaIds.length === 0) {
+      return (
+        `«${direccion.nombre}» no tiene colas configuradas en esta sede. Un administrador debe ` +
+        'crearlas en Mantenimiento → Colas y vincular el servicio en Mantenimiento → Disposición.'
+      )
+    }
+    if (colasDireccion.length === 0) {
+      return (
+        `Tu perfil está limitado a colas que no pertenecen a «${direccion.nombre}». Pedí a un ` +
+        'administrador que ajuste tus colas en Mantenimiento → Usuarios.'
+      )
+    }
+    return null
+  }, [
+    mixtoSede,
+    direccion,
+    direccionId,
+    dirLoading,
+    colasDireccion,
+    direcciones,
+    roles,
+    perfilColaIds,
+  ])
+
+  const mixtoDir = colaSel === COLA_MIXTO
+  const mixto = mixtoSede || mixtoDir
+  const colaIdsOperacion = mixtoSede
+    ? colasOperacionDesdeDirecciones(direcciones, roles, perfilColaIds)
+    : mixtoDir
+      ? colasDireccion.map((c) => c.colaId)
+      : colaSel
+        ? [colaSel]
+        : []
   const colaIdUnica = mixto ? '' : colaSel
 
   const { puestos } = usePuestosCola(sedeId, colaIdUnica || colasDireccion[0]?.colaId || '')
 
-  // Si Supervisión asignó puesto, prevalece sobre la elección local temporal.
+  // ROOT/ADMIN operan a nivel nacional: Supervisión no les fija sede ni puesto.
+  // La asignación remota solo aplica a agentes / supervisores de sede.
+  const respetaAsignacionRemota =
+    Boolean(asignacionRemota) && !auth.hasRole('ROOT', 'ADMIN')
+
+  // Se aplica solo cuando Supervisión la crea/cambia (por revisión), no en cada
+  // cambio local de sede — si no, el selector “rebota” a la sede asignada.
+  const revisionAsignada = asignacionRemota?.revision ?? 0
   useEffect(() => {
-    if (!asignacionRemota) return
-    if (asignacionRemota.sedeId && asignacionRemota.sedeId !== sedeId) {
-      setSedeId(asignacionRemota.sedeId)
-    }
+    if (!respetaAsignacionRemota || !asignacionRemota) return
+    if (asignacionRemota.sedeId) setSedeId(asignacionRemota.sedeId)
     if (asignacionRemota.direccionId) setDireccionId(asignacionRemota.direccionId)
     if (asignacionRemota.colaId) setColaSel(asignacionRemota.colaId)
     if (asignacionRemota.puestoEtiqueta) setPuestoManual(asignacionRemota.puestoEtiqueta)
-  }, [asignacionRemota, sedeId, setSedeId, setDireccionId, setColaSel, setPuestoManual])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo reaccionar a la asignación remota
+  }, [respetaAsignacionRemota, asignacionRemota?.uid, revisionAsignada])
+
+  const contextoBloqueadoPorSupervisor = Boolean(
+    respetaAsignacionRemota && asignacionRemota?.sedeId
+  )
 
   /**
    * Temporal: puesto elegido por el agente hasta contar con mantenimiento/asignación de supervisor.
@@ -109,12 +182,16 @@ export function VentanillaPage() {
    * se puede adivinar: si todos cayeran en el primero, dos agentes anunciarían la misma ventanilla.
    */
   const puestoEtiqueta = useMemo(() => {
-    if (asignacionRemota?.puestoEtiqueta?.trim()) return asignacionRemota.puestoEtiqueta.trim()
+    if (respetaAsignacionRemota && asignacionRemota?.puestoEtiqueta?.trim()) {
+      return asignacionRemota.puestoEtiqueta.trim()
+    }
     if (puestoManual.trim()) return puestoManual.trim()
     if (puestos.length === 1) return puestos[0].etiqueta
     return ''
-  }, [asignacionRemota, puestoManual, puestos])
-  const puestoBloqueadoPorSupervisor = Boolean(asignacionRemota?.puestoEtiqueta)
+  }, [respetaAsignacionRemota, asignacionRemota, puestoManual, puestos])
+  const puestoBloqueadoPorSupervisor = Boolean(
+    respetaAsignacionRemota && asignacionRemota?.puestoEtiqueta
+  )
 
   const una = useColaState(sedeId, colaIdUnica)
   const varias = useColasState(sedeId, mixto ? colaIdsOperacion : [])
@@ -160,7 +237,9 @@ export function VentanillaPage() {
   const agente = {
     uid: auth.user?.uid,
     email: auth.user?.email || undefined,
-    puestoId: asignacionRemota?.puestoId || puestos.find((p) => p.etiqueta === puestoEtiqueta)?.puestoId,
+    puestoId:
+      (respetaAsignacionRemota ? asignacionRemota?.puestoId : undefined) ||
+      puestos.find((p) => p.etiqueta === puestoEtiqueta)?.puestoId,
     puestoEtiqueta: puestoEtiqueta || undefined,
   }
 
@@ -386,12 +465,23 @@ export function VentanillaPage() {
           <section className="min-w-0 flex-1 rounded-md border border-mtps-line bg-mtps-paper/90 px-3 py-1.5 shadow-sm">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <label className="min-w-0 text-sm">
-                <span className="siac-field-label">Sede</span>
+                <span className="siac-field-label">
+                  Sede
+                  {contextoBloqueadoPorSupervisor ? (
+                    <span className="ml-1 font-normal normal-case text-slate-500">(supervisor)</span>
+                  ) : null}
+                </span>
                 <select
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={sedeId}
-                  disabled={turnoEnMano}
-                  title={turnoEnMano ? 'Cierre el turno actual antes de cambiar de sede' : undefined}
+                  disabled={turnoEnMano || contextoBloqueadoPorSupervisor}
+                  title={
+                    contextoBloqueadoPorSupervisor
+                      ? 'Asignado por Supervisión — liberá la ventanilla en Supervisión → Agentes activos'
+                      : turnoEnMano
+                        ? 'Cierre el turno actual antes de cambiar de sede'
+                        : undefined
+                  }
                   onChange={(e) => {
                     setSedeId(e.target.value)
                     setDireccionId('')
@@ -412,14 +502,24 @@ export function VentanillaPage() {
                 <select
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={direccionId}
-                  disabled={!sedeId || dirLoading || turnoEnMano}
-                  title={turnoEnMano ? 'Cierre el turno actual antes de cambiar de dirección' : undefined}
+                  disabled={!sedeId || dirLoading || turnoEnMano || contextoBloqueadoPorSupervisor}
+                  title={
+                    contextoBloqueadoPorSupervisor
+                      ? 'Asignado por Supervisión — liberá la ventanilla en Supervisión → Agentes activos'
+                      : turnoEnMano
+                        ? 'Cierre el turno actual antes de cambiar de dirección'
+                        : undefined
+                  }
                   onChange={(e) => {
-                    setDireccionId(e.target.value)
-                    setColaSel('')
+                    const v = e.target.value
+                    setDireccionId(v)
+                    setColaSel(v === DIR_SEDE ? COLA_MIXTO : '')
                   }}
                 >
                   <option value="">{dirLoading ? 'Cargando…' : 'Selecciona una dirección'}</option>
+                  {puedeMixtoSede && direcciones.length > 1 ? (
+                    <option value={DIR_SEDE}>Todas las direcciones (integral)</option>
+                  ) : null}
                   {direcciones.map((d) => (
                     <option key={d.unidadId} value={d.unidadId}>
                       {d.nombre}
@@ -433,30 +533,57 @@ export function VentanillaPage() {
                 <span className="siac-field-label">Cola</span>
                 <select
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                  value={colaSel}
-                  disabled={!direccionId || turnoEnMano}
-                  title={turnoEnMano ? 'Cierre el turno actual antes de cambiar de cola' : undefined}
+                  value={mixtoSede ? COLA_MIXTO : colaSel}
+                  disabled={!direccionId || mixtoSede || turnoEnMano || contextoBloqueadoPorSupervisor}
+                  title={
+                    mixtoSede
+                      ? 'Integral de sede: atiende todas las colas visibles'
+                      : contextoBloqueadoPorSupervisor
+                        ? 'Asignado por Supervisión — liberá la ventanilla en Supervisión → Agentes activos'
+                        : turnoEnMano
+                          ? 'Cierre el turno actual antes de cambiar de cola'
+                          : undefined
+                  }
                   onChange={(e) => setColaSel(e.target.value)}
                 >
-                  <option value="">Selecciona una cola</option>
-                  {colasDireccion.length > 1 ? (
-                    <option value={COLA_MIXTO}>Mixto — todas las colas de la dirección</option>
-                  ) : null}
-                  {colasDireccion.map((c) => (
-                    <option key={c.colaId} value={c.colaId}>
-                      {c.nombre} ({c.prefijoTicket})
-                    </option>
-                  ))}
+                  {mixtoSede ? (
+                    <option value={COLA_MIXTO}>Mixto — todas las colas de la sede</option>
+                  ) : (
+                    <>
+                      <option value="">
+                        {colasDireccion.length ? 'Selecciona una cola' : 'Sin colas disponibles'}
+                      </option>
+                      {colasDireccion.length > 1 ? (
+                        <option value={COLA_MIXTO}>Mixto — todas las colas de la dirección</option>
+                      ) : null}
+                      {colasDireccion.map((c) => (
+                        <option key={c.colaId} value={c.colaId}>
+                          {c.nombre} ({c.prefijoTicket})
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
               </label>
             </div>
             {dirError ? <p className="mt-1 text-xs text-red-700">{dirError}</p> : null}
+            {avisoSinColas ? (
+              <p className="mt-1 text-xs text-amber-800">{avisoSinColas}</p>
+            ) : null}
+            {contextoBloqueadoPorSupervisor ? (
+              <p className="mt-1 text-xs text-slate-600">
+                Sede, dirección, cola y puesto están fijados por Supervisión. Para cambiar de
+                oficina, en <strong>Supervisión → Agentes activos</strong> seleccioná tu usuario y
+                pulsá <strong>Liberar</strong>.
+              </p>
+            ) : null}
           </section>
         </header>
 
         {!puedeOperar ? (
           <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {avisoSinSede ||
+              avisoSinColas ||
               'Selecciona sede, dirección y cola (o mixto) para comenzar a atender.'}
           </p>
         ) : (

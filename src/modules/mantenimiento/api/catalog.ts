@@ -339,12 +339,14 @@ export async function fetchServicios(): Promise<Servicio[]> {
     const snap = await getDocs(collection(db(), 'servicios'))
     return snap.docs.map((d) => {
       const data = d.data()
+      const tramiteCod = data.tramiteCod ? String(data.tramiteCod).trim().toUpperCase() : ''
       return {
         servicioId: String(data.servicioId || d.id),
         unidadId: String(data.unidadId || ''),
         nombre: String(data.nombre || d.id),
         descripcion: data.descripcion ? String(data.descripcion) : undefined,
         activo: Boolean(data.activo),
+        tramiteCod: tramiteCod || undefined,
       } satisfies Servicio
     })
   })
@@ -358,12 +360,14 @@ export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<
       unidadId: s.unidadId,
       nombre: s.nombre,
       descripcion: (s.descripcion || '').trim(),
+      tramiteCod: (s.tramiteCod || '').trim().toUpperCase(),
       activo: s.activo !== false,
       updatedAt: new Date().toISOString(),
     },
     { merge: true }
   )
   audit(actorEmail, 'actualizar', 'servicio', s.servicioId, s.nombre)
+  invalidateCatalogCache('servicios')
 }
 
 export async function fetchColasBySede(sedeId: string): Promise<Cola[]> {
@@ -512,6 +516,7 @@ export async function asegurarColaRegistroUsuario(
       unidadId: JEF,
       nombre: 'Registro de Usuario',
       descripcion: 'Alta en ATUS — Atención al Usuario (doc 28)',
+      tramiteCod: 'REG_USUARIO',
       activo: true,
     },
     actorEmail

@@ -1,0 +1,125 @@
+/**
+ * Timeline ciudadano (F1.3): une turnos STT + gestiones ATUS + casos por KEY_ATUS.
+ */
+import {
+  collection,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+} from 'firebase/firestore'
+import { getSiacFirestore } from '@/core'
+import { mapTurno } from '@/modules/presencial/api/turnos'
+import { fetchGestionesByKey } from '@/modules/atus/api/gestiones'
+import { mapCaso } from './casos'
+
+export type TimelineEventoTipo = 'TURNO' | 'GESTION' | 'CASO'
+
+export type TimelineEvento = {
+  id: string
+  tipo: TimelineEventoTipo
+  ts: string
+  titulo: string
+  detalle?: string
+  casoId?: string
+  turnoId?: string
+  gestionId?: string
+  canal?: string
+  estado?: string
+}
+
+function db() {
+  return getSiacFirestore()
+}
+
+async function fetchTurnosByKeyAtus(keyAtus: string, max: number) {
+  const id = keyAtus.trim().toUpperCase()
+  if (!id) return []
+  const q = query(
+    collection(db(), 'turnos'),
+    where('ciudadanoKeyAtus', '==', id),
+    orderBy('tomadoAt', 'desc'),
+    limit(max)
+  )
+  const snap = await getDocs(q)
+  return snap.docs.map((d) => mapTurno(d.id, d.data() as Record<string, unknown>))
+}
+
+async function fetchCasosByKeyAtus(keyAtus: string, max: number) {
+  const id = keyAtus.trim().toUpperCase()
+  if (!id) return []
+  const q = query(
+    collection(db(), 'casos'),
+    where('keyAtus', '==', id),
+    orderBy('abiertoAt', 'desc'),
+    limit(max)
+  )
+  const snap = await getDocs(q)
+  return snap.docs.map((d) => mapCaso(d.id, d.data() as Record<string, unknown>))
+}
+
+/** Historial unificado más reciente primero. */
+export async function fetchTimelineCiudadano(
+  keyAtus: string,
+  max = 40
+): Promise<TimelineEvento[]> {
+  const id = keyAtus.trim().toUpperCase()
+  if (!id) return []
+
+  const perSource = Math.max(8, Math.ceil(max / 2))
+  const [gestiones, turnos, casos] = await Promise.all([
+    fetchGestionesByKey(id, perSource).catch(() => []),
+    fetchTurnosByKeyAtus(id, perSource).catch(() => []),
+    fetchCasosByKeyAtus(id, perSource).catch(() => []),
+  ])
+
+  const eventos: TimelineEvento[] = []
+
+  for (const g of gestiones) {
+    eventos.push({
+      id: `G-${g.gestionId}`,
+      tipo: 'GESTION',
+      ts: g.registradoEn,
+      titulo: g.tramiteNombre || g.tramiteCod,
+      detalle: [g.oficinaNombre, g.comentario].filter(Boolean).join(' · ') || undefined,
+      casoId: g.casoId,
+      gestionId: g.gestionId,
+      turnoId: g.turnoId,
+      canal: 'ATUS',
+      estado: g.tramiteCod,
+    })
+  }
+
+  for (const t of turnos) {
+    eventos.push({
+      id: `T-${t.turnoId}`,
+      tipo: 'TURNO',
+      ts: t.tomadoAt || t.finAtencionAt || t.llamadoAt || '',
+      titulo: `Turno ${t.codigo}`,
+      detalle: [t.estado, t.sedeId, t.puestoEtiqueta].filter(Boolean).join(' · ') || undefined,
+      casoId: t.casoId,
+      turnoId: t.turnoId,
+      canal: 'STT',
+      estado: t.estado,
+    })
+  }
+
+  for (const c of casos) {
+    eventos.push({
+      id: `C-${c.casoId}`,
+      tipo: 'CASO',
+      ts: c.abiertoAt,
+      titulo: `Caso ${c.casoId}`,
+      detalle: [c.canalApertura, c.estado, c.sedeId].filter(Boolean).join(' · ') || undefined,
+      casoId: c.casoId,
+      canal: c.canalApertura,
+      estado: c.estado,
+    })
+  }
+
+  return eventos
+    .filter((e) => e.ts)
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .slice(0, max)
+}

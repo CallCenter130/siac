@@ -498,8 +498,10 @@ export function ListasPanel({
       </div>
 
       <p className="text-xs text-slate-500">
-        También puedes publicar desde Sheet <code>SIAC_LISTAS_MAESTRAS</code> (GAS). Los cambios
-        en Mant. incrementan <code>listasMeta.version</code>.
+        También puedes publicar desde Sheet <code>SIAC_LISTAS_MAESTRAS</code> (GAS → Publicar
+        listas). Los cambios en Mant. incrementan <code>listasMeta.version</code>. Catálogo STT:{' '}
+        hoja <code>SERVICIOS</code> + menú <strong>Publicar servicios</strong> (F1.2 · puente{' '}
+        <code>tramiteCod</code> ↔ <code>LIST_TRAM</code>).
       </p>
 
       {canWrite ? (

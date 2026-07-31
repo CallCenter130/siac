@@ -1,0 +1,73 @@
+name: Sync identity.json (F0.12)
+
+# Lee identity/current (DB siac) → public/identity.json → build → Hosting.
+# Tras publicar Identidad en Mantenimiento, ejecutar este workflow para 0 lecturas FS
+# en kiosco/TV/login (sin esperar un push de código).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: siac-identity-json
+  cancel-in-progress: true
+
+jobs:
+  sync-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SIAC }}
+
+      - name: Export identity.json from Firestore
+        run: npm run export:identity
+        env:
+          GCLOUD_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SIAC }}
+
+      - name: Build frontend
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIRESTORE_DATABASE_ID: siac
+          VITE_ATUS_LOOKUP_ENABLED: ${{ secrets.VITE_ATUS_LOOKUP_ENABLED }}
+          VITE_ATUS_COLA_REGISTRO: ${{ secrets.VITE_ATUS_COLA_REGISTRO }}
+          VITE_ATUS_ESPEJO_ENABLED: ${{ secrets.VITE_ATUS_ESPEJO_ENABLED }}
+          VITE_ATUS_LOOKUP_URL: ${{ secrets.VITE_ATUS_LOOKUP_URL }}
+          VITE_DEVICE_GATE_ENABLED: ${{ secrets.VITE_DEVICE_GATE_ENABLED }}
+          VITE_AUTH_GOOGLE_REDIRECT: ${{ secrets.VITE_AUTH_GOOGLE_REDIRECT }}
+          VITE_FIREBASE_APPCHECK_ENABLED: ${{ secrets.VITE_FIREBASE_APPCHECK_ENABLED }}
+          VITE_FIREBASE_APPCHECK_KEY: ${{ secrets.VITE_FIREBASE_APPCHECK_KEY }}
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools@13.29.1
+
+      - name: Deploy Hosting only
+        run: |
+          test "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" = "mtpssv"
+          firebase deploy \
+            --only hosting:siac-mtps \
+            --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" \
+            --non-interactive

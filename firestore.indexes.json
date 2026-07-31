@@ -71,6 +71,22 @@
       ]
     },
     {
+      "collectionGroup": "turnos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ciudadanoKeyAtus", "order": "ASCENDING" },
+        { "fieldPath": "tomadoAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "casos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "keyAtus", "order": "ASCENDING" },
+        { "fieldPath": "abiertoAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "agentPresence",
       "queryScope": "COLLECTION",
       "fields": [

@@ -336,7 +336,38 @@ function _siacSeedLogsSheet(ss) {
 function _siacSeedHistSheet(ss, sheetName) {
   var sh = _siacEnsureSheet(ss, sheetName || 'DATOS');
   if (sh.getLastRow() < 1) {
-    sh.getRange(1, 1, 1, 1).setValue('fechaArchivo');
+    // Cabecera alineada a gas/siac/FinDeDia.js (F05.12)
+    sh.getRange(1, 1, 1, 27).setValues([
+      [
+        'fechaArchivo',
+        'turno_id',
+        'fecha',
+        'sede_id',
+        'cola_id',
+        'servicio_id',
+        'codigo',
+        'estado',
+        'prioridad',
+        'requiere_registro',
+        'dui_verificado',
+        'ciudadano_key_atus',
+        'ciudadano_tipo_doc',
+        'ciudadano_doc_norm',
+        'ciudadano_dui',
+        'ciudadano_nombre',
+        'cola_destino_id',
+        'servicio_destino_id',
+        'origen_llegada',
+        'tomado_at',
+        'llamado_at',
+        'inicio_atencion_at',
+        'fin_atencion_at',
+        'veces_llamado',
+        'reencolados',
+        'origen_device_code',
+        'archivado_en',
+      ],
+    ]);
   }
   SpreadsheetApp.flush();
 }

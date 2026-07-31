@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { OrgUnidad, Sede, SedeUnidad, Servicio } from '@/types/siac'
 import { useConfirm } from '@/modules/shared-ui'
-import { upsertOrgUnidad, upsertSedeUnidad, upsertServicio, deleteOrgUnidad } from '../api/catalog'
+import { upsertOrgUnidad, upsertSedeUnidad, upsertServicio, deleteOrgUnidad, fetchSedeUnidades } from '../api/catalog'
 import { useListasMaestras } from '../hooks/useCatalog'
-import { nextServicioId, nextUnidadId } from '../lib/ids'
+import { nextServicioId, nextUnidadId, normalizarNombreUnidad } from '../lib/ids'
 import { EstadoLabel } from './EstadoLabel'
 
 const TIPO_LABEL: Record<OrgUnidad['tipo'], string> = {
@@ -89,6 +89,7 @@ export function OrgTreeEditor({
   const [showServicioForm, setShowServicioForm] = useState(false)
 
   const [srvNombre, setSrvNombre] = useState('')
+  const [srvTramiteCod, setSrvTramiteCod] = useState('')
   const [srvUnidad, setSrvUnidad] = useState('')
   const [lastSrvId, setLastSrvId] = useState<string | null>(null)
   /** Nodo bajo el cual se muestra el formulario de unidad (`__root__` = arriba del árbol). */
@@ -137,6 +138,69 @@ export function OrgTreeEditor({
     }
     return s
   }, [sedeUnidades])
+
+  /**
+   * Direcciones ya vinculadas a la sede del formulario (puede diferir de la sede
+   * del árbol si el usuario cambia «Sede de pertenencia»).
+   */
+  const [linkedEnFormSede, setLinkedEnFormSede] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    if (!formSedeId) {
+      setLinkedEnFormSede(new Set())
+      return
+    }
+    if (formSedeId === sedeId) {
+      setLinkedEnFormSede(linkedIds)
+      return
+    }
+    let cancelado = false
+    void fetchSedeUnidades(formSedeId)
+      .then((rows) => {
+        if (cancelado) return
+        setLinkedEnFormSede(
+          new Set(rows.filter((r) => r.activo !== false).map((r) => r.unidadId))
+        )
+      })
+      .catch(() => {
+        if (!cancelado) setLinkedEnFormSede(new Set())
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [formSedeId, sedeId, linkedIds])
+
+  // Si al cambiar de sede la opción elegida ya está activa allá (por id o nombre), limpiarla.
+  useEffect(() => {
+    if (editingId || !formDireccionCatalogoId) return
+    const opcion = direccionesCatalogo.find((item) => item.unidadId === formDireccionCatalogoId)
+    const nombreNorm = normalizarNombreUnidad(opcion?.lista || '')
+    const yaActiva =
+      linkedEnFormSede.has(formDireccionCatalogoId) ||
+      [...linkedEnFormSede].some((id) => {
+        const u = unidadById.get(id)
+        return u?.tipo === 'DIRECCION' && normalizarNombreUnidad(u.nombre) === nombreNorm
+      })
+    if (yaActiva) {
+      setFormDireccionCatalogoId('')
+      setFormNombre('')
+    }
+  }, [editingId, formDireccionCatalogoId, linkedEnFormSede, direccionesCatalogo, unidadById])
+
+  /** Alta: ocultar por unidadId y por nombre (unidades creadas antes de LIST_DIREC). */
+  const direccionesCatalogoDisponibles = useMemo(() => {
+    const nombresEnSede = new Set<string>()
+    for (const id of linkedEnFormSede) {
+      const u = unidadById.get(id)
+      if (u?.tipo === 'DIRECCION') nombresEnSede.add(normalizarNombreUnidad(u.nombre))
+    }
+    return direccionesCatalogo.filter((item) => {
+      const id = item.unidadId || ''
+      if (!id) return false
+      if (linkedEnFormSede.has(id)) return false
+      if (nombresEnSede.has(normalizarNombreUnidad(item.lista))) return false
+      return true
+    })
+  }, [direccionesCatalogo, linkedEnFormSede, unidadById])
 
   /** Vinculadas + ancestros (para pintar el árbol completo). */
   const visibleIds = useMemo(() => {
@@ -347,6 +411,22 @@ export function OrgTreeEditor({
       if (formTipo === 'DIRECCION' && !editingId && !direccionCatalogo) {
         throw new Error('Elige una Dirección de la lista maestra LIST_DIREC')
       }
+      if (formTipo === 'DIRECCION' && !editingId && direccionCatalogo) {
+        const nombreNorm = normalizarNombreUnidad(direccionCatalogo.lista)
+        const yaEnSede = [...linkedEnFormSede].some((id) => {
+          const u = unidadById.get(id)
+          return (
+            u?.tipo === 'DIRECCION' &&
+            (id === direccionCatalogo.unidadId ||
+              normalizarNombreUnidad(u.nombre) === nombreNorm)
+          )
+        })
+        if (yaEnSede) {
+          throw new Error(
+            `«${direccionCatalogo.lista}» ya está activa en esta sede (puede ser una unidad creada antes de LIST_DIREC). No la dupliques: editá la existente o alineá su ID en Listas.`
+          )
+        }
+      }
       if (!formSedeId.trim()) throw new Error('Elige la sede de pertenencia')
       if (formTipo === 'DEPARTAMENTO' && !formDirId) {
         throw new Error('Elige la Dirección a la que pertenece el departamento')
@@ -507,12 +587,14 @@ export function OrgTreeEditor({
           servicioId: id,
           unidadId,
           nombre: srvNombre.trim(),
+          tramiteCod: srvTramiteCod.trim().toUpperCase() || undefined,
           activo: true,
         },
         currentEmail
       )
       setLastSrvId(id)
       setSrvNombre('')
+      setSrvTramiteCod('')
       onReload()
     } catch (err: unknown) {
       onMsg(err instanceof Error ? err.message : 'No se pudo guardar servicio')
@@ -687,46 +769,62 @@ export function OrgTreeEditor({
           ) : null}
         </div>
         {formTipo === 'DIRECCION' ? (
-          <label className="block text-sm">
-            <span className="siac-field-label">
-              Dirección <span className="text-red-600">*</span>
-            </span>
-            <select
-              className="w-full max-w-md rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-              value={formDireccionCatalogoId}
-              onChange={(e) => {
-                const unidadId = e.target.value
-                const opcion = direccionesCatalogo.find((item) => item.unidadId === unidadId)
-                setFormDireccionCatalogoId(unidadId)
-                setFormNombre(opcion?.lista || '')
-              }}
-              disabled={busy || Boolean(editingId) || listas.loading}
-              required
-            >
-              <option value="">
-                {listas.loading
-                  ? 'Cargando LIST_DIREC…'
-                  : direccionesCatalogo.length
-                    ? 'Selecciona dirección…'
-                    : 'No hay direcciones activas en LIST_DIREC'}
-              </option>
-              {editingId &&
-              !direccionesCatalogo.some((item) => item.unidadId === editingId) ? (
-                <option value={editingId}>{formNombre}</option>
-              ) : null}
-              {direccionesCatalogo.map((item) => (
-                <option key={item.unidadId} value={item.unidadId}>
-                  {item.lista}
-                  {linkedIds.has(item.unidadId || '') ? ' · vinculada a esta sede' : ''}
-                </option>
-              ))}
-            </select>
-            {listas.error ? (
-              <span className="mt-1 block text-xs text-red-700">
-                No se pudo cargar LIST_DIREC: {listas.error}
+          editingId ? (
+            <div className="block text-sm">
+              <span className="siac-field-label">Dirección</span>
+              <p className="mt-1 rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-sm text-slate-800">
+                {formNombre || editingId}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                El nombre viene de la lista maestra y no se cambia al editar. Acá podés
+                actualizar sede de pertenencia y contactos. Para otra dirección de LIST_DIREC,
+                usá <strong>Agregar unidad</strong>.
+              </p>
+            </div>
+          ) : (
+            <label className="block text-sm">
+              <span className="siac-field-label">
+                Dirección <span className="text-red-600">*</span>
               </span>
-            ) : null}
-          </label>
+              <select
+                className="w-full max-w-md rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                value={formDireccionCatalogoId}
+                onChange={(e) => {
+                  const unidadId = e.target.value
+                  const opcion = direccionesCatalogoDisponibles.find(
+                    (item) => item.unidadId === unidadId
+                  )
+                  setFormDireccionCatalogoId(unidadId)
+                  setFormNombre(opcion?.lista || '')
+                }}
+                disabled={busy || listas.loading}
+                required
+              >
+                <option value="">
+                  {listas.loading
+                    ? 'Cargando LIST_DIREC…'
+                    : direccionesCatalogoDisponibles.length
+                      ? 'Selecciona dirección…'
+                      : 'Todas las direcciones de la lista ya están en esta sede'}
+                </option>
+                {direccionesCatalogoDisponibles.map((item) => (
+                  <option key={item.unidadId} value={item.unidadId}>
+                    {item.lista}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-slate-500">
+                Solo aparecen las de LIST_DIREC que aún no están activas en la sede elegida.
+                Las que ya están vinculadas a esta sede no se listan (sí pueden activarse en
+                otra sede).
+              </span>
+              {listas.error ? (
+                <span className="mt-1 block text-xs text-red-700">
+                  No se pudo cargar LIST_DIREC: {listas.error}
+                </span>
+              ) : null}
+            </label>
+          )
         ) : (
           <label className="block text-sm">
             <span className="siac-field-label">Nombre</span>
@@ -833,6 +931,27 @@ export function OrgTreeEditor({
               disabled={busy}
             />
           </label>
+          <label className="min-w-[9rem] text-sm">
+            <span className="siac-field-label">Trámite ATUS (LIST_TRAM)</span>
+            <input
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs uppercase"
+              placeholder="ej. ORI_LABORAL"
+              list="org-tramites-atus"
+              value={srvTramiteCod}
+              onChange={(e) => setSrvTramiteCod(e.target.value)}
+              disabled={busy}
+              title="Código LIST_TRAM — une STT con bitácora ATUS (F1.2)"
+            />
+            <datalist id="org-tramites-atus">
+              {listas.data
+                .filter((r) => r.codCategoria === 'LIST_TRAM' && r.activo !== false)
+                .map((r) => (
+                  <option key={r.codLista} value={r.codLista}>
+                    {r.lista}
+                  </option>
+                ))}
+            </datalist>
+          </label>
           <label className="min-w-[14rem] text-sm">
             <span className="siac-field-label">Unidad</span>
             <select
@@ -859,6 +978,10 @@ export function OrgTreeEditor({
             Guardar servicio
           </button>
         </div>
+        <p className="text-[11px] text-slate-500">
+          Catálogo nacional también se publica desde Sheet hoja <code>SERVICIOS</code> (menú SIAC →
+          Publicar servicios). La disposición sede→cola sigue en Colas / Disposición.
+        </p>
       </div>
     ) : null
 
@@ -966,6 +1089,14 @@ export function OrgTreeEditor({
               Servicio
             </span>
             <span>{s.nombre}</span>
+            {s.tramiteCod ? (
+              <span
+                className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600"
+                title="Puente LIST_TRAM (F1.2)"
+              >
+                {s.tramiteCod}
+              </span>
+            ) : null}
             <EstadoLabel activo={s.activo} />
             {canWrite ? (
               <button

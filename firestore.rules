@@ -152,6 +152,12 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
+    // Meta de publicación del catálogo servicios (F1.2 · GAS publicarServicios).
+    match /catalogMeta/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
     // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
     // El kiosco anónimo NO lee aquí: usa atusEspejo (proyección 6 campos).
     match /ciudadanos/{keyAtus} {
@@ -269,7 +275,7 @@ service cloud.firestore {
         'ciudadanoTipoDoc', 'ciudadanoDocNorm', 'ciudadanoKeyAtus',
         'requiereRegistro', 'duiVerificado', 'colaDestinoId', 'servicioDestinoId',
         'origenLlegada', 'citaCodigo', 'citaEnVentana', 'citaDependencia', 'tomadoAt',
-        'vecesLlamado', 'reencolados', 'origenDeviceCode'
+        'vecesLlamado', 'reencolados', 'origenDeviceCode', 'colaEmisionId', 'casoId'
       ]);
     }
 
@@ -299,7 +305,8 @@ service cloud.firestore {
         && (!('requiereRegistro' in d) || d.requiereRegistro is bool)
         && (!('duiVerificado' in d) || d.duiVerificado is bool)
         && (!('colaDestinoId' in d) || d.colaDestinoId.size() <= 60)
-        && (!('servicioDestinoId' in d) || d.servicioDestinoId.size() <= 60);
+        && (!('servicioDestinoId' in d) || d.servicioDestinoId.size() <= 60)
+        && (!('casoId' in d) || (d.casoId is string && d.casoId.size() <= 120));
     }
 
     match /turnos/{turnoId} {
@@ -307,6 +314,34 @@ service cloud.firestore {
       // — el kiosco imprime lo que acaba de crear y la TV se guía por colaState.
       allow read: if isStaff();
       allow create: if turnoNuevoValido(turnoId);
+      allow update: if canOperar();
+      allow delete: if false;
+    }
+
+    // Caso único omnicanal (F1.1). Emisión kiosco sin auth (forma validada); updates solo staff.
+    function casoNuevoValido(casoId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'casoId', 'keyAtus', 'ciudadanoTipoDoc', 'ciudadanoDocNorm', 'ciudadanoNombre',
+          'canalApertura', 'sedeId', 'servicioId', 'estado', 'abiertoAt', 'cerradoAt',
+          'turnoIds', 'gestionIds', 'flagNc', 'updatedAt'
+        ])
+        && d.keys().hasAll(['casoId', 'canalApertura', 'estado', 'abiertoAt', 'turnoIds',
+                            'gestionIds', 'updatedAt'])
+        && d.casoId == casoId
+        && d.estado == 'ABIERTO'
+        && d.canalApertura in ['STT', 'ATUS', 'CALLCENTER', 'OTRO']
+        && d.turnoIds is list && d.turnoIds.size() <= 20
+        && d.gestionIds is list && d.gestionIds.size() <= 50
+        && (!('keyAtus' in d) || d.keyAtus.size() <= 48)
+        && (!('ciudadanoNombre' in d) || d.ciudadanoNombre.size() <= 120)
+        && (!('sedeId' in d) || d.sedeId.size() <= 60)
+        && (!('servicioId' in d) || d.servicioId.size() <= 60);
+    }
+
+    match /casos/{casoId} {
+      allow read: if isStaff();
+      allow create: if casoNuevoValido(casoId) || (canOperar() && casoNuevoValido(casoId));
       allow update: if canOperar();
       allow delete: if false;
     }

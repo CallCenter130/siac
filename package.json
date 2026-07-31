@@ -13,6 +13,7 @@
     "seed:f05b": "node scripts/seed-f05b.mjs",
     "seed:root": "node scripts/seed-root.mjs",
     "seed:atus-listas": "node scripts/seed-atus-listas.mjs",
+    "export:identity": "node scripts/export-identity-json.mjs",
     "test:rules": "firebase emulators:exec --only firestore \"node tests/firestore.rules.test.mjs\""
   },
   "dependencies": {

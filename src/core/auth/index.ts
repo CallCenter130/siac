@@ -21,3 +21,11 @@ export {
   type SiacModuleId,
   type SiacRole,
 } from './roles'
+export {
+  colasOperacionDesdeDirecciones,
+  etiquetaAlcanceAgente,
+  filtrarColasDireccionPorAlcance,
+  filtrarDireccionesPorAlcance,
+  modoAlcanceAgente,
+  type AlcanceAgenteModo,
+} from './alcance'

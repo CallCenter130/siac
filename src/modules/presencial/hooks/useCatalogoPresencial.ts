@@ -313,6 +313,8 @@ export interface ServicioDisponible {
   servicioId: string
   nombre: string
   descripcion?: string
+  /** Puente F1.2 → LIST_TRAM.codLista */
+  tramiteCod?: string
   cola: Cola
 }
 
@@ -353,6 +355,7 @@ export function useOfertaSede(sedeId: string): Estado & { oferta: ServicioDispon
             servicioId: servicio.servicioId,
             nombre: servicio.nombre,
             descripcion: servicio.descripcion,
+            tramiteCod: servicio.tramiteCod,
             cola,
           })
         }

@@ -76,6 +76,13 @@ function publicarListasMaestras() {
           lista: col.lista >= 0 ? String(row[col.lista] || '') : '',
           descripcion: col.descripcion >= 0 ? String(row[col.descripcion] || '') : '',
           valorExtra: col.valorExtra >= 0 ? String(row[col.valorExtra] || '') : '',
+          direccionVinculada:
+            col.direccionVinculada >= 0
+              ? String(row[col.direccionVinculada] || '')
+                  .trim()
+                  .toUpperCase()
+              : '',
+          unidadId: col.unidadId >= 0 ? String(row[col.unidadId] || '').trim() : '',
           orden: orden,
           activo: activo,
           sedeId: col.sedeId >= 0 ? String(row[col.sedeId] || '') : '',
@@ -163,6 +170,8 @@ function _siacListasColIndex_(headers) {
     lista: find('lista'),
     descripcion: find('descripcion'),
     valorExtra: find('valorExtra'),
+    direccionVinculada: find('direccionVinculada'),
+    unidadId: find('unidadId'),
     orden: find('orden'),
     activo: find('activo'),
     sedeId: find('sedeId'),

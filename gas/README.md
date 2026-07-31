@@ -42,6 +42,7 @@ En el editor GAS verás las carpetas `siac` y `atus`.
 | `ListasSync.js` | `publicarListasMaestras` Sheet → FS (F0.4) |
 | `CitasLookup.js` | Lookup citas DTIC — doc 24 |
 | `ExportTurnosBq.js` | Turnos del día → CSV `07_EXPORT_BQ` |
+| `FinDeDia.js` | F05.12 — archiva turnos → `SIAC_HIST_TURNOS` + CSV; purga FS opcional |
 | `Menu.js` | Menú **SIAC** en Spreadsheet |
 
 ## Archivos puente ATUS (`atus/`)
