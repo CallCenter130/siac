@@ -2,8 +2,9 @@
 
 **Proyecto GCP:** `mtpssv` · **Dataset:** `atus_siac`  
 **EXTERNAL:** `ext_atus_ciudadano` — **OK**  
-**MATERIALIZADA:** `dim_ciudadano_atus` — **OK** (~14 K filas, 2026-07-28)  
+**MATERIALIZADA:** `dim_ciudadano_atus` — **OK** (~14 K filas; F2.2c añade `telefono_1`/`telefono_2` tras recrear EXTERNAL)  
 **Sheet:** [dba_DATOS_USUARIO](https://docs.google.com/spreadsheets/d/1INJafuqtJoE0YvEP_2jUTUMyeThIEFoAlANAl9PZTa0/edit)  
+**Runtime Call Center:** Firestore `atusTelIndex/{tel}` (GAS `SyncTelIndexAtus.js`) — **no** BQ en vivo  
 **Siguiente:** Scheduled Query diario con [`dim_ciudadano_atus.sql`](dim_ciudadano_atus.sql)  
 **Cruce futuro:** `KEY_ATUS` = `ciudadano_key_atus` en turnos SIAC  
 **Identificación kiosko:** Firestore `atusEspejo` (GAS `gas/atus/SyncEspejoAtus.js`) — BQ no alimenta el kiosko
@@ -16,10 +17,12 @@
 |------|--------|
 | Spreadsheet ID | `1INJafuqtJoE0YvEP_2jUTUMyeThIEFoAlANAl9PZTa0` |
 | Pestaña | `dba_DATOS_USUARIO` |
-| Teléfono 1 | `TEL_USUARIO` → `telefono_1` |
-| Teléfono 2 | `TELEFONO_USUARIO` → `telefono_2` |
-| Email | `EMAIL_USUARIO` (col 15) → `email_1` · col 17 duplicada → `email_2` si BQ la expone |
+| Teléfono 1 | `TEL_USUARIO` → `telefono_1` (dim) + índice FS |
+| Teléfono 2 | `TELEFONO_USUARIO` → `telefono_2` (dim) + índice FS |
+| Email | `EMAIL_USUARIO` → `email_1` |
 | Cuenta que opera | `callcenter@mtps.gob.sv` |
+
+Si el EXTERNAL sigue en **12 columnas**, recrear el bloque EXTERNAL de [`schema.sql`](schema.sql) y re-correr la materialización para que aparezcan los teléfonos.
 
 ---
 

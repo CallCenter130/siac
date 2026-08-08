@@ -16,7 +16,9 @@ function onOpen() {
       .addItem('Fin de día → HIST completo turnos+gestiones+casos', 'archivarHistoricoFinDeDiaUi')
       .addItem('Instalar trigger fin de día (23:20)', 'instalarTriggerFinDeDia')
       .addItem('Sincronizar espejo ATUS → Firestore', 'sincronizarEspejoAtus')
+      .addItem('Sincronizar índice tel ATUS → Firestore', 'sincronizarTelIndexAtus')
       .addItem('Instalar trigger espejo ATUS (03:00)', 'instalarTriggerEspejoAtus')
+      .addItem('Instalar trigger índice tel ATUS (03:00)', 'instalarTriggerTelIndexAtus')
       .addItem('Reportar IDs Drive', 'reportSiacDriveIds')
       .addToUi();
   } catch (e) {

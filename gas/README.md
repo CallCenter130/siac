@@ -20,7 +20,7 @@ El Web App ATUS (dominio) está en el repo hermano [`../atus/`](../../atus/).
 | Carpeta | Deploy | Contenido |
 |---------|--------|-----------|
 | [`siac/`](siac/) | `clasp push` → proyecto **SIAC** | Config, Drive, Firestore client, listas, citas, export turnos, menú |
-| [`atus/`](atus/) | mismo `clasp push` | `SyncEspejoAtus.js` — espejo KEY_ATUS |
+| [`atus/`](atus/) | mismo `clasp push` | `SyncEspejoAtus.js` + `SyncTelIndexAtus.js` (F2.2c) |
 
 ## Push
 

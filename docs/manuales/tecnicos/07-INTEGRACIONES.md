@@ -3,8 +3,8 @@
 **Tipo:** Técnico  
 **Código:** INTEGRACIONES  
 **Audiencia:** TI / desarrollo / instaladores  
-**Versión:** 1.1  
-**Estado:** Vigente (CallCenter nativo + Bridge DMS en prod) · Gmail F2.3b pendiente  
+**Versión:** 1.2  
+**Estado:** Vigente (CallCenter nativo + índice tel ATUS + Bridge DMS) · Gmail F2.3b pendiente  
 **Última actualización:** 2026-08-07  
 
 ---
@@ -43,13 +43,22 @@ No se usa OTP. El enrolamiento es Mantenimiento → Usuarios.
 
 | Colección | Notas |
 |-----------|-------|
-| `gestiones` | `origen == 'CALLCENTER'`; `datosExtra` / `datosEmpresa` |
+| `gestiones` | `origen == 'CALLCENTER'`; `datosExtra` / `datosEmpresa` (incl. `distrito`) |
 | `casos` | Prefijo id `CC_*` |
-| `ciudadanos` | Incluye claves `TEL-########` (sin espejo público) |
-| `atusEspejo` | Solo altas documentales desde CC |
+| `ciudadanos` | Incluye altas `TEL-` solo sin documento; documentales por KEY ATUS |
+| `atusTelIndex` | F2.2c · `{telNorm}` → `candidatos[]` desde Sheet TEL_/TELEFONO_USUARIO |
+| `atusEspejo` | Solo altas documentales; **sin** teléfono |
 
-Índice requerido historial: `origen` + `keyAtus` + `registradoEn` DESC.  
-**Desplegado en prod** DB `siac` / `mtpssv` el 2026-08-07 (doc 34).
+Índice historial: `origen` + `keyAtus` + `registradoEn` DESC.  
+**Lookup runtime:** `get(atusTelIndex/{tel})` + query `ciudadanos.telefono` — **no** BigQuery en vivo.
+
+### 3.3b Sync índice tel (GAS)
+
+1. `clasp.cmd push --force`  
+2. Menú SIAC → **Sincronizar índice tel ATUS → Firestore** (`sincronizarTelIndexAtus`)  
+3. Opcional: trigger 03:00 (`instalarTriggerTelIndexAtus`)
+
+BI: recrear EXTERNAL + materializar `dim_ciudadano_atus` con `telefono_1`/`telefono_2` ([infra/bigquery](../../infra/bigquery/README.md)).
 
 ### 3.4 Deploy checklist
 
@@ -69,9 +78,11 @@ No se usa OTP. El enrolamiento es Mantenimiento → Usuarios.
 | Login AGENTE_CC | Ve menú Call Center |
 | Login VENTANILLA | No ve Call Center |
 | Alta DUI + finalizar ASESORIA | Doc en `gestiones` + caso `CC_*` |
-| Alta TEL- | Doc `ciudadanos/TEL-…` sin espejo |
+| Alta TEL- | Doc `ciudadanos/TEL-…` sin espejo (solo si no hay KEY documental) |
+| Varios hits mismo tel | Modal de candidatos KEY ATUS |
+| Distrito obligatorio | Bloquea finalizar sin distrito |
 | Historial derecha | Lista gestiones de esa KEY |
-| Simular ANI | Teléfono en captura |
+| Simular ANI | Teléfono en captura → auto-busca índice |
 
 ### 3.6 Telefonía DMS (planta / “CMS” CallCenterV2)
 
@@ -136,3 +147,4 @@ Webhook GAS en el popup de la extensión es opcional si solo usa SIAC.
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-31 | 1.0 | CallCenter escritorio nativo + checklist deploy | SIAC |
 | 2026-08-07 | 1.1 | Prod Hosting/Firestore/GAS · F2.3a · doc 34 | SIAC |
+| 2026-08-07 | 1.2 | atusTelIndex · multi-hit · distrito · BQ telefonos | SIAC |

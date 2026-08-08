@@ -64,3 +64,18 @@ export type CcCanal = (typeof CC_CANALES)[number]
 export type CcTipoServicio = (typeof CC_TIPOS_SERVICIO)[number]
 export type CcEstado = (typeof CC_ESTADOS)[number]
 export type CcPrioridad = (typeof CC_PRIORIDADES)[number]
+
+/** Distritos de donde llama (CRM `getDistritosDefault_`) — F2.2c. */
+export const CC_DISTRITOS = [
+  'SAN SALVADOR / SS',
+  'SANTA ANA / SA',
+  'SAN MIGUEL / SM',
+  'SOYAPANGO / SS',
+  'SANTA TECLA / LL',
+  'MEJICANOS / SS',
+  'ILOPANGO / SS',
+  'USULUTAN / US',
+  'INTERNACIONAL o N/A',
+] as const
+
+export type CcDistrito = (typeof CC_DISTRITOS)[number]

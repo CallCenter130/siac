@@ -3,7 +3,7 @@
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, SUPERVISOR_CC, ROOT, ADMIN  
-**Versión:** 1.2  
+**Versión:** 1.3  
 **Estado:** Vigente (producción Hosting)  
 **Última actualización:** 2026-08-07  
 
@@ -37,12 +37,12 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales, etc.) en 
 
 1. **Izquierda — Llamada (DMS):** checklist plugin + `agente.php` (UAT planta en hold). Contingencia: digitar o **Simular ANI**.
 2. **Centro — Captura (identidad):**  
-   - Entra el **teléfono** (ANI o digitado) → el sistema **busca solo** en padrón SIAC (ATUS nuevo) y espejo/legacy (ATUS antiguo).  
-   - **Si hay ficha:** aparecen nombres/apellidos/KEY.  
-   - **Si no hay ficha:** el agente completa nombres/apellidos y pulsa **Registrar**.  
-   - **Si no dan nombre:** toggle **Anónimo = Sí** (No = datos nominales) → **Registrar anónimo**.  
-   - También puede buscar por **Documento** (pestaña).  
-   - Canal + tipo de servicio → sección del tipo → comentario / respuesta → **Finalizar gestión**.  
+   - Entra el **teléfono** → busca en índice ATUS (`TELEFONO_USUARIO` / `TEL_USUARIO`) y padrón SIAC.  
+   - **1 ficha:** rellena KEY documental (p. ej. `DUI-…`).  
+   - **Varias fichas:** modal → elegir.  
+   - **Ninguna:** Registrar datos o **Anónimo = Sí** (bloquea solo nombre/apellido).  
+   - **Distrito de donde llama** (obligatorio).  
+   - Canal + tipo de servicio → sección → comentario / respuesta → **Finalizar gestión**.  
 3. **Derecha — Historial:** gestiones CC de esa KEY. Alertas SLA: F2.4.
 
 ### Mis gestiones
@@ -64,8 +64,9 @@ Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujo
 
 | Campo | Obligatorio | Ejemplo / ayuda |
 |-------|-------------|-----------------|
-| Identidad | Sí | Teléfono (auto-busca) o documento |
-| Anónimo | Condicional | Toggle Sí/No si no dan nombre/apellido |
+| Identidad | Sí | Teléfono (índice ATUS) o documento |
+| Anónimo | Condicional | Sí = sin nombre/apellido; resto de campos sí |
+| Distrito de donde llama | Sí | Select catálogo CC |
 | Nombres / apellidos | Sí si Anónimo = No | Mayúsculas; deshabilitados si anónimo |
 | Sexo | Recomendado en alta documental | H / M |
 | Canal | Sí | LLAMADA ENTRANTE… |
@@ -107,3 +108,4 @@ Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujo
 | 2026-07-31 | 1.0 | Escritorio nativo 3 cols, sin OTP | SIAC |
 | 2026-08-07 | 1.1 | Producción Hosting · DMS F2.3a · enlaces doc 33/34 | SIAC |
 | 2026-08-07 | 1.2 | Lookup tel padrón+espejo · Anónimo Sí/No · UAT planta hold | SIAC |
+| 2026-08-07 | 1.3 | Índice TELEFONO_USUARIO · modal multi-hit · distrito obligatorio | SIAC |

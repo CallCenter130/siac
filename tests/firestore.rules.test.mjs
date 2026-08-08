@@ -222,7 +222,30 @@ async function testAtusEspejoListDenied() {
 
 }
 
-
+async function testAtusTelIndexStaffGet() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'atusTelIndex/70001111'), {
+      telefono: '70001111',
+      candidatos: [
+        {
+          keyAtus: 'DUI-000000001',
+          tipoDoc: 'DUI-',
+          docNorm: '000000001',
+          nombre: 'PRUEBA TEL',
+          fuente: 'ATUS_SHEET',
+        },
+      ],
+      actualizadoEn: new Date().toISOString(),
+      fuente: 'ATUS_SHEET',
+    })
+  })
+  await seedStaff('cc-tel', ['AGENTE_CC'], 'cc-tel@mtps.gob.sv')
+  const staff = ctxStaff('cc-tel', 'cc-tel@mtps.gob.sv')
+  await assertSucceeds(getDoc(doc(db(staff), 'atusTelIndex/70001111')))
+  const anon = testEnv.unauthenticatedContext()
+  await assertFails(getDoc(doc(db(anon), 'atusTelIndex/70001111')))
+  await assertFails(getDocs(collection(db(staff), 'atusTelIndex')))
+}
 
 async function testTurnoEmisionAnonima() {
 
@@ -952,6 +975,8 @@ async function run() {
     await testAtusEspejoGetAllowed()
 
     await testAtusEspejoListDenied()
+
+    await testAtusTelIndexStaffGet()
 
     await testTurnoEmisionAnonima()
 

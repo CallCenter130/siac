@@ -32,11 +32,12 @@ Pestañas secundarias: **Mis gestiones** · **CRM legacy** (iframe opcional `VIT
 
 | Modo | KEY | Alta |
 |------|-----|------|
-| Documento | `DUI-` / `RES-` / `DCA-` / `PAS-` + número | Buscar padrón/espejo; registrar si falta (escribe `ciudadanos` + espejo) |
-| Teléfono (flujo principal) | ANI/tel → busca KEY `TEL-` en padrón + espejo + legacy + query `telefono` | Hit → rellena datos; miss → alta manual |
-| Anónimo | Toggle **Sí/No** (no pestaña) · misma KEY `TEL-` | `nombres=ANÓNIMO`, `caracteristica=ANONIMO` |
+| Documento | `DUI-` / `RES-` / `DCA-` / `PAS-` + número | Buscar padrón/espejo; registrar si falta |
+| Teléfono (flujo principal) | Busca `TELEFONO_USUARIO`/`TEL_USUARIO` vía `atusTelIndex/{tel}` + padrón | 0 → alta; 1 → rellena KEY documental; N → modal |
+| Anónimo | Toggle **Sí/No** | Bloquea solo nombres/apellidos; KEY `TEL-` solo si no hay documento |
+| Distrito de donde llama | Obligatorio en captura | `datosExtra.distrito` / `lugarContacto` |
 
-Teléfonos `TEL-` **no** se proyectan a `atusEspejo`. No se porta OTP del CRM GAS.
+`TEL-` **no** es el lookup ATUS: es alta SIAC sin documento. Espejo kiosco sigue sin teléfono.
 
 ---
 
@@ -44,8 +45,16 @@ Teléfonos `TEL-` **no** se proyectan a `atusEspejo`. No se porta OTP del CRM GA
 
 Colección `gestiones`, `origen: 'CALLCENTER'`. Campos nuevos respecto a F2.2 base:
 
-- `datosExtra` — incluye `seccionServicio`, `anonimo`, `tipoContacto`, `origenCaptura`
+- `datosExtra` — `seccionServicio`, `anonimo`, `tipoContacto`, `distrito` / `lugarContacto`, `origenCaptura`
 - `datosEmpresa` — inspección / quejas (JSON)
+
+## 3b. Índice telefónico ATUS (F2.2c)
+
+| Pieza | Rol |
+|-------|-----|
+| GAS `SyncTelIndexAtus.js` | Sheet → `atusTelIndex/{telNorm}` con `candidatos[]` |
+| API `buscarPorTelefonoCc` | Multi-hit; `hidratarCandidatoCc` usa KEY documental |
+| BQ `dim_ciudadano_atus` | `telefono_1` / `telefono_2` para BI (no runtime) |
 
 Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 
@@ -68,6 +77,7 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 ## 6. Rules / índices
 
 - `canOperarCC()` escribe `ciudadanos`, `versiones`, `atusEspejo`, actualiza `casos`.
+- `atusTelIndex/{tel}`: get staff; list denegado; write ROOT/ADMIN (GAS SA bypass).
 - Índice compuesto: `gestiones` (`origen`, `keyAtus`, `registradoEn` DESC).
 
 ---
@@ -91,8 +101,10 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 | Página | `src/modules/callcenter/pages/CallCenterPage.tsx` |
 | Escritorio | `src/modules/callcenter/components/EscritorioAgenteCc.tsx` |
 | API gestiones | `src/modules/callcenter/api/gestionesCc.ts` |
-| API ciudadanos CC | `src/modules/callcenter/api/ciudadanosCc.ts` (`buscarPorTelefonoCc`) |
+| API ciudadanos CC | `src/modules/callcenter/api/ciudadanosCc.ts` (`buscarPorTelefonoCc`, `hidratarCandidatoCc`) |
+| Modal multi-hit | `src/modules/callcenter/components/ModalCandidatosTelCc.tsx` |
 | Identidad TEL- | `src/modules/callcenter/lib/identidadCc.ts` |
+| Sync índice tel | `gas/atus/SyncTelIndexAtus.js` |
 
 Manual usuario: `docs/manuales/usuarios/08-CALLCENTER.md`  
 Manual técnico (integraciones): `docs/manuales/tecnicos/07-INTEGRACIONES.md`

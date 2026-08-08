@@ -13,7 +13,7 @@ OPTIONS (
 );
 
 -- =============================================================================
--- 1) EXTERNAL TABLE — solo si aún no existe (ya la tienen creada)
+-- 1) EXTERNAL TABLE — recrear si el esquema quedó en 12 cols sin teléfonos
 -- =============================================================================
 CREATE OR REPLACE EXTERNAL TABLE `mtpssv.atus_siac.ext_atus_ciudadano`
 OPTIONS (
@@ -25,12 +25,12 @@ OPTIONS (
 
 -- =============================================================================
 -- 2) MATERIALIZADA — pegar ESTE bloque en Scheduled Query (diario)
--- OFI_REGISTRA / tel / email: no están en el esquema EXTERNAL (12 cols).
--- Oficina la captura SIAC, no este job.
+-- F2.2c: TEL_USUARIO → telefono_1 · TELEFONO_USUARIO → telefono_2
+-- Call Center runtime usa Firestore atusTelIndex (no BQ en vivo).
 -- =============================================================================
 CREATE OR REPLACE TABLE `mtpssv.atus_siac.dim_ciudadano_atus`
 OPTIONS (
-  description = 'Padrón ATUS materializado. Looker usa esta tabla, no la EXTERNAL.'
+  description = 'Padrón ATUS materializado (+ telefonos). Looker usa esta tabla, no la EXTERNAL.'
 ) AS (
   SELECT
     UPPER(TRIM(CAST(KEY_ATUS AS STRING))) AS key_atus,
@@ -54,6 +54,9 @@ OPTIONS (
     TRIM(CAST(AGENTE_REG AS STRING)) AS agente_reg,
     SAFE_CAST(FECHA_MODIFICACION AS TIMESTAMP) AS fecha_mod,
     TRIM(CAST(USUARIO_MODIFICA AS STRING)) AS agente_mod,
+    REGEXP_REPLACE(TRIM(CAST(TEL_USUARIO AS STRING)), r'\D', '') AS telefono_1,
+    REGEXP_REPLACE(TRIM(CAST(TELEFONO_USUARIO AS STRING)), r'\D', '') AS telefono_2,
+    LOWER(TRIM(CAST(EMAIL_USUARIO AS STRING))) AS email_1,
     CURRENT_TIMESTAMP() AS materializado_en,
     'ATUS_SHEET' AS fuente
   FROM `mtpssv.atus_siac.ext_atus_ciudadano`
@@ -61,8 +64,9 @@ OPTIONS (
 );
 
 -- Verificar (manual, no va en el Scheduled Query):
--- SELECT key_atus, nombre, apellido, tipo_doc
--- FROM `mtpssv.atus_siac.dim_ciudadano_atus` LIMIT 20;
+-- SELECT key_atus, telefono_1, telefono_2, nombre
+-- FROM `mtpssv.atus_siac.dim_ciudadano_atus`
+-- WHERE telefono_2 IS NOT NULL AND telefono_2 != '' LIMIT 20;
 
 -- =============================================================================
 -- 3) qry_turnos_con_atus — cuando exista fact_turnos_siac (fase siguiente)

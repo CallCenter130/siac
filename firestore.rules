@@ -577,6 +577,18 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Índice telefónico ATUS (F2.2c): TEL_USUARIO / TELEFONO_USUARIO → candidatos KEY_ATUS.
+    // Solo staff (PII). Escritura operativa desde GAS (SA) o ROOT.
+    match /atusTelIndex/{telNorm} {
+      allow get: if isStaff();
+      allow list: if false;
+      allow create, update: if isMtps() && (isRoot() || isAdmin())
+        && request.resource.data.telefono is string
+        && request.resource.data.telefono == telNorm
+        && request.resource.data.candidatos is list;
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Deny-by-default for anything else
     match /{document=**} {
       allow read, write: if false;

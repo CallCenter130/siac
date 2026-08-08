@@ -114,37 +114,67 @@ function _siacFsFetch_(pathOrUrl, options) {
   return parsed;
 }
 
-/** Convierte objeto JS plano → fields Firestore REST */
+/** Convierte objeto JS plano → fields Firestore REST (soporta maps/arrays anidados). */
 function _siacFsToFields_(obj) {
   var fields = {};
   Object.keys(obj).forEach(function (k) {
-    var v = obj[k];
-    if (v === null || v === undefined) {
-      fields[k] = { nullValue: null };
-    } else if (typeof v === 'boolean') {
-      fields[k] = { booleanValue: v };
-    } else if (typeof v === 'number') {
-      if (Math.floor(v) === v) fields[k] = { integerValue: String(v) };
-      else fields[k] = { doubleValue: v };
-    } else {
-      fields[k] = { stringValue: String(v) };
-    }
+    fields[k] = _siacFsToValue_(obj[k]);
   });
   return fields;
+}
+
+function _siacFsToValue_(v) {
+  if (v === null || v === undefined) {
+    return { nullValue: null };
+  }
+  if (typeof v === 'boolean') {
+    return { booleanValue: v };
+  }
+  if (typeof v === 'number') {
+    if (Math.floor(v) === v) return { integerValue: String(v) };
+    return { doubleValue: v };
+  }
+  if (Array.isArray(v)) {
+    return {
+      arrayValue: {
+        values: v.map(function (item) {
+          return _siacFsToValue_(item);
+        }),
+      },
+    };
+  }
+  if (typeof v === 'object') {
+    return { mapValue: { fields: _siacFsToFields_(v) } };
+  }
+  return { stringValue: String(v) };
 }
 
 function _siacFsFromFields_(fields) {
   var out = {};
   if (!fields) return out;
   Object.keys(fields).forEach(function (k) {
-    var f = fields[k];
-    if ('stringValue' in f) out[k] = f.stringValue;
-    else if ('integerValue' in f) out[k] = Number(f.integerValue);
-    else if ('doubleValue' in f) out[k] = f.doubleValue;
-    else if ('booleanValue' in f) out[k] = f.booleanValue;
-    else if ('nullValue' in f) out[k] = null;
+    out[k] = _siacFsFromValue_(fields[k]);
   });
   return out;
+}
+
+function _siacFsFromValue_(f) {
+  if (!f) return null;
+  if ('stringValue' in f) return f.stringValue;
+  if ('integerValue' in f) return Number(f.integerValue);
+  if ('doubleValue' in f) return f.doubleValue;
+  if ('booleanValue' in f) return f.booleanValue;
+  if ('nullValue' in f) return null;
+  if ('arrayValue' in f) {
+    var vals = (f.arrayValue && f.arrayValue.values) || [];
+    return vals.map(function (item) {
+      return _siacFsFromValue_(item);
+    });
+  }
+  if ('mapValue' in f) {
+    return _siacFsFromFields_((f.mapValue && f.mapValue.fields) || {});
+  }
+  return null;
 }
 
 function siacFsGetDocument(collection, docId) {

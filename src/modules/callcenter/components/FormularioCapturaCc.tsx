@@ -6,7 +6,9 @@ import {
 } from '@/modules/presencial/lib/documentoIdentidad'
 import {
   buscarPorTelefonoCc,
+  hidratarCandidatoCc,
   resolverCiudadanoCc,
+  type CandidatoTelCc,
 } from '../api/ciudadanosCc'
 import {
   registrarGestionCc,
@@ -15,11 +17,13 @@ import {
 } from '../api/gestionesCc'
 import {
   CC_CANALES,
+  CC_DISTRITOS,
   CC_ESTADOS,
   CC_TIPOS_SERVICIO,
   panelParaTipoServicio,
 } from '../lib/catalogosCc'
 import { CC_TIPOS_CONTACTO, normalizarTelefonoCc } from '../lib/identidadCc'
+import { ModalCandidatosTelCc } from './ModalCandidatosTelCc'
 import { SeccionServicioCcForm } from './SeccionServicioCcForm'
 
 const field =
@@ -33,14 +37,6 @@ type Props = {
   callId?: string
   onIdentificado?: (ciudadano: CiudadanoDoc | null) => void
   onRegistrada?: (gestionId: string, casoId?: string, keyAtus?: string) => void
-}
-
-function etiquetaFuente(fuente: string): string {
-  if (fuente === 'padron') return 'Padrón SIAC (ATUS nuevo)'
-  if (fuente === 'espejo') return 'Espejo ATUS (antiguo)'
-  if (fuente === 'legacy') return 'Legacy migración'
-  if (fuente === 'alta') return 'Alta nueva'
-  return fuente
 }
 
 export function FormularioCapturaCc({
@@ -59,7 +55,9 @@ export function FormularioCapturaCc({
   const [apellidos, setApellidos] = useState('')
   const [sexo, setSexo] = useState<SexoCiudadano | ''>('')
   const [tipoContacto, setTipoContacto] = useState('')
+  const [distrito, setDistrito] = useState('')
   const [ciudadano, setCiudadano] = useState<CiudadanoDoc | null>(null)
+  const [modalCandidatos, setModalCandidatos] = useState<CandidatoTelCc[] | null>(null)
 
   const [canal, setCanal] = useState<string>(CC_CANALES[0])
   const [subcanal, setSubcanal] = useState('')
@@ -88,6 +86,23 @@ export function FormularioCapturaCc({
     onIdentificado?.(c)
   }
 
+  async function aplicarCandidato(c: CandidatoTelCc, tel: string) {
+    setBusy(true)
+    setErr(null)
+    try {
+      const result = await hidratarCandidatoCc(c, agenteEmail, tel)
+      aplicarCiudadano(result.ciudadano)
+      setModalCandidatos(null)
+      setMsg(
+        `${result.creado ? 'Ficha cargada' : 'Encontrado'}: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`
+      )
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function buscarTelefono(raw: string, auto: boolean) {
     const tel = normalizarTelefonoCc(raw)
     if (tel.length < 7) {
@@ -96,22 +111,25 @@ export function FormularioCapturaCc({
     }
     setErr(null)
     if (!auto) setMsg(null)
+    setModalCandidatos(null)
     try {
-      const result = await buscarPorTelefonoCc(tel)
-      if (result.ciudadano) {
-        aplicarCiudadano(result.ciudadano)
-        setModoId('telefono')
-        setMsg(
-          `${etiquetaFuente(result.fuente)}: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`
-        )
-      } else {
+      const multi = await buscarPorTelefonoCc(tel)
+      if (multi.candidatos.length === 0) {
         aplicarCiudadano(null)
         setMsg(
           auto
-            ? `Teléfono ${tel}: sin ficha en padrón/espejo. Registre datos o marque Anónimo = Sí.`
-            : 'No encontrado en ATUS nuevo ni antiguo. Complete datos y registre, o Anónimo = Sí.'
+            ? `Teléfono ${tel}: sin coincidencia en ATUS/SIAC. Registre o Anónimo = Sí.`
+            : 'Sin coincidencia por TELEFONO_USUARIO / padrón. Registre datos o Anónimo = Sí.'
         )
+        return
       }
+      if (multi.candidatos.length === 1) {
+        await aplicarCandidato(multi.candidatos[0], tel)
+        return
+      }
+      aplicarCiudadano(null)
+      setModalCandidatos(multi.candidatos)
+      setMsg(`${multi.candidatos.length} fichas para ${tel}. Elija una.`)
     } catch (e) {
       if (!auto) {
         aplicarCiudadano(null)
@@ -120,7 +138,6 @@ export function FormularioCapturaCc({
     }
   }
 
-  // ANI / teléfono de llamada → auto-localizar
   useEffect(() => {
     const raw = telefonoLlamada.trim()
     if (!raw) return
@@ -157,9 +174,7 @@ export function FormularioCapturaCc({
         agenteEmail,
       })
       aplicarCiudadano(result.ciudadano)
-      setMsg(
-        `${etiquetaFuente(result.fuente)}: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`
-      )
+      setMsg(`Encontrado: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`)
     } catch (e) {
       aplicarCiudadano(null)
       setErr(e instanceof Error ? e.message : String(e))
@@ -213,6 +228,10 @@ export function FormularioCapturaCc({
       setErr('Identifique o registre al ciudadano antes de finalizar')
       return
     }
+    if (!distrito.trim()) {
+      setErr('Indique el distrito de donde llama')
+      return
+    }
     const secErr = validarSeccion()
     if (secErr) {
       setErr(secErr)
@@ -248,6 +267,8 @@ export function FormularioCapturaCc({
           seccionServicio: seccionFinal,
           anonimo,
           tipoContacto: tipoContacto || undefined,
+          lugarContacto: distrito,
+          distrito,
           origenCaptura: 'SIAC_ESCRITORIO',
         },
       })
@@ -273,14 +294,24 @@ export function FormularioCapturaCc({
       onSubmit={(ev) => void onFinalizar(ev)}
       className="flex h-full flex-col gap-3 overflow-y-auto border border-mtps-line bg-white p-3"
     >
+      {modalCandidatos ? (
+        <ModalCandidatosTelCc
+          telefono={normalizarTelefonoCc(telMostrado)}
+          candidatos={modalCandidatos}
+          onElegir={(c) => void aplicarCandidato(c, normalizarTelefonoCc(telMostrado))}
+          onCerrar={() => setModalCandidatos(null)}
+        />
+      ) : null}
+
       <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
         Captura de gestión
       </p>
 
       <div className="space-y-2 rounded-lg border border-mtps-line bg-mtps-mist/20 p-3">
         <p className="text-[11px] leading-snug text-slate-600">
-          Al entrar el teléfono se busca en padrón SIAC y espejo ATUS. Si no hay ficha, registre
-          datos; si no dan nombre, marque <strong>Anónimo = Sí</strong>.
+          El teléfono se busca en <strong>TELEFONO_USUARIO / TEL_USUARIO</strong> (índice ATUS) y
+          padrón SIAC. Varias coincidencias → elija en el modal. Anónimo = Sí bloquea solo
+          nombre/apellido.
         </p>
 
         <div className="flex flex-wrap gap-2 text-xs">
@@ -376,11 +407,6 @@ export function FormularioCapturaCc({
               No
             </button>
           </div>
-          <span className="text-[11px] text-slate-500">
-            {anonimo
-              ? 'Sin nombre: se guarda como ANÓNIMO / CC'
-              : 'Si el ciudadano da nombre y apellido, déjelos aquí'}
-          </span>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
@@ -391,7 +417,6 @@ export function FormularioCapturaCc({
               value={nombres}
               onChange={(e) => setNombres(e.target.value.toUpperCase())}
               disabled={anonimo}
-              required={!anonimo && !ciudadano}
             />
           </label>
           <label className="text-sm">
@@ -401,7 +426,6 @@ export function FormularioCapturaCc({
               value={apellidos}
               onChange={(e) => setApellidos(e.target.value.toUpperCase())}
               disabled={anonimo}
-              required={!anonimo && !ciudadano}
             />
           </label>
           <label className="text-sm">
@@ -410,7 +434,6 @@ export function FormularioCapturaCc({
               className={field}
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoCiudadano | '')}
-              disabled={anonimo}
             >
               <option value="">—</option>
               <option value="H">Hombre</option>
@@ -428,6 +451,22 @@ export function FormularioCapturaCc({
               {CC_TIPOS_CONTACTO.map((t) => (
                 <option key={t} value={t}>
                   {t}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm sm:col-span-2">
+            <span className="siac-field-label">Distrito de donde llama *</span>
+            <select
+              className={field}
+              value={distrito}
+              onChange={(e) => setDistrito(e.target.value)}
+              required
+            >
+              <option value="">— Seleccione —</option>
+              {CC_DISTRITOS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
                 </option>
               ))}
             </select>

@@ -282,7 +282,14 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Escritorio nativo 3 columnas + captura rica',
         estado: 'hecho',
         detalle:
-          'Prod Hosting · lookup tel padrón+espejo+legacy · Anónimo Sí/No · doc 32/manual 08 v1.2 (2026-08-07)',
+          'Prod Hosting · Anónimo Sí/No · doc 32/manual 08 (2026-08-07)',
+      },
+      {
+        id: 'F2.2c',
+        tarea: 'Lookup teléfono ATUS + distrito de llamada',
+        estado: 'hecho',
+        detalle:
+          'atusTelIndex desde Sheet · modal multi-hit · distrito obligatorio · BQ telefono_1/2 · manual 08 v1.3 (2026-08-07)',
       },
       {
         id: 'F2.3',
@@ -298,14 +305,14 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Manual CallCenter',
         estado: 'hecho',
         detalle:
-          'usuarios/08 v1.1 · tecnicos/07 v1.1 · doc 34 go-live (2026-08-07)',
+          'usuarios/08 v1.3 · tecnicos/07 v1.2 · F2.2c lookup tel (2026-08-07)',
       },
       {
         id: 'F2.7',
         tarea: 'Go-live piloto Hosting + Firestore + GAS',
         estado: 'hecho',
         detalle:
-          'commit 0cdaafb · rules/indexes siac · clasp 12 files · doc 34 (2026-08-07)',
+          'commit 0cdaafb · rules/indexes siac · clasp · doc 34 (2026-08-07)',
       },
     ],
   },

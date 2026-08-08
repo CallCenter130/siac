@@ -71,6 +71,8 @@ export type DatosExtraCc = {
   anonimo?: boolean
   tipoContacto?: string
   lugarContacto?: string
+  /** Distrito de donde llama (F2.2c). */
+  distrito?: string
   origenCaptura?: string
   [key: string]: unknown
 }

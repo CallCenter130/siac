@@ -47,7 +47,7 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 29 | [**Standby Citas + carga + ATUS + BQ**](29-standby-citas-carga-atus-bigquery.md) | Análisis citas reales may–jun 2026 · 25k/150k · cuotas FS · checklist entrada ATUS profunda |
 | 30 | [**Auditoría estado sistema**](30-auditoria-estado-sistema.md) | Código vs docs · duplicidad agentes · ATUS/citas/cola REG/OrgTree · plan P0–P3 |
 | 31 | [**Control de costos**](31-control-costos.md) | Blaze · guardas código/CI · presupuesto USD 25 · App Check |
-| 32 | [**CallCenter escritorio nativo**](32-callcenter-escritorio-nativo.md) | 3 columnas · captura por tipo · TEL-/anónimo · sin OTP · F2.2+ |
+| 32 | [**CallCenter escritorio nativo**](32-callcenter-escritorio-nativo.md) | 3 columnas · lookup TELEFONO_USUARIO · modal multi-hit · distrito · F2.2c |
 | 33 | [**DMS Bridge / planta telefónica**](33-dms-bridge-telefonia.md) | CMS CallCenterV2 · extensión Chrome · ANI → SIAC postMessage |
 | 34 | [**Go-live piloto 2026-08-07**](34-go-live-piloto-2026-08-07.md) | Hosting + Firestore `siac` + clasp · CallCenter nativo en prod · checklist UAT |
 | — | [**BigQuery ATUS↔SIAC**](../infra/bigquery/README.md) | Export `KEY_ATUS` · schema `mtps_atencion` · ops carga |
