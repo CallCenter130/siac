@@ -34,6 +34,7 @@
 | F2.3b Gmail / buzones | No en este corte |
 | F2.4 SLA / alertas | Stub UI |
 | Extensión en cada PC agente | Instalar `MTPS-Chrome-Bridge` v1.2+ (fuera del repo SIAC) |
+| **UAT planta telefónica (ANI real)** | **Hold 2026-08-07** — DMS en IP LAN; retomar en sitio con `agente.php` |
 | Triggers GAS FinDeDía / espejo | Confirmar en editor si ya existen; reinstalar si falta |
 | Usuarios piloto AGENTE_CC | Alta en Mantenimiento → Usuarios |
 | Presupuesto GCP $25 + App Check | Doc 31 |
@@ -47,7 +48,7 @@
 1. Abrir https://siac-mtps.web.app → login `@mtps.gob.sv`.
 2. Verificar menú **Call Center** con usuario `AGENTE_CC` / `SUPERVISOR_CC`.
 3. UAT escritorio: alta TEL- + finalizar ASESORIA → doc en `gestiones` + caso `CC_*`.
-4. En PC de planta: extensión Bridge + pestaña `agente.php` → badge ANI (doc 33).
+4. ~~En PC de planta: extensión Bridge + `agente.php` → badge ANI~~ — **HOLD** hasta estar en LAN de planta (doc 33). Contingencia UAT: **Simular ANI**.
 5. Apps Script → menú **SIAC**: confirmar Fin de día / sync espejo; trigger 23:20 si aplica.
 6. Consola Firebase Usage: primera semana piloto (doc 31 / F05.11).
 
@@ -82,3 +83,4 @@ Usar `firebase.cmd` / `clasp.cmd` en PowerShell si la política bloquea `*.ps1`.
 | Fecha | Nota |
 |-------|------|
 | 2026-08-07 | Primer go-live piloto CallCenter nativo + DMS receptor + GAS histórico |
+| 2026-08-07 | UAT planta telefónica en **hold** (sin acceso LAN a DMS) |

@@ -59,7 +59,7 @@
 | F2.1 | Port/bridge CRM + RBAC | `callcenter/` + roles | **Hecho** | `/callcenter` · AGENTE_CC/SUPERVISOR_CC staff · iframe `VITE_CALLCENTER_CRM_URL` (2026-07-31) |
 | F2.2 | Gestiones Firestore + archivo | `gestionesCc.ts` + HIST | **Hecho** | `origen:CALLCENTER` · caso omnicanal · form/lista · HIST ampliado (2026-07-31) |
 | F2.2b | Escritorio nativo 3 columnas | `EscritorioAgenteCc` + captura por tipo | **Hecho (prod)** | Sin OTP · TEL-/anónimo · doc 32 · **Hosting 2026-08-07** · manuales 08 v1.1 |
-| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (prod)** | postMessage MTPS_CALL · doc 33 · en Hosting 2026-08-07; Gmail = F2.3b |
+| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (prod)** · **UAT planta en hold** | Código/Hosting OK · UAT ANI real diferido: IP LAN `172.16.0.1` requiere estar en planta (hold 2026-08-07); Gmail = F2.3b |
 | F2.7 | Go-live piloto CC + rules + GAS | doc 34 · commit `0cdaafb` | **Hecho** | Hosting `siac-mtps` · Firestore `siac` · clasp 12 files · cuentas CallCenter130 / callcenter@ (2026-08-07) |
 | Al crear `SIAC_CITAS_DIA` | Pegar ID en CONFIG `ID_FILE_CITAS_DIA` + `syncConfigFromSheet` | — |
 

@@ -289,7 +289,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Bridges Gmail/DMS',
         estado: 'en-progreso',
         detalle:
-          'F2.3a DMS ANI en prod (Bridge v1.2 + useDmsBridge, 2026-08-07). F2.3b Gmail pendiente.',
+          'F2.3a código en prod (2026-08-07). UAT planta DMS en hold (LAN local). F2.3b Gmail pendiente.',
       },
       { id: 'F2.4', tarea: 'SLA', estado: 'pendiente' },
       { id: 'F2.5', tarea: 'jsPDF productividad agente / ficha gestión', estado: 'pendiente' },

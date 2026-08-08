@@ -61,7 +61,7 @@ Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujo
 - [ ] Escritorio 3 columnas — `https://…`  
 - [ ] Alta TEL- / anónimo — `https://…`  
 - [ ] Finalizar gestión — `https://…`  
-- [ ] Badge Bridge + DMS conectado — `https://…`  
+- [ ] Badge Bridge + DMS conectado — `https://…` · **UAT planta en hold** (LAN; retomar en sitio)  
 
 ## 5. Campos que debe completar
 
