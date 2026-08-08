@@ -236,8 +236,20 @@ export const ROADMAP: RoadmapFase[] = [
         detalle:
           'fetchTimelineCiudadano (turnos+gestiones+casos) · pestaña Historial en ATUS · índices FS (2026-07-31)',
       },
-      { id: 'F1.4', tarea: 'Histórico persistente', estado: 'pendiente' },
-      { id: 'F1.5', tarea: 'jsPDF: reimpresión ticket, cierre diario, productividad', estado: 'pendiente' },
+      {
+        id: 'F1.4',
+        tarea: 'Histórico persistente',
+        estado: 'hecho',
+        detalle:
+          'HIST turnos+gestiones+casos · trigger 23:20 orquesta todo · cerrarCaso al finalizar · CSV Drive (2026-07-31)',
+      },
+      {
+        id: 'F1.5',
+        tarea: 'jsPDF: reimpresión ticket, cierre diario, productividad',
+        estado: 'hecho',
+        detalle:
+          'pdfInformes.ts · PDF ticket/cierre en Ventanilla · PDF productividad en Supervisión (2026-07-31)',
+      },
       {
         id: 'F1.6',
         tarea: 'Manual ATUS (si aplica)',
@@ -251,17 +263,42 @@ export const ROADMAP: RoadmapFase[] = [
     nombre: 'Fase 2 — CallCenter',
     resumen: 'Port/bridge CRM, gestiones, SLA, informes de productividad.',
     tareas: [
-      { id: 'F2.1', tarea: 'Port/bridge CRM + RBAC', estado: 'pendiente' },
-      { id: 'F2.2', tarea: 'Gestiones Firestore + archivo', estado: 'pendiente' },
+      {
+        id: 'F2.1',
+        tarea: 'Port/bridge CRM + RBAC',
+        estado: 'hecho',
+        detalle:
+          'Módulo CALLCENTER · roles AGENTE_CC/SUPERVISOR_CC · bridge iframe VITE_CALLCENTER_CRM_URL (2026-07-31)',
+      },
+      {
+        id: 'F2.2',
+        tarea: 'Gestiones Firestore + archivo',
+        estado: 'hecho',
+        detalle:
+          'origen CALLCENTER en gestiones · caso CC_* · form/lista UI · HIST ampliado (2026-07-31)',
+      },
+      {
+        id: 'F2.2b',
+        tarea: 'Escritorio nativo 3 columnas + captura rica',
+        estado: 'hecho',
+        detalle:
+          'Sin OTP · TEL-/anónimo · paneles por tipo · historial KEY · doc 32 · manuales (2026-07-31)',
+      },
       {
         id: 'F2.3',
         tarea: 'Bridges Gmail/DMS',
-        estado: 'pendiente',
-        detalle: 'Incluye correo de alta de usuario (opcional); no bloquea F0',
+        estado: 'en-progreso',
+        detalle:
+          'F2.3a DMS ANI vía MTPS-Chrome-Bridge v1.2 + useDmsBridge (2026-07-31). Gmail inbox pendiente.',
       },
       { id: 'F2.4', tarea: 'SLA', estado: 'pendiente' },
       { id: 'F2.5', tarea: 'jsPDF productividad agente / ficha gestión', estado: 'pendiente' },
-      { id: 'F2.6', tarea: 'Manual CallCenter', estado: 'pendiente' },
+      {
+        id: 'F2.6',
+        tarea: 'Manual CallCenter',
+        estado: 'hecho',
+        detalle: 'usuarios/08 + tecnicos/07 con escritorio nativo (2026-07-31)',
+      },
     ],
   },
   {

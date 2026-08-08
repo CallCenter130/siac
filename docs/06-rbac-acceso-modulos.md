@@ -23,12 +23,12 @@ Códigos en Firestore (`users/{uid}.roles`) y etiqueta que ve el usuario:
 | `VENTANILLA` | AGENTE SIAC | Atiende su(s) cola(s); registro ATUS de sala |
 | `AUDITOR` | AUDITOR | Solo lectura + hallazgos |
 | `ADMIN_COMUNICACION` | COMUNICACIONES | Identidad institucional / medios |
-| `AGENTE_CC` | AGENTE CC | Reservado (CallCenter, fase futura) |
-| `SUPERVISOR_CC` | SUPERVISOR CC | Reservado (CallCenter, fase futura) |
+| `AGENTE_CC` | AGENTE CC | CallCenter canal 130 (F2.1+) |
+| `SUPERVISOR_CC` | SUPERVISOR CC | Supervisión CallCenter (F2.1+) |
 | `COLABORADOR` | CONTACTO | Reservado (alta asistida, fase futura) |
 | `ETICA` | ETICA | Reservado (canal ético, fase futura) |
 
-Los cuatro reservados (`SIAC_ROLES_RESERVED`) todavía no abren ningún módulo del shell de personal.
+Los roles aún reservados (`COLABORADOR`, `ETICA` en `SIAC_ROLES_RESERVED`) no abren módulos del shell.
 
 ---
 
@@ -42,22 +42,24 @@ Los cuatro reservados (`SIAC_ROLES_RESERVED`) todavía no abren ningún módulo 
 | `VENTANILLA` | `/ventanilla` | Llamar / iniciar / finalizar / reencolar + formulario ATUS-SIAC embebido |
 | `ATUS` | *(sin menú)* | Padrón ciudadano y bitácora. Se opera dentro de Ventanilla |
 | `SUPERVISION` | `/supervision` | Métricas del día, agentes en línea, asignación de ventanillas |
+| `CALLCENTER` | `/callcenter` | Canal 130 — bridge CRM GAS (F2.1); gestiones nativas F2.2 |
 | `STT_PUBLIC` | `/kiosco` `/tv` `/consulta` | Público sin sesión (dispositivo o ciudadano) |
 
-Módulos aún no construidos (CallCenter, Satisfacción, NC/AC, Canal Ético, Capacitación,
+Módulos aún no construidos (Satisfacción, NC/AC, Canal Ético, Capacitación,
 Riesgos, Reportes, Documental) quedan fuera de esta matriz hasta que existan.
 
 ---
 
 ## 3. Matriz módulo × rol (acceso a pantalla)
 
-| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION |
-|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|
-| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R |
-| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
-| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — |
-| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — |
-| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC |
+|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|
+| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — |
+| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
+| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ |
+| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 `R` = solo lectura. Escritura de catálogo la controla `isWriteAdmin` (`ROOT`, `ADMIN`, `ADMIN_SEDE`).
 Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
@@ -67,8 +69,9 @@ Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
 ## 4. Matriz colección × operación (Firestore rules)
 
 Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
-(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo).
+(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC`).
 `operador` = `canOperar()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
+`operadorCC` = `canOperarCC()` (admin + `AGENTE_CC` / `SUPERVISOR_CC`) — gestiones con `origen: CALLCENTER`.
 
 | Colección | Leer | Crear | Actualizar | Borrar |
 |-----------|------|-------|------------|--------|
@@ -84,7 +87,7 @@ Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
 | `ciudadanos` | staff | operador | operador | ROOT |
 | `ciudadanos/{k}/versiones` | staff | operador | — | — |
 | `ciudadanosLegacy` | staff | — | — | — |
-| `gestiones` | staff | operador (email propio) | operador | ROOT |
+| `gestiones` | staff | operador (ATUS) · operadorCC (`origen:CALLCENTER`, email propio) | operador (ATUS) · operadorCC (CC) | ROOT |
 | `atusEspejo` | público (`get`, no `list`) | operador | operador | ROOT |
 | `auditLog` | staff | staff (actor propio) | — | — |
 | resto | — | — | — | — |
@@ -150,3 +153,4 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 |-------|--------|
 | 2026-07-24 | Alta (matriz sugerida sobre Apps Script) |
 | 2026-07-29 | Reescrito a la implementación real: roles y módulos vigentes, matriz colección × operación, módulo `SUPERVISION`, criterios verificables |
+| 2026-07-31 | F2.1: módulo `CALLCENTER`, roles CC activos en staff; bridge CRM vía `VITE_CALLCENTER_CRM_URL` |

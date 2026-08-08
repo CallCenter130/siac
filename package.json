@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "firebase": "^11.6.0",
+    "jspdf": "^4.2.1",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@types/node": "^22.14.0",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.20",
@@ -35,7 +37,6 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "firebase-admin": "^13.10.0",
-    "@firebase/rules-unit-testing": "^4.0.1",
     "globals": "^16.0.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",

@@ -71,6 +71,24 @@
       ]
     },
     {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "origen", "order": "ASCENDING" },
+        { "fieldPath": "agenteEmail", "order": "ASCENDING" },
+        { "fieldPath": "registradoEn", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "origen", "order": "ASCENDING" },
+        { "fieldPath": "keyAtus", "order": "ASCENDING" },
+        { "fieldPath": "registradoEn", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "turnos",
       "queryScope": "COLLECTION",
       "fields": [

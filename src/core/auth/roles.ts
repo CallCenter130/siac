@@ -16,7 +16,13 @@ export const SIAC_ROLES = [
 
 export type SiacRole = (typeof SIAC_ROLES)[number]
 
-export type SiacModuleId = 'MANTENIMIENTO' | 'VENTANILLA' | 'ATUS' | 'SUPERVISION' | 'STT_PUBLIC'
+export type SiacModuleId =
+  | 'MANTENIMIENTO'
+  | 'VENTANILLA'
+  | 'ATUS'
+  | 'SUPERVISION'
+  | 'CALLCENTER'
+  | 'STT_PUBLIC'
 
 /** Nombre a presentar en UI (código Firestore se mantiene estable). */
 export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
@@ -34,15 +40,10 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
 }
 
 /**
- * Roles del cuadro con módulo futuro (CC / contacto / ética).
- * Hoy no abren Mantenimiento, Ventanilla ni ATUS → sin acceso al shell de personal.
+ * Roles del cuadro con módulo futuro (contacto / ética).
+ * AGENTE_CC / SUPERVISOR_CC abren CALLCENTER desde F2.1.
  */
-export const SIAC_ROLES_RESERVED = new Set<string>([
-  'AGENTE_CC',
-  'SUPERVISOR_CC',
-  'COLABORADOR',
-  'ETICA',
-])
+export const SIAC_ROLES_RESERVED = new Set<string>(['COLABORADOR', 'ETICA'])
 
 const WRITE_ROLES = new Set<string>(['ROOT', 'ADMIN', 'ADMIN_SEDE'])
 
@@ -61,6 +62,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   // Mismo perfil operativo que ventanilla: agentes de sala / registro
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
+  CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC'],
   STT_PUBLIC: [],
 }
 

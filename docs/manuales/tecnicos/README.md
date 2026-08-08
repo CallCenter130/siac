@@ -13,7 +13,7 @@
 | 04 | [Instalación y despliegue](04-INSTALACION-DESPLIEGUE.md) | Entorno local, workflows de hosting/reglas/semillas, go-live | **Vigente** |
 | 05 | [Dispositivos y sedes](05-DISPOSITIVOS-SEDES.md) | Alta kiosco/TV/impresora/lector, URLs, colaState | Borrador |
 | 06 | [Seguridad y RBAC](06-SEGURIDAD-RBAC.md) | Capas de control, helpers de rules, PII, verificación | **Vigente** |
-| 07 | [Integraciones](07-INTEGRACIONES.md) | ATUS, Gmail, DMS, YouTube, QZ Tray | Borrador |
+| 07 | [Integraciones](07-INTEGRACIONES.md) | CallCenter nativo, ATUS, CRM legacy, citas, YouTube, QZ | **Vigente** |
 | 08 | [Drive e infra SIAC](08-DRIVE-INFRA-SIAC.md) | Contenedor Drive, CONFIG, Hosting, Firestore `siac`, GAS/GCP | Borrador |
 
 ## Criterio de un Manual Técnico

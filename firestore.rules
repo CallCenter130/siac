@@ -62,6 +62,8 @@ service cloud.firestore {
           || hasRole('VENTANILLA')
           || hasRole('AUDITOR')
           || hasRole('ADMIN_COMUNICACION')
+          || hasRole('AGENTE_CC')
+          || hasRole('SUPERVISOR_CC')
         );
     }
 
@@ -81,6 +83,19 @@ service cloud.firestore {
           isAdmin()
           || hasRole('SUPERVISOR')
           || hasRole('VENTANILLA')
+        );
+    }
+
+    // CallCenter (F2): lectura staff vía hasStaffRole; escritura gestiones CC en F2.2.
+    // Hoy AGENTE_CC/SUPERVISOR_CC no escriben turnos ni gestiones ATUS (canOperar).
+    function canOperarCC() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (
+          isAdmin()
+          || hasRole('AGENTE_CC')
+          || hasRole('SUPERVISOR_CC')
         );
     }
     // ── Catálogo sedes / org / servicios / colas ───────────────
@@ -162,7 +177,7 @@ service cloud.firestore {
     // El kiosco anónimo NO lee aquí: usa atusEspejo (proyección 6 campos).
     match /ciudadanos/{keyAtus} {
       allow read: if isStaff();
-      allow create, update: if canOperar()
+      allow create, update: if (canOperar() || canOperarCC())
         && request.resource.data.keyAtus == keyAtus
         && request.resource.data.tipoDoc is string
         && request.resource.data.docNorm is string
@@ -174,7 +189,7 @@ service cloud.firestore {
 
       match /versiones/{versionId} {
         allow read: if isStaff();
-        allow create: if canOperar();
+        allow create: if canOperar() || canOperarCC();
         allow update, delete: if false;
       }
     }
@@ -185,15 +200,43 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Bitácora de visita / gestión ATUS-SIAC.
+    // Bitácora de visita / gestión ATUS-SIAC + gestiones CallCenter (F2.2).
     match /gestiones/{gestionId} {
       allow read: if isStaff();
-      allow create: if canOperar()
-        && request.resource.data.keys().hasAll(['keyAtus', 'tramiteCod', 'registradoEn', 'agenteEmail'])
-        // Tolerante a mayúsculas: el agente queda atado a su propia sesión.
-        && request.resource.data.agenteEmail is string
-        && request.resource.data.agenteEmail.lower() == email().lower();
-      allow update: if canOperar();
+      allow create: if
+        (
+          canOperar()
+          && request.resource.data.keys().hasAll(['keyAtus', 'tramiteCod', 'registradoEn', 'agenteEmail'])
+          && request.resource.data.agenteEmail is string
+          && request.resource.data.agenteEmail.lower() == email().lower()
+          && (
+            !('origen' in request.resource.data)
+            || request.resource.data.origen == null
+            || request.resource.data.origen == 'ATUS'
+          )
+        )
+        || (
+          canOperarCC()
+          && request.resource.data.origen == 'CALLCENTER'
+          && request.resource.data.keys().hasAll([
+            'keyAtus', 'canal', 'tipoServicio', 'estado',
+            'comentarioUsuario', 'respuestaColaborador',
+            'registradoEn', 'agenteEmail', 'origen'
+          ])
+          && request.resource.data.agenteEmail is string
+          && request.resource.data.agenteEmail.lower() == email().lower()
+        );
+      allow update: if
+        (canOperar() && (
+          !('origen' in resource.data)
+          || resource.data.origen == null
+          || resource.data.origen == 'ATUS'
+        ))
+        || (
+          canOperarCC()
+          && resource.data.origen == 'CALLCENTER'
+          && request.resource.data.origen == 'CALLCENTER'
+        );
       allow delete: if isMtps() && isRoot();
     }
 
@@ -341,8 +384,8 @@ service cloud.firestore {
 
     match /casos/{casoId} {
       allow read: if isStaff();
-      allow create: if casoNuevoValido(casoId) || (canOperar() && casoNuevoValido(casoId));
-      allow update: if canOperar();
+      allow create: if casoNuevoValido(casoId) || ((canOperar() || canOperarCC()) && casoNuevoValido(casoId));
+      allow update: if canOperar() || canOperarCC();
       allow delete: if false;
     }
 
@@ -521,7 +564,7 @@ service cloud.firestore {
     match /atusEspejo/{keyAtus} {
       allow get: if true;
       allow list: if false;
-      allow create, update: if canOperar()
+      allow create, update: if (canOperar() || canOperarCC())
         && request.resource.data.keys().hasOnly([
           'keyAtus', 'tipoDoc', 'docNorm', 'nombre', 'actualizadoEn', 'fuente'
         ])

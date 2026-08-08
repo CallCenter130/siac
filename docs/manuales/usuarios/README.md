@@ -14,7 +14,7 @@
 | 05 | [Ventanilla](05-STT-VENTANILLA.md) | Llamar / atender / finalizar | **Vigente** |
 | 06 | [Colaborador](06-STT-COLABORADOR.md) | Alta asistida | Borrador |
 | 07 | [ATUS](07-ATUS.md) | Registro del visitante y bitácora (dentro de Ventanilla) | **Vigente** |
-| 08 | [Call Center](08-CALLCENTER.md) | Canales remotos | Borrador |
+| 08 | [Call Center](08-CALLCENTER.md) | Canal 130 · escritorio 3 cols · sin OTP | **Vigente** |
 | 09 | [Satisfacción](09-SATISFACCION.md) | Encuestas | Borrador |
 | 10 | [No conformes / AC](10-NC-AC.md) | Escalamiento y cierre | Borrador |
 | 11 | [Canal ético](11-CANAL-ETICO.md) | Denuncias integridad | Borrador |

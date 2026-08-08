@@ -7,6 +7,7 @@ import {
   useSeleccionRecordada,
 } from '@/modules/presencial/hooks/useCatalogoPresencial'
 import { useColasState, useFechaOperativa } from '@/modules/presencial/hooks/useColaState'
+import { pdfProductividadVentanilla } from '@/modules/presencial/lib/pdfInformes'
 import type { AgentPresence, MetricsDaily } from '@/types/turnos'
 import { subscribeMetricsDaily } from '../api/metrics'
 import {
@@ -109,7 +110,10 @@ export function SupervisionPage() {
             Selecciona una sede para ver el dashboard y los agentes activos.
           </p>
         ) : tab === 'dashboard' ? (
-          <DashboardTab sedeId={sedeId} />
+          <DashboardTab
+            sedeId={sedeId}
+            sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
+          />
         ) : (
           <AgentesTab
             sedeId={sedeId}
@@ -122,7 +126,7 @@ export function SupervisionPage() {
   )
 }
 
-function DashboardTab({ sedeId }: { sedeId: string }) {
+function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: string }) {
   const { colas } = useDireccionesSede(sedeId)
   const colaIds = useMemo(() => colas.map((c) => c.colaId), [colas])
   // Emitidos: fuente de verdad = colaState (incluye emisión anónima del kiosco).
@@ -234,6 +238,28 @@ function DashboardTab({ sedeId }: { sedeId: string }) {
           value={filasCola.reduce((n, r) => n + r.noPresentados, 0)}
         />
       </section>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="rounded border border-mtps-line bg-white px-3 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
+          onClick={() =>
+            pdfProductividadVentanilla({
+              fecha: fechaHoy,
+              sedeNombre: sedeNombre || sedeId,
+              filas: filasAgente.map((r) => ({
+                agenteEmail: r.email || r.uid,
+                finalizados: r.finalizados,
+                iniciados: r.iniciados,
+                reencolados: r.reencolados,
+                noPresentados: r.noPresentados,
+              })),
+            })
+          }
+        >
+          PDF productividad
+        </button>
+      </div>
 
       {reencoladosAbiertos ? (
         <section className="rounded border border-mtps-warning/40 bg-amber-50 p-3">

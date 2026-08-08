@@ -45,8 +45,11 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 27 | [CMS Identidad + UI Copy](27-cms-copy-identidad.md) | Guía de uso `useIdentity`/`useUiCopy`/`t()` para módulos nuevos |
 | 28 | [Flujo DUI / ATUS / registro](28-flujo-dui-registro-atus.md) | Kiosco DUI · consulta ATUS · mismo turno a ventanilla vía reencolar |
 | 29 | [**Standby Citas + carga + ATUS + BQ**](29-standby-citas-carga-atus-bigquery.md) | Análisis citas reales may–jun 2026 · 25k/150k · cuotas FS · checklist entrada ATUS profunda |
-| — | [**BigQuery ATUS↔SIAC**](../infra/bigquery/README.md) | Export `KEY_ATUS` · schema `mtps_atencion` · ops carga |
 | 30 | [**Auditoría estado sistema**](30-auditoria-estado-sistema.md) | Código vs docs · duplicidad agentes · ATUS/citas/cola REG/OrgTree · plan P0–P3 |
+| 31 | [**Control de costos**](31-control-costos.md) | Blaze · guardas código/CI · presupuesto USD 25 · App Check |
+| 32 | [**CallCenter escritorio nativo**](32-callcenter-escritorio-nativo.md) | 3 columnas · captura por tipo · TEL-/anónimo · sin OTP · F2.2+ |
+| 33 | [**DMS Bridge / planta telefónica**](33-dms-bridge-telefonia.md) | CMS CallCenterV2 · extensión Chrome · ANI → SIAC postMessage |
+| — | [**BigQuery ATUS↔SIAC**](../infra/bigquery/README.md) | Export `KEY_ATUS` · schema `mtps_atencion` · ops carga |
 | — | [Seed Firestore F0.2](../infra/firestore-seed/README.md) | 14 sedes + meta · `npm run seed:f02` |
 | — | [**CHECKLIST vinculación**](CHECKLIST-VINCULACION-SIAC.md) | Paso a paso: secrets, firebaserc, GAS bootstrap, push |
 | — | [**Manuales**](manuales/README.md) | `tecnicos/` + `usuarios/` — todos los manuales del sistema |

@@ -77,17 +77,20 @@ export async function fetchTimelineCiudadano(
   const eventos: TimelineEvento[] = []
 
   for (const g of gestiones) {
+    const esCc = g.origen === 'CALLCENTER'
     eventos.push({
       id: `G-${g.gestionId}`,
       tipo: 'GESTION',
       ts: g.registradoEn,
       titulo: g.tramiteNombre || g.tramiteCod,
-      detalle: [g.oficinaNombre, g.comentario].filter(Boolean).join(' · ') || undefined,
+      detalle: esCc
+        ? [g.canal, g.comentarioUsuario].filter(Boolean).join(' · ') || undefined
+        : [g.oficinaNombre, g.comentario].filter(Boolean).join(' · ') || undefined,
       casoId: g.casoId,
       gestionId: g.gestionId,
       turnoId: g.turnoId,
-      canal: 'ATUS',
-      estado: g.tramiteCod,
+      canal: esCc ? 'CALLCENTER' : 'ATUS',
+      estado: esCc ? g.estado || g.tramiteCod : g.tramiteCod,
     })
   }
 

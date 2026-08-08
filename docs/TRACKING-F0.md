@@ -1,4 +1,4 @@
-﻿# TRACKING — Fase 0 SIAC (integridad)
+# TRACKING — Fase 0 SIAC (integridad)
 
 **Dueño del tracking:** sesión Composer / lead técnico  
 **Ejecución volumen:** Other Models / humano Drive  
@@ -54,6 +54,12 @@
 | F1.1 | Entidad `casos` | `modules/casos` + turnos/gestiones | **Hecho** | `casos/{STT_turnoId}` al emitir · vínculo gestiones · rules (2026-07-31) |
 | F1.2 | Catálogo servicios unificado | `tramiteCod` + GAS `ServiciosSync` | **Hecho** | Sheet SERVICIOS → FS · puente LIST_TRAM · Mant/ATUS (2026-07-31) |
 | F1.3 | Timeline ciudadano / bridge ATUS | `casos/timeline` + pestaña Historial | **Hecho** | KEY_ATUS une turnos/gestiones/casos (2026-07-31) |
+| F1.4 | Histórico persistente | `HistoricoPersistente.js` + FinDeDia | **Hecho** | HIST gestiones/casos + orquestación; cerrarCaso al finalizar (2026-07-31) |
+| F1.5 | jsPDF STT | `pdfInformes.ts` | **Hecho** | Ticket / cierre diario (Ventanilla) · productividad (Supervisión) (2026-07-31) |
+| F2.1 | Port/bridge CRM + RBAC | `callcenter/` + roles | **Hecho** | `/callcenter` · AGENTE_CC/SUPERVISOR_CC staff · iframe `VITE_CALLCENTER_CRM_URL` (2026-07-31) |
+| F2.2 | Gestiones Firestore + archivo | `gestionesCc.ts` + HIST | **Hecho** | `origen:CALLCENTER` · caso omnicanal · form/lista · HIST ampliado (2026-07-31) |
+| F2.2b | Escritorio nativo 3 columnas | `EscritorioAgenteCc` + captura por tipo | **Hecho (código)** | Sin OTP · TEL-/anónimo · `datosExtra`/`datosEmpresa` · doc 32 · manuales 08 + técnico 07 (2026-07-31) |
+| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (código)** | postMessage MTPS_CALL · hosts SIAC · doc 33 (2026-07-31); Gmail pendiente |
 | Al crear `SIAC_CITAS_DIA` | Pegar ID en CONFIG `ID_FILE_CITAS_DIA` + `syncConfigFromSheet` | — |
 
 **Claves CONFIG exactas** (deben coincidir con GAS; no truncar):

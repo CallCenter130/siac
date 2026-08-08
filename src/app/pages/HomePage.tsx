@@ -20,6 +20,12 @@ const ACCESOS = [
     title: 'Supervisión',
     desc: 'Dashboard del día, agentes activos y asignación de ventanillas.',
   },
+  {
+    to: '/callcenter',
+    module: 'CALLCENTER' as const,
+    title: 'Call Center',
+    desc: 'Canal 130 — CRM (bridge) y gestiones remotas.',
+  },
 ]
 
 export function HomePage() {

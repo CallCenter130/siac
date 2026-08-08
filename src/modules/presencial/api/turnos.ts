@@ -44,7 +44,7 @@ import type {
   TurnoEvento,
   TurnoPublico,
 } from '@/types/turnos'
-import { casoIdDesdeTurno, txAbrirCaso } from '@/modules/casos'
+import { casoIdDesdeTurno, cerrarCaso, txAbrirCaso } from '@/modules/casos'
 import {
   appendTurnoEvento,
   aplicarMetricsDelta,
@@ -840,7 +840,7 @@ export async function finalizarAtencion(
   agente: AgenteAtencion = {},
   notas?: string
 ): Promise<Turno> {
-  return transicionTurno(turnoId, (turno, estado) => {
+  const actualizado = await transicionTurno(turnoId, (turno, estado) => {
     // Idempotente: un segundo clic (otra pestaña / carrera) no debe inflar totalAtendidos.
     if (turno.estado === 'ATENDIDO') {
       return { turnoPatch: {}, estado }
@@ -895,6 +895,16 @@ export async function finalizarAtencion(
           },
     }
   })
+  // F1.4: el caso STT queda listo para SIAC_HIST_CASOS al fin de día.
+  const casoId = actualizado.casoId || casoIdDesdeTurno(actualizado.turnoId)
+  if (casoId) {
+    try {
+      await cerrarCaso(casoId)
+    } catch {
+      // Best-effort: el turno ya quedó ATENDIDO.
+    }
+  }
+  return actualizado
 }
 
 /** Devuelve el turno al final de la fila (u otra cola). Conserva el mismo código de ticket. */

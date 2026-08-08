@@ -1,0 +1,247 @@
+/**
+ * Receptor DMS / MTPS-Chrome-Bridge → SIAC (postMessage).
+ * Contrato: docs/33-dms-bridge-telefonia.md
+ *
+ * Requisitos para ANI automático:
+ * 1) Extensión Chrome MTPS-Chrome-Bridge instalada y activa en esta pestaña
+ * 2) Pestaña del CMS planta (agente.php) abierta y logueada en el mismo Chrome
+ */
+
+import { useEffect, useRef, useState } from 'react'
+import { normalizarTelefonoCc } from '../lib/identidadCc'
+
+/** URL del panel agente DMS (CMS planta telefónica). */
+export const DMS_AGENTE_URL = 'http://172.16.0.1/CallCenterV2/agente.php'
+
+export type DmsCallPayload = {
+  telefono: string
+  callId: string
+  extension: string
+  tipoNumero: string
+  origen: string
+  evento: 'INICIO' | 'FIN' | string
+}
+
+export type DmsBridgeStatus = {
+  /** Extensión content-crm inyectada en esta pestaña. */
+  extension: boolean
+  /** Pestaña DMS (agente.php) abierta según heartbeat de la extensión. */
+  dmsTab: boolean
+  /** Bridge no deshabilitado en el popup de la extensión. */
+  enabled: boolean
+  /**
+   * true cuando ya terminó la ventana de detección (~3 s).
+   * Si false, aún puede estar cargando el content script.
+   */
+  probed: boolean
+}
+
+export function bridgeListo(status: DmsBridgeStatus): boolean {
+  return status.probed && status.extension && status.dmsTab && status.enabled !== false
+}
+
+function tryParse(data: unknown): Record<string, unknown> | null {
+  if (!data) return null
+  if (typeof data === 'string') {
+    try {
+      return JSON.parse(data) as Record<string, unknown>
+    } catch {
+      return null
+    }
+  }
+  if (typeof data === 'object') return data as Record<string, unknown>
+  return null
+}
+
+function normalizarEvento(d: Record<string, unknown>): string {
+  return String(d.evento || d.event || '')
+    .trim()
+    .toUpperCase()
+}
+
+function esFin(evento: string): boolean {
+  return evento === 'FIN' || evento === 'HANGUP' || evento === 'FIN_LLAMADA'
+}
+
+function esLlamada(d: Record<string, unknown>): boolean {
+  const tipo = String(d.tipo || '')
+  return (
+    tipo === 'MTPS_CALL' ||
+    tipo === 'CALL_DATA' ||
+    !!(d.telefono || d.numero || d.ani)
+  )
+}
+
+function leerMarcaDom(): boolean {
+  return document.documentElement.getAttribute('data-mtps-bridge') === '1'
+}
+
+export function parseDmsMessage(raw: unknown): {
+  status?: Pick<DmsBridgeStatus, 'extension' | 'dmsTab' | 'enabled'>
+  call?: DmsCallPayload
+  fin?: boolean
+} | null {
+  const d = tryParse(raw)
+  if (!d) return null
+
+  if (String(d.tipo || '') === 'MTPS_BRIDGE_STATUS') {
+    return {
+      status: {
+        extension: !!d.extension,
+        dmsTab: !!d.dmsTab,
+        enabled: d.enabled !== false,
+      },
+    }
+  }
+
+  const evento = normalizarEvento(d)
+  if (esFin(evento)) {
+    return {
+      fin: true,
+      call: {
+        telefono: '',
+        callId: '',
+        extension: String(d.extension || d.valExtension || ''),
+        tipoNumero: '',
+        origen: String(d.origen || 'POSTMESSAGE'),
+        evento: 'FIN',
+      },
+    }
+  }
+
+  if (!esLlamada(d)) return null
+
+  const telefono = normalizarTelefonoCc(
+    String(d.telefono || d.numero || d.ani || '')
+  )
+  if (!telefono || telefono.length < 7) return null
+
+  return {
+    call: {
+      telefono,
+      callId: String(d.callId || d.codigo || d.txtCodigo || ''),
+      extension: String(d.extension || d.valExtension || ''),
+      tipoNumero: String(d.tipoNumero || d.tipo || ''),
+      origen: String(d.origen || 'POSTMESSAGE'),
+      evento: evento || 'INICIO',
+    },
+  }
+}
+
+type Options = {
+  enabled?: boolean
+  /** ms antes de marcar `probed` si no llega señal de la extensión (default 3500). */
+  probeMs?: number
+  onCallStart?: (call: DmsCallPayload) => void
+  onCallEnd?: () => void
+}
+
+/**
+ * Escucha postMessage del content-crm y diagnostica extensión + pestaña DMS.
+ */
+export function useDmsBridge(options: Options = {}) {
+  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd } = options
+  const [status, setStatus] = useState<DmsBridgeStatus>({
+    extension: false,
+    dmsTab: false,
+    enabled: true,
+    probed: false,
+  })
+  const [lastCall, setLastCall] = useState<DmsCallPayload | null>(null)
+  const startRef = useRef(onCallStart)
+  const endRef = useRef(onCallEnd)
+  startRef.current = onCallStart
+  endRef.current = onCallEnd
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return
+
+    function marcarExtension() {
+      setStatus((s) => (s.extension ? s : { ...s, extension: true }))
+    }
+
+    if (leerMarcaDom()) marcarExtension()
+
+    const mo = new MutationObserver(() => {
+      if (leerMarcaDom()) marcarExtension()
+    })
+    mo.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-mtps-bridge'],
+    })
+
+    function onReady() {
+      marcarExtension()
+    }
+
+    function onMessage(ev: MessageEvent) {
+      const parsed = parseDmsMessage(ev.data)
+      if (!parsed) return
+
+      if (parsed.status) {
+        setStatus((prev) => ({
+          ...prev,
+          ...parsed.status!,
+          probed: true,
+        }))
+        return
+      }
+
+      if (parsed.fin) {
+        setLastCall(null)
+        endRef.current?.()
+        return
+      }
+
+      if (parsed.call) {
+        setLastCall(parsed.call)
+        setStatus((s) => ({
+          ...s,
+          extension:
+            s.extension ||
+            String(parsed.call!.origen).toUpperCase().includes('EXTENSION'),
+          probed: true,
+        }))
+        startRef.current?.(parsed.call)
+      }
+    }
+
+    window.addEventListener('message', onMessage)
+    window.addEventListener('mtps-bridge-ready', onReady)
+
+    // Solicita status si la extensión ya está (content-crm publica cada 2 s;
+    // el ping ayuda a forzar un ciclo en CRM legacy; aquí no hace daño).
+    try {
+      window.postMessage({ tipo: 'MTPS_BRIDGE_PING' }, '*')
+    } catch {
+      /* ignore */
+    }
+
+    const probeTimer = window.setTimeout(() => {
+      setStatus((s) => {
+        if (s.probed) return s
+        const ext = s.extension || leerMarcaDom()
+        return { ...s, extension: ext, probed: true }
+      })
+    }, probeMs)
+
+    // Re-chequeo periódico de la marca DOM (por si el content script llega tarde)
+    const pollDom = window.setInterval(() => {
+      if (leerMarcaDom()) marcarExtension()
+    }, 1500)
+
+    return () => {
+      mo.disconnect()
+      window.removeEventListener('message', onMessage)
+      window.removeEventListener('mtps-bridge-ready', onReady)
+      window.clearTimeout(probeTimer)
+      window.clearInterval(pollDom)
+    }
+  }, [enabled, probeMs])
+
+  return {
+    status,
+    lastCall,
+    listo: bridgeListo(status),
+  }
+}

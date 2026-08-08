@@ -240,7 +240,8 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
         <p className="text-xs text-slate-500">
           Flags citas: <code>CITAS_LOOKUP_ENABLED=N</code> hasta contrato DTIC (semana ≥ 2026-07-28).
           Gate TV/Kiosco: <code>VITE_DEVICE_GATE_ENABLED=S</code> en preprod/prod (+ devices con{' '}
-          <code>?d=</code>).
+          <code>?d=</code>). Call Center bridge:{' '}
+          <code>VITE_CALLCENTER_CRM_URL</code> = URL Web App GAS del CRM 130 (<code>…/exec</code>).
           El JSON de cuenta de servicio <strong>no</strong> va en el Sheet — solo Script Properties.
         </p>
       </section>
@@ -260,7 +261,7 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
       </section>
 
       <section className="space-y-2 border-t border-mtps-line pt-4">
-        <p className="text-sm font-bold text-mtps-navy">F05.12 · Fin de día (archivo HIST)</p>
+        <p className="text-sm font-bold text-mtps-navy">F05.12 / F1.4 · Fin de día (histórico persistente)</p>
         <p className="text-xs text-slate-600">
           Se ejecuta en <strong>Google Apps Script</strong> (menú SIAC del Sheet CONFIG), no en esta UI web:
         </p>
@@ -270,16 +271,17 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
             <a className="text-emerald-700 hover:underline" href={CONFIG_URL} target="_blank" rel="noreferrer">
               SIAC_CONFIG
             </a>{' '}
-            → menú <strong>SIAC</strong> → <em>Fin de día → HIST turnos</em> (o el trigger 23:20).
+            → menú <strong>SIAC</strong> → <em>Fin de día → HIST completo</em> (o el trigger 23:20).
           </li>
           <li>
-            Copia turnos del día a Drive <code>03_HISTORICOS / SIAC_HIST_TURNOS</code> (+ CSV).
+            Archiva a Drive <code>03_HISTORICOS</code>: turnos, gestiones y casos cerrados (+ CSV).
           </li>
           <li>
             Purga Firestore solo si Property <code>FIN_DIA_PURGE_FS=S</code> (por defecto no borra).
           </li>
           <li>
-            Tras cambiar GAS: <code>clasp push</code> al proyecto SIAC. Código: <code>gas/siac/FinDeDia.js</code>.
+            Código: <code>gas/siac/FinDeDia.js</code> + <code>HistoricoPersistente.js</code> ·{' '}
+            <code>clasp push</code> tras cambios.
           </li>
         </ol>
       </section>

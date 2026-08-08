@@ -1,2 +1,20 @@
-/** Reservado F1 — CallCenter 130 */
-export {}
+/** CallCenter canal 130 — F2 */
+export { CallCenterPage } from './pages/CallCenterPage'
+export { EscritorioAgenteCc } from './components/EscritorioAgenteCc'
+export { resolveCrmBridgeConfig } from './lib/crmBridge'
+export {
+  registrarGestionCc,
+  fetchGestionesCcAgente,
+  fetchGestionesCcPorKey,
+} from './api/gestionesCc'
+export type {
+  GestionCcDoc,
+  GestionCcInput,
+  DatosEmpresaCc,
+  DatosExtraCc,
+  SeccionServicioCc,
+} from './api/gestionesCc'
+export { resolverCiudadanoCc } from './api/ciudadanosCc'
+export { construirKeyTel, normalizarTelefonoCc } from './lib/identidadCc'
+export { useDmsBridge, parseDmsMessage, bridgeListo, DMS_AGENTE_URL } from './hooks/useDmsBridge'
+export type { DmsBridgeStatus, DmsCallPayload } from './hooks/useDmsBridge'

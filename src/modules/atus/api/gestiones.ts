@@ -63,6 +63,11 @@ export type GestionAtusInput = {
 export type GestionAtusDoc = GestionAtusInput & {
   gestionId: string
   registradoEn: string
+  /** Presente en gestiones CallCenter (F2.2); ausente o ATUS en bitácora presencial. */
+  origen?: 'ATUS' | 'CALLCENTER'
+  canal?: string
+  estado?: string
+  comentarioUsuario?: string
 }
 
 export async function registrarGestion(input: GestionAtusInput): Promise<GestionAtusDoc> {
@@ -199,6 +204,15 @@ export async function fetchGestionesByKey(
       sedeId: data.sedeId ? String(data.sedeId) : undefined,
       agenteEmail: String(data.agenteEmail || ''),
       registradoEn: String(data.registradoEn || ''),
+      origen:
+        data.origen === 'CALLCENTER' || data.origen === 'ATUS'
+          ? data.origen
+          : undefined,
+      canal: data.canal ? String(data.canal) : undefined,
+      estado: data.estado ? String(data.estado) : undefined,
+      comentarioUsuario: data.comentarioUsuario
+        ? String(data.comentarioUsuario)
+        : undefined,
     }
   })
 }

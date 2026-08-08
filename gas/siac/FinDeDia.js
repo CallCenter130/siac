@@ -1,6 +1,6 @@
 /**
  * SIAC — Fin de día: archiva turnos Firestore → Sheet SIAC_HIST_TURNOS (+ CSV en Drive).
- * F05.12 · docs/18 §4.3
+ * F05.12 · F1.4 · docs/18 §4.3
  *
  * Flujo:
  *  1. Lee turnos de la fecha (America/El_Salvador)
@@ -12,6 +12,7 @@
  * Uso:
  *   archivarTurnosFinDeDia()           → ayer (recomendado en trigger nocturno)
  *   archivarTurnosFinDeDia('2026-07-30')
+ *   archivarHistoricoFinDeDia()        → turnos + gestiones + casos (F1.4)
  *   instalarTriggerFinDeDia()          → 23:20 SV, archiva el día en curso casi cerrado
  */
 
@@ -42,6 +43,7 @@ var FIN_DIA_HIST_HEADERS = [
   'veces_llamado',
   'reencolados',
   'origen_device_code',
+  'caso_id',
   'archivado_en',
 ];
 
@@ -62,10 +64,13 @@ function archivarTurnosFinDeDia(fechaYmd, opts) {
   }
 }
 
-/** Entry point del trigger: archiva el día calendario actual (SV) hacia el cierre. */
+/** Entry point del trigger: archiva el día calendario actual (SV) — turnos + gestiones + casos. */
 function archivarTurnosFinDeDiaTrigger() {
   var hoy = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
-  var r = archivarTurnosFinDeDia(hoy, {});
+  var r =
+    typeof archivarHistoricoFinDeDia === 'function'
+      ? archivarHistoricoFinDeDia(hoy, {})
+      : archivarTurnosFinDeDia(hoy, {});
   if (!r.ok) {
     logAction('ERROR', 'archivarTurnosFinDeDiaTrigger', r.message);
   }
@@ -129,6 +134,7 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
       t.vecesLlamado != null ? String(t.vecesLlamado) : '0',
       t.reencolados != null ? String(t.reencolados) : '0',
       t.origenDeviceCode || '',
+      t.casoId || '',
       archivadoEn,
     ]);
   }

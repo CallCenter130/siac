@@ -25,9 +25,12 @@ import {
   marcarNoPresentado,
   reencolarTurno,
   rellamarTurno,
+  fetchTurnosDelDia,
+  fechaOperativa,
 } from '../api/turnos'
 import { useColaState, useColasState, useFechaOperativa } from '../hooks/useColaState'
 import { esColaRegistro } from '../lib/colaRegistro'
+import { pdfCierreDiarioCola, pdfReimpresionTicket } from '../lib/pdfInformes'
 import {
   useDireccionesSede,
   usePuestosCola,
@@ -733,6 +736,61 @@ export function VentanillaPage() {
                   className={`${botonBase} border border-mtps-danger text-mtps-danger hover:bg-mtps-danger/5`}
                 >
                   {t('ventanilla.noPresentado', 'No se presentó')}
+                </button>
+                <button
+                  type="button"
+                  disabled={!turno}
+                  title="Comprobante PDF (no es impresión térmica ESC/POS)"
+                  onClick={() => {
+                    if (!turno) return
+                    const sedeNom = sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId
+                    pdfReimpresionTicket(turno, {
+                      sedeNombre: sedeNom,
+                      colaNombre: direccion?.colas.find((c) => c.colaId === turno.colaId)?.nombre,
+                    })
+                  }}
+                  className={`${botonBase} border border-slate-300 text-slate-700 hover:bg-slate-50`}
+                >
+                  PDF ticket
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !sedeId || !colaIdUnica || mixto}
+                  title="Acta PDF del día para esta cola"
+                  onClick={() =>
+                    void (async () => {
+                      if (!sedeId || !colaIdUnica) return
+                      setBusy(true)
+                      try {
+                        const fecha = fechaOperativa()
+                        const lista = await fetchTurnosDelDia(sedeId, colaIdUnica, fecha)
+                        const sedeNom =
+                          sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId
+                        const cola = colasDireccion.find((c) => c.colaId === colaIdUnica)
+                        pdfCierreDiarioCola({
+                          fecha,
+                          sedeNombre: sedeNom,
+                          colaNombre: cola?.nombre || colaIdUnica,
+                          prefijo: cola?.prefijoTicket || cola?.codigo || '',
+                          estado: una.estado,
+                          turnos: lista.map((t) => ({
+                            codigo: t.codigo,
+                            estado: t.estado,
+                            tomadoAt: t.tomadoAt,
+                            finAtencionAt: t.finAtencionAt,
+                            ciudadanoNombre: t.ciudadanoNombre,
+                          })),
+                        })
+                      } catch (err: unknown) {
+                        setMsg(err instanceof Error ? err.message : 'No se pudo generar el PDF')
+                      } finally {
+                        setBusy(false)
+                      }
+                    })()
+                  }
+                  className={`${botonBase} border border-slate-300 text-slate-700 hover:bg-slate-50`}
+                >
+                  PDF cierre diario
                 </button>
               </div>
 

@@ -244,6 +244,7 @@ export type CaracteristicaCiudadano =
   | 'SINDI'
   | 'ADOLE'
   | 'LGBTQI'
+  | 'ANONIMO'
 
 /**
  * Padrón ciudadano SIAC (colección `ciudadanos/{keyAtus}`).

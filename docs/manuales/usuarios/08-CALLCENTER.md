@@ -1,65 +1,106 @@
-﻿# Manual — Call Center
+﻿# Manual — Call Center (canal 130)
 
+**Tipo:** Usuario  
 **Módulo:** Call Center  
-**Audiencia:** AGENTE_CC, SUPERVISOR  
-**Versión:** 0.1  
-**Estado:** Borrador  
-**Última actualización:** 2026-07-24  
-
-> Completar siguiendo [`_PLANTILLA.md`](_PLANTILLA.md).  
-> Capturas: pegar solo URLs del contenedor externo.
+**Audiencia:** AGENTE_CC, SUPERVISOR_CC, ROOT, ADMIN  
+**Versión:** 1.0  
+**Estado:** Vigente  
+**Última actualización:** 2026-07-31  
 
 ---
 
-## 1. Objetivo
+## 1. ¿Para qué sirve esta pantalla?
 
-Llamadas, correo, medios digitales, SLA.
+Registrar gestiones remotas del canal 130 (llamadas, medios digitales, etc.) en el mismo padrón y casos omnicanal de SIAC, con historial del ciudadano a la vista.
 
-## 2. Roles que acceden
+## 2. Quién puede usarla
 
-| Rol | Puede |
-|-----|-------|
-| Ver audiencia arriba | Operar según RBAC del módulo |
+| Rol | Qué puede hacer |
+|-----|-----------------|
+| AGENTE_CC | Escritorio: identificar, capturar, finalizar gestiones propias |
+| SUPERVISOR_CC | Igual (tablero SLA supervisor llega en F2.4) |
+| ROOT / ADMIN | Acceso completo al módulo |
 
-## 3. Acceso
+**No hay OTP.** Se entra con la cuenta institucional `@mtps.gob.sv` (o dominio autorizado) ya dada de alta en Mantenimiento → Usuarios con rol Call Center.
 
-1. Ingresar a la aplicación SGAU (Firebase Hosting).  
-2. Autenticarse con cuenta del dominio institucional.  
-3. Verificar que el usuario tenga el módulo habilitado en Mantenimiento.
+## 3. Cómo ingresar
 
-## 4. Flujos paso a paso
+1. Abrir https://siac-mtps.web.app (o entorno local).  
+2. Iniciar sesión.  
+3. Menú **Call Center**.  
 
-_(Pendiente de captura en UAT del módulo.)_
+**Captura:** _(URL pendiente UAT)_
+
+## 4. Paso a paso (flujo diario)
+
+### Escritorio (3 columnas)
+
+1. **Izquierda — Llamada (DMS):** el panel muestra un checklist:
+   - **Plugin Chrome** detectado o aviso rojo «Falta incorporar el plugin» (`MTPS-Chrome-Bridge` v1.2+).
+   - **Página CMS abierta:** **sí es obligatoria** para ANI automático — otra pestaña con `agente.php` (enlace «Abrir agente.php» en el panel). Sin esa pestaña el plugin no lee el número.
+   - Badge verde «ANI automático listo» solo si ambos OK.
+   - Contingencia: digitar teléfono o **Simular ANI**.
+2. **Centro — Captura:**  
+   - Elegir identidad: Documento / Teléfono / Anónimo.  
+   - **Buscar** (si existe) o completar datos y **Registrar / actualizar**.  
+   - Canal + tipo de servicio → completar la **sección** del tipo.  
+   - Comentario del usuario y respuesta del colaborador.  
+   - **Finalizar gestión**.  
+3. **Derecha — Historial:** se refresca con las gestiones CC de esa KEY. Alertas SLA: próximamente (F2.4).
+
+### Mis gestiones
+
+Lista de gestiones registradas por su correo; puede cambiar el estado (ABIERTA → EN_PROCESO → CERRADA / DERIVADA_PRESENCIAL).
+
+### CRM legacy
+
+Solo si TI configuró el bridge. Respaldo para Gmail/DMS hasta F2.3. El escritorio nativo **no depende** de esta pestaña.
 
 **Capturas (URLs):**
 
-- [ ] Pantalla principal — `https://…`  
-- [ ] Flujo completo — `https://…`  
+- [ ] Escritorio 3 columnas — `https://…`  
+- [ ] Alta TEL- / anónimo — `https://…`  
+- [ ] Finalizar gestión — `https://…`  
 
-## 5. Campos y listas que administra
+## 5. Campos que debe completar
 
-| Campo / lista | Origen | Editable |
-|---------------|--------|----------|
-| _(completar)_ | Listas maestras / FS / Identidad | Sí/No |
+| Campo | Obligatorio | Ejemplo / ayuda |
+|-------|-------------|-----------------|
+| Identidad | Sí | DUI 9 dígitos, o teléfono ≥7 dígitos |
+| Nombres / apellidos | Sí (salvo anónimo) | Mayúsculas |
+| Sexo | Recomendado en alta documental | H / M |
+| Canal | Sí | LLAMADA ENTRANTE… |
+| Tipo de servicio | Sí | ASESORIA, INSPECCIÓN, etc. |
+| Sección del tipo | Según tipo | Empresa obligatoria en inspección |
+| Comentario usuario | Sí | Lo que manifiesta el ciudadano |
+| Respuesta colaborador | Sí | Orientación / acción del agente |
 
 ## 6. Errores frecuentes
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
-| Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
+| No ve el menú Call Center | Sin rol CC | Pedir a ROOT/ADMIN alta en Usuarios |
+| Bridge no detectado | Extensión vieja o no cargada | Recargar extensión v1.2+; abrir SIAC en pestaña (no modo incógnito sin extensión) |
+| Bridge OK pero sin ANI | DMS cerrado | Abrir `agente.php` logueado en la misma Chrome |
+| Permission denied al guardar | Rules no desplegadas | TI: deploy Firestore rules |
+| Historial vacío tras guardar | Índice nuevo aún building | Esperar índices READY; refrescar |
+| Botón Finalizar gris | Sin ciudadano identificado | Buscar o Registrar primero |
+| Inspección no guarda | Falta empresa/dirección | Completar sección inspección |
 
 ## 7. Dependencias
 
-- Ver plan de trabajo `docs/13-plan-de-trabajo.md`.  
-- Listas: `docs/15-listas-maestras-y-aclaracion-hardware.md`.  
+- Padrón `ciudadanos` (y espejo solo para documentos oficiales).  
+- Caso `CC_*` al registrar.  
+- Doc diseño: `docs/32-callcenter-escritorio-nativo.md`.  
 
 ## 8. Informe asociado
 
-- jsPDF: _(definir al implementar)_  
-- Looker: _(definir al implementar)_  
+- jsPDF productividad CC: F2.5.  
+- Looker / BigQuery: histórico gestiones vía fin de día / export.  
 
 ## 9. Historial de cambios
 
 | Fecha | Versión | Cambio | Autor |
 |-------|---------|--------|-------|
-| 2026-07-24 | 0.1 | Alta borrador estructura | Equipo |
+| 2026-07-24 | 0.1 | Borrador estructura | Equipo |
+| 2026-07-31 | 1.0 | Escritorio nativo 3 cols, sin OTP | SIAC |

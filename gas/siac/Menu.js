@@ -13,6 +13,7 @@ function onOpen() {
       .addSeparator()
       .addItem('Export turnos del día → BQ (Drive)', 'exportFactTurnosSiacDia')
       .addItem('Fin de día → HIST turnos (ayer…)', 'archivarTurnosFinDeDiaUi')
+      .addItem('Fin de día → HIST completo turnos+gestiones+casos', 'archivarHistoricoFinDeDiaUi')
       .addItem('Instalar trigger fin de día (23:20)', 'instalarTriggerFinDeDia')
       .addItem('Sincronizar espejo ATUS → Firestore', 'sincronizarEspejoAtus')
       .addItem('Instalar trigger espejo ATUS (03:00)', 'instalarTriggerEspejoAtus')

@@ -892,6 +892,57 @@ async function testAuditLogAppendOnly() {
   )
 }
 
+/** CC es staff; escribe gestiones CALLCENTER, no ATUS ni padrón. */
+async function testAgenteCcEsStaffSinOperar() {
+  await seedStaff('cc-agent', ['AGENTE_CC'], 'cc-agent@mtps.gob.sv')
+  await seedStaff('cc-vent', ['VENTANILLA'], 'cc-vent@mtps.gob.sv')
+
+  const cc = ctxStaff('cc-agent', 'cc-agent@mtps.gob.sv')
+  const vent = ctxStaff('cc-vent', 'cc-vent@mtps.gob.sv')
+
+  await assertSucceeds(
+    setDoc(doc(db(vent), 'ciudadanos/DUI-CC0000001'), {
+      ...CIUDADANO_BASE,
+      keyAtus: 'DUI-CC0000001',
+      docNorm: 'CC0000001',
+    })
+  )
+  await assertSucceeds(getDoc(doc(db(cc), 'ciudadanos/DUI-CC0000001')))
+  await assertFails(
+    setDoc(doc(db(cc), 'ciudadanos/DUI-CC0000002'), {
+      ...CIUDADANO_BASE,
+      keyAtus: 'DUI-CC0000002',
+      docNorm: 'CC0000002',
+    })
+  )
+  // Forma ATUS: denegada a AGENTE_CC
+  await assertFails(
+    addDoc(collection(db(cc), 'gestiones'), {
+      keyAtus: 'DUI-CC0000001',
+      tramiteCod: 'ORI_LABORAL',
+      tramiteNombre: 'ORIENTACION LABORAL',
+      registradoEn: '2026-07-29T12:05:00.000Z',
+      agenteEmail: 'cc-agent@mtps.gob.sv',
+    })
+  )
+  // Forma CALLCENTER: permitida
+  await assertSucceeds(
+    addDoc(collection(db(cc), 'gestiones'), {
+      origen: 'CALLCENTER',
+      keyAtus: 'DUI-CC0000001',
+      canal: 'LLAMADA ENTRANTE',
+      tipoServicio: 'ASESORIA',
+      tramiteCod: 'ASESORIA',
+      tramiteNombre: 'ASESORIA',
+      estado: 'ABIERTA',
+      comentarioUsuario: 'Consulta laboral',
+      respuestaColaborador: 'Orientado',
+      registradoEn: '2026-07-29T12:05:00.000Z',
+      agenteEmail: 'cc-agent@mtps.gob.sv',
+    })
+  )
+}
+
 async function run() {
 
   await before()
@@ -938,11 +989,13 @@ async function run() {
 
     await testGestionesAtadasAlAgente()
 
+    await testAgenteCcEsStaffSinOperar()
+
     await testMetricsDailyNiegaLectores()
 
     await testAuditLogAppendOnly()
 
-    console.log('firestore rules: OK (22 pruebas)')
+    console.log('firestore rules: OK (23 pruebas)')
 
   } finally {
 

@@ -4,6 +4,7 @@ import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
 import { HomePage } from '@/app/pages/HomePage'
 import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
+import { CallCenterPage } from '@/modules/callcenter'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { SupervisionPage } from '@/modules/supervision'
@@ -58,6 +59,14 @@ export default function App() {
             element={
               <RequireAuth module="SUPERVISION">
                 <SupervisionPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="callcenter"
+            element={
+              <RequireAuth module="CALLCENTER">
+                <CallCenterPage />
               </RequireAuth>
             }
           />
