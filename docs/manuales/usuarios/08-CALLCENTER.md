@@ -3,7 +3,7 @@
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, SUPERVISOR_CC, ROOT, ADMIN  
-**Versión:** 1.1  
+**Versión:** 1.2  
 **Estado:** Vigente (producción Hosting)  
 **Última actualización:** 2026-08-07  
 
@@ -35,18 +35,15 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales, etc.) en 
 
 ### Escritorio (3 columnas)
 
-1. **Izquierda — Llamada (DMS):** el panel muestra un checklist:
-   - **Plugin Chrome** detectado o aviso rojo «Falta incorporar el plugin» (`MTPS-Chrome-Bridge` v1.2+).
-   - **Página CMS abierta:** **sí es obligatoria** para ANI automático — otra pestaña con `agente.php` (enlace «Abrir agente.php» en el panel). Sin esa pestaña el plugin no lee el número.
-   - Badge verde «ANI automático listo» solo si ambos OK.
-   - Contingencia: digitar teléfono o **Simular ANI**.
-2. **Centro — Captura:**  
-   - Elegir identidad: Documento / Teléfono / Anónimo.  
-   - **Buscar** (si existe) o completar datos y **Registrar / actualizar**.  
-   - Canal + tipo de servicio → completar la **sección** del tipo.  
-   - Comentario del usuario y respuesta del colaborador.  
-   - **Finalizar gestión**.  
-3. **Derecha — Historial:** se refresca con las gestiones CC de esa KEY. Alertas SLA: próximamente (F2.4).
+1. **Izquierda — Llamada (DMS):** checklist plugin + `agente.php` (UAT planta en hold). Contingencia: digitar o **Simular ANI**.
+2. **Centro — Captura (identidad):**  
+   - Entra el **teléfono** (ANI o digitado) → el sistema **busca solo** en padrón SIAC (ATUS nuevo) y espejo/legacy (ATUS antiguo).  
+   - **Si hay ficha:** aparecen nombres/apellidos/KEY.  
+   - **Si no hay ficha:** el agente completa nombres/apellidos y pulsa **Registrar**.  
+   - **Si no dan nombre:** toggle **Anónimo = Sí** (No = datos nominales) → **Registrar anónimo**.  
+   - También puede buscar por **Documento** (pestaña).  
+   - Canal + tipo de servicio → sección del tipo → comentario / respuesta → **Finalizar gestión**.  
+3. **Derecha — Historial:** gestiones CC de esa KEY. Alertas SLA: F2.4.
 
 ### Mis gestiones
 
@@ -67,8 +64,9 @@ Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujo
 
 | Campo | Obligatorio | Ejemplo / ayuda |
 |-------|-------------|-----------------|
-| Identidad | Sí | DUI 9 dígitos, o teléfono ≥7 dígitos |
-| Nombres / apellidos | Sí (salvo anónimo) | Mayúsculas |
+| Identidad | Sí | Teléfono (auto-busca) o documento |
+| Anónimo | Condicional | Toggle Sí/No si no dan nombre/apellido |
+| Nombres / apellidos | Sí si Anónimo = No | Mayúsculas; deshabilitados si anónimo |
 | Sexo | Recomendado en alta documental | H / M |
 | Canal | Sí | LLAMADA ENTRANTE… |
 | Tipo de servicio | Sí | ASESORIA, INSPECCIÓN, etc. |
@@ -108,3 +106,4 @@ Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujo
 | 2026-07-24 | 0.1 | Borrador estructura | Equipo |
 | 2026-07-31 | 1.0 | Escritorio nativo 3 cols, sin OTP | SIAC |
 | 2026-08-07 | 1.1 | Producción Hosting · DMS F2.3a · enlaces doc 33/34 | SIAC |
+| 2026-08-07 | 1.2 | Lookup tel padrón+espejo · Anónimo Sí/No · UAT planta hold | SIAC |

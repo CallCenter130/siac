@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CiudadanoDoc, SexoCiudadano } from '@/types/siac'
 import {
   TIPOS_DOCUMENTO_ATUS,
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
-import { resolverCiudadanoCc } from '../api/ciudadanosCc'
+import {
+  buscarPorTelefonoCc,
+  resolverCiudadanoCc,
+} from '../api/ciudadanosCc'
 import {
   registrarGestionCc,
   type DatosEmpresaCc,
@@ -16,13 +19,13 @@ import {
   CC_TIPOS_SERVICIO,
   panelParaTipoServicio,
 } from '../lib/catalogosCc'
-import { CC_TIPOS_CONTACTO } from '../lib/identidadCc'
+import { CC_TIPOS_CONTACTO, normalizarTelefonoCc } from '../lib/identidadCc'
 import { SeccionServicioCcForm } from './SeccionServicioCcForm'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 
-type ModoId = 'documento' | 'telefono' | 'anonimo'
+type ModoId = 'documento' | 'telefono'
 
 type Props = {
   agenteEmail: string
@@ -32,6 +35,14 @@ type Props = {
   onRegistrada?: (gestionId: string, casoId?: string, keyAtus?: string) => void
 }
 
+function etiquetaFuente(fuente: string): string {
+  if (fuente === 'padron') return 'Padrón SIAC (ATUS nuevo)'
+  if (fuente === 'espejo') return 'Espejo ATUS (antiguo)'
+  if (fuente === 'legacy') return 'Legacy migración'
+  if (fuente === 'alta') return 'Alta nueva'
+  return fuente
+}
+
 export function FormularioCapturaCc({
   agenteEmail,
   telefonoLlamada = '',
@@ -39,7 +50,8 @@ export function FormularioCapturaCc({
   onIdentificado,
   onRegistrada,
 }: Props) {
-  const [modoId, setModoId] = useState<ModoId>('documento')
+  const [modoId, setModoId] = useState<ModoId>('telefono')
+  const [anonimo, setAnonimo] = useState(false)
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAtus>('DUI-')
   const [numero, setNumero] = useState('')
   const [telefonoId, setTelefonoId] = useState('')
@@ -62,11 +74,7 @@ export function FormularioCapturaCc({
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (telefonoLlamada.trim()) {
-      setTelefonoId((prev) => prev || telefonoLlamada)
-    }
-  }, [telefonoLlamada])
+  const ultimoAniBuscado = useRef('')
 
   function aplicarCiudadano(c: CiudadanoDoc | null) {
     setCiudadano(c)
@@ -75,25 +83,82 @@ export function FormularioCapturaCc({
       setApellidos(c.apellidos)
       setSexo(c.sexo || '')
       if (c.telefono) setTelefonoId(c.telefono)
+      if (c.caracteristica === 'ANONIMO') setAnonimo(true)
     }
     onIdentificado?.(c)
   }
 
+  async function buscarTelefono(raw: string, auto: boolean) {
+    const tel = normalizarTelefonoCc(raw)
+    if (tel.length < 7) {
+      if (!auto) setErr('Teléfono inválido (mínimo 7 dígitos)')
+      return
+    }
+    setErr(null)
+    if (!auto) setMsg(null)
+    try {
+      const result = await buscarPorTelefonoCc(tel)
+      if (result.ciudadano) {
+        aplicarCiudadano(result.ciudadano)
+        setModoId('telefono')
+        setMsg(
+          `${etiquetaFuente(result.fuente)}: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`
+        )
+      } else {
+        aplicarCiudadano(null)
+        setMsg(
+          auto
+            ? `Teléfono ${tel}: sin ficha en padrón/espejo. Registre datos o marque Anónimo = Sí.`
+            : 'No encontrado en ATUS nuevo ni antiguo. Complete datos y registre, o Anónimo = Sí.'
+        )
+      }
+    } catch (e) {
+      if (!auto) {
+        aplicarCiudadano(null)
+        setErr(e instanceof Error ? e.message : String(e))
+      }
+    }
+  }
+
+  // ANI / teléfono de llamada → auto-localizar
+  useEffect(() => {
+    const raw = telefonoLlamada.trim()
+    if (!raw) return
+    const tel = normalizarTelefonoCc(raw)
+    if (tel.length < 7) return
+    setTelefonoId((prev) => prev || tel)
+    setModoId('telefono')
+    if (ultimoAniBuscado.current === tel) return
+    ultimoAniBuscado.current = tel
+    void buscarTelefono(tel, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar ANI
+  }, [telefonoLlamada])
+
+  useEffect(() => {
+    if (!anonimo) return
+    setNombres('ANÓNIMO')
+    setApellidos('CC')
+  }, [anonimo])
+
   async function onBuscar() {
     setErr(null)
     setMsg(null)
+    if (modoId === 'telefono') {
+      await buscarTelefono(telefonoId || telefonoLlamada, false)
+      return
+    }
     try {
       const result = await resolverCiudadanoCc({
-        modo: modoId === 'anonimo' ? 'telefono' : modoId,
+        modo: 'documento',
         tipoDoc,
         numero,
-        telefono: modoId === 'documento' ? telefonoLlamada || telefonoId : telefonoId || telefonoLlamada,
+        telefono: telefonoLlamada || telefonoId,
         altaSiFalta: false,
         agenteEmail,
       })
       aplicarCiudadano(result.ciudadano)
       setMsg(
-        `${result.fuente === 'padron' ? 'Padrón' : result.fuente}: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`
+        `${etiquetaFuente(result.fuente)}: ${result.ciudadano.nombreCompleto} (${result.ciudadano.keyAtus})`
       )
     } catch (e) {
       aplicarCiudadano(null)
@@ -107,12 +172,12 @@ export function FormularioCapturaCc({
     setBusy(true)
     try {
       const result = await resolverCiudadanoCc({
-        modo: modoId,
+        modo: anonimo ? 'anonimo' : modoId,
         tipoDoc,
         numero,
         telefono: telefonoId || telefonoLlamada,
-        nombres,
-        apellidos,
+        nombres: anonimo ? 'ANÓNIMO' : nombres,
+        apellidos: anonimo ? 'CC' : apellidos,
         sexo: sexo || undefined,
         altaSiFalta: true,
         agenteEmail,
@@ -181,7 +246,7 @@ export function FormularioCapturaCc({
         datosEmpresa,
         datosExtra: {
           seccionServicio: seccionFinal,
-          anonimo: modoId === 'anonimo',
+          anonimo,
           tipoContacto: tipoContacto || undefined,
           origenCaptura: 'SIAC_ESCRITORIO',
         },
@@ -201,6 +266,8 @@ export function FormularioCapturaCc({
     }
   }
 
+  const telMostrado = telefonoId || telefonoLlamada
+
   return (
     <form
       onSubmit={(ev) => void onFinalizar(ev)}
@@ -210,14 +277,17 @@ export function FormularioCapturaCc({
         Captura de gestión
       </p>
 
-      {/* Identidad */}
       <div className="space-y-2 rounded-lg border border-mtps-line bg-mtps-mist/20 p-3">
+        <p className="text-[11px] leading-snug text-slate-600">
+          Al entrar el teléfono se busca en padrón SIAC y espejo ATUS. Si no hay ficha, registre
+          datos; si no dan nombre, marque <strong>Anónimo = Sí</strong>.
+        </p>
+
         <div className="flex flex-wrap gap-2 text-xs">
           {(
             [
-              ['documento', 'Documento'],
               ['telefono', 'Teléfono'],
-              ['anonimo', 'Anónimo'],
+              ['documento', 'Documento'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -265,7 +335,7 @@ export function FormularioCapturaCc({
           <input
             className={`${field} font-mono`}
             placeholder="Teléfono (7–8 dígitos)"
-            value={telefonoId || telefonoLlamada}
+            value={telMostrado}
             onChange={(e) => setTelefonoId(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -276,6 +346,43 @@ export function FormularioCapturaCc({
           />
         )}
 
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="siac-field-label mb-0">Anónimo</span>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                anonimo
+                  ? 'bg-amber-600 text-white'
+                  : 'border border-mtps-line bg-white text-slate-600'
+              }`}
+              onClick={() => setAnonimo(true)}
+            >
+              Sí
+            </button>
+            <button
+              type="button"
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                !anonimo
+                  ? 'bg-mtps-navy text-white'
+                  : 'border border-mtps-line bg-white text-slate-600'
+              }`}
+              onClick={() => {
+                setAnonimo(false)
+                if (nombres === 'ANÓNIMO') setNombres('')
+                if (apellidos === 'CC') setApellidos('')
+              }}
+            >
+              No
+            </button>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            {anonimo
+              ? 'Sin nombre: se guarda como ANÓNIMO / CC'
+              : 'Si el ciudadano da nombre y apellido, déjelos aquí'}
+          </span>
+        </div>
+
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Nombres</span>
@@ -283,7 +390,8 @@ export function FormularioCapturaCc({
               className={field}
               value={nombres}
               onChange={(e) => setNombres(e.target.value.toUpperCase())}
-              disabled={modoId === 'anonimo'}
+              disabled={anonimo}
+              required={!anonimo && !ciudadano}
             />
           </label>
           <label className="text-sm">
@@ -292,7 +400,8 @@ export function FormularioCapturaCc({
               className={field}
               value={apellidos}
               onChange={(e) => setApellidos(e.target.value.toUpperCase())}
-              disabled={modoId === 'anonimo'}
+              disabled={anonimo}
+              required={!anonimo && !ciudadano}
             />
           </label>
           <label className="text-sm">
@@ -301,6 +410,7 @@ export function FormularioCapturaCc({
               className={field}
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoCiudadano | '')}
+              disabled={anonimo}
             >
               <option value="">—</option>
               <option value="H">Hombre</option>
@@ -325,22 +435,20 @@ export function FormularioCapturaCc({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {modoId !== 'anonimo' ? (
-            <button
-              type="button"
-              className="rounded-lg border border-mtps-navy px-3 py-1.5 text-xs font-medium text-mtps-navy hover:bg-white"
-              onClick={() => void onBuscar()}
-            >
-              Buscar
-            </button>
-          ) : null}
+          <button
+            type="button"
+            className="rounded-lg border border-mtps-navy px-3 py-1.5 text-xs font-medium text-mtps-navy hover:bg-white"
+            onClick={() => void onBuscar()}
+          >
+            Buscar
+          </button>
           <button
             type="button"
             disabled={busy}
             className="rounded-lg bg-mtps-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
             onClick={() => void onAltaRapida()}
           >
-            {modoId === 'anonimo' ? 'Crear anónimo' : 'Registrar / actualizar'}
+            {anonimo ? 'Registrar anónimo' : 'Registrar / actualizar'}
           </button>
         </div>
 
@@ -352,7 +460,6 @@ export function FormularioCapturaCc({
         ) : null}
       </div>
 
-      {/* Canal / tipo */}
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-sm">
           <span className="siac-field-label">Canal</span>

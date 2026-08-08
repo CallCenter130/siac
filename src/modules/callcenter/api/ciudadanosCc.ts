@@ -1,9 +1,20 @@
 /**
  * Alta / resolución de ciudadano desde CallCenter (documento, TEL- o anónimo).
+ * Lookup teléfono: padrón SIAC (KEY TEL- + campo telefono) y espejo ATUS (KEY TEL-).
  * No escribe `atusEspejo` para claves TEL- (evitar get público por teléfono).
  */
 
-import { addDoc, collection, doc, setDoc } from 'firebase/firestore'
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  setDoc,
+  where,
+} from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import {
   buscarCiudadano,
@@ -41,10 +52,107 @@ export type ResolverCiudadanoCcInput = {
   agenteEmail: string
 }
 
+export type FuenteCiudadanoCc = 'padron' | 'espejo' | 'legacy' | 'alta' | 'ninguno'
+
 export type ResolverCiudadanoCcResult = {
   ciudadano: CiudadanoDoc
-  fuente: 'padron' | 'espejo' | 'alta'
+  fuente: Exclude<FuenteCiudadanoCc, 'ninguno'>
   creado: boolean
+}
+
+export type BusquedaTelefonoCcResult =
+  | ResolverCiudadanoCcResult
+  | { ciudadano: null; fuente: 'ninguno'; creado: false }
+
+function mapCiudadanoSnap(id: string, data: Record<string, unknown>): CiudadanoDoc {
+  return {
+    keyAtus: String(data.keyAtus || id),
+    tipoDoc: String(data.tipoDoc || ''),
+    docNorm: String(data.docNorm || ''),
+    nombres: String(data.nombres || ''),
+    apellidos: String(data.apellidos || ''),
+    nombreCompleto: String(data.nombreCompleto || ''),
+    sexo: data.sexo === 'H' || data.sexo === 'M' ? data.sexo : undefined,
+    telefono: data.telefono ? String(data.telefono) : undefined,
+    correo: data.correo ? String(data.correo) : undefined,
+    caracteristica: data.caracteristica
+      ? (String(data.caracteristica) as CiudadanoDoc['caracteristica'])
+      : undefined,
+    origen: data.origen === 'ATUS_LEGACY' ? 'ATUS_LEGACY' : 'SIAC',
+    activo: data.activo !== false,
+    creadoEn: String(data.creadoEn || ''),
+    actualizadoEn: String(data.actualizadoEn || ''),
+  }
+}
+
+/**
+ * Localiza por teléfono en ATUS nuevo (padrón) y antiguo (espejo / legacy).
+ * Orden: KEY `TEL-` padrón → KEY `TEL-` espejo → KEY `TEL-` legacy → query `ciudadanos.telefono`.
+ */
+export async function buscarPorTelefonoCc(
+  telefono: string
+): Promise<BusquedaTelefonoCcResult> {
+  const tel = normalizarTelefonoCc(telefono)
+  const key = construirKeyTel(tel)
+  if (!key) throw new Error('Teléfono inválido (mínimo 7 dígitos)')
+
+  // 1–2. Padrón SIAC + espejo ATUS por KEY TEL- (buscarCiudadano ya hace ambos)
+  try {
+    const byKey = await buscarCiudadano({ keyAtus: key })
+    if (byKey.ciudadano && byKey.fuente !== 'ninguno') {
+      return {
+        ciudadano: byKey.ciudadano,
+        fuente: byKey.fuente,
+        creado: false,
+      }
+    }
+  } catch {
+    // seguir con otras fuentes
+  }
+
+  // 3. Snapshot migración Sheet (ATUS antiguo materializado)
+  try {
+    const legacySnap = await getDoc(doc(db(), 'ciudadanosLegacy', key))
+    if (legacySnap.exists()) {
+      return {
+        ciudadano: mapCiudadanoSnap(
+          legacySnap.id,
+          legacySnap.data() as Record<string, unknown>
+        ),
+        fuente: 'legacy',
+        creado: false,
+      }
+    }
+  } catch {
+    // sin permisos o vacío
+  }
+
+  // 4. Ciudadanos documentales que guardaron este teléfono (padrón nuevo)
+  const variantes = Array.from(
+    new Set([tel, telefono.replace(/\D/g, ''), `503${tel}`].filter((v) => v.length >= 7))
+  )
+  for (const v of variantes) {
+    try {
+      const q = query(
+        collection(db(), 'ciudadanos'),
+        where('telefono', '==', v),
+        limit(1)
+      )
+      const snap = await getDocs(q)
+      if (!snap.empty) {
+        const d = snap.docs[0]
+        return {
+          ciudadano: mapCiudadanoSnap(d.id, d.data() as Record<string, unknown>),
+          fuente: 'padron',
+          creado: false,
+        }
+      }
+    } catch {
+      // índice/rules — no bloquear captura
+    }
+  }
+
+  return { ciudadano: null, fuente: 'ninguno', creado: false }
 }
 
 async function upsertTelOAnonimo(input: {
@@ -133,16 +241,26 @@ export async function resolverCiudadanoCc(
   const key = construirKeyTel(tel)
   if (!key) throw new Error('Teléfono inválido (mínimo 7 dígitos)')
 
-  const existente = await getCiudadanoByKey(key)
-  if (existente) {
-    return { ciudadano: existente, fuente: 'padron', creado: false }
+  const encontrado = await buscarPorTelefonoCc(tel)
+  if (encontrado.ciudadano) {
+    return {
+      ciudadano: encontrado.ciudadano,
+      fuente: encontrado.fuente,
+      creado: false,
+    }
   }
 
   if (!input.altaSiFalta && input.modo !== 'anonimo') {
-    throw new Error('No hay ficha TEL-. Complete datos y registre, o marque anónimo.')
+    throw new Error(
+      'No hay ficha en padrón ni espejo ATUS. Complete nombres/apellidos y registre, o marque Anónimo = Sí.'
+    )
   }
 
   const anonimo = input.modo === 'anonimo'
+  if (!anonimo && (!input.nombres?.trim() || !input.apellidos?.trim())) {
+    throw new Error('Indique nombres y apellidos, o marque Anónimo = Sí')
+  }
+
   const ciudadano = await upsertTelOAnonimo({
     keyAtus: key,
     tipoDoc: 'TEL-',

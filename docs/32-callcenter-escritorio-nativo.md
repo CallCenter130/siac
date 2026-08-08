@@ -33,10 +33,10 @@ Pestañas secundarias: **Mis gestiones** · **CRM legacy** (iframe opcional `VIT
 | Modo | KEY | Alta |
 |------|-----|------|
 | Documento | `DUI-` / `RES-` / `DCA-` / `PAS-` + número | Buscar padrón/espejo; registrar si falta (escribe `ciudadanos` + espejo) |
-| Teléfono | `TEL-` + últimos 8 dígitos (mín. 7) | Alta en `ciudadanos` **sin** `atusEspejo` (evita get público por teléfono) |
-| Anónimo | Misma KEY `TEL-` | `nombres=ANÓNIMO`, `caracteristica=ANONIMO` |
+| Teléfono (flujo principal) | ANI/tel → busca KEY `TEL-` en padrón + espejo + legacy + query `telefono` | Hit → rellena datos; miss → alta manual |
+| Anónimo | Toggle **Sí/No** (no pestaña) · misma KEY `TEL-` | `nombres=ANÓNIMO`, `caracteristica=ANONIMO` |
 
-No se porta OTP del CRM GAS.
+Teléfonos `TEL-` **no** se proyectan a `atusEspejo`. No se porta OTP del CRM GAS.
 
 ---
 
@@ -91,7 +91,7 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 | Página | `src/modules/callcenter/pages/CallCenterPage.tsx` |
 | Escritorio | `src/modules/callcenter/components/EscritorioAgenteCc.tsx` |
 | API gestiones | `src/modules/callcenter/api/gestionesCc.ts` |
-| API ciudadanos CC | `src/modules/callcenter/api/ciudadanosCc.ts` |
+| API ciudadanos CC | `src/modules/callcenter/api/ciudadanosCc.ts` (`buscarPorTelefonoCc`) |
 | Identidad TEL- | `src/modules/callcenter/lib/identidadCc.ts` |
 
 Manual usuario: `docs/manuales/usuarios/08-CALLCENTER.md`  

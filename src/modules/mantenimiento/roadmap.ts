@@ -282,7 +282,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Escritorio nativo 3 columnas + captura rica',
         estado: 'hecho',
         detalle:
-          'Prod Hosting 2026-08-07 · sin OTP · TEL-/anónimo · doc 32 · manual 08 v1.1',
+          'Prod Hosting · lookup tel padrón+espejo+legacy · Anónimo Sí/No · doc 32/manual 08 v1.2 (2026-08-07)',
       },
       {
         id: 'F2.3',
