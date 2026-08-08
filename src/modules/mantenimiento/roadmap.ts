@@ -25,7 +25,7 @@ export interface RoadmapFase {
   tareas: RoadmapTarea[]
 }
 
-export const ROADMAP_ACTUALIZADO = '2026-07-31'
+export const ROADMAP_ACTUALIZADO = '2026-08-07'
 
 export const ROADMAP: RoadmapFase[] = [
   {
@@ -157,7 +157,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Fin de día → archivo Sheet/Drive',
         estado: 'hecho',
         detalle:
-          'GAS FinDeDia.js → SIAC_HIST_TURNOS + CSV · menú SIAC · trigger 23:20 · purga FS opcional FIN_DIA_PURGE_FS=S',
+          'GAS FinDeDia.js en prod (clasp 2026-08-07) · SIAC_HIST_TURNOS + CSV · trigger 23:20 · purga opcional',
       },
       {
         id: 'F05.13',
@@ -241,7 +241,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Histórico persistente',
         estado: 'hecho',
         detalle:
-          'HIST turnos+gestiones+casos · trigger 23:20 orquesta todo · cerrarCaso al finalizar · CSV Drive (2026-07-31)',
+          'HistoricoPersistente.js en prod (clasp 2026-08-07) · HIST gestiones/casos · orquesta fin de día',
       },
       {
         id: 'F1.5',
@@ -282,14 +282,14 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Escritorio nativo 3 columnas + captura rica',
         estado: 'hecho',
         detalle:
-          'Sin OTP · TEL-/anónimo · paneles por tipo · historial KEY · doc 32 · manuales (2026-07-31)',
+          'Prod Hosting 2026-08-07 · sin OTP · TEL-/anónimo · doc 32 · manual 08 v1.1',
       },
       {
         id: 'F2.3',
         tarea: 'Bridges Gmail/DMS',
         estado: 'en-progreso',
         detalle:
-          'F2.3a DMS ANI vía MTPS-Chrome-Bridge v1.2 + useDmsBridge (2026-07-31). Gmail inbox pendiente.',
+          'F2.3a DMS ANI en prod (Bridge v1.2 + useDmsBridge, 2026-08-07). F2.3b Gmail pendiente.',
       },
       { id: 'F2.4', tarea: 'SLA', estado: 'pendiente' },
       { id: 'F2.5', tarea: 'jsPDF productividad agente / ficha gestión', estado: 'pendiente' },
@@ -297,7 +297,15 @@ export const ROADMAP: RoadmapFase[] = [
         id: 'F2.6',
         tarea: 'Manual CallCenter',
         estado: 'hecho',
-        detalle: 'usuarios/08 + tecnicos/07 con escritorio nativo (2026-07-31)',
+        detalle:
+          'usuarios/08 v1.1 · tecnicos/07 v1.1 · doc 34 go-live (2026-08-07)',
+      },
+      {
+        id: 'F2.7',
+        tarea: 'Go-live piloto Hosting + Firestore + GAS',
+        estado: 'hecho',
+        detalle:
+          'commit 0cdaafb · rules/indexes siac · clasp 12 files · doc 34 (2026-08-07)',
       },
     ],
   },

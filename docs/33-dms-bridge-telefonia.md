@@ -1,7 +1,8 @@
 # 33 — Telefonía DMS / CMS planta + Bridge Chrome → SIAC
 
 **Estado:** receptor SIAC implementado · extensión Chrome v1.2 (hosts SIAC)  
-**Relacionado:** doc 32 · F2.3 · `MTPS-Chrome-Bridge/` · `CallCenter/PASOS_TELEFONIA_DMS.md`  
+**Estado:** Receptor SIAC en producción (2026-08-07) — instalar extensión por PC · ver [doc 34](34-go-live-piloto-2026-08-07.md)  
+**Relacionado:** doc 32 · F2.3a · `MTPS-Chrome-Bridge/` · `CallCenter/PASOS_TELEFONIA_DMS.md`  
 **Fecha:** 2026-07-31
 
 ---

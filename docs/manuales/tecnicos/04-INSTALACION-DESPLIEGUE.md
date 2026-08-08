@@ -2,14 +2,15 @@
 
 **Tipo:** Técnico
 **Audiencia:** TI / desarrollo
-**Versión:** 1.0
+**Versión:** 1.1
 **Estado:** Vigente
-**Última actualización:** 2026-07-29
+**Última actualización:** 2026-08-07
 
 ## 1. Objetivo técnico
 
 Levantar el entorno local, publicar el frontend y las reglas de Firestore, y
-sembrar catálogos sin exponer credenciales.
+sembrar catálogos sin exponer credenciales. Registro del primer go-live piloto
+CallCenter: [docs/34-go-live-piloto-2026-08-07.md](../../34-go-live-piloto-2026-08-07.md).
 
 ## 2. Stack y proyecto
 
@@ -51,16 +52,38 @@ También se puede lanzar a mano desde **Actions → Deploy SIAC — Firebase Hos
 
 ## 5. Publicar reglas e índices de Firestore
 
-**No** viajan con el deploy de hosting. Es un workflow manual y deliberado:
+**No** viajan con el deploy de hosting. Es un paso manual y deliberado.
+
+**Opción A — GitHub Actions**
 
 1. GitHub → **Actions**.
 2. **Deploy SIAC — Firestore rules/indexes (manual)**.
 3. **Run workflow** sobre `main`.
 4. Aprobar el environment `production-firestore` si lo pide.
 
-El workflow corre primero un `--dry-run` y verifica que el proyecto sea `mtpssv`
-antes de publicar. Si una pantalla da `Missing or insufficient permissions` y en
-local funciona, casi siempre falta este paso.
+**Opción B — CLI (cuenta con acceso `mtpssv`)**
+
+```bash
+firebase.cmd deploy --only firestore --project mtpssv
+```
+
+El workflow (si se usa) corre primero un `--dry-run` y verifica que el proyecto sea
+`mtpssv`. Si una pantalla da `Missing or insufficient permissions` y en local
+funciona, casi siempre falta este paso.
+
+**Último deploy registrado:** 2026-08-07 · DB `siac` · ver doc 34.
+
+## 5b. Publicar Apps Script (GAS)
+
+Desde la raíz `TomaTurno/` (cuenta Workspace autorizada):
+
+```bash
+clasp.cmd login          # si invalid_grant / invalid_rapt
+clasp.cmd push --force
+```
+
+Incluye `gas/siac/*` (FinDeDía, HistóricoPersistente, listas, etc.) y `gas/atus/`.
+Detalle: `gas/README.md`. Tras el push, confirmar triggers en el editor GAS.
 
 ## 6. Semillas de catálogo
 
@@ -92,12 +115,14 @@ cada corrida.
 
 1. Sede, direcciones, colas y servicios creados en Mantenimiento.
 2. Listas maestras publicadas (incluidas las de ATUS).
-3. Usuarios con rol y `sedeIds` correctos.
+3. Usuarios con rol y `sedeIds` correctos (incl. `AGENTE_CC` / `SUPERVISOR_CC` si canal 130).
 4. Dispositivos kiosco/TV registrados con su `deviceCode`.
 5. Identidad institucional publicada (logos, colores, video de TV).
 6. Reglas de Firestore desplegadas con la versión de `main`.
-7. Prueba de humo: emitir turno en kiosco → anuncio en TV → atender y finalizar en
-   Ventanilla → verificar el contador en Supervisión.
+7. GAS actualizado (`clasp push`) y triggers Fin de día / espejo verificados.
+8. Call Center: extensión DMS en PCs de planta + UAT alta TEL-/documento (manual 08).
+9. Prueba de humo presencial: emitir turno en kiosco → anuncio en TV → atender y
+   finalizar en Ventanilla → verificar el contador en Supervisión.
 
 ## 9. Reversión
 
@@ -111,3 +136,4 @@ commit anterior.
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-29 | 1.0 | Contenido real: entorno local, workflows de hosting/reglas/semillas, guardas de CI y go-live | Equipo |
+| 2026-08-07 | 1.1 | CLI Firestore · sección GAS/clasp · checklist CC · enlace doc 34 | SIAC |

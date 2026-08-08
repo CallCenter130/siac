@@ -47,19 +47,20 @@
 | **Próxima semana (≥ 2026-07-28)** | Enviar a DTIC el **§3** de [24-integracion-citas-dtic.md](24-integracion-citas-dtic.md) (columnas extracto diario + SLA + texto corto §3.4). Dejar flag `CITAS_LOOKUP_ENABLED=N` hasta que exista carga real. | Pendiente explícito 2026-07-25 |
 | F05.10 | Device binding `?d=` + DEVICE_GATE | `useDeviceGate` + Dispositivos | **Hecho** | Bind con `?d=` aunque gate off · código en localStorage · `?unbind=1` · Copiar link · gate ON exige device (2026-07-31) |
 | F05.11 | Prueba cuota Firestore (piloto) | Firebase Usage + infra/billing §7 | **Hecho (guía)** | Checklist en Mantenimiento → CONFIG; medir Usage en consola (2026-07-31) |
-| F05.12 | Fin de día → HIST Sheet/Drive | `gas/siac/FinDeDia.js` | **Hecho (código)** | Menú SIAC · trigger 23:20 · CSV + SIAC_HIST_TURNOS · purga con FIN_DIA_PURGE_FS=S · requiere clasp push (2026-07-31) |
+| F05.12 | Fin de día → HIST Sheet/Drive | `gas/siac/FinDeDia.js` | **Hecho (prod)** | Menú SIAC · trigger 23:20 · CSV + SIAC_HIST_TURNOS · purga opcional · **clasp push 2026-08-07** (12 archivos) |
 | F05.13 | Manuales STT + capturas | `manuales/usuarios` | **Diferido** | Al final del ciclo (posible cambio de pantallas) |
 | F05.14 | Alcance agente cola/unidad/integral | Usuarios + Ventanilla + `auth/alcance.ts` | **Hecho** | Modo en Usuarios · filtro dirs/colas · mixto sede integral (2026-07-31) |
 | F06.4–6 | DUI kiosco (código) | `duiPdf417` + Kiosco | **Hecho (código)** | PDF417 + normalización + digitación; UAT físico = F06.9; térmica = F06.1–3 |
 | F1.1 | Entidad `casos` | `modules/casos` + turnos/gestiones | **Hecho** | `casos/{STT_turnoId}` al emitir · vínculo gestiones · rules (2026-07-31) |
 | F1.2 | Catálogo servicios unificado | `tramiteCod` + GAS `ServiciosSync` | **Hecho** | Sheet SERVICIOS → FS · puente LIST_TRAM · Mant/ATUS (2026-07-31) |
 | F1.3 | Timeline ciudadano / bridge ATUS | `casos/timeline` + pestaña Historial | **Hecho** | KEY_ATUS une turnos/gestiones/casos (2026-07-31) |
-| F1.4 | Histórico persistente | `HistoricoPersistente.js` + FinDeDia | **Hecho** | HIST gestiones/casos + orquestación; cerrarCaso al finalizar (2026-07-31) |
+| F1.4 | Histórico persistente | `HistoricoPersistente.js` + FinDeDia | **Hecho (prod)** | HIST gestiones/casos + orquestación; cerrarCaso al finalizar · **clasp push 2026-08-07** |
 | F1.5 | jsPDF STT | `pdfInformes.ts` | **Hecho** | Ticket / cierre diario (Ventanilla) · productividad (Supervisión) (2026-07-31) |
 | F2.1 | Port/bridge CRM + RBAC | `callcenter/` + roles | **Hecho** | `/callcenter` · AGENTE_CC/SUPERVISOR_CC staff · iframe `VITE_CALLCENTER_CRM_URL` (2026-07-31) |
 | F2.2 | Gestiones Firestore + archivo | `gestionesCc.ts` + HIST | **Hecho** | `origen:CALLCENTER` · caso omnicanal · form/lista · HIST ampliado (2026-07-31) |
-| F2.2b | Escritorio nativo 3 columnas | `EscritorioAgenteCc` + captura por tipo | **Hecho (código)** | Sin OTP · TEL-/anónimo · `datosExtra`/`datosEmpresa` · doc 32 · manuales 08 + técnico 07 (2026-07-31) |
-| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (código)** | postMessage MTPS_CALL · hosts SIAC · doc 33 (2026-07-31); Gmail pendiente |
+| F2.2b | Escritorio nativo 3 columnas | `EscritorioAgenteCc` + captura por tipo | **Hecho (prod)** | Sin OTP · TEL-/anónimo · doc 32 · **Hosting 2026-08-07** · manuales 08 v1.1 |
+| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (prod)** | postMessage MTPS_CALL · doc 33 · en Hosting 2026-08-07; Gmail = F2.3b |
+| F2.7 | Go-live piloto CC + rules + GAS | doc 34 · commit `0cdaafb` | **Hecho** | Hosting `siac-mtps` · Firestore `siac` · clasp 12 files · cuentas CallCenter130 / callcenter@ (2026-08-07) |
 | Al crear `SIAC_CITAS_DIA` | Pegar ID en CONFIG `ID_FILE_CITAS_DIA` + `syncConfigFromSheet` | — |
 
 **Claves CONFIG exactas** (deben coincidir con GAS; no truncar):

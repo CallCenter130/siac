@@ -3,9 +3,9 @@
 **Tipo:** Técnico  
 **Código:** INTEGRACIONES  
 **Audiencia:** TI / desarrollo / instaladores  
-**Versión:** 1.0  
-**Estado:** Vigente (CallCenter nativo + Bridge DMS ANI) · Gmail F2.3b pendiente  
-**Última actualización:** 2026-07-31  
+**Versión:** 1.1  
+**Estado:** Vigente (CallCenter nativo + Bridge DMS en prod) · Gmail F2.3b pendiente  
+**Última actualización:** 2026-08-07  
 
 ---
 
@@ -27,6 +27,7 @@ Documentar cómo se conectan sistemas externos y prototipos al runtime SIAC (Fir
 |-------|-----------|
 | Módulo React | `src/modules/callcenter/` |
 | Diseño | `docs/32-callcenter-escritorio-nativo.md` |
+| Go-live | `docs/34-go-live-piloto-2026-08-07.md` |
 | Roles | `AGENTE_CC`, `SUPERVISOR_CC` (+ ROOT/ADMIN) en `roles.ts` / `users` |
 | Rules | `canOperarCC()` → gestiones CC, ciudadanos, espejo, casos |
 
@@ -47,14 +48,19 @@ No se usa OTP. El enrolamiento es Mantenimiento → Usuarios.
 | `ciudadanos` | Incluye claves `TEL-########` (sin espejo público) |
 | `atusEspejo` | Solo altas documentales desde CC |
 
-Índice requerido historial: `origen` + `keyAtus` + `registradoEn` DESC.
+Índice requerido historial: `origen` + `keyAtus` + `registradoEn` DESC.  
+**Desplegado en prod** DB `siac` / `mtpssv` el 2026-08-07 (doc 34).
 
 ### 3.4 Deploy checklist
 
-1. Hosting (push `main` o workflow).  
-2. Firestore **rules + indexes** (workflow manual `production-firestore`).  
-3. Asignar rol CC a usuario de prueba.  
-4. (Opcional) Secret/env `VITE_CALLCENTER_CRM_URL`.
+1. Hosting (push `main` o workflow) → sitio `siac-mtps`.  
+2. Firestore **rules + indexes** (CLI o workflow manual `production-firestore`).  
+3. GAS: `clasp.cmd push --force` desde `TomaTurno/` (incl. `HistoricoPersistente.js`).  
+4. Asignar rol CC a usuario de prueba.  
+5. (Opcional) Secret/env `VITE_CALLCENTER_CRM_URL`.  
+6. Por PC agente: cargar extensión `MTPS-Chrome-Bridge` v1.2+.
+
+Último corte registrado: [doc 34](../../34-go-live-piloto-2026-08-07.md).
 
 ### 3.5 Verificación UAT CallCenter
 
@@ -73,7 +79,7 @@ No se usa OTP. El enrolamiento es Mantenimiento → Usuarios.
 |-------|---------|
 | Servidor | `http://172.16.0.1/CallCenterV2/agente.php` (LAN) |
 | Extensión | `mtps/MTPS-Chrome-Bridge` **v1.2.0+** (hosts SIAC) |
-| Receptor SIAC | `useDmsBridge` → `PanelLlamadaCc` |
+| Receptor SIAC | `useDmsBridge` → `PanelLlamadaCc` (en Hosting desde 2026-08-07) |
 | Diseño | `docs/33-dms-bridge-telefonia.md` |
 | Guía agente | `CallCenter/INSTALAR_BRIDGE_DMS.md` |
 
@@ -93,7 +99,7 @@ Webhook GAS en el popup de la extensión es opcional si solo usa SIAC.
 - Carpeta workspace: `CallCenter/` (didáctico, doc 19).  
 - Bridge: pestaña **CRM legacy** si hay URL.  
 - GAS debe permitir iframe (`XFrameOptionsMode.ALLOWALL`) si se embebe.  
-- Gmail/DMS del GAS **no** se reimplementan aquí: F2.3 nativo.
+- Gmail nativo SIAC: **F2.3b** (pendiente). DMS ANI: **F2.3a** (hecho).
 
 ## 5. ATUS / espejo
 
@@ -129,3 +135,4 @@ Webhook GAS en el popup de la extensión es opcional si solo usa SIAC.
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-31 | 1.0 | CallCenter escritorio nativo + checklist deploy | SIAC |
+| 2026-08-07 | 1.1 | Prod Hosting/Firestore/GAS · F2.3a · doc 34 | SIAC |

@@ -1,7 +1,8 @@
 # 32 — CallCenter escritorio nativo (canal 130)
 
 **Estado:** implementado en código (local) · requiere deploy rules/indexes + Hosting  
-**Relacionado:** doc 02 · doc 06 · doc 25 · F2.1–F2.2 · F2.3–F2.4 pendientes  
+**Estado:** En producción Hosting (2026-08-07) — ver [doc 34](34-go-live-piloto-2026-08-07.md)  
+**Relacionado:** doc 02 · doc 06 · doc 25 · F2.1–F2.2b · F2.3a hecho · F2.3b–F2.4 pendientes  
 **Prototipo didáctico:** carpeta `CallCenter/` (GAS) — no es el runtime de producción  
 **Fecha:** 2026-07-31
 
@@ -75,8 +76,8 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 
 | Ítem | Destino |
 |------|---------|
-| Gmail buzones + reply | F2.3 |
-| DMS ANI real (extensión / iframe) | F2.3 |
+| Gmail buzones + reply | F2.3b |
+| DMS ANI real (extensión) | **F2.3a hecho** — doc 33 · Bridge v1.2 |
 | Colección `alertas` + SLA | F2.4 |
 | jsPDF ficha / productividad CC | F2.5 |
 | Listas maestras CC (geografía, trámites Sheets) | enriquecer paneles |

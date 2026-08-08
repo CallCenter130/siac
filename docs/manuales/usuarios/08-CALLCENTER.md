@@ -3,9 +3,9 @@
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, SUPERVISOR_CC, ROOT, ADMIN  
-**Versión:** 1.0  
-**Estado:** Vigente  
-**Última actualización:** 2026-07-31  
+**Versión:** 1.1  
+**Estado:** Vigente (producción Hosting)  
+**Última actualización:** 2026-08-07  
 
 ---
 
@@ -25,8 +25,8 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales, etc.) en 
 
 ## 3. Cómo ingresar
 
-1. Abrir https://siac-mtps.web.app (o entorno local).  
-2. Iniciar sesión.  
+1. Abrir **https://siac-mtps.web.app** (producción).  
+2. Iniciar sesión con Google institucional.  
 3. Menú **Call Center**.  
 
 **Captura:** _(URL pendiente UAT)_
@@ -54,13 +54,14 @@ Lista de gestiones registradas por su correo; puede cambiar el estado (ABIERTA �
 
 ### CRM legacy
 
-Solo si TI configuró el bridge. Respaldo para Gmail/DMS hasta F2.3. El escritorio nativo **no depende** de esta pestaña.
+Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujos GAS antiguos; **Gmail nativo** llega en F2.3b. El escritorio nativo **no depende** de esta pestaña.
 
 **Capturas (URLs):**
 
 - [ ] Escritorio 3 columnas — `https://…`  
 - [ ] Alta TEL- / anónimo — `https://…`  
 - [ ] Finalizar gestión — `https://…`  
+- [ ] Badge Bridge + DMS conectado — `https://…`  
 
 ## 5. Campos que debe completar
 
@@ -82,7 +83,7 @@ Solo si TI configuró el bridge. Respaldo para Gmail/DMS hasta F2.3. El escritor
 | No ve el menú Call Center | Sin rol CC | Pedir a ROOT/ADMIN alta en Usuarios |
 | Bridge no detectado | Extensión vieja o no cargada | Recargar extensión v1.2+; abrir SIAC en pestaña (no modo incógnito sin extensión) |
 | Bridge OK pero sin ANI | DMS cerrado | Abrir `agente.php` logueado en la misma Chrome |
-| Permission denied al guardar | Rules no desplegadas | TI: deploy Firestore rules |
+| Permission denied al guardar | Rules no desplegadas | TI: deploy Firestore rules (ver manual técnico 04 / doc 34) |
 | Historial vacío tras guardar | Índice nuevo aún building | Esperar índices READY; refrescar |
 | Botón Finalizar gris | Sin ciudadano identificado | Buscar o Registrar primero |
 | Inspección no guarda | Falta empresa/dirección | Completar sección inspección |
@@ -91,7 +92,9 @@ Solo si TI configuró el bridge. Respaldo para Gmail/DMS hasta F2.3. El escritor
 
 - Padrón `ciudadanos` (y espejo solo para documentos oficiales).  
 - Caso `CC_*` al registrar.  
-- Doc diseño: `docs/32-callcenter-escritorio-nativo.md`.  
+- Diseño: `docs/32-callcenter-escritorio-nativo.md`.  
+- Telefonía: `docs/33-dms-bridge-telefonia.md`.  
+- Go-live: `docs/34-go-live-piloto-2026-08-07.md`.  
 
 ## 8. Informe asociado
 
@@ -104,3 +107,4 @@ Solo si TI configuró el bridge. Respaldo para Gmail/DMS hasta F2.3. El escritor
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Borrador estructura | Equipo |
 | 2026-07-31 | 1.0 | Escritorio nativo 3 cols, sin OTP | SIAC |
+| 2026-08-07 | 1.1 | Producción Hosting · DMS F2.3a · enlaces doc 33/34 | SIAC |

@@ -2,6 +2,9 @@
 
 Orden recomendado de implementación en `TomaTurno`, alineado a ISO 9001/37001, prototipos existentes y despliegue nacional.
 
+**Estado operativo (detalle fino):** tab Roadmap en Mantenimiento (`src/modules/mantenimiento/roadmap.ts`) + [`TRACKING-F0.md`](TRACKING-F0.md).  
+**Último go-live piloto:** [34-go-live-piloto-2026-08-07.md](34-go-live-piloto-2026-08-07.md) — CallCenter nativo + DMS receptor + Firestore/GAS en prod.
+
 ---
 
 ## Principio rector
@@ -146,7 +149,7 @@ F7 Riesgos + auditorías
 | Dependencia | Impacto si falta |
 |-------------|------------------|
 | Dominio Google / cuentas sede | No hay auth institucional |
-| DMS + bridge | CallCenter sin ANI real |
+| DMS + bridge | CallCenter sin ANI real — **F2.3a en prod** (extensión por PC + `agente.php`; doc 33/34) |
 | Sheet ATUS maestro | Identidad fragmentada |
 | Permisos Drive controlados | Evidencias NC/ética inseguras |
 | Decisión de correlativos por cola | Choques multi-sede |

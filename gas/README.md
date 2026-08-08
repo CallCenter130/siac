@@ -32,6 +32,9 @@ clasp.cmd push --force
 
 En el editor GAS verás las carpetas `siac` y `atus`.
 
+**Último push registrado:** 2026-08-07 · 12 archivos · cuenta `callcenter@mtps.gob.sv` · ver [doc 34](../docs/34-go-live-piloto-2026-08-07.md).  
+Si aparece `invalid_grant` / `invalid_rapt`: `clasp.cmd login` y reintentar.
+
 ## Archivos SIAC (`siac/`)
 
 | Archivo | Rol |
