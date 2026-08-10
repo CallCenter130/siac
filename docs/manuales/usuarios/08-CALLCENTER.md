@@ -1,23 +1,23 @@
-﻿# Manual — Call Center (canal 130)
+# Manual — Call Center (canal 130)
 
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, SUPERVISOR_CC, ROOT, ADMIN  
-**Versión:** 1.3  
+**Versión:** 1.5  
 **Estado:** Vigente (producción Hosting)  
-**Última actualización:** 2026-08-07  
+**Última actualización:** 2026-08-09  
 
 ---
 
 ## 1. ¿Para qué sirve esta pantalla?
 
-Registrar gestiones remotas del canal 130 (llamadas, medios digitales, etc.) en el mismo padrón y casos omnicanal de SIAC, con historial del ciudadano a la vista.
+Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones Gmail, etc.) en el mismo padrón y casos omnicanal de SIAC, con historial del ciudadano a la vista.
 
 ## 2. Quién puede usarla
 
 | Rol | Qué puede hacer |
 |-----|-----------------|
-| AGENTE_CC | Escritorio: identificar, capturar, finalizar gestiones propias |
+| AGENTE_CC | Escritorio: identificar, capturar, finalizar gestiones propias; buzones |
 | SUPERVISOR_CC | Igual (tablero SLA supervisor llega en F2.4) |
 | ROOT / ADMIN | Acceso completo al módulo |
 
@@ -35,77 +35,80 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales, etc.) en 
 
 ### Escritorio (3 columnas)
 
-1. **Izquierda — Llamada (DMS):** checklist plugin + `agente.php` (UAT planta en hold). Contingencia: digitar o **Simular ANI**.
-2. **Centro — Captura (identidad):**  
-   - Entra el **teléfono** → busca en índice ATUS (`TELEFONO_USUARIO` / `TEL_USUARIO`) y padrón SIAC.  
-   - **1 ficha:** rellena KEY documental (p. ej. `DUI-…`).  
-   - **Varias fichas:** modal → elegir.  
-   - **Ninguna:** Registrar datos o **Anónimo = Sí** (bloquea solo nombre/apellido).  
-   - **Distrito de donde llama** (obligatorio).  
-   - Canal + tipo de servicio → sección → comentario / respuesta → **Finalizar gestión**.  
-3. **Derecha — Historial:** gestiones CC de esa KEY. Alertas SLA: F2.4.
+1. **Izquierda — Llamada | Buzones**  
+   - **Llamada:** número de la llamada (automático si la telefonía está lista, o digitado).  
+   - **Buzones:** filtros Todos / Asesoría / Sugerencias. «Atender en formulario» pasa el correo a la captura.  
+2. **Centro — Captura:**  
+   - Checkbox **Anónimo** (junto a sexo): oculta nombre y documento.  
+   - En **SOLICITUD DE INSPECCION:** pestañas **Empresa** y **Denunciante**.  
+     - Empresa: personería (NATURAL→DUI / JURÍDICA→NIT), razón social, casa matriz, comercial, correo, teléfono, sector, clasificación, lugar denunciado (CASA MATRIZ/SUCURSAL), **distrito del lugar de denuncia**.  
+     - Denunciante: sin «Denuncia anónima» → nombre, DUI, teléfono y **distrito de residencia** obligatorios.  
+     - Con «Denuncia anónima»: solo empresa; no actualiza la captura.  
+   - Distrito (nacional) o país (extranjero, solo lectura), canal, tipo de servicio, comentario / respuesta.  
+   - **Estado al cerrar** (por defecto **Cerrada**):  
+     - **Cerrada:** gestión atendida; no requiere más seguimiento.  
+     - **Abierta:** queda pendiente en la oficina del trámite; se muestra la oficina y, si hay correo, se puede notificar automáticamente.  
+     - **Derivada presencial:** agenda cita (fecha, hora, sede y correo del ciudadano). El ciudadano recibe un correo con enlace para ver el estado de su cita.  
+     - **En proceso:** solo indica que usted sigue trabajando el caso.  
+   - **Finalizar gestión**.  
+3. **Derecha — Mis registros / Alertas.**
 
 ### Mis gestiones
 
-Lista de gestiones registradas por su correo; puede cambiar el estado (ABIERTA → EN_PROCESO → CERRADA / DERIVADA_PRESENCIAL).
+Lista de gestiones registradas por usted; puede cambiar el estado si hace falta.
 
-### CRM legacy
+### Seguimiento de cita (ciudadano)
 
-Solo si TI configuró el bridge (`VITE_CALLCENTER_CRM_URL`). Respaldo para flujos GAS antiguos; **Gmail nativo** llega en F2.3b. El escritorio nativo **no depende** de esta pestaña.
+Si se programó una cita presencial, el ciudadano abre el enlace del correo (sin iniciar sesión) y ve fecha, sede y si la cita sigue programada, si se presentó o si se cerró por no presentarse.
 
-**Capturas (URLs):**
+### Sistema anterior
 
-- [ ] Escritorio 3 columnas — `https://…`  
-- [ ] Alta TEL- / anónimo — `https://…`  
-- [ ] Finalizar gestión — `https://…`  
-- [ ] Badge Bridge + DMS conectado — `https://…` · **UAT planta en hold** (LAN; retomar en sitio)  
+Pestaña de respaldo del sistema previo. El escritorio actual **no depende** de ella para atender llamadas.
+
+**Detalle técnico (TI):** `docs/manuales/tecnicos/07-INTEGRACIONES.md`.
 
 ## 5. Campos que debe completar
 
 | Campo | Obligatorio | Ejemplo / ayuda |
 |-------|-------------|-----------------|
-| Identidad | Sí | Teléfono (índice ATUS) o documento |
+| Identidad | Sí | Teléfono o documento; se asocia al finalizar |
 | Anónimo | Condicional | Sí = sin nombre/apellido; resto de campos sí |
-| Distrito de donde llama | Sí | Select catálogo CC |
+| Distrito de donde llama | Sí (nacional) | Escriba y elija de la lista |
+| País (extranjero) | Automático | Solo lectura tras consultar el teléfono |
 | Nombres / apellidos | Sí si Anónimo = No | Mayúsculas; deshabilitados si anónimo |
 | Sexo | Recomendado en alta documental | H / M |
-| Canal | Sí | LLAMADA ENTRANTE… |
-| Tipo de servicio | Sí | ASESORIA, INSPECCIÓN, etc. |
-| Sección del tipo | Según tipo | Empresa obligatoria en inspección |
+| Canal | Sí | LLAMADA ENTRANTE… / MEDIOS DIGITALES |
+| Buzón (subcanal) | Sí si medios/email | ASESORIALABORAL@… o BUZON.SUGERENCIAS@… |
+| Tipo de servicio | Sí | ASESORIA, INSPECCIÓN, CONMUTADOR, etc. (sin cálculo/voto/encuestas) |
+| Trámites | Recomendado en asesoría/inspección | Escriba y elija de la lista |
+| Extensión destino | Sí si transferencia interna | Solo dígitos |
 | Comentario usuario | Sí | Lo que manifiesta el ciudadano |
 | Respuesta colaborador | Sí | Orientación / acción del agente |
+| Estado al cerrar | Sí | Por defecto Cerrada |
+| Fecha / hora / sede / correo | Sí si Derivada presencial | Cita futura; correo para el enlace de seguimiento |
 
 ## 6. Errores frecuentes
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
-| No ve el menú Call Center | Sin rol CC | Pedir a ROOT/ADMIN alta en Usuarios |
-| Bridge no detectado | Extensión vieja o no cargada | Recargar extensión v1.2+; abrir SIAC en pestaña (no modo incógnito sin extensión) |
-| Bridge OK pero sin ANI | DMS cerrado | Abrir `agente.php` logueado en la misma Chrome |
-| Permission denied al guardar | Rules no desplegadas | TI: deploy Firestore rules (ver manual técnico 04 / doc 34) |
-| Historial vacío tras guardar | Índice nuevo aún building | Esperar índices READY; refrescar |
-| Botón Finalizar gris | Sin ciudadano identificado | Buscar o Registrar primero |
-| Inspección no guarda | Falta empresa/dirección | Completar sección inspección |
+| Sin coincidencia por teléfono | Persona no registrada aún | Continuar; al finalizar se crea la ficha por teléfono o anónimo |
+| Canal bloqueado | Hay una llamada en curso | Finalice la llamada o limpie el panel |
+| Bandeja de correos vacía / no carga | Buzones no habilitados | Avisar a soporte |
+| Número automático incompleto | Falta extensión o planta cerrada | Abrir planta telefónica / pedir extensión a soporte; o digitar el número |
+| Trámites sin sugerencias | Catálogo incompleto | Escribir el trámite y Enter; avisar a Mant. si faltan opciones |
+| Extensión pedida | Tipo = TRANSFERENCIA INTERNA | Indicar extensión destino |
 
-## 7. Dependencias
+## 7. Relacionado
 
-- Padrón `ciudadanos` (y espejo solo para documentos oficiales).  
-- Caso `CC_*` al registrar.  
-- Diseño: `docs/32-callcenter-escritorio-nativo.md`.  
-- Telefonía: `docs/33-dms-bridge-telefonia.md`.  
-- Go-live: `docs/34-go-live-piloto-2026-08-07.md`.  
+- Técnico: `docs/manuales/tecnicos/07-INTEGRACIONES.md`  
+- Escritorio: `docs/32-callcenter-escritorio-nativo.md`  
+- DMS: `docs/33-dms-bridge-telefonia.md`  
 
-## 8. Informe asociado
-
-- jsPDF productividad CC: F2.5.  
-- Looker / BigQuery: histórico gestiones vía fin de día / export.  
-
-## 9. Historial de cambios
+## 8. Historial
 
 | Fecha | Versión | Cambio | Autor |
 |-------|---------|--------|-------|
-| 2026-07-24 | 0.1 | Borrador estructura | Equipo |
-| 2026-07-31 | 1.0 | Escritorio nativo 3 cols, sin OTP | SIAC |
+| 2026-07-31 | 1.0 | Alta escritorio nativo | SIAC |
 | 2026-08-07 | 1.1 | Producción Hosting · DMS F2.3a · enlaces doc 33/34 | SIAC |
-| 2026-08-07 | 1.2 | Lookup tel padrón+espejo · Anónimo Sí/No · UAT planta hold | SIAC |
-| 2026-08-07 | 1.3 | Índice TELEFONO_USUARIO · modal multi-hit · distrito obligatorio | SIAC |
+| 2026-08-07 | 1.3 | Lookup tel ATUS · distrito | SIAC |
+| 2026-08-07 | 1.4 | F2.2d captura Colson · pestaña Buzones F2.3b | SIAC |

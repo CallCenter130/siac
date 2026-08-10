@@ -1,10 +1,10 @@
-﻿# Manual Técnico — Integraciones
+# Manual Técnico — Integraciones
 
 **Tipo:** Técnico  
 **Código:** INTEGRACIONES  
 **Audiencia:** TI / desarrollo / instaladores  
-**Versión:** 1.2  
-**Estado:** Vigente (CallCenter nativo + índice tel ATUS + Bridge DMS) · Gmail F2.3b pendiente  
+**Versión:** 1.3  
+**Estado:** Vigente (CallCenter nativo + índice tel + DMS + buzones bridge)  
 **Última actualización:** 2026-08-07  
 
 ---
@@ -35,21 +35,66 @@ Documentar cómo se conectan sistemas externos y prototipos al runtime SIAC (Fir
 
 | Variable | Uso |
 |----------|-----|
-| `VITE_CALLCENTER_CRM_URL` | Opcional. URL `…/exec` Web App GAS para iframe **legacy**. Vacío = solo escritorio nativo. |
+| `VITE_CALLCENTER_CRM_URL` | **Requerida para Buzones Gmail** y pestaña CRM legacy. URL `…/exec` Web App GAS. Vacío = escritorio voz/manual sin bandeja. |
 
 No se usa OTP. El enrolamiento es Mantenimiento → Usuarios.
+
+### 3.2b Buzones Gmail (F2.3b bridge)
+
+| Pieza | Rol |
+|-------|-----|
+| `CallCenter/EmailService.gs` | Listar / abrir / responder 2 buzones (labels) en `asesorialaboral@mtps.gob.sv` |
+| `PanelBuzonesCc` | Iframe del Web App en SIAC |
+| `JS.html` → `postMessage` | Tipo `MTPS_CC_ATTEND_EMAIL` al padre al «Atender en formulario» |
+| `EscritorioAgenteCc` | Escucha el mensaje → prefill captura nativa (canal MEDIOS DIGITALES + buzón) |
+
+**Límite:** no hay REST CORS desde React hacia Gmail; listado/reply permanecen en GAS hasta API nativa. Redeploy clasp del CRM tras el patch de `postMessage`.
+
+### 3.2c Identidad al finalizar (captura CC)
+
+No hay botón «Registrar / actualizar» ciudadano en el escritorio. Al **Finalizar**:
+
+| Caso | Qué se crea / usa |
+|------|-------------------|
+| Inspección + DUI real (no anónima) | Alta/actualización documental en padrón SIAC Firestore (`ciudadanos`). **No** escribe Sheet ATUS. |
+| Resto (voz, buzones, anónimo) | KEY telefónica `TEL-########` / `TEL-INT-…` o ficha anónima solo en SIAC. |
+
+UI del agente: textos sin jerga técnica (sin «KEY», «Sheet ATUS», «NumLookup»). Detalle de implementación: `FormularioCapturaCc.tsx` → `asegurarIdentidadParaGestion`.
+
+### 3.2d Textos UI (agente vs técnico)
+
+- **Pantalla agente:** lenguaje operativo (teléfono, planta, buzones, finalizar). Sin `VITE_*`, F2.x, OTP, GAS, Firestore, KEY ATUS, NumLookup.
+- **Docs técnicos:** este archivo + `src/modules/callcenter/README.md` + `docs/32-…` / `docs/33-…`.
+- Subtítulo Call Center (ejemplo): «Atienda llamadas y correos…» — no «Escritorio nativo / Sin OTP / F2.3».
+
+### 3.2e Estados al cerrar captura + cita presencial
+
+| Estado | Default | Efecto |
+|--------|---------|--------|
+| `CERRADA` | **Sí** | Cierre inmediato; `cierreMotivo=CERRADO_AGENTE`. |
+| `ABIERTA` | No | Resuelve oficina (LIST_TRAM → LIST_DIREC → `orgUnidades.correoOficina`; fallback CR/alcaldía en `configOperativo`). Checkbox «Notificar oficina» → GAS `notifyGestion&kind=oficina`. |
+| `DERIVADA_PRESENCIAL` | No | Cita soft: fecha/hora/sede/email; `prioridad=URGENTE`; token + espejo `citaSeguimiento/{token}`; correo ciudadano con link `/seguimiento?g=&k=`; trigger no-show → `CERRADA` + `NO_PRESENTADO`. |
+| `EN_PROCESO` | No | Etiqueta manual del agente. |
+
+Correo saliente: **solo GAS SIAC** (`gas/siac/NotificacionesCc.js` + `WebApi.js` action `notifyGestion`). React llama JSONP a `VITE_SIAC_GAS_URL` (best-effort).  
+Property opcional: `SIAC_PUBLIC_ORIGIN` (default `https://siac-mtps.web.app`).  
+Menú: **Instalar trigger citas CC (no-show, cada hora)**.
+
+Código cliente: `resolverOficinaCc.ts`, `citaPresencialCc.ts`, `notificarCc.ts`.
 
 ### 3.3 Firestore
 
 | Colección | Notas |
 |-----------|-------|
-| `gestiones` | `origen == 'CALLCENTER'`; `datosExtra` / `datosEmpresa` (incl. `distrito`) |
+| `gestiones` | `origen == 'CALLCENTER'`; `datosExtra` / `datosEmpresa` (incl. `distrito`); campos cita/oficina top-level |
+| `citaSeguimiento` | Espejo público get-only (fecha, sede, estado cita; sin PII) |
 | `casos` | Prefijo id `CC_*` |
 | `ciudadanos` | Incluye altas `TEL-` solo sin documento; documentales por KEY ATUS |
 | `atusTelIndex` | F2.2c · `{telNorm}` → `candidatos[]` desde Sheet TEL_/TELEFONO_USUARIO |
 | `atusEspejo` | Solo altas documentales; **sin** teléfono |
 
 Índice historial: `origen` + `keyAtus` + `registradoEn` DESC.  
+Índice no-show: `origen` + `estado` + `citaProgramadaAt` ASC.  
 **Lookup runtime:** `get(atusTelIndex/{tel})` + query `ciudadanos.telefono` — **no** BigQuery en vivo.
 
 ### 3.3b Sync índice tel (GAS)
@@ -64,10 +109,11 @@ BI: recrear EXTERNAL + materializar `dim_ciudadano_atus` con `telefono_1`/`telef
 
 1. Hosting (push `main` o workflow) → sitio `siac-mtps`.  
 2. Firestore **rules + indexes** (CLI o workflow manual `production-firestore`).  
-3. GAS: `clasp.cmd push --force` desde `TomaTurno/` (incl. `HistoricoPersistente.js`).  
-4. Asignar rol CC a usuario de prueba.  
-5. (Opcional) Secret/env `VITE_CALLCENTER_CRM_URL`.  
-6. Por PC agente: cargar extensión `MTPS-Chrome-Bridge` v1.2+.
+3. GAS: `clasp.cmd push --force` desde `TomaTurno/` (incl. `NotificacionesCc.js`, `HistoricoPersistente.js`). Redeploy Web App si cambió `doGet`.  
+4. Menú SIAC → **Instalar trigger citas CC** (no-show).  
+5. Asignar rol CC a usuario de prueba.  
+6. Env: `VITE_SIAC_GAS_URL` (correos CC + NumLookup); opcional `VITE_CALLCENTER_CRM_URL` (buzones).  
+7. Por PC agente: cargar extensión `MTPS-Chrome-Bridge` v1.2+.
 
 Último corte registrado: [doc 34](../../34-go-live-piloto-2026-08-07.md).
 
@@ -110,7 +156,7 @@ Webhook GAS en el popup de la extensión es opcional si solo usa SIAC.
 - Carpeta workspace: `CallCenter/` (didáctico, doc 19).  
 - Bridge: pestaña **CRM legacy** si hay URL.  
 - GAS debe permitir iframe (`XFrameOptionsMode.ALLOWALL`) si se embebe.  
-- Gmail nativo SIAC: **F2.3b** (pendiente). DMS ANI: **F2.3a** (hecho).
+- Gmail: **F2.3b bridge** (iframe + postMessage). API nativa React: pendiente. DMS ANI: **F2.3a** (hecho).
 
 ## 5. ATUS / espejo
 
@@ -147,4 +193,6 @@ Webhook GAS en el popup de la extensión es opcional si solo usa SIAC.
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-31 | 1.0 | CallCenter escritorio nativo + checklist deploy | SIAC |
 | 2026-08-07 | 1.1 | Prod Hosting/Firestore/GAS · F2.3a · doc 34 | SIAC |
+| 2026-08-07 | 1.2 | Índice tel ATUS F2.2c | SIAC |
+| 2026-08-07 | 1.3 | F2.2d captura · F2.3b buzones bridge | SIAC |
 | 2026-08-07 | 1.2 | atusTelIndex · multi-hit · distrito · BQ telefonos | SIAC |

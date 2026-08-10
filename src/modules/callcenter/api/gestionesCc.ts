@@ -24,6 +24,7 @@ import {
   vincularGestionACaso,
 } from '@/modules/casos'
 import type { CcEstado, CcPrioridad } from '../lib/catalogosCc'
+import { actualizarCitaSeguimientoPublico } from '../lib/citaPresencialCc'
 
 const COL = 'gestiones'
 
@@ -32,10 +33,26 @@ function db() {
 }
 
 /** Sección por tipo de servicio (CRM `seccionServicio` / `datosExtra`). */
+/** Datos personales del denunciante (inspección) — CRM `datosUsuario`. */
+export type DatosDenuncianteCc = {
+  nombre?: string
+  dui?: string
+  cargo?: string
+  fijo?: string
+  celular?: string
+  correo?: string
+  /** Distrito de residencia del denunciante. */
+  distritoResidencia?: string
+}
+
 export type SeccionServicioCc = {
   tipo: string
   tramites?: string[]
+  /** Códigos LIST_TRAM alineados con `tramites` (mismo índice). */
+  tramitesCod?: string[]
   tipoLlamada?: string
+  /** Extensión destino cuando tipoLlamada = TRANSFERENCIA INTERNA. */
+  extensionDestino?: string
   centroRecreacion?: string
   solicitaInfo?: boolean
   alcaldia?: string
@@ -43,6 +60,9 @@ export type SeccionServicioCc = {
   anios?: string
   meses?: string
   regimen?: string
+  /** Inspección: denuncia sin datos personales del denunciante. */
+  denunciaAnonima?: boolean
+  datosUsuario?: DatosDenuncianteCc | null
   quejas?: {
     sede?: string
     direccion?: string
@@ -56,11 +76,23 @@ export type SeccionServicioCc = {
 export type DatosEmpresaCc = {
   nombre?: string
   direccion?: string
+  /** NATURAL | JURIDICA */
   personeria?: string
   comercial?: string
   sector?: string
   clasificacion?: string
+  /** Legacy / texto libre de lugar. */
   lugarDenuncia?: string
+  /** ID patrono: DUI (natural) o NIT (jurídica). */
+  patrono?: string
+  telefonoEmpresa?: string
+  emailEmpresa?: string
+  /** Dirección distinta a casa matriz (si aplica). */
+  direccionDenuncia?: string
+  /** CASA MATRIZ | SUCURSAL */
+  tipoLugarDenuncia?: string
+  /** Distrito nacional del lugar de la denuncia. */
+  distritoDenuncia?: string
   quejaOficina?: string
   quejaArea?: string
   [key: string]: unknown
@@ -74,8 +106,13 @@ export type DatosExtraCc = {
   /** Distrito de donde llama (F2.2c). */
   distrito?: string
   origenCaptura?: string
+  /** Códigos LIST_TRAM (además de nombres en seccionServicio.tramites). */
+  tramitesCod?: string[]
   [key: string]: unknown
 }
+
+export type CierreMotivoCc = 'CERRADO_AGENTE' | 'ATENDIDO_PRESENCIAL' | 'NO_PRESENTADO'
+export type CitaEstadoCc = 'PROGRAMADA' | 'PRESENTADO' | 'NO_PRESENTADO'
 
 export type GestionCcInput = {
   keyAtus: string
@@ -97,6 +134,22 @@ export type GestionCcInput = {
   agenteEmail: string
   datosEmpresa?: DatosEmpresaCc | null
   datosExtra?: DatosExtraCc | null
+  /** Oficina / notificación ABIERTA */
+  oficinaCod?: string
+  oficinaNombre?: string
+  unidadId?: string
+  notificarOficina?: boolean
+  /** Cita DERIVADA_PRESENCIAL */
+  citaProgramadaAt?: string
+  citaSedeId?: string
+  citaSedeNombre?: string
+  citaServicioId?: string
+  citaEmailSeguimiento?: string
+  citaToken?: string
+  citaUrlSeguimiento?: string
+  citaEstado?: CitaEstadoCc
+  citaNotas?: string
+  cierreMotivo?: CierreMotivoCc
 }
 
 export type GestionCcDoc = GestionCcInput & {
@@ -121,14 +174,18 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
   if (!respuestaColaborador) throw new Error('Falta respuesta del colaborador')
   if (!agenteEmail) throw new Error('Falta agente')
 
-  let estado = String(input.estado || 'ABIERTA').toUpperCase()
+  let estado = String(input.estado || 'CERRADA').toUpperCase()
   let prioridad = String(input.prioridad || 'NORMAL').toUpperCase()
   if (estado === 'DERIVADA_PRESENCIAL') prioridad = 'URGENTE'
 
   const ahora = new Date().toISOString()
   let casoId = input.casoId?.trim() || nuevoCasoId('CC')
 
-  const payload = {
+  const cierreMotivo =
+    input.cierreMotivo ||
+    (estado === 'CERRADA' ? ('CERRADO_AGENTE' as const) : undefined)
+
+  const payload: Record<string, unknown> = {
     origen: 'CALLCENTER',
     keyAtus,
     // Compat timeline / HIST ATUS: tipoServicio ≈ trámite
@@ -139,7 +196,7 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     tipoServicio,
     servicios: input.servicios?.trim() || null,
     institucion: (input.institucion || 'MTPS').trim().toUpperCase(),
-    direccion: input.direccion?.trim() || null,
+    direccion: input.direccion?.trim() || input.oficinaCod?.trim() || null,
     comentarioUsuario,
     respuestaColaborador,
     telefonoLlamada: input.telefonoLlamada?.trim() || null,
@@ -148,8 +205,25 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     estado,
     prioridad,
     casoId,
-    sedeId: input.sedeId || null,
+    sedeId: input.sedeId || input.citaSedeId || null,
     agenteEmail,
+    oficinaCod: input.oficinaCod?.trim().toUpperCase() || null,
+    oficinaNombre: input.oficinaNombre?.trim() || null,
+    unidadId: input.unidadId?.trim() || null,
+    notificarOficina: input.notificarOficina === true,
+    citaProgramadaAt: input.citaProgramadaAt || null,
+    citaSedeId: input.citaSedeId || null,
+    citaSedeNombre: input.citaSedeNombre || null,
+    citaServicioId: input.citaServicioId || null,
+    citaEmailSeguimiento: input.citaEmailSeguimiento?.trim().toLowerCase() || null,
+    citaToken: input.citaToken || null,
+    citaUrlSeguimiento: input.citaUrlSeguimiento || null,
+    citaEstado: input.citaEstado || null,
+    citaNotas: input.citaNotas?.trim() || null,
+    cierreMotivo: cierreMotivo || null,
+    presentadoAt: null,
+    notificadoOficinaAt: null,
+    notificadoOficinaA: null,
     datosEmpresa: input.datosEmpresa && Object.keys(input.datosEmpresa).length
       ? input.datosEmpresa
       : null,
@@ -271,9 +345,58 @@ function mapGestionCc(id: string, data: Record<string, unknown>): GestionCcDoc {
     casoId: data.casoId ? String(data.casoId) : undefined,
     sedeId: data.sedeId ? String(data.sedeId) : undefined,
     agenteEmail: String(data.agenteEmail || ''),
+    oficinaCod: data.oficinaCod ? String(data.oficinaCod) : undefined,
+    oficinaNombre: data.oficinaNombre ? String(data.oficinaNombre) : undefined,
+    unidadId: data.unidadId ? String(data.unidadId) : undefined,
+    notificarOficina: data.notificarOficina === true,
+    citaProgramadaAt: data.citaProgramadaAt ? String(data.citaProgramadaAt) : undefined,
+    citaSedeId: data.citaSedeId ? String(data.citaSedeId) : undefined,
+    citaSedeNombre: data.citaSedeNombre ? String(data.citaSedeNombre) : undefined,
+    citaServicioId: data.citaServicioId ? String(data.citaServicioId) : undefined,
+    citaEmailSeguimiento: data.citaEmailSeguimiento
+      ? String(data.citaEmailSeguimiento)
+      : undefined,
+    citaToken: data.citaToken ? String(data.citaToken) : undefined,
+    citaUrlSeguimiento: data.citaUrlSeguimiento ? String(data.citaUrlSeguimiento) : undefined,
+    citaEstado: data.citaEstado ? (String(data.citaEstado) as CitaEstadoCc) : undefined,
+    citaNotas: data.citaNotas ? String(data.citaNotas) : undefined,
+    cierreMotivo: data.cierreMotivo ? (String(data.cierreMotivo) as CierreMotivoCc) : undefined,
     datosEmpresa: (data.datosEmpresa as DatosEmpresaCc) || undefined,
     datosExtra: (data.datosExtra as DatosExtraCc) || undefined,
     registradoEn: String(data.registradoEn || ''),
     actualizadoEn: data.actualizadoEn ? String(data.actualizadoEn) : undefined,
+  }
+}
+
+/** Parche parcial de gestión CC (p.ej. URL de seguimiento tras crear). */
+export async function actualizarCamposGestionCc(
+  gestionId: string,
+  patch: Record<string, unknown>
+): Promise<void> {
+  if (!gestionId) throw new Error('Falta gestión')
+  await updateDoc(doc(db(), COL, gestionId), {
+    ...patch,
+    actualizadoEn: new Date().toISOString(),
+  })
+}
+
+/** Marca cita presencial como presentada (ventanilla / agente). */
+export async function marcarCitaPresentadaCc(
+  gestionId: string,
+  agenteEmail: string,
+  citaToken?: string
+): Promise<void> {
+  if (!gestionId) throw new Error('Falta gestión')
+  const ahora = new Date().toISOString()
+  await updateDoc(doc(db(), COL, gestionId), {
+    presentadoAt: ahora,
+    citaEstado: 'PRESENTADO',
+    cierreMotivo: 'ATENDIDO_PRESENCIAL',
+    estado: 'CERRADA',
+    actualizadoEn: ahora,
+    actualizadoPor: agenteEmail.trim().toLowerCase(),
+  })
+  if (citaToken) {
+    await actualizarCitaSeguimientoPublico(citaToken, { estadoCita: 'PRESENTADO' })
   }
 }

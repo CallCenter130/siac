@@ -3,6 +3,7 @@ import { DEFAULT_SYSTEM_STATUS, useSystemStatus } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
 import { asegurarColaRegistroUsuario } from '../api/catalog'
 import { resembrarSeedMinimo, setSystemStatus } from '../api/ops'
+import { SiacOperativoPanel } from './SiacOperativoPanel'
 
 const CONFIG_URL =
   'https://docs.google.com/spreadsheets/d/1ryfVvyvoW72aoo_Ai8vGz_zbdEYHaj6LnXnZWCi_bHw/edit'
@@ -13,9 +14,10 @@ type ConfigPanelProps = {
   canRoot: boolean
   canWrite?: boolean
   currentEmail?: string
+  currentUid?: string
 }
 
-export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProps) {
+export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: ConfigPanelProps) {
   const { status, loading } = useSystemStatus()
   const confirm = useConfirm()
   const [mensaje, setMensaje] = useState(DEFAULT_SYSTEM_STATUS.mensaje)
@@ -220,10 +222,12 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
         </section>
       ) : null}
 
+      <SiacOperativoPanel canRoot={canRoot} currentEmail={currentEmail} currentUid={currentUid} />
+
       <section className="space-y-2">
         <p>
-          La configuración operativa vive en Google Sheets (patrón SIGEP) y se sincroniza a Script
-          Properties con <code>syncConfigFromSheet</code>.
+          La configuración de infraestructura (IDs Drive, flags) vive en Google Sheets (patrón SIGEP)
+          y se sincroniza a Script Properties del GAS SIAC con <code>syncConfigFromSheet</code>.
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
@@ -240,9 +244,11 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail }: ConfigPanelProp
         <p className="text-xs text-slate-500">
           Flags citas: <code>CITAS_LOOKUP_ENABLED=N</code> hasta contrato DTIC (semana ≥ 2026-07-28).
           Gate TV/Kiosco: <code>VITE_DEVICE_GATE_ENABLED=S</code> en preprod/prod (+ devices con{' '}
-          <code>?d=</code>). Call Center bridge:{' '}
-          <code>VITE_CALLCENTER_CRM_URL</code> = URL Web App GAS del CRM 130 (<code>…/exec</code>).
-          El JSON de cuenta de servicio <strong>no</strong> va en el Sheet — solo Script Properties.
+          <code>?d=</code>). NumLookup / API SIAC:{' '}
+          <code>VITE_SIAC_GAS_URL</code> = URL Web App del GAS SIAC (<code>…/exec</code>). Buzones
+          Gmail legacy (transición): <code>VITE_CALLCENTER_CRM_URL</code> opcional. El JSON de
+          cuenta de servicio <strong>no</strong> va en el Sheet — solo Script Properties del GAS
+          SIAC.
         </p>
       </section>
 

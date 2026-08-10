@@ -5,25 +5,20 @@ import {
   bridgeListo,
   type DmsBridgeStatus,
 } from '../hooks/useDmsBridge'
+import {
+  type EstadoLlamadaCc,
+} from '../lib/faseLlamadaCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
-
-export type EstadoLlamadaCc = {
-  telefono: string
-  callId: string
-  extension: string
-  enCurso: boolean
-  iniciadoEn: number | null
-  origen?: string
-  tipoNumero?: string
-}
 
 type Props = {
   value: EstadoLlamadaCc
   onChange: (next: EstadoLlamadaCc) => void
   onAplicarAni: (telefono: string) => void
   bridgeStatus?: DmsBridgeStatus
+  /** Sin borde exterior (ya va dentro de PanelOmniIzqCc). */
+  embedded?: boolean
 }
 
 function formatElapsed(ms: number): string {
@@ -64,14 +59,14 @@ function CheckRow({
 }
 
 /**
- * Columna 1 — panel llamada.
- * Diagnóstico explícito: extensión + CMS (agente.php) — doc 33.
+ * Columna 1 — panel llamada + fase visual (entrante / atendiendo / …).
  */
 export function PanelLlamadaCc({
   value,
   onChange,
   onAplicarAni,
   bridgeStatus,
+  embedded = false,
 }: Props) {
   const [tick, setTick] = useState(0)
 
@@ -99,6 +94,18 @@ export function PanelLlamadaCc({
   const pluginOff = st.probed && st.extension && st.enabled === false
 
   const keyPreview = construirKeyTel(value.telefono)
+  const telNorm = normalizarTelefonoCc(value.telefono) || value.telefono.trim()
+
+  const badgeLabel = listo
+    ? 'Número automático listo'
+    : pending
+      ? 'Comprobando telefonía…'
+      : 'Número automático incompleto'
+  const badgeClass = listo
+    ? 'bg-emerald-100 text-emerald-900'
+    : pending
+      ? 'bg-slate-100 text-slate-600'
+      : 'bg-amber-100 text-amber-950'
 
   function simularAni() {
     const fake = `7${String(Math.floor(1000000 + Math.random() * 8999999))}`
@@ -110,6 +117,7 @@ export function PanelLlamadaCc({
       enCurso: true,
       iniciadoEn: Date.now(),
       origen: 'SIMULACION',
+      fase: 'ENTRANTE',
     })
     onAplicarAni(fake)
   }
@@ -120,90 +128,79 @@ export function PanelLlamadaCc({
       enCurso: false,
       iniciadoEn: null,
       origen: value.origen,
+      fase: 'FINALIZADA',
     })
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 border border-mtps-line bg-white p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div
+      className={
+        embedded
+          ? 'flex flex-col gap-3 p-3'
+          : 'flex h-full flex-col gap-3 border border-mtps-line bg-white p-3'
+      }
+    >
+      {!embedded ? (
         <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
           Llamada
         </p>
+      ) : null}
+
+      <div className="flex w-full justify-center">
         <span
-          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-            listo
-              ? 'bg-emerald-100 text-emerald-900'
-              : pending
-                ? 'bg-slate-100 text-slate-600'
-                : 'bg-amber-100 text-amber-950'
-          }`}
+          className={`rounded-full px-3 py-1 text-center text-[12px] font-semibold leading-tight ${badgeClass}`}
         >
-          {listo
-            ? 'ANI automático listo'
-            : pending
-              ? 'Detectando bridge…'
-              : 'ANI automático incompleto'}
+          {badgeLabel}
         </span>
       </div>
 
-      {/* Diagnóstico bridge */}
+      {/* Diagnóstico telefonía */}
       <div className="space-y-2 rounded-lg border border-mtps-line bg-mtps-mist/40 p-2.5">
         <p className="text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/70">
-          Bridge DMS / CMS planta
+          Telefonía automática
         </p>
         <CheckRow
           ok={st.extension}
           pending={pending}
-          label="1. Plugin Chrome MTPS-Chrome-Bridge"
+          label="1. Extensión de Chrome instalada"
           detail={
             st.extension
-              ? 'Extensión detectada en esta pestaña.'
-              : 'No detectada. Debe instalarse e incorporarse en Chrome.'
+              ? 'Extensión detectada en este navegador.'
+              : 'No detectada. Debe instalarse en Chrome (pida ayuda a soporte si no la tiene).'
           }
         />
         <CheckRow
           ok={st.dmsTab}
           pending={pending || !st.extension}
-          label="2. Página CMS (agente.php) abierta"
+          label="2. Pantalla de la planta telefónica abierta"
           detail={
             st.dmsTab
-              ? 'Pestaña DMS conectada (heartbeat OK).'
-              : 'Sí es necesaria: sin ella el plugin no puede leer el ANI.'
+              ? 'Planta conectada.'
+              : 'Ábrala en otra pestaña del mismo Chrome para recibir el número automáticamente.'
           }
         />
 
         {faltaPlugin ? (
           <div className="border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] leading-relaxed text-red-950">
-            <p className="font-semibold">Falta incorporar el plugin</p>
-            <ol className="mt-1 list-decimal space-y-0.5 pl-4">
-              <li>
-                Abra <code className="rounded bg-white/80 px-0.5">chrome://extensions</code>
-              </li>
-              <li>Active «Modo de desarrollador»</li>
-              <li>
-                «Cargar sin empaquetar» → carpeta{' '}
-                <code className="rounded bg-white/80 px-0.5">MTPS-Chrome-Bridge</code> (v1.2+)
-              </li>
-              <li>Recargue esta página SIAC</li>
-            </ol>
-            <p className="mt-1.5 text-red-900/90">
-              Sin el plugin el ANI no llega solo. Puede digitar el teléfono o usar «Simular ANI».
+            <p className="font-semibold">Falta la extensión de Chrome</p>
+            <p className="mt-1">
+              Solicite a soporte la instalación de la extensión de telefonía. Mientras tanto puede
+              digitar el teléfono o usar «Simular» solo en pruebas.
             </p>
           </div>
         ) : null}
 
         {pluginOff ? (
           <div className="border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950">
-            La extensión está instalada pero <strong>deshabilitada</strong> en su popup. Ábrala y
-            marque «Bridge habilitado».
+            La extensión está instalada pero <strong>desactivada</strong>. Ábrala y actívela.
           </div>
         ) : null}
 
         {faltaCms ? (
           <div className="border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-950">
-            <p className="font-semibold">Debe abrir la página del CMS telefónico</p>
+            <p className="font-semibold">Abra la pantalla de la planta telefónica</p>
             <p className="mt-1">
-              El plugin solo lee el número cuando tiene abierta (y logueada) la planta DMS en{' '}
+              Debe estar abierta y con sesión iniciada en{' '}
               <strong>otra pestaña del mismo Chrome</strong>:
             </p>
             <a
@@ -212,32 +209,33 @@ export function PanelLlamadaCc({
               rel="noopener noreferrer"
               className="mt-1.5 inline-block font-semibold text-mtps-navy underline underline-offset-2"
             >
-              Abrir agente.php (CMS)
+              Abrir planta telefónica
             </a>
             <p className="mt-1.5 text-amber-900/90">
               No se embebe dentro de SIAC: hacen falta <strong>dos pestañas</strong> (CMS + Call
-              Center). El webhook GAS no sustituye esa pestaña para el flujo nativo.
+              Center).
             </p>
           </div>
         ) : null}
 
         {listo ? (
           <p className="text-[11px] font-medium text-emerald-800">
-            Listo: al entrar una llamada el ANI se cargará solo en este panel y en la captura.
+            Listo: al entrar una llamada verá la alerta de color y el número se cargará solo.
           </p>
         ) : null}
       </div>
 
       <label className="text-sm">
-        <span className="siac-field-label">ANI / teléfono</span>
+        <span className="siac-field-label">Teléfono de la llamada</span>
         <input
           className={`${field} font-mono`}
           value={value.telefono}
           onChange={(e) =>
             onChange({
               ...value,
-              telefono: normalizarTelefonoCc(e.target.value) || e.target.value,
+              telefono: e.target.value.replace(/[^\d+]/g, ''),
               origen: 'MANUAL',
+              fase: value.enCurso ? value.fase : 'DISPONIBLE',
             })
           }
           placeholder="Ej. 70123456"
@@ -275,25 +273,26 @@ export function PanelLlamadaCc({
       <p className="font-mono text-2xl font-bold tabular-nums text-mtps-navy">{elapsed}</p>
       {keyPreview ? (
         <p className="text-xs text-slate-500">
-          KEY telefónica: <code>{keyPreview}</code>
+          Referencia: {keyPreview.replace(/^TEL-(INT-)?/i, '')}
         </p>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
+        {telNorm && value.fase !== 'ENTRANTE' && value.fase !== 'ATENDIENDO' ? (
+          <button
+            type="button"
+            className="rounded-lg border border-mtps-navy px-3 py-2 text-xs font-medium text-mtps-navy hover:bg-mtps-mist"
+            onClick={() => onAplicarAni(telNorm)}
+          >
+            Reaplicar a captura
+          </button>
+        ) : null}
         <button
           type="button"
-          className="rounded-lg bg-mtps-navy px-3 py-2 text-xs font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
-          onClick={() => onAplicarAni(value.telefono)}
-          disabled={!value.telefono.trim()}
-        >
-          Usar en captura
-        </button>
-        <button
-          type="button"
-          className="rounded-lg border border-mtps-navy px-3 py-2 text-xs font-medium text-mtps-navy hover:bg-mtps-mist"
+          className="rounded-lg border border-mtps-navy/40 px-3 py-2 text-xs font-medium text-mtps-navy/80 hover:bg-mtps-mist"
           onClick={simularAni}
         >
-          Simular ANI
+          Simular número
         </button>
         {value.enCurso ? (
           <button
@@ -306,23 +305,17 @@ export function PanelLlamadaCc({
         ) : null}
       </div>
 
-      <div className="mt-auto space-y-1 border-t border-mtps-line pt-3 text-[11px] text-slate-500">
+      <div
+        className={`space-y-1 border-t border-mtps-line pt-3 text-[11px] text-slate-500 ${
+          embedded ? '' : 'mt-auto'
+        }`}
+      >
         <p className="font-semibold text-slate-600">Resumen</p>
         <p>
-          <strong>Sí necesita</strong> el plugin + la página CMS abierta para ANI automático.
-          Digitación / simulación son contingencia.
+          Con extensión + planta abierta, el número y la alerta de <strong>Llamada entrante</strong>{' '}
+          aparecen solos. Si falla, digite el teléfono o use «Simular» en pruebas.
         </p>
       </div>
     </div>
   )
-}
-
-export const LLAMADA_INICIAL: EstadoLlamadaCc = {
-  telefono: '',
-  callId: '',
-  extension: '',
-  enCurso: false,
-  iniciadoEn: null,
-  origen: undefined,
-  tipoNumero: undefined,
 }

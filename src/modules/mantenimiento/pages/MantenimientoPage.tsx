@@ -251,6 +251,7 @@ npm run seed:root`}
         {tab === 'config' ? (
           <ConfigPanel
             canRoot={auth.hasRole('ROOT')}
+            currentUid={auth.user?.uid || undefined}
             canWrite={auth.canWrite}
             currentEmail={currentEmail}
           />

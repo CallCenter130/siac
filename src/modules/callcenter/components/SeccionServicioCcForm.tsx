@@ -1,9 +1,32 @@
+import { useMemo, useState } from 'react'
+import { useListasMaestras } from '@/modules/mantenimiento/hooks/useCatalog'
 import {
+  opcionesListaConFallback,
+  tramitesAtus,
+} from '@/modules/mantenimiento/lib/catalogoUnificado'
+import {
+  CC_CAT_CLASIFICACION,
+  CC_CAT_LUGAR_DENUNCIA,
+  CC_CAT_PERSONERIA,
+  CC_CAT_SECTOR,
+  CC_CENTROS_RECREACION,
+  CC_CLASIFICACION_EMP,
+  CC_LUGAR_DENUNCIADO,
   CC_OPCIONES_CONMUTADOR,
+  CC_PERSONERIA,
+  CC_SECTORES_ECONOMICOS,
+  labelIdPatrono,
+  labelNombrePatrono,
   panelParaTipoServicio,
   type CcPanelSeccion,
 } from '../lib/catalogosCc'
-import type { DatosEmpresaCc, SeccionServicioCc } from '../api/gestionesCc'
+import type {
+  DatosDenuncianteCc,
+  DatosEmpresaCc,
+  SeccionServicioCc,
+} from '../api/gestionesCc'
+import { SelectTramitesCc } from './SelectTramitesCc'
+import { SelectGeografiaCc } from './SelectGeografiaCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -12,7 +35,11 @@ type Props = {
   tipoServicio: string
   value: SeccionServicioCc | null
   datosEmpresa: DatosEmpresaCc | null
+  /** Prefill denunciante desde captura (nombre / doc / tel / correo). */
+  prefillDenunciante?: DatosDenuncianteCc | null
   onChange: (seccion: SeccionServicioCc, empresa: DatosEmpresaCc | null) => void
+  /** Si denunciante aporta datos, notificar al formulario de captura (como CRM). */
+  onDenuncianteIdentificado?: (du: DatosDenuncianteCc) => void
 }
 
 function panelLabel(panel: CcPanelSeccion): string {
@@ -20,7 +47,7 @@ function panelLabel(panel: CcPanelSeccion): string {
     case 'asesoria':
       return 'Trámites / asesoría'
     case 'inspeccion':
-      return 'Inspección — empresa y denuncia'
+      return 'Solicitud de inspección'
     case 'conmutador':
       return 'Conmutador'
     case 'centroRecre':
@@ -34,19 +61,46 @@ function panelLabel(panel: CcPanelSeccion): string {
   }
 }
 
+type InspTab = 'empresa' | 'denunciante'
+
 /**
- * Captura rica por tipo (CRM paneles ASESORIA…QUEJAS).
- * Catálogos de geografía/trámites Sheets → se enriquecerán vía listasMaestras (F2.3+).
+ * Captura rica por tipo — espejo CRM (inspección: Empresa | Denunciante + denuncia anónima).
  */
 export function SeccionServicioCcForm({
   tipoServicio,
   value,
   datosEmpresa,
+  prefillDenunciante = null,
   onChange,
+  onDenuncianteIdentificado,
 }: Props) {
+  const { data: listas } = useListasMaestras(true)
+  const opcionesTram = useMemo(() => tramitesAtus(listas || []), [listas])
+  const opcPersoneria = useMemo(
+    () => opcionesListaConFallback(listas || [], CC_CAT_PERSONERIA, CC_PERSONERIA),
+    [listas]
+  )
+  const opcLugar = useMemo(
+    () => opcionesListaConFallback(listas || [], CC_CAT_LUGAR_DENUNCIA, CC_LUGAR_DENUNCIADO),
+    [listas]
+  )
+  const opcSector = useMemo(
+    () => opcionesListaConFallback(listas || [], CC_CAT_SECTOR, CC_SECTORES_ECONOMICOS),
+    [listas]
+  )
+  const opcClasif = useMemo(
+    () => opcionesListaConFallback(listas || [], CC_CAT_CLASIFICACION, CC_CLASIFICACION_EMP),
+    [listas]
+  )
+  const [inspTab, setInspTab] = useState<InspTab>('empresa')
+
   const panel = panelParaTipoServicio(tipoServicio)
   const sec = value || { tipo: tipoServicio }
   const emp = datosEmpresa || {}
+  const du: DatosDenuncianteCc = sec.datosUsuario || {}
+  const denunciaAnonima = Boolean(sec.denunciaAnonima)
+  const esTransferencia =
+    (sec.tipoLlamada || '').toUpperCase() === 'TRANSFERENCIA INTERNA'
 
   function patchSec(partial: Partial<SeccionServicioCc>) {
     const next = { ...sec, tipo: tipoServicio, ...partial }
@@ -58,6 +112,24 @@ export function SeccionServicioCcForm({
     onChange({ ...sec, tipo: tipoServicio }, nextEmp)
   }
 
+  function patchDu(partial: Partial<DatosDenuncianteCc>) {
+    const nextDu = { ...du, ...partial }
+    patchSec({ datosUsuario: nextDu, denunciaAnonima: false })
+  }
+
+  function aplicarPrefillDenunciante() {
+    if (!prefillDenunciante) return
+    const next = {
+      nombre: du.nombre || prefillDenunciante.nombre || '',
+      dui: du.dui || prefillDenunciante.dui || '',
+      celular: du.celular || prefillDenunciante.celular || '',
+      correo: du.correo || prefillDenunciante.correo || '',
+      cargo: du.cargo || '',
+      fijo: du.fijo || '',
+    }
+    patchSec({ datosUsuario: next, denunciaAnonima: false })
+  }
+
   return (
     <div className="space-y-3 rounded-lg border border-mtps-line bg-mtps-mist/30 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/80">
@@ -65,128 +137,376 @@ export function SeccionServicioCcForm({
       </p>
 
       {panel === 'asesoria' ? (
-        <label className="block text-sm">
-          <span className="siac-field-label">Trámites (separados por coma, máx. 5)</span>
-          <input
-            className={field}
-            value={(sec.tramites || []).join(', ')}
-            onChange={(e) => {
-              const tramites = e.target.value
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean)
-                .slice(0, 5)
-              patchSec({ tramites })
-            }}
-            placeholder="Ej. Liquidación, Constancia CSSO"
-          />
-        </label>
+        <SelectTramitesCc
+          label="Trámites (catálogo LIST_TRAM)"
+          tramites={sec.tramites || []}
+          tramitesCod={sec.tramitesCod || []}
+          opciones={opcionesTram}
+          max={5}
+          onChange={(tramites, tramitesCod) => patchSec({ tramites, tramitesCod })}
+        />
       ) : null}
 
       {panel === 'inspeccion' ? (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Nombre del patrono / empresa *</span>
-            <input
-              className={field}
-              value={emp.nombre || ''}
-              onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Dirección empresa *</span>
-            <input
-              className={field}
-              value={emp.direccion || ''}
-              onChange={(e) => patchEmp({ direccion: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm">
-            <span className="siac-field-label">Personería</span>
-            <input
-              className={field}
-              value={emp.personeria || ''}
-              onChange={(e) => patchEmp({ personeria: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm">
-            <span className="siac-field-label">Nombre comercial</span>
-            <input
-              className={field}
-              value={emp.comercial || ''}
-              onChange={(e) => patchEmp({ comercial: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm">
-            <span className="siac-field-label">Sector económico</span>
-            <input
-              className={field}
-              value={emp.sector || ''}
-              onChange={(e) => patchEmp({ sector: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm">
-            <span className="siac-field-label">Clasificación</span>
-            <input
-              className={field}
-              value={emp.clasificacion || ''}
-              onChange={(e) => patchEmp({ clasificacion: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Lugar de la denuncia</span>
-            <input
-              className={field}
-              value={emp.lugarDenuncia || ''}
-              onChange={(e) => patchEmp({ lugarDenuncia: e.target.value.toUpperCase() })}
-            />
-          </label>
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Trámites / materias</span>
-            <input
-              className={field}
-              value={(sec.tramites || []).join(', ')}
-              onChange={(e) => {
-                const tramites = e.target.value
-                  .split(',')
-                  .map((t) => t.trim())
-                  .filter(Boolean)
-                  .slice(0, 5)
-                patchSec({ tramites })
-              }}
-            />
-          </label>
+        <div className="space-y-3">
+          <SelectTramitesCc
+            label="Servicios / trámites de la inspección"
+            tramites={sec.tramites || []}
+            tramitesCod={sec.tramitesCod || []}
+            opciones={opcionesTram}
+            max={5}
+            onChange={(tramites, tramitesCod) => patchSec({ tramites, tramitesCod })}
+          />
+
+          <div className="flex border-b border-mtps-line text-sm">
+            {(
+              [
+                ['empresa', 'Empresa'],
+                ['denunciante', 'Denunciante'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`px-3 py-1.5 ${
+                  inspTab === id
+                    ? 'border-b-2 border-mtps-navy font-semibold text-mtps-navy'
+                    : 'text-slate-600'
+                }`}
+                onClick={() => {
+                  setInspTab(id)
+                  if (id === 'denunciante' && !denunciaAnonima && !du.nombre) {
+                    aplicarPrefillDenunciante()
+                  }
+                }}
+              >
+                {label}
+                {id === 'denunciante' ? (
+                  <span
+                    className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                      denunciaAnonima
+                        ? 'bg-slate-200 text-slate-700'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {denunciaAnonima ? 'Anónimo' : 'Reconfirmar'}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+
+          {inspTab === 'empresa' ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="text-sm">
+                <span className="siac-field-label">Personería *</span>
+                <select
+                  className={field}
+                  value={emp.personeria || ''}
+                  onChange={(e) => patchEmp({ personeria: e.target.value })}
+                >
+                  <option value="">— Seleccione —</option>
+                  {opcPersoneria.map((p) => (
+                    <option key={p.value} value={p.value}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">
+                  {emp.personeria ? labelIdPatrono(emp.personeria) : 'ID patrono (DUI o NIT) *'}
+                </span>
+                <input
+                  className={`${field} font-mono`}
+                  value={emp.patrono || ''}
+                  onChange={(e) => patchEmp({ patrono: e.target.value.toUpperCase() })}
+                  placeholder={
+                    (emp.personeria || '').includes('NATURAL') ? 'DUI del patrono' : 'NIT de la empresa'
+                  }
+                />
+              </label>
+              <label className="text-sm sm:col-span-2">
+                <span className="siac-field-label">
+                  {emp.personeria
+                    ? labelNombrePatrono(emp.personeria)
+                    : 'Nombre del patrono / razón social *'}
+                </span>
+                <input
+                  className={field}
+                  value={emp.nombre || ''}
+                  onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
+                />
+              </label>
+              <label className="text-sm sm:col-span-2">
+                <span className="siac-field-label">Dirección empresa (casa matriz) *</span>
+                <input
+                  className={field}
+                  value={emp.direccion || ''}
+                  onChange={(e) => patchEmp({ direccion: e.target.value.toUpperCase() })}
+                />
+              </label>
+              <label className="text-sm sm:col-span-2">
+                <span className="siac-field-label">Nombre comercial</span>
+                <input
+                  className={field}
+                  value={emp.comercial || ''}
+                  onChange={(e) => patchEmp({ comercial: e.target.value.toUpperCase() })}
+                />
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Correo empresa</span>
+                <input
+                  className={field}
+                  type="email"
+                  value={emp.emailEmpresa || ''}
+                  onChange={(e) => patchEmp({ emailEmpresa: e.target.value })}
+                />
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Teléfono empresa</span>
+                <input
+                  className={field}
+                  value={emp.telefonoEmpresa || ''}
+                  onChange={(e) => patchEmp({ telefonoEmpresa: e.target.value })}
+                />
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Sector económico</span>
+                <select
+                  className={field}
+                  value={emp.sector || ''}
+                  onChange={(e) => patchEmp({ sector: e.target.value })}
+                >
+                  <option value="">— Seleccione —</option>
+                  {opcSector.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Clasificación</span>
+                <select
+                  className={field}
+                  value={emp.clasificacion || ''}
+                  onChange={(e) => patchEmp({ clasificacion: e.target.value })}
+                >
+                  <option value="">— Seleccione —</option>
+                  {opcClasif.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Lugar denunciado *</span>
+                <select
+                  className={field}
+                  value={emp.tipoLugarDenuncia || emp.lugarDenuncia || ''}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    patchEmp({ tipoLugarDenuncia: v, lugarDenuncia: v })
+                  }}
+                >
+                  <option value="">— Seleccione —</option>
+                  {opcLugar.map((l) => (
+                    <option key={l.value} value={l.value}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="sm:col-span-2">
+                <SelectGeografiaCc
+                  listas={listas}
+                  value={emp.distritoDenuncia || ''}
+                  onChange={(v) => patchEmp({ distritoDenuncia: v })}
+                  label="Distrito del lugar de denuncia *"
+                />
+              </div>
+              {(emp.tipoLugarDenuncia || emp.lugarDenuncia) === 'SUCURSAL' ? (
+                <label className="text-sm sm:col-span-2">
+                  <span className="siac-field-label">Dirección de la sucursal / denuncia</span>
+                  <input
+                    className={field}
+                    value={emp.direccionDenuncia || ''}
+                    onChange={(e) =>
+                      patchEmp({ direccionDenuncia: e.target.value.toUpperCase() })
+                    }
+                    placeholder="Si difiere de la casa matriz"
+                  />
+                </label>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-[11px] leading-snug text-slate-600">
+                Reconfirme los datos personales del denunciante. Si marca{' '}
+                <strong>Denuncia anónima</strong>, no se exigen ni se actualizan en la captura.
+                Si no es anónima, nombre, DUI, teléfono y distrito de residencia son
+                obligatorios.
+              </p>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={denunciaAnonima}
+                  onChange={(e) => {
+                    const on = e.target.checked
+                    patchSec({
+                      denunciaAnonima: on,
+                      datosUsuario: on ? null : du.nombre || du.dui ? du : prefillDenunciante,
+                    })
+                    if (!on) setTimeout(() => aplicarPrefillDenunciante(), 0)
+                  }}
+                />
+                Denuncia anónima (no actualiza la captura)
+              </label>
+
+              {!denunciaAnonima ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="text-sm sm:col-span-2">
+                    <span className="siac-field-label">Nombre completo *</span>
+                    <input
+                      className={field}
+                      value={du.nombre || ''}
+                      onChange={(e) => patchDu({ nombre: e.target.value.toUpperCase() })}
+                      onBlur={() => {
+                        if (du.nombre?.trim()) onDenuncianteIdentificado?.({ ...du })
+                      }}
+                    />
+                  </label>
+                  <label className="text-sm">
+                    <span className="siac-field-label">DUI / documento *</span>
+                    <input
+                      className={field}
+                      value={du.dui || ''}
+                      onChange={(e) => patchDu({ dui: e.target.value })}
+                    />
+                  </label>
+                  <div className="sm:col-span-2">
+                    <SelectGeografiaCc
+                      listas={listas}
+                      value={du.distritoResidencia || ''}
+                      onChange={(v) => patchDu({ distritoResidencia: v })}
+                      label="Distrito de residencia *"
+                    />
+                  </div>
+                  <label className="text-sm">
+                    <span className="siac-field-label">Cargo en la empresa</span>
+                    <input
+                      className={field}
+                      value={du.cargo || ''}
+                      onChange={(e) => patchDu({ cargo: e.target.value.toUpperCase() })}
+                    />
+                  </label>
+                  <label className="text-sm">
+                    <span className="siac-field-label">Celular *</span>
+                    <input
+                      className={field}
+                      value={du.celular || ''}
+                      onChange={(e) => patchDu({ celular: e.target.value })}
+                    />
+                  </label>
+                  <label className="text-sm">
+                    <span className="siac-field-label">Teléfono fijo</span>
+                    <input
+                      className={field}
+                      value={du.fijo || ''}
+                      onChange={(e) => patchDu({ fijo: e.target.value })}
+                    />
+                  </label>
+                  <label className="text-sm sm:col-span-2">
+                    <span className="siac-field-label">Correo</span>
+                    <input
+                      className={field}
+                      type="email"
+                      value={du.correo || ''}
+                      onChange={(e) => patchDu({ correo: e.target.value })}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-mtps-navy px-3 py-1.5 text-xs font-medium text-mtps-navy sm:col-span-2"
+                    onClick={() => {
+                      if (du.nombre?.trim()) onDenuncianteIdentificado?.({ ...du })
+                    }}
+                  >
+                    Aplicar datos del denunciante a la captura
+                  </button>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                  Denuncia anónima: la empresa se registra; el ciudadano de captura puede quedar
+                  anónimo (checkbox Anónimo arriba).
+                </p>
+              )}
+            </div>
+          )}
         </div>
       ) : null}
 
       {panel === 'conmutador' ? (
-        <label className="block text-sm">
-          <span className="siac-field-label">Tipo de llamada</span>
-          <select
-            className={field}
-            value={sec.tipoLlamada || ''}
-            onChange={(e) => patchSec({ tipoLlamada: e.target.value })}
-          >
-            <option value="">—</option>
-            {CC_OPCIONES_CONMUTADOR.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block text-sm sm:col-span-2">
+            <span className="siac-field-label">Tipo de llamada</span>
+            <select
+              className={field}
+              value={sec.tipoLlamada || ''}
+              onChange={(e) => {
+                const tipoLlamada = e.target.value
+                patchSec({
+                  tipoLlamada,
+                  extensionDestino:
+                    tipoLlamada.toUpperCase() === 'TRANSFERENCIA INTERNA'
+                      ? sec.extensionDestino
+                      : '',
+                })
+              }}
+            >
+              <option value="">—</option>
+              {CC_OPCIONES_CONMUTADOR.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+          </label>
+          {esTransferencia ? (
+            <label className="text-sm sm:col-span-2">
+              <span className="siac-field-label">Extensión destino *</span>
+              <input
+                className={`${field} font-mono`}
+                value={String(sec.extensionDestino || '')}
+                onChange={(e) =>
+                  patchSec({ extensionDestino: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                }
+                placeholder="Ej. 1234"
+                required
+              />
+            </label>
+          ) : null}
+        </div>
       ) : null}
 
       {panel === 'centroRecre' ? (
         <div className="grid gap-2">
           <label className="text-sm">
             <span className="siac-field-label">Centro de recreación</span>
-            <input
+            <select
               className={field}
               value={sec.centroRecreacion || ''}
-              onChange={(e) => patchSec({ centroRecreacion: e.target.value.toUpperCase() })}
-              placeholder="Nombre del centro"
-            />
+              onChange={(e) => patchSec({ centroRecreacion: e.target.value })}
+            >
+              <option value="">— Seleccione —</option>
+              {CC_CENTROS_RECREACION.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -194,7 +514,7 @@ export function SeccionServicioCcForm({
               checked={Boolean(sec.solicitaInfo)}
               onChange={(e) => patchSec({ solicitaInfo: e.target.checked })}
             />
-            Solicita información (correo CR — F2.3)
+            Solicita información por correo (centro de recreación)
           </label>
         </div>
       ) : null}

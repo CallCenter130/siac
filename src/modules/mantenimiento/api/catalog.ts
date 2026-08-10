@@ -7,6 +7,7 @@ import {
   orderBy,
   query,
   setDoc,
+  writeBatch,
   where,
   type Firestore,
 } from 'firebase/firestore'
@@ -152,6 +153,189 @@ export async function upsertListaMaestra(row: ListaMaestraDoc, actorEmail?: stri
   )
   await bumpListasMeta()
   audit(actorEmail, 'actualizar', 'listaMaestra', id, row.lista)
+}
+
+/**
+ * Carga/actualiza listas CallCenter inspección desde la app (sesión ROOT/ADMIN).
+ * No requiere `npm run seed` ni Google Cloud. Merge: no borra otras categorías.
+ */
+export async function cargarListasCallCenterInspeccion(
+  actorEmail?: string
+): Promise<{ escritas: number }> {
+  const { SEED_LISTAS_CALLCENTER_INSPECCION } = await import('../lib/seedListasCallCenter')
+  const now = new Date().toISOString()
+  let escritas = 0
+  for (const row of SEED_LISTAS_CALLCENTER_INSPECCION) {
+    const codCategoria = row.codCategoria.trim().toUpperCase()
+    const codLista = row.codLista.trim().toUpperCase()
+    const id = listaMaestraDocId(codCategoria, codLista)
+    await setDoc(
+      doc(db(), 'listasMaestras', id),
+      {
+        codCategoria,
+        categoria: row.categoria.trim() || codCategoria,
+        codLista,
+        lista: row.lista.trim(),
+        descripcion: row.descripcion?.trim() || '',
+        valorExtra: '',
+        direccionVinculada: '',
+        unidadId: '',
+        orden: Number.isFinite(row.orden) ? row.orden : 0,
+        activo: row.activo !== false,
+        sedeId: '',
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+    escritas += 1
+  }
+  await bumpListasMeta(actorEmail || 'siac-mant-cc')
+  audit(
+    actorEmail,
+    'actualizar',
+    'listaMaestra',
+    'CALLCENTER_INSPECCION',
+    `${escritas} ítems PERSONERIA/LUGARDENUNCIA/SECTORECONOMICO/CLASIFICACIONEMP`
+  )
+  invalidateCatalogCache()
+  return { escritas }
+}
+
+/**
+ * Carga países ISO (LIST_PAIS: codLista = country_code, lista = nombre ES).
+ */
+export async function cargarListasPaisesIso(
+  actorEmail?: string
+): Promise<{ escritas: number }> {
+  const { SEED_LISTAS_PAISES } = await import('../lib/seedPaisesIso')
+  const now = new Date().toISOString()
+  let escritas = 0
+  for (const row of SEED_LISTAS_PAISES) {
+    const codCategoria = row.codCategoria.trim().toUpperCase()
+    const codLista = row.codLista.trim().toUpperCase()
+    const id = listaMaestraDocId(codCategoria, codLista)
+    await setDoc(
+      doc(db(), 'listasMaestras', id),
+      {
+        codCategoria,
+        categoria: row.categoria.trim() || codCategoria,
+        codLista,
+        lista: row.lista.trim(),
+        descripcion: row.descripcion?.trim() || '',
+        valorExtra: '',
+        direccionVinculada: '',
+        unidadId: '',
+        orden: Number.isFinite(row.orden) ? row.orden : 0,
+        activo: row.activo !== false,
+        sedeId: '',
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+    escritas += 1
+  }
+  await bumpListasMeta(actorEmail || 'siac-mant-paises')
+  audit(actorEmail, 'actualizar', 'listaMaestra', 'LIST_PAIS', `${escritas} países ISO`)
+  invalidateCatalogCache()
+  return { escritas }
+}
+
+/**
+ * Carga DEPARTAMENTO / MUNICIPIO / DISTRITO (+ geoposición) y colección `geografia/*`.
+ * Sesión ROOT/ADMIN desde Mant. → Listas. Merge: no borra otras categorías.
+ */
+export async function cargarGeografiaSv(
+  actorEmail?: string
+): Promise<{ listas: number; geografia: number }> {
+  const { SEED_GEOGRAFIA_SV } = await import('../lib/seedGeografiaSv')
+  const now = new Date().toISOString()
+  const firestore = db()
+  let listas = 0
+  let geografia = 0
+
+  async function commitBatches(
+    build: (batch: ReturnType<typeof writeBatch>, row: (typeof SEED_GEOGRAFIA_SV)[number]) => boolean
+  ): Promise<number> {
+    let batch = writeBatch(firestore)
+    let ops = 0
+    let written = 0
+    for (const row of SEED_GEOGRAFIA_SV) {
+      const used = build(batch, row)
+      if (!used) continue
+      ops += 1
+      written += 1
+      if (ops >= 450) {
+        await batch.commit()
+        batch = writeBatch(firestore)
+        ops = 0
+      }
+    }
+    if (ops > 0) await batch.commit()
+    return written
+  }
+
+  listas = await commitBatches((batch, row) => {
+    const codCategoria = row.codCategoria.trim().toUpperCase()
+    const codLista = row.codLista.trim().toUpperCase()
+    batch.set(
+      doc(firestore, 'listasMaestras', listaMaestraDocId(codCategoria, codLista)),
+      {
+        codCategoria,
+        categoria: row.categoria.trim() || codCategoria,
+        codLista,
+        lista: row.lista.trim(),
+        descripcion: row.descripcion?.trim() || '',
+        valorExtra: row.valorExtra?.trim() || '',
+        direccionVinculada: '',
+        unidadId: '',
+        orden: Number.isFinite(row.orden) ? row.orden : 0,
+        activo: row.activo !== false,
+        sedeId: '',
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+    return true
+  })
+
+  try {
+    geografia = await commitBatches((batch, row) => {
+      const geoId = String(row.geoId || '').trim()
+      if (!geoId) return false
+      batch.set(
+        doc(firestore, 'geografia', geoId),
+        {
+          id: geoId,
+          tipo: row.tipo,
+          distrito: row.distrito || '',
+          municipio: row.municipio || '',
+          departamento: row.departamento || '',
+          latitud: row.latitud,
+          longitud: row.longitud,
+          activo: row.activo !== false,
+          label: row.label || row.lista,
+          publishedAt: now,
+          publishedBy: actorEmail || 'siac-mant-geo',
+        },
+        { merge: true }
+      )
+      return true
+    })
+  } catch {
+    // Listas ya quedaron; geografia requiere rules desplegadas (match /geografia).
+    geografia = 0
+  }
+
+  await bumpListasMeta(actorEmail || 'siac-mant-geo')
+  audit(
+    actorEmail,
+    'actualizar',
+    'listaMaestra',
+    'GEOGRAFIA_SV',
+    `${listas} listas + ${geografia} geografia (DEPARTAMENTO/MUNICIPIO/DISTRITO)`
+  )
+  invalidateCatalogCache()
+  return { listas, geografia }
 }
 
 export async function deleteListaMaestra(

@@ -2,11 +2,7 @@ import { useAuth } from '@/core'
 import { MaintenanceGate } from '@/modules/shared-ui'
 import { EscritorioAgenteCc } from '../components/EscritorioAgenteCc'
 
-/**
- * CallCenter canal 130 — escritorio nativo 3 columnas (sin OTP).
- * Auth: Firebase + roles AGENTE_CC / SUPERVISOR_CC / ROOT / ADMIN.
- * Gmail/DMS/SLA: F2.3–F2.4; CRM legacy como respaldo opcional.
- */
+/** Call Center canal 130 — pantalla agente. Detalle técnico: docs/manuales/tecnicos/07-INTEGRACIONES.md */
 export function CallCenterPage() {
   const auth = useAuth()
   const email = auth.user?.email || auth.profile?.email || ''
@@ -22,8 +18,8 @@ export function CallCenterPage() {
             Call Center
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-mtps-ink/80">
-            Escritorio nativo: llamada · captura por tipo de servicio · historial. Sin OTP —
-            acceso con cuenta institucional y rol Call Center. Gmail/DMS llegan en F2.3.
+            Atienda llamadas y correos, complete la captura según el tipo de servicio y consulte el
+            historial del ciudadano.
           </p>
         </header>
 
@@ -31,7 +27,8 @@ export function CallCenterPage() {
           <EscritorioAgenteCc agenteEmail={email} />
         ) : (
           <p className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            No se pudo resolver el correo del agente.
+            No se pudo obtener su correo. Cierre sesión e ingrese de nuevo con su cuenta
+            institucional.
           </p>
         )}
       </div>

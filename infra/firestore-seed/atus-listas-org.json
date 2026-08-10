@@ -77,6 +77,29 @@
     { "codCategoria": "CARACTERISTICA", "categoria": "CARACTERISTICA", "codLista": "ECRON", "lista": "ENFERMEDAD CRÓNICA", "orden": 6, "activo": true },
     { "codCategoria": "CARACTERISTICA", "categoria": "CARACTERISTICA", "codLista": "SINDI", "lista": "SINDICALISTA", "orden": 7, "activo": true },
     { "codCategoria": "CARACTERISTICA", "categoria": "CARACTERISTICA", "codLista": "ADOLE", "lista": "ADOLESCENTE", "orden": 8, "activo": true },
-    { "codCategoria": "CARACTERISTICA", "categoria": "CARACTERISTICA", "codLista": "LGBTQI", "lista": "LGBTQI", "orden": 9, "activo": true }
+    { "codCategoria": "CARACTERISTICA", "categoria": "CARACTERISTICA", "codLista": "LGBTQI", "lista": "LGBTQI", "orden": 9, "activo": true },
+
+    { "codCategoria": "PERSONERIA", "categoria": "PERSONERIA", "codLista": "NATURAL", "lista": "NATURAL", "orden": 1, "activo": true },
+    { "codCategoria": "PERSONERIA", "categoria": "PERSONERIA", "codLista": "JURIDICA", "lista": "JURÍDICA", "orden": 2, "activo": true },
+
+    { "codCategoria": "LUGARDENUNCIA", "categoria": "LUGAR DENUNCIADO", "codLista": "CASA_MATRIZ", "lista": "CASA MATRIZ", "orden": 1, "activo": true },
+    { "codCategoria": "LUGARDENUNCIA", "categoria": "LUGAR DENUNCIADO", "codLista": "SUCURSAL", "lista": "SUCURSAL", "orden": 2, "activo": true },
+
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "AGROPECUARIO", "lista": "AGROPECUARIO", "orden": 1, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "INDUSTRIA", "lista": "INDUSTRIA", "orden": 2, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "COMERCIO", "lista": "COMERCIO", "orden": 3, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "SERVICIOS", "lista": "SERVICIOS", "orden": 4, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "CONSTRUCCION", "lista": "CONSTRUCCION", "orden": 5, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "TRANSPORTE", "lista": "TRANSPORTE", "orden": 6, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "FINANCIERO", "lista": "FINANCIERO", "orden": 7, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "EDUCACION", "lista": "EDUCACION", "orden": 8, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "SALUD", "lista": "SALUD", "orden": 9, "activo": true },
+    { "codCategoria": "SECTORECONOMICO", "categoria": "SECTOR ECONOMICO", "codLista": "OTRO", "lista": "OTRO", "orden": 10, "activo": true },
+
+    { "codCategoria": "CLASIFICACIONEMP", "categoria": "CLASIFICACION EMPRESA", "codLista": "EMPRENDIMIENTO", "lista": "Emprendimiento", "orden": 1, "activo": true },
+    { "codCategoria": "CLASIFICACIONEMP", "categoria": "CLASIFICACION EMPRESA", "codLista": "MICRO", "lista": "Microempresa: Hasta 10 trabajadores", "descripcion": "Hasta 10 trabajadores", "orden": 2, "activo": true },
+    { "codCategoria": "CLASIFICACIONEMP", "categoria": "CLASIFICACION EMPRESA", "codLista": "PEQUENA", "lista": "Pequeña empresa: Entre 11 y 49 trabajadores", "descripcion": "Entre 11 y 49 trabajadores", "orden": 3, "activo": true },
+    { "codCategoria": "CLASIFICACIONEMP", "categoria": "CLASIFICACION EMPRESA", "codLista": "MEDIANA", "lista": "Mediana empresa: Entre 50 y 249 trabajadores", "descripcion": "Entre 50 y 249 trabajadores", "orden": 4, "activo": true },
+    { "codCategoria": "CLASIFICACIONEMP", "categoria": "CLASIFICACION EMPRESA", "codLista": "GRAN", "lista": "Gran empresa: 250 o más trabajadores", "descripcion": "250 o más trabajadores", "orden": 5, "activo": true }
   ]
 }

@@ -55,7 +55,7 @@ export function ListaGestionesCc({ agenteEmail, refreshToken = 0 }: Props) {
       {err ? <p className="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">{err}</p> : null}
       {items.length === 0 ? (
         <p className="border border-dashed border-mtps-line bg-white px-4 py-6 text-sm text-slate-500">
-          Aún no hay gestiones CallCenter registradas por este agente en Firestore.
+          Aún no hay gestiones registradas por usted hoy.
         </p>
       ) : (
         <ul className="divide-y divide-mtps-line border border-mtps-line bg-white">

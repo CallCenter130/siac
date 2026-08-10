@@ -19,7 +19,7 @@ El Web App ATUS (dominio) está en el repo hermano [`../atus/`](../../atus/).
 
 | Carpeta | Deploy | Contenido |
 |---------|--------|-----------|
-| [`siac/`](siac/) | `clasp push` → proyecto **SIAC** | Config, Drive, Firestore client, listas, citas, export turnos, menú |
+| [`siac/`](siac/) | `clasp push` → proyecto **SIAC** | Config, Drive, Firestore client, listas, geografía SV, seed CC, citas, export turnos, menú |
 | [`atus/`](atus/) | mismo `clasp push` | `SyncEspejoAtus.js` + `SyncTelIndexAtus.js` (F2.2c) |
 
 ## Push
@@ -43,6 +43,10 @@ Si aparece `invalid_grant` / `invalid_rapt`: `clasp.cmd login` y reintentar.
 | `SetupDrive.js` | Crea carpetas + Spreadsheets + semillas (F0.0) |
 | `Firestore.js` | Cliente REST Firestore DB `siac` |
 | `ListasSync.js` | `publicarListasMaestras` Sheet → FS (F0.4) |
+| `SeedListasCallCenter.js` | Seed PERSONERIA / LUGARDENUNCIA / SECTOR / CLASIFICACION |
+| `GeografiaData.js` | 14+44+262 filas SV (coords aprox.) |
+| `GeografiaSync.js` | Hoja `GEOGRAFIA` + listas + `geografia/*` |
+| `LogAgenteHist.js` | Estructura hoja `Log_Agente` (histórico llamadas agentes CC) |
 | `CitasLookup.js` | Lookup citas DTIC — doc 24 |
 | `ExportTurnosBq.js` | Turnos del día → CSV `07_EXPORT_BQ` |
 | `FinDeDia.js` | F05.12 — archiva turnos → `SIAC_HIST_TURNOS` + CSV; purga FS opcional |

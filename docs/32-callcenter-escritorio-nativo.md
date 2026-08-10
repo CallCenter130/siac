@@ -2,9 +2,9 @@
 
 **Estado:** implementado en código (local) · requiere deploy rules/indexes + Hosting  
 **Estado:** En producción Hosting (2026-08-07) — ver [doc 34](34-go-live-piloto-2026-08-07.md)  
-**Relacionado:** doc 02 · doc 06 · doc 25 · F2.1–F2.2b · F2.3a hecho · F2.3b–F2.4 pendientes  
+**Relacionado:** doc 02 · doc 06 · doc 25 · F2.1–F2.2d · F2.3a/b · F2.4 pendientes  
 **Prototipo didáctico:** carpeta `CallCenter/` (GAS) — no es el runtime de producción  
-**Fecha:** 2026-07-31
+**Fecha:** 2026-07-31 · act. 2026-08-07
 
 ---
 
@@ -21,10 +21,19 @@ Auth y roles: Firebase Auth + `users.roles` → `AGENTE_CC` | `SUPERVISOR_CC` | 
 | Columna | Contenido SIAC | Notas |
 |---------|----------------|-------|
 | Izquierda | `PanelLlamadaCc` — ANI, extensión, Call ID, timer, simular ANI | DMS real → F2.3 |
-| Centro | `FormularioCapturaCc` + `SeccionServicioCcForm` | 10 tipos CRM |
+| Centro | `FormularioCapturaCc` + `SeccionServicioCcForm` | 7 tipos operativos |
 | Derecha | `PanelHistorialCc` + `PanelAlertasCc` (stub) | SLA → F2.4 |
 
-Pestañas secundarias: **Mis gestiones** · **CRM legacy** (iframe opcional `VITE_CALLCENTER_CRM_URL`).
+Pestañas superiores: **Escritorio** · **Mis gestiones** · **CRM legacy**.  
+En Escritorio, columna izquierda: tabs **Llamada | Buzones** (espejo CRM `Index.html`).
+
+### Anónimo (dos niveles, como CRM)
+
+| Control | Dónde | Efecto |
+|---------|--------|--------|
+| Checkbox **Anónimo** | Datos generales (junto a sexo) | Oculta nombre/documento; KEY `TEL-` anónima |
+| **Denuncia anónima** | Inspección → pestaña Denunciante | No exige datos del denunciante; no actualiza captura |
+| Denuncia con datos | Misma pestaña | Nombre + DUI + teléfono obligatorios; pueden aplicarse a la captura |
 
 ---
 
@@ -64,13 +73,14 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 
 | Tipo | Panel |
 |------|--------|
-| ASESORIA, SOLICITUD DE TRAMITE | Trámites (hasta 5) |
-| SOLICITUD DE INSPECCION | Empresa + materias |
-| CONMUTADOR | Tipo de llamada |
-| CENTROS DE RECREACION | Centro + flag info (correo F2.3) |
+| ASESORIA, SOLICITUD DE TRAMITE | Trámites searchable `LIST_TRAM` (máx. 5) |
+| SOLICITUD DE INSPECCION | Tabs **Empresa \| Denunciante**: personería NATURAL/JURÍDICA → ID DUI/NIT; lugar CASA MATRIZ/SUCURSAL; distrito denuncia; denunciante + **distrito residencia** + denuncia anónima |
+| CONMUTADOR | Tipo de llamada + **extensión** si transferencia |
+| CENTROS DE RECREACION | Select centros + flag info (envío correo = F2.3c) |
 | ALCALDIA MUNICIPAL | Alcaldía / puesto / régimen |
 | BUZON DE QUEJAS | Sede / área / funcionario |
-| CALCULO PRESENCIAL, DEFENSA DEL VOTO, ENCUESTAS | Detalle genérico |
+
+**Retirados del catálogo CC:** `CALCULO PRESENCIAL`, `DEFENSA DEL VOTO`, `ENCUESTAS`. Campo UI «Servicios / resumen» eliminado (resumen = trámites).
 
 ---
 
@@ -86,11 +96,13 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 
 | Ítem | Destino |
 |------|---------|
-| Gmail buzones + reply | F2.3b |
+| Gmail bandeja embebida + postMessage → captura SIAC | **F2.3b** (iframe CRM; reply sigue en GAS) |
+| Gmail API nativa React (sin iframe) | F2.3b+ / backend |
+| Correo automático centros recreación | F2.3c |
 | DMS ANI real (extensión) | **F2.3a hecho** — doc 33 · Bridge v1.2 |
 | Colección `alertas` + SLA | F2.4 |
 | jsPDF ficha / productividad CC | F2.5 |
-| Listas maestras CC (geografía, trámites Sheets) | enriquecer paneles |
+| Listas maestras CC (inspección) | Seed `PERSONERIA` / `LUGARDENUNCIA` / `SECTORECONOMICO` / `CLASIFICACIONEMP` · panel Listas · fallback en `catalogosCc` |
 
 ---
 
@@ -105,6 +117,8 @@ Caso omnicanal: `casos/CC_*`, `canalApertura: 'CALLCENTER'`.
 | Modal multi-hit | `src/modules/callcenter/components/ModalCandidatosTelCc.tsx` |
 | Identidad TEL- | `src/modules/callcenter/lib/identidadCc.ts` |
 | Sync índice tel | `gas/atus/SyncTelIndexAtus.js` |
+| Buzones Gmail | `PanelBuzonesCc` + iframe CRM · postMessage `MTPS_CC_ATTEND_EMAIL` |
+| Trámites | `SelectTramitesCc` ← `LIST_TRAM` |
 
 Manual usuario: `docs/manuales/usuarios/08-CALLCENTER.md`  
 Manual técnico (integraciones): `docs/manuales/tecnicos/07-INTEGRACIONES.md`

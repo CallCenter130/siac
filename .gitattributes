@@ -1,0 +1,11 @@
+# Evita ida y vuelta LF/CRLF (disparaba HMR / page reload en Windows).
+* text=auto eol=lf
+*.{cmd,bat,ps1} text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary

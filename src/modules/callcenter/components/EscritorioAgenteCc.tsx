@@ -1,16 +1,31 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CiudadanoDoc } from '@/types/siac'
 import { FormularioCapturaCc } from './FormularioCapturaCc'
-import {
-  LLAMADA_INICIAL,
-  PanelLlamadaCc,
-  type EstadoLlamadaCc,
-} from './PanelLlamadaCc'
-import { PanelHistorialCc } from './PanelHistorialCc'
+import { PanelHistorialAgenteCc } from './PanelHistorialAgenteCc'
 import { PanelAlertasCc } from './PanelAlertasCc'
 import { ListaGestionesCc } from './ListaGestionesCc'
+import { PanelOmniIzqCc, type OmniTabCc } from './PanelOmniIzqCc'
+import { PanelEstadoOperativoCc } from './PanelEstadoOperativoCc'
 import { resolveCrmBridgeConfig } from '../lib/crmBridge'
 import { normalizarTelefonoCc } from '../lib/identidadCc'
+import {
+  LLAMADA_INICIAL,
+  metaFaseLlamada,
+  sonarAlertaLlamadaCc,
+  type EstadoLlamadaCc,
+} from '../lib/faseLlamadaCc'
+import {
+  cerrarLlamadaDiaCc,
+  marcarLlamadaAtendidaCc,
+  registrarInicioLlamadaCc,
+  vincularGestionALlamadaCc,
+} from '../api/llamadasDiaCc'
+import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
+import {
+  guardarSnapshotEscritorioCc,
+  leerSnapshotEscritorioCc,
+  limpiarSnapshotEscritorioCc,
+} from '../lib/persistenciaEscritorioCc'
 import { useDmsBridge } from '../hooks/useDmsBridge'
 
 type Vista = 'escritorio' | 'mis' | 'legacy'
@@ -19,27 +34,90 @@ type Props = {
   agenteEmail: string
 }
 
+function parseAttendEmail(data: unknown): PrefillCorreoCc | null {
+  if (!data || typeof data !== 'object') return null
+  const d = data as Record<string, unknown>
+  if (d.type !== 'MTPS_CC_ATTEND_EMAIL') return null
+  const payload = (d.payload || d) as Record<string, unknown>
+  return {
+    emailThreadId: String(payload.id || payload.emailThreadId || ''),
+    emailRemitente: String(payload.emailRemitente || payload.de || ''),
+    nombreRemitente: String(payload.nombreRemitente || ''),
+    asunto: String(payload.asunto || ''),
+    cuerpo: String(payload.cuerpo || payload.resumen || ''),
+    buzon: String(payload.buzon || ''),
+    buzonBadge: String(payload.buzonBadge || ''),
+    fechaRecibido: String(payload.fechaRecibido || '').slice(0, 10) || undefined,
+    horaRecibido: String(payload.horaRecibido || '').slice(0, 5) || undefined,
+  }
+}
+
+function estadoInicialEscritorio(): {
+  llamada: EstadoLlamadaCc
+  telefonoCaptura: string
+  llamadaFsId: string | null
+  atendidaUi: boolean
+  alertaKey: string
+} {
+  const snap = typeof sessionStorage !== 'undefined' ? leerSnapshotEscritorioCc() : null
+  if (!snap) {
+    return {
+      llamada: LLAMADA_INICIAL,
+      telefonoCaptura: '',
+      llamadaFsId: null,
+      atendidaUi: false,
+      alertaKey: '',
+    }
+  }
+  return {
+    llamada: snap.llamada,
+    telefonoCaptura: snap.telefonoCaptura,
+    llamadaFsId: snap.llamadaFsId,
+    atendidaUi: snap.atendidaUi,
+    alertaKey: snap.alertaKey,
+  }
+}
+
 /**
- * Escritorio agente 3 columnas — nativo SIAC, sin OTP.
- * ANI desde MTPS-Chrome-Bridge (DMS planta) vía postMessage — doc 33.
+ * Escritorio 3 columnas — espejo CRM:
+ * izq Llamada|Buzones + historial ciudadano · centro captura · der mis registros hoy | alertas.
  */
 export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const crmLegacy = resolveCrmBridgeConfig()
+  const init = useRef(estadoInicialEscritorio()).current
   const [vista, setVista] = useState<Vista>('escritorio')
-  const [llamada, setLlamada] = useState<EstadoLlamadaCc>(LLAMADA_INICIAL)
+  const [omniTab, setOmniTab] = useState<OmniTabCc>('llamada')
+  const [llamada, setLlamada] = useState<EstadoLlamadaCc>(init.llamada)
   const [keyHistorial, setKeyHistorial] = useState('')
   const [refreshHist, setRefreshHist] = useState(0)
   const [refreshLista, setRefreshLista] = useState(0)
-  const [telefonoCaptura, setTelefonoCaptura] = useState('')
+  const [telefonoCaptura, setTelefonoCaptura] = useState(init.telefonoCaptura)
+  const [prefillCorreo, setPrefillCorreo] = useState<PrefillCorreoCc | null>(null)
+  const titleBase = useRef(
+    typeof document !== 'undefined' ? document.title : 'SIAC Call Center'
+  )
+  const ultimaAlertaCallId = useRef(init.alertaKey)
+  const llamadaFsId = useRef<string | null>(init.llamadaFsId)
+  const atendidaUiRef = useRef(init.atendidaUi)
 
   const onAplicarAni = useCallback((tel: string) => {
     const n = normalizarTelefonoCc(tel) || tel.trim()
     setTelefonoCaptura(n)
+    setOmniTab('llamada')
+    setVista('escritorio')
+  }, [])
+
+  const marcarAtendiendo = useCallback(() => {
+    setLlamada((prev) => (prev.enCurso ? { ...prev, fase: 'ATENDIENDO' } : prev))
+    atendidaUiRef.current = true
+    const id = llamadaFsId.current
+    if (id) void marcarLlamadaAtendidaCc(id).catch(() => undefined)
   }, [])
 
   const { status: bridgeStatus } = useDmsBridge({
-    enabled: vista === 'escritorio',
+    enabled: vista === 'escritorio' || vista === 'mis',
     onCallStart: (call) => {
+      atendidaUiRef.current = false
       setLlamada({
         telefono: call.telefono,
         callId: call.callId,
@@ -48,6 +126,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
         iniciadoEn: Date.now(),
         origen: call.origen,
         tipoNumero: call.tipoNumero || undefined,
+        fase: 'ENTRANTE',
       })
       onAplicarAni(call.telefono)
     },
@@ -56,22 +135,188 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
         ...prev,
         enCurso: false,
         iniciadoEn: null,
+        fase: 'FINALIZADA',
       }))
     },
   })
+
+  // Persistir llamada activa (sobrevive page reload de Vite)
+  useEffect(() => {
+    const key =
+      llamada.enCurso && llamada.iniciadoEn
+        ? `${llamada.callId}|${llamada.telefono}|${llamada.iniciadoEn}`
+        : ultimaAlertaCallId.current
+    guardarSnapshotEscritorioCc({
+      llamada,
+      telefonoCaptura,
+      llamadaFsId: llamadaFsId.current,
+      atendidaUi: atendidaUiRef.current,
+      alertaKey: key,
+    })
+  }, [llamada, telefonoCaptura])
+
+  // Registrar inicio en Firestore al entrar llamada (DMS o simulación)
+  useEffect(() => {
+    if (llamada.fase !== 'ENTRANTE' || !llamada.enCurso || !llamada.iniciadoEn) return
+    if (!agenteEmail.trim() || !llamada.telefono.trim()) return
+    const key = `${llamada.callId}|${llamada.telefono}|${llamada.iniciadoEn}`
+    if (ultimaAlertaCallId.current === key && llamadaFsId.current) return
+    const yaRegistrada = ultimaAlertaCallId.current === key
+    ultimaAlertaCallId.current = key
+    if (!yaRegistrada) sonarAlertaLlamadaCc()
+    if (!yaRegistrada) atendidaUiRef.current = false
+    void registrarInicioLlamadaCc({
+      agenteEmail,
+      telefono: llamada.telefono,
+      callId: llamada.callId,
+      extension: llamada.extension,
+      origen: llamada.origen,
+      startedAtMs: llamada.iniciadoEn,
+    })
+      .then((id) => {
+        llamadaFsId.current = id
+        guardarSnapshotEscritorioCc({
+          llamada,
+          telefonoCaptura,
+          llamadaFsId: id,
+          atendidaUi: atendidaUiRef.current,
+          alertaKey: key,
+        })
+      })
+      .catch(() => undefined)
+  }, [
+    llamada.fase,
+    llamada.enCurso,
+    llamada.callId,
+    llamada.telefono,
+    llamada.iniciadoEn,
+    llamada.extension,
+    llamada.origen,
+    agenteEmail,
+  ])
+
+  // Cerrar llamada en FS al finalizar → alimenta mini dashboard
+  useEffect(() => {
+    if (llamada.fase !== 'FINALIZADA') return
+    const id = llamadaFsId.current
+    if (id) {
+      void cerrarLlamadaDiaCc({
+        llamadaId: id,
+        atendidaUi: atendidaUiRef.current,
+      })
+        .then(() => {
+          llamadaFsId.current = null
+          limpiarSnapshotEscritorioCc()
+          setRefreshLista((n) => n + 1)
+        })
+        .catch(() => undefined)
+    } else {
+      limpiarSnapshotEscritorioCc()
+    }
+    const t = window.setTimeout(() => {
+      setLlamada((prev) =>
+        prev.fase === 'FINALIZADA'
+          ? {
+              ...LLAMADA_INICIAL,
+              extension: prev.extension,
+              telefono: prev.telefono,
+              callId: prev.callId,
+              fase: 'DISPONIBLE',
+            }
+          : prev
+      )
+    }, 8000)
+    return () => window.clearTimeout(t)
+  }, [llamada.fase])
+
+  // ENTRANTE → ATENDIENDO a los 4 s (solo UI; no marca «contestada» sola)
+  useEffect(() => {
+    if (llamada.fase !== 'ENTRANTE' || !llamada.enCurso) return
+    const id = window.setTimeout(() => {
+      setLlamada((prev) =>
+        prev.fase === 'ENTRANTE' && prev.enCurso
+          ? { ...prev, fase: 'ATENDIENDO' }
+          : prev
+      )
+    }, 4000)
+    return () => window.clearTimeout(id)
+  }, [llamada.fase, llamada.enCurso, llamada.iniciadoEn])
+
+  // Título de pestaña parpadea en ENTRANTE
+  useEffect(() => {
+    const base = titleBase.current
+    if (llamada.fase !== 'ENTRANTE' || !llamada.telefono) {
+      document.title = base
+      return
+    }
+    let on = true
+    const id = window.setInterval(() => {
+      document.title = on ? `☎ LLAMADA ${llamada.telefono}` : base
+      on = !on
+    }, 700)
+    return () => {
+      window.clearInterval(id)
+      document.title = base
+    }
+  }, [llamada.fase, llamada.telefono])
 
   const onIdentificado = useCallback((c: CiudadanoDoc | null) => {
     setKeyHistorial(c?.keyAtus || '')
   }, [])
 
+  useEffect(() => {
+    function onMessage(ev: MessageEvent) {
+      const pre = parseAttendEmail(ev.data)
+      if (!pre) return
+      setPrefillCorreo(pre)
+      setOmniTab('buzones')
+      setVista('escritorio')
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  const faseMeta = metaFaseLlamada(llamada.fase)
+  const mostrarBanner =
+    vista === 'escritorio' &&
+    (llamada.fase === 'ENTRANTE' || llamada.fase === 'ATENDIENDO')
+
   return (
     <div className="flex flex-col gap-3">
+      {mostrarBanner ? (
+        <div
+          role="alert"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 px-4 py-3 ${faseMeta.className} ${
+            llamada.fase === 'ENTRANTE' ? 'animate-pulse' : ''
+          }`}
+        >
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide opacity-80">
+              {faseMeta.label}
+            </p>
+            <p className="font-mono text-xl font-bold tabular-nums">
+              {normalizarTelefonoCc(llamada.telefono) || llamada.telefono || '—'}
+            </p>
+            <p className="text-xs opacity-90">{faseMeta.hint}</p>
+          </div>
+          {llamada.fase === 'ENTRANTE' ? (
+            <button
+              type="button"
+              className="rounded-md bg-amber-950 px-4 py-2 text-sm font-semibold text-white"
+              onClick={marcarAtendiendo}
+            >
+              Estoy atendiendo
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-1 border-b border-mtps-line">
         {(
           [
             ['escritorio', 'Escritorio'],
             ['mis', 'Mis gestiones'],
-            ['legacy', 'CRM legacy'],
+            ['legacy', 'Sistema anterior'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -92,11 +337,15 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       {vista === 'escritorio' ? (
         <div className="grid min-h-[70vh] gap-3 lg:grid-cols-12">
           <div className="lg:col-span-3">
-            <PanelLlamadaCc
-              value={llamada}
-              onChange={setLlamada}
+            <PanelOmniIzqCc
+              tab={omniTab}
+              onTabChange={setOmniTab}
+              llamada={llamada}
+              onLlamadaChange={setLlamada}
               onAplicarAni={onAplicarAni}
               bridgeStatus={bridgeStatus}
+              keyHistorial={keyHistorial}
+              refreshHistorial={refreshHist}
             />
           </div>
           <div className="lg:col-span-6 min-h-[32rem]">
@@ -104,17 +353,33 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               agenteEmail={agenteEmail}
               telefonoLlamada={telefonoCaptura || llamada.telefono}
               callId={llamada.callId}
+              llamadaEnCurso={llamada.enCurso}
+              origenOmni={omniTab}
+              prefillCorreo={prefillCorreo}
+              onPrefillConsumido={() => setPrefillCorreo(null)}
               onIdentificado={onIdentificado}
-              onRegistrada={(_gid, _caso, key) => {
+              onRegistrada={(gid, _caso, key) => {
                 if (key) setKeyHistorial(key)
                 setRefreshHist((n) => n + 1)
                 setRefreshLista((n) => n + 1)
+                atendidaUiRef.current = true
+                const lid = llamadaFsId.current
+                if (lid && gid) {
+                  void vincularGestionALlamadaCc(lid, gid).catch(() => undefined)
+                }
               }}
             />
           </div>
           <div className="flex flex-col gap-3 lg:col-span-3">
-            <div className="min-h-[18rem] flex-1">
-              <PanelHistorialCc keyAtus={keyHistorial} refreshToken={refreshHist} />
+            <PanelEstadoOperativoCc
+              llamada={llamada}
+              onMarcarAtendiendo={marcarAtendiendo}
+            />
+            <div className="min-h-[14rem] flex-1">
+              <PanelHistorialAgenteCc
+                agenteEmail={agenteEmail}
+                refreshToken={refreshLista}
+              />
             </div>
             <div className="min-h-[10rem]">
               <PanelAlertasCc />
@@ -131,7 +396,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
         crmLegacy.enabled ? (
           <div className="flex min-h-[65vh] flex-col overflow-hidden border border-mtps-line bg-white">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/40 px-3 py-2 text-xs text-slate-600">
-              <span>Respaldo CRM GAS (Gmail hasta completar F2.3)</span>
+              <span>Pantalla completa del sistema anterior (si la necesita de respaldo)</span>
               <a
                 href={crmLegacy.legacyWebAppUrl}
                 target="_blank"
@@ -151,11 +416,10 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
           </div>
         ) : (
           <div className="border border-amber-200 bg-amber-50 px-5 py-6 text-sm text-amber-950">
-            <p className="font-semibold">Bridge CRM opcional no configurado</p>
+            <p className="font-semibold">Sistema anterior no disponible</p>
             <p className="mt-2 leading-relaxed">
-              El escritorio nativo + extensión DMS no lo necesitan. Para el iframe legacy definí{' '}
-              <code className="rounded bg-white/80 px-1">VITE_CALLCENTER_CRM_URL</code> y
-              redesplegá Hosting.
+              Si necesita esa pantalla de respaldo, solicite a soporte que la habilite. Mientras
+              tanto use el Escritorio de esta misma página.
             </p>
           </div>
         )

@@ -32,7 +32,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
   const [comentarioUsuario, setComentarioUsuario] = useState('')
   const [respuestaColaborador, setRespuestaColaborador] = useState('')
   const [telefonoLlamada, setTelefonoLlamada] = useState('')
-  const [estado, setEstado] = useState<string>('ABIERTA')
+  const [estado, setEstado] = useState<string>('CERRADA')
   const [prioridad, setPrioridad] = useState<string>('NORMAL')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -47,7 +47,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         setKeyAtus('')
         setNombre('')
         setErr(
-          'No hay ficha en padrón SIAC. Registre al ciudadano en Ventanilla/ATUS o use el CRM legacy.'
+          'No hay ficha del ciudadano. Regístrelo en Ventanilla o pida apoyo a supervisión.'
         )
         return
       }
@@ -87,7 +87,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
       setRespuestaColaborador('')
       setServicios('')
       setTelefonoLlamada('')
-      setEstado('ABIERTA')
+      setEstado('CERRADA')
       setPrioridad('NORMAL')
       onRegistrada?.(docG.gestionId, docG.casoId)
     } catch (e) {

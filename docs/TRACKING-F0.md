@@ -60,7 +60,9 @@
 | F2.2 | Gestiones Firestore + archivo | `gestionesCc.ts` + HIST | **Hecho** | `origen:CALLCENTER` · caso omnicanal · form/lista · HIST ampliado (2026-07-31) |
 | F2.2b | Escritorio nativo 3 columnas | `EscritorioAgenteCc` + captura por tipo | **Hecho (prod)** | Sin OTP · TEL-/anónimo · doc 32 · **Hosting 2026-08-07** · manuales 08 v1.1 |
 | F2.2c | Lookup tel ATUS + distrito | `atusTelIndex` + modal + distrito | **Hecho (código)** | Sheet TEL_/TELEFONO_USUARIO → índice FS · multi-hit · BQ dim telefonos · requiere clasp + sync índice (2026-08-07) |
-| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (prod)** · **UAT planta en hold** | Código/Hosting OK · UAT ANI real diferido: IP LAN `172.16.0.1` requiere estar en planta (hold 2026-08-07); Gmail = F2.3b |
+| F2.2d | Captura Colson (canal/trámites/conmutador) | `catalogosCc` + `SelectTramitesCc` | **Hecho (código)** | ANI→ENTRANTE · subcanal buzones · LIST_TRAM · extensión · sin tipos muertos (2026-08-07) |
+| F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (prod)** · **UAT planta en hold** | Código/Hosting OK · UAT ANI real diferido: IP LAN `172.16.0.1` requiere estar en planta (hold 2026-08-07) |
+| F2.3b | Buzones Gmail en SIAC | `PanelBuzonesCc` + postMessage | **Hecho (bridge)** | Iframe CRM + `MTPS_CC_ATTEND_EMAIL` → captura; requiere `VITE_CALLCENTER_CRM_URL`; reply sigue en GAS |
 | F2.7 | Go-live piloto CC + rules + GAS | doc 34 · commit `0cdaafb` | **Hecho** | Hosting `siac-mtps` · Firestore `siac` · clasp 12 files · cuentas CallCenter130 / callcenter@ (2026-08-07) |
 | Al crear `SIAC_CITAS_DIA` | Pegar ID en CONFIG `ID_FILE_CITAS_DIA` + `syncConfigFromSheet` | — |
 

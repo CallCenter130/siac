@@ -1,6 +1,6 @@
 /**
- * Columna 3 — alertas SLA (stub F2.4).
- * El CRM GAS usaba hoja Seguimiento; en SIAC será colección `alertas`.
+ * Columna derecha — alertas de plazos.
+ * Implementación SLA: docs/manuales/tecnicos/07-INTEGRACIONES.md (F2.4).
  */
 export function PanelAlertasCc() {
   return (
@@ -9,10 +9,10 @@ export function PanelAlertasCc() {
         <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">Alertas</p>
       </div>
       <div className="flex flex-1 flex-col justify-center gap-2 px-3 py-6 text-center text-xs text-slate-500">
-        <p className="font-medium text-slate-600">SLA nativo en F2.4</p>
+        <p className="font-medium text-slate-600">Sin alertas por ahora</p>
         <p>
-          PRESENCIAL 48 h · QUEJA / INSPECCIÓN 72 h · CORREO 24 h. Hoy la derivación presencial
-          marca prioridad URGENTE en la gestión.
+          Cuando una gestión vaya vencida o requiera seguimiento, aparecerá aquí. Las derivaciones
+          a presencial se marcan como urgentes al finalizar.
         </p>
       </div>
     </div>

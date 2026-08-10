@@ -1,0 +1,150 @@
+/**
+ * SIAC — Web API mínima (JSONP) para Hosting / Mant / Call Center.
+ * Proyecto: 16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou
+ *
+ * Deploy: Implementar → Web App → Ejecutar como Yo → Cualquier persona
+ * Luego: VITE_SIAC_GAS_URL=…/exec  y  saveConfigProperty('GAS_WEBAPP_URL', url)
+ *
+ * NumLookup: Property NUM_LOOKUP_API_KEY (nunca en VITE_* ni Firestore).
+ *   configurarNumLookupSiac('clave')
+ */
+
+function jsonpOrJson_(e, obj) {
+  const cb = e && e.parameter && e.parameter.callback;
+  const body = JSON.stringify(obj);
+  if (cb && /^[A-Za-z_$][\w$]*$/.test(String(cb))) {
+    return ContentService
+      .createTextOutput(String(cb) + '(' + body + ')')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * Punto de entrada HTTP del Web App SIAC.
+ * ?page=api&action=lookupPhone&phone=+1…
+ * ?page=api&action=ping
+ * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita
+ */
+function doGet(e) {
+  const page = e && e.parameter && e.parameter.page;
+  const action = e && e.parameter && e.parameter.action;
+
+  if (page === 'api' && action === 'ping') {
+    return jsonpOrJson_(e, {
+      success: true,
+      app: 'SIAC',
+      numLookupConfigured: !!String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim()
+    });
+  }
+
+  if (page === 'api' && action === 'lookupPhone') {
+    try {
+      const phone = (e.parameter && (e.parameter.phone || e.parameter.telefono)) || '';
+      const out = lookupPhoneSiac_(phone);
+      return jsonpOrJson_(e, out);
+    } catch (err) {
+      return jsonpOrJson_(e, {
+        success: false,
+        country: 'Internacional (Error)',
+        message: String(err && err.message ? err.message : err)
+      });
+    }
+  }
+
+  if (page === 'api' && action === 'notifyGestion') {
+    try {
+      const gestionId = (e.parameter && e.parameter.gestionId) || '';
+      const kind = (e.parameter && e.parameter.kind) || '';
+      const out = notifyGestionCc(gestionId, kind);
+      return jsonpOrJson_(e, out);
+    } catch (err) {
+      return jsonpOrJson_(e, {
+        success: false,
+        message: String(err && err.message ? err.message : err)
+      });
+    }
+  }
+
+  return jsonpOrJson_(e, {
+    success: false,
+    message: 'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion'
+  });
+}
+
+function lookupPhoneSiac_(phone) {
+  const apiKey = String(
+    PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || ''
+  ).trim();
+  if (!apiKey) {
+    return {
+      success: false,
+      valid: false,
+      country: 'Internacional (configure NUM_LOOKUP_API_KEY en GAS SIAC)'
+    };
+  }
+
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) {
+    return { success: false, valid: false, country: 'Internacional (teléfono vacío)' };
+  }
+
+  const encoded = encodeURIComponent(digits.startsWith('+') ? digits : '+' + digits);
+  const url = 'https://api.numlookupapi.com/v1/validate/' + encoded + '?apikey=' + encodeURIComponent(apiKey);
+  const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+  const code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    return { success: false, valid: false, country: 'Internacional (API ' + code + ')' };
+  }
+
+  let data;
+  try {
+    data = JSON.parse(resp.getContentText() || '{}');
+  } catch (parseErr) {
+    return { success: false, valid: false, country: 'Internacional (respuesta inválida)' };
+  }
+
+  const country = String(data.country_name || data.country || '').trim();
+  const valid = data.valid === true;
+  if (!country) {
+    return { success: true, valid: valid, country: 'Internacional (No identificado)' };
+  }
+  return {
+    success: true,
+    valid: valid,
+    country: country,
+    countryCode: data.country_code || '',
+    location: data.location || '',
+    country_name: country,
+    country_code: data.country_code || ''
+  };
+}
+
+/**
+ * Ejecutar UNA vez en el editor (con la clave NumLookup):
+ *   configurarNumLookupSiac('pega_clave')
+ */
+function configurarNumLookupSiac(apiKey) {
+  const val = String(apiKey || '').trim();
+  if (!val || val.length < 8) {
+    return { success: false, message: 'Clave vacía o demasiado corta.' };
+  }
+  PropertiesService.getScriptProperties().setProperty('NUM_LOOKUP_API_KEY', val);
+  try {
+    if (typeof saveConfigProperty === 'function') {
+      // No espejar la key en el Sheet (evita exponer secreto en Drive).
+      // Solo Properties.
+    }
+  } catch (e) { /* ignore */ }
+  return {
+    success: true,
+    message: 'NUM_LOOKUP_API_KEY guardada en Script Properties (SIAC).',
+    preview: val.slice(0, 4) + '…' + val.slice(-4)
+  };
+}
+
+/** Diagnóstico sin revelar la key. */
+function estadoNumLookupSiac() {
+  const t = String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim();
+  return { configured: !!t, length: t.length };
+}

@@ -80,6 +80,7 @@ Cuando el kiosco ya genere turnos con `ciudadanoKeyAtus`, armamos `fact_turnos_s
 | Archivo | Uso |
 |---------|-----|
 | [`schema.sql`](schema.sql) | EXTERNAL + `dim_ciudadano_atus` listos para `mtpssv` |
+| [`dim_geografia_sv.sql`](dim_geografia_sv.sql) | EXTERNAL + dim geografía (lat/lng Looker) desde hoja `GEOGRAFIA` |
 | [`atus/ExportBq.js`](../../../atus/ExportBq.js) | **Opcional** (hoja limpia / CSV). Con EXTERNAL sobre `dba_DATOS_USUARIO` **no es obligatorio** |
 | [`gas/siac/ExportTurnosBq.js`](../../gas/siac/ExportTurnosBq.js) | Fase turnos SIAC |
 

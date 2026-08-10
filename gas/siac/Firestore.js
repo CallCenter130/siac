@@ -229,3 +229,40 @@ function siacFsBatchSet(writes) {
   }
   return { success: true, count: total };
 }
+
+/**
+ * Actualiza solo los campos indicados (updateMask). No borra el resto del documento.
+ * @param {string} collection
+ * @param {string} docId
+ * @param {Object} data
+ */
+function siacFsPatchDocument(collection, docId, data) {
+  var keys = Object.keys(data || {});
+  if (!keys.length) return { success: true, count: 0 };
+  var resourceRoot =
+    'projects/' +
+    _siacFsProjectId() +
+    '/databases/' +
+    _siacFsDatabaseId() +
+    '/documents';
+  var body = {
+    writes: [
+      {
+        update: {
+          name: resourceRoot + '/' + collection + '/' + encodeURIComponent(docId),
+          fields: _siacFsToFields_(data),
+        },
+        updateMask: { fieldPaths: keys },
+      },
+    ],
+  };
+  _siacFsFetch_(
+    'https://firestore.googleapis.com/v1/projects/' +
+      _siacFsProjectId() +
+      '/databases/' +
+      _siacFsDatabaseId() +
+      '/documents:batchWrite',
+    { method: 'post', payload: body }
+  );
+  return { success: true, count: 1 };
+}

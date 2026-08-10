@@ -6,6 +6,7 @@
   "description": "Sistema Integral de Atención al Ciudadano (SIAC)",
   "scripts": {
     "dev": "vite",
+    "dev:stable": "vite --mode stable",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",

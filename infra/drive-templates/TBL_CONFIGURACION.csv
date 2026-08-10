@@ -17,7 +17,14 @@ FIREBASE_PROJECT_ID,,Project ID Firebase SIAC (mtpssv)
 FIRESTORE_DB_ID,siac,Named database Firestore
 HOSTING_URL,https://siac-mtps.web.app,URL Hosting
 GAS_DEPLOYMENT_ID,16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou,ID implementación GAS
-GAS_WEBAPP_URL,,URL /exec tras deploy
+GAS_WEBAPP_URL,,URL /exec Web App SIAC (tras deploy doGet)
 TIME_CACHE_TTL,3600,TTL caché segundos
+ALERTA_PRESENCIAL_HORAS,48,SLA horas derivación presencial (referencia Sheet; runtime Mant=Firestore)
+ALERTA_QUEJA_HORAS,72,SLA horas queja
+ALERTA_CORREO_HORAS,24,SLA horas correo
+ALERTA_INSPECCION_HORAS,72,SLA horas inspección
+CORREO_CR,centrorecreacion@mtps.gob.sv,Correo centros recreación
+CORREO_ALCALDIA,alcaldia@mtps.gob.sv,Correo alcaldía
+DMS_EXTENSION_DEFAULT,3801,Extensión DMS por defecto
 DB_LAST_UPDATE,,Sello sync (auto)
 LAST_SYNC_TS,,Fecha última sync (auto)

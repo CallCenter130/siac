@@ -61,7 +61,13 @@ function initAdmin() {
   console.error(
     [
       '',
-      'Opciones para sembrar:',
+      'Este comando (Admin SDK) es solo para TI / CI. No es el flujo operativo.',
+      '',
+      'Operación diaria (sin Google Cloud CLI):',
+      '  • SIAC → Mantenimiento → Listas → «Cargar listas Call Center»',
+      '  • o Sheet SIAC_LISTAS_MAESTRAS → GAS → Publicar listas',
+      '',
+      'Si sí necesita este seed masivo (org + ATUS + CC):',
       '',
       '  A) GitHub Actions (recomendado — no requiere JSON local):',
       '     Repo → Actions → "Seed Firestore ATUS — listas + orgUnidades" → Run workflow',

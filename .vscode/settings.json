@@ -1,4 +1,15 @@
 {
-  "typescript.tsdk": "node_modules/typescript/lib",
-  "typescript.enablePromptUseWorkspaceTsdk": true
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "editor.formatOnSave": false,
+  "editor.codeActionsOnSave": {},
+  "files.watcherExclude": {
+    "**/gas/**": true,
+    "**/docs/**": true,
+    "**/infra/**": true,
+    "**/scripts/**": true,
+    "**/.firebase/**": true,
+    "**/firebase-debug.log": true,
+    "**/dist/**": true
+  }
 }

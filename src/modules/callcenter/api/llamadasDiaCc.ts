@@ -1,0 +1,235 @@
+/**
+ * Diario de llamadas del agente (día vivo) — colección `ccLlamadasDia`.
+ * Clasificación aproximada sin CDR de planta (INICIO/FIN del bridge).
+ */
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore'
+import { getSiacFirestore } from '@/core'
+
+const COL = 'ccLlamadasDia'
+
+export type EstadoLlamadaDiaCc = 'CONTESTADA' | 'NO_CONTESTADA' | 'PERDIDA'
+
+export type LlamadaDiaCc = {
+  id: string
+  fecha: string
+  agenteEmail: string
+  telefono: string
+  callId: string
+  extension: string
+  startedAt: string
+  endedAt?: string
+  duracionSeg?: number
+  estadoLlamada: EstadoLlamadaDiaCc
+  origen: string
+  atendidaUi?: boolean
+  gestionId?: string
+}
+
+export type ResumenLlamadasDiaCc = {
+  contestadas: number
+  noContestadas: number
+  perdidas: number
+  total: number
+}
+
+function db() {
+  return getSiacFirestore()
+}
+
+export function fechaSvHoy(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/El_Salvador',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
+}
+
+function emailKey(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 48)
+}
+
+/** Id estable por día + agente + callId (o timestamp). */
+export function idLlamadaDiaCc(opts: {
+  fecha: string
+  agenteEmail: string
+  callId?: string
+  startedAtMs: number
+}): string {
+  const call = String(opts.callId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 40)
+  const suffix = call || `t${opts.startedAtMs}`
+  return `${opts.fecha}_${emailKey(opts.agenteEmail)}_${suffix}`
+}
+
+/**
+ * Contestó: ≥10 s o el agente marcó «Atendiendo».
+ * No contestó: hubo ANI pero colgó rápido sin atender.
+ * Perdida: muy corta (&lt;3 s) sin atender (abandono / no alcanzó).
+ */
+export function clasificarLlamadaCc(opts: {
+  duracionSeg: number
+  atendidaUi: boolean
+}): EstadoLlamadaDiaCc {
+  if (opts.atendidaUi || opts.duracionSeg >= 10) return 'CONTESTADA'
+  if (opts.duracionSeg < 3) return 'PERDIDA'
+  return 'NO_CONTESTADA'
+}
+
+export async function registrarInicioLlamadaCc(input: {
+  agenteEmail: string
+  telefono: string
+  callId?: string
+  extension?: string
+  origen?: string
+  startedAtMs?: number
+}): Promise<string> {
+  const email = input.agenteEmail.trim().toLowerCase()
+  if (!email) throw new Error('Falta agente')
+  const fecha = fechaSvHoy()
+  const startedAtMs = input.startedAtMs || Date.now()
+  const id = idLlamadaDiaCc({
+    fecha,
+    agenteEmail: email,
+    callId: input.callId,
+    startedAtMs,
+  })
+  const ref = doc(db(), COL, id)
+  await setDoc(
+    ref,
+    {
+      fecha,
+      agenteEmail: email,
+      telefono: String(input.telefono || '').trim(),
+      callId: String(input.callId || '').trim(),
+      extension: String(input.extension || '').trim(),
+      startedAt: new Date(startedAtMs).toISOString(),
+      endedAt: null,
+      duracionSeg: null,
+      estadoLlamada: 'NO_CONTESTADA',
+      origen: String(input.origen || 'DESCONOCIDO'),
+      atendidaUi: false,
+      gestionId: null,
+      actualizadoEn: new Date().toISOString(),
+    },
+    { merge: true }
+  )
+  return id
+}
+
+export async function marcarLlamadaAtendidaCc(llamadaId: string): Promise<void> {
+  if (!llamadaId) return
+  await updateDoc(doc(db(), COL, llamadaId), {
+    atendidaUi: true,
+    actualizadoEn: new Date().toISOString(),
+  })
+}
+
+export async function cerrarLlamadaDiaCc(opts: {
+  llamadaId: string
+  atendidaUi?: boolean
+  gestionId?: string
+}): Promise<EstadoLlamadaDiaCc | null> {
+  if (!opts.llamadaId) return null
+  const ref = doc(db(), COL, opts.llamadaId)
+  const snap = await getDoc(ref)
+  if (!snap.exists()) return null
+  const data = snap.data() as Record<string, unknown>
+  const started = Date.parse(String(data.startedAt || ''))
+  const endedMs = Date.now()
+  const duracionSeg =
+    Number.isFinite(started) && started > 0
+      ? Math.max(0, Math.round((endedMs - started) / 1000))
+      : 0
+  const atendidaUi = opts.atendidaUi === true || data.atendidaUi === true
+  const estado = clasificarLlamadaCc({ duracionSeg, atendidaUi })
+  await updateDoc(ref, {
+    endedAt: new Date(endedMs).toISOString(),
+    duracionSeg,
+    estadoLlamada: estado,
+    atendidaUi,
+    ...(opts.gestionId ? { gestionId: opts.gestionId } : {}),
+    actualizadoEn: new Date().toISOString(),
+  })
+  return estado
+}
+
+export async function vincularGestionALlamadaCc(
+  llamadaId: string,
+  gestionId: string
+): Promise<void> {
+  if (!llamadaId || !gestionId) return
+  await updateDoc(doc(db(), COL, llamadaId), {
+    gestionId,
+    atendidaUi: true,
+    estadoLlamada: 'CONTESTADA',
+    actualizadoEn: new Date().toISOString(),
+  })
+}
+
+export async function fetchLlamadasDiaAgente(
+  agenteEmail: string,
+  fecha = fechaSvHoy(),
+  max = 80
+): Promise<LlamadaDiaCc[]> {
+  const email = agenteEmail.trim().toLowerCase()
+  if (!email) return []
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '==', fecha),
+    where('agenteEmail', '==', email),
+    orderBy('startedAt', 'desc'),
+    limit(max)
+  )
+  const snap = await getDocs(q)
+  return snap.docs.map((d) => {
+    const x = d.data() as Record<string, unknown>
+    return {
+      id: d.id,
+      fecha: String(x.fecha || fecha),
+      agenteEmail: String(x.agenteEmail || ''),
+      telefono: String(x.telefono || ''),
+      callId: String(x.callId || ''),
+      extension: String(x.extension || ''),
+      startedAt: String(x.startedAt || ''),
+      endedAt: x.endedAt ? String(x.endedAt) : undefined,
+      duracionSeg: typeof x.duracionSeg === 'number' ? x.duracionSeg : undefined,
+      estadoLlamada: (String(x.estadoLlamada || 'NO_CONTESTADA') as EstadoLlamadaDiaCc),
+      origen: String(x.origen || ''),
+      atendidaUi: x.atendidaUi === true,
+      gestionId: x.gestionId ? String(x.gestionId) : undefined,
+    }
+  })
+}
+
+export function resumirLlamadasDia(items: LlamadaDiaCc[]): ResumenLlamadasDiaCc {
+  let contestadas = 0
+  let noContestadas = 0
+  let perdidas = 0
+  for (const it of items) {
+    // Solo cerradas cuentan en el resumen; abiertas en curso se omiten
+    if (!it.endedAt) continue
+    if (it.estadoLlamada === 'CONTESTADA') contestadas++
+    else if (it.estadoLlamada === 'PERDIDA') perdidas++
+    else noContestadas++
+  }
+  return {
+    contestadas,
+    noContestadas,
+    perdidas,
+    total: contestadas + noContestadas + perdidas,
+  }
+}

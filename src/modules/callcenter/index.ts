@@ -1,5 +1,6 @@
 /** CallCenter canal 130 — F2 */
 export { CallCenterPage } from './pages/CallCenterPage'
+export { SeguimientoCitaPage } from './pages/SeguimientoCitaPage'
 export { EscritorioAgenteCc } from './components/EscritorioAgenteCc'
 export { resolveCrmBridgeConfig } from './lib/crmBridge'
 export {
@@ -12,6 +13,7 @@ export type {
   GestionCcInput,
   DatosEmpresaCc,
   DatosExtraCc,
+  DatosDenuncianteCc,
   SeccionServicioCc,
 } from './api/gestionesCc'
 export { resolverCiudadanoCc } from './api/ciudadanosCc'

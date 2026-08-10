@@ -1,13 +1,39 @@
-/** Catálogos CRM 130 (espejo del prototipo CallCenter) — F2.2+ escritorio nativo */
+/** Catálogos CRM 130 — F2.2d escritorio nativo (captura + buzones) */
 
-export const CC_CANALES = [
+export const CC_CANALES_LLAMADA = [
   'LLAMADA ENTRANTE',
   'LLAMADA SALIENTE',
-  'MEDIOS DIGITALES',
   'CORREO DE VOZ',
-  'PRESENCIAL',
+] as const
+
+/** Tab Buzones: correos (buzones Gmail) o redes sociales. */
+export const CC_CANALES_BUZONES = ['CORREOS', 'REDES SOCIALES'] as const
+
+export const CC_CANALES = [
+  ...CC_CANALES_LLAMADA,
+  ...CC_CANALES_BUZONES,
   'EMAIL',
-  'REDES SOCIALES',
+  'PRESENCIAL',
+] as const
+
+/**
+ * Subcanal cuando canal = REDES SOCIALES.
+ * OTRAS → campo libre `subcanalOtro`.
+ */
+export const CC_SUBCANALES_DIGITALES = [
+  'INSTAGRAM',
+  'FACEBOOK',
+  'MESSENGER',
+  'WEB SITE',
+  'TIK TOK',
+  'X',
+  'OTRAS',
+] as const
+
+/** Subcanal cuando canal = CORREOS (buzones Gmail CRM). */
+export const CC_BUZONES_MEDIOS = [
+  'ASESORIALABORAL@MTPS.GOB.SV',
+  'BUZON.SUGERENCIAS@MTPS.GOB.SV',
 ] as const
 
 export const CC_TIPOS_SERVICIO = [
@@ -17,17 +43,13 @@ export const CC_TIPOS_SERVICIO = [
   'BUZON DE QUEJAS',
   'SOLICITUD DE TRAMITE',
   'CENTROS DE RECREACION',
-  'CALCULO PRESENCIAL',
-  'DEFENSA DEL VOTO',
-  'ENCUESTAS',
   'ALCALDIA MUNICIPAL',
 ] as const
 
-export const CC_ESTADOS = ['ABIERTA', 'EN_PROCESO', 'DERIVADA_PRESENCIAL', 'CERRADA'] as const
+export const CC_ESTADOS = ['CERRADA', 'ABIERTA', 'EN_PROCESO', 'DERIVADA_PRESENCIAL'] as const
 
 export const CC_PRIORIDADES = ['NORMAL', 'URGENTE'] as const
 
-/** Opciones conmutador (CRM hoja CONMUTADOR — valores frecuentes). */
 export const CC_OPCIONES_CONMUTADOR = [
   'TRANSFERENCIA INTERNA',
   'INFORMACION GENERAL',
@@ -36,10 +58,167 @@ export const CC_OPCIONES_CONMUTADOR = [
   'OTRO',
 ] as const
 
+/** Centros de recreación (fallback CRM; enriquecer vía listasMaestras). */
+export const CC_CENTROS_RECREACION = [
+  'CENTRO DE RECREACION LOS PLANES DE RENDEROS',
+  'CENTRO DE RECREACION COSTA DEL SOL',
+  'CENTRO DE RECREACION EL BOQUERON',
+  'OTRO / CONSULTAR',
+] as const
+
+/** Inspección — personería (fallback; fuente: listasMaestras PERSONERIA). */
+export const CC_PERSONERIA = [
+  { value: 'NATURAL', label: 'NATURAL' },
+  { value: 'JURÍDICA', label: 'JURÍDICA' },
+] as const
+
+/** Lugar denunciado (fallback; fuente: LUGARDENUNCIA). */
+export const CC_LUGAR_DENUNCIADO = [
+  { value: 'CASA MATRIZ', label: 'CASA MATRIZ' },
+  { value: 'SUCURSAL', label: 'SUCURSAL' },
+] as const
+
+/** Sectores económicos (fallback; fuente: SECTORECONOMICO). */
+export const CC_SECTORES_ECONOMICOS = [
+  'AGROPECUARIO',
+  'INDUSTRIA',
+  'COMERCIO',
+  'SERVICIOS',
+  'CONSTRUCCION',
+  'TRANSPORTE',
+  'FINANCIERO',
+  'EDUCACION',
+  'SALUD',
+  'OTRO',
+] as const
+
+/** Clasificación empresa (fallback; fuente: CLASIFICACIONEMP). */
+export const CC_CLASIFICACION_EMP = [
+  { value: 'Emprendimiento', label: 'Emprendimiento' },
+  {
+    value: 'Microempresa: Hasta 10 trabajadores',
+    label: 'Microempresa: Hasta 10 trabajadores',
+  },
+  {
+    value: 'Pequeña empresa: Entre 11 y 49 trabajadores',
+    label: 'Pequeña empresa: Entre 11 y 49 trabajadores',
+  },
+  {
+    value: 'Mediana empresa: Entre 50 y 249 trabajadores',
+    label: 'Mediana empresa: Entre 50 y 249 trabajadores',
+  },
+  {
+    value: 'Gran empresa: 250 o más trabajadores',
+    label: 'Gran empresa: 250 o más trabajadores',
+  },
+] as const
+
+/** Códigos de categoría en Mantenimiento → Listas (alineados a CRM BaseLista). */
+export const CC_CAT_PERSONERIA = 'PERSONERIA'
+export const CC_CAT_LUGAR_DENUNCIA = 'LUGARDENUNCIA'
+export const CC_CAT_SECTOR = 'SECTORECONOMICO'
+export const CC_CAT_CLASIFICACION = 'CLASIFICACIONEMP'
+/** Geografía SV (reforma 2023) — Sheet GEOGRAFIA / menú seedGeografiaSv. */
+export const CC_CAT_DEPARTAMENTO = 'DEPARTAMENTO'
+export const CC_CAT_MUNICIPIO = 'MUNICIPIO'
+export const CC_CAT_DISTRITO = 'DISTRITO'
+/** Países ISO — codLista = country_code NumLookup; lista = nombre ES. */
+export const CC_CAT_PAIS = 'LIST_PAIS'
+
+export function esPersoneriaNatural(personeria: string): boolean {
+  return personeria.trim().toUpperCase().includes('NATURAL')
+}
+
+export function labelIdPatrono(personeria: string): string {
+  return esPersoneriaNatural(personeria) ? 'ID patrono (DUI) *' : 'ID patrono (NIT) *'
+}
+
+export function labelNombrePatrono(personeria: string): string {
+  return esPersoneriaNatural(personeria)
+    ? 'Nombre del propietario *'
+    : 'Nombre del patrono / razón social *'
+}
+
 /**
- * Tipos que requieren panel de sección (CRM `PANEL_TIPO_SERVICIO`).
- * El resto solo marca detalle genérico.
+ * Distritos / municipios SV (operativo CC).
+ * Fuente operativa completa: hoja Geografia del CRM → publicar a listasMaestras.
  */
+export const CC_DISTRITOS = [
+  'AHUACHAPAN / AH',
+  'APANECA / AH',
+  'ATIQUIZAYA / AH',
+  'CONCEPCION DE ATACO / AH',
+  'SAN FRANCISCO MENENDEZ / AH',
+  'TACUBA / AH',
+  'SENSUNTEPEQUE / CA',
+  'ILOBASCO / CA',
+  'CHALATENANGO / CH',
+  'NUEVA CONCEPCION / CH',
+  'LA PALMA / CH',
+  'COJUTEPEQUE / CU',
+  'SUCHITOTO / CU',
+  'SANTA CRUZ MICHAPA / CU',
+  'SANTA ANA / SA',
+  'CHALCHUAPA / SA',
+  'METAPAN / SA',
+  'TEXISTEPEQUE / SA',
+  'EL CONGO / SA',
+  'SONSONATE / SO',
+  'ACAJUTLA / SO',
+  'IZALCO / SO',
+  'NAHUIZALCO / SO',
+  'ARMENIA / SO',
+  'SAN SALVADOR / SS',
+  'SOYAPANGO / SS',
+  'MEJICANOS / SS',
+  'DELGADO / SS',
+  'ILOPANGO / SS',
+  'TONACATEPEQUE / SS',
+  'APOPA / SS',
+  'NEJAPA / SS',
+  'AYUTUXTEPEQUE / SS',
+  'CUSCATANCINGO / SS',
+  'SAN MARCOS / SS',
+  'SANTO TOMAS / SS',
+  'SANTIAGO TEXACUANGOS / SS',
+  'PAZ / SS',
+  'CIUDAD DELGADO / SS',
+  'ANTIGUO CUSCATLAN / LL',
+  'SANTA TECLA / LL',
+  'COLON / LL',
+  'QUEZALTEPEQUE / LL',
+  'OPICO / LL',
+  'ZARAGOZA / LL',
+  'LA LIBERTAD / LL',
+  'HUIZUCAR / LL',
+  'NUEVO CUSCATLAN / LL',
+  'ZACATECOLUCA / PZ',
+  'SANTIAGO NONUALCO / PZ',
+  'SAN JUAN NONUALCO / PZ',
+  'OLOCUILTA / PZ',
+  'SAN PEDRO MASAHUAT / PZ',
+  'SAN VICENTE / SV',
+  'TECOLUCA / SV',
+  'APASTEPEQUE / SV',
+  'USULUTAN / US',
+  'BERLIN / US',
+  'SANTIAGO DE MARIA / US',
+  'JUCUAPA / US',
+  'PUERTO EL TRIUNFO / US',
+  'SAN MIGUEL / SM',
+  'CHINAMECA / SM',
+  'CIUDAD BARRIOS / SM',
+  'MONCAGUA / SM',
+  'EL TRANSITO / SM',
+  'MORAZAN / MO',
+  'SAN FRANCISCO GOTERA / MO',
+  'OSICALA / MO',
+  'LA UNION / LU',
+  'SANTA ROSA DE LIMA / LU',
+  'CONCHAGUA / LU',
+  'INTERNACIONAL o N/A',
+] as const
+
 export type CcPanelSeccion =
   | 'asesoria'
   | 'inspeccion'
@@ -60,22 +239,41 @@ export function panelParaTipoServicio(tipo: string): CcPanelSeccion {
   return 'sinPanel'
 }
 
+export function esCanalLlamada(canal: string): boolean {
+  const c = canal.trim().toUpperCase()
+  return (
+    c === 'LLAMADA ENTRANTE' ||
+    c === 'LLAMADA SALIENTE' ||
+    c === 'CORREO DE VOZ'
+  )
+}
+
+export function esCanalDigital(canal: string): boolean {
+  const c = canal.trim().toUpperCase()
+  return (
+    c === 'CORREOS' ||
+    c === 'REDES SOCIALES' ||
+    c === 'EMAIL' ||
+    c === 'MEDIOS DIGITALES'
+  )
+}
+
+export function esCanalCorreos(canal: string): boolean {
+  const c = canal.trim().toUpperCase()
+  return c === 'CORREOS' || c === 'EMAIL' || c === 'MEDIOS DIGITALES'
+}
+
+export function esCanalRedes(canal: string): boolean {
+  return canal.trim().toUpperCase() === 'REDES SOCIALES'
+}
+
+/** Requiere subcanal (buzón Gmail o red social). */
+export function requiereSubcanalMedios(canal: string): boolean {
+  return esCanalCorreos(canal) || esCanalRedes(canal)
+}
+
 export type CcCanal = (typeof CC_CANALES)[number]
 export type CcTipoServicio = (typeof CC_TIPOS_SERVICIO)[number]
 export type CcEstado = (typeof CC_ESTADOS)[number]
 export type CcPrioridad = (typeof CC_PRIORIDADES)[number]
-
-/** Distritos de donde llama (CRM `getDistritosDefault_`) — F2.2c. */
-export const CC_DISTRITOS = [
-  'SAN SALVADOR / SS',
-  'SANTA ANA / SA',
-  'SAN MIGUEL / SM',
-  'SOYAPANGO / SS',
-  'SANTA TECLA / LL',
-  'MEJICANOS / SS',
-  'ILOPANGO / SS',
-  'USULUTAN / US',
-  'INTERNACIONAL o N/A',
-] as const
-
 export type CcDistrito = (typeof CC_DISTRITOS)[number]

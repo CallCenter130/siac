@@ -45,9 +45,38 @@ export function tramiteDeServicio(
 
 /** Filas LIST_TRAM activas (para selects de bitácora). */
 export function tramitesAtus(listas: ListaMaestraDoc[]): ListaMaestraDoc[] {
+  return listasPorCategoria(listas, 'LIST_TRAM')
+}
+
+/** Filas activas de una categoría (Mantenimiento → Listas / seed). */
+export function listasPorCategoria(
+  listas: ListaMaestraDoc[],
+  codCategoria: string
+): ListaMaestraDoc[] {
+  const cat = codCategoria.trim().toUpperCase()
   return listas
-    .filter((r) => r.codCategoria === 'LIST_TRAM' && r.activo !== false)
+    .filter((r) => r.codCategoria === cat && r.activo !== false)
     .sort((a, b) => a.orden - b.orden || a.lista.localeCompare(b.lista, 'es'))
+}
+
+export type OpcionLista = { value: string; label: string }
+
+/**
+ * Opciones para select: prioriza Firestore; si la categoría está vacía, usa fallback local.
+ * `value` = texto `lista` (legible en gestiones).
+ */
+export function opcionesListaConFallback(
+  listas: ListaMaestraDoc[],
+  codCategoria: string,
+  fallback: readonly OpcionLista[] | readonly string[]
+): OpcionLista[] {
+  const fromDb = listasPorCategoria(listas, codCategoria)
+  if (fromDb.length) {
+    return fromDb.map((r) => ({ value: r.lista, label: r.lista }))
+  }
+  return fallback.map((item) =>
+    typeof item === 'string' ? { value: item, label: item } : { value: item.value, label: item.label }
+  )
 }
 
 /**

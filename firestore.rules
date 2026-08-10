@@ -167,6 +167,17 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
+    // Geografía SV (depto / municipio / distrito + lat/lng Looker). GAS SA bypass.
+    match /geografia/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /geografiaMeta/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
     // Meta de publicación del catálogo servicios (F1.2 · GAS publicarServicios).
     match /catalogMeta/{docId} {
       allow read: if true;
@@ -240,10 +251,42 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Espejo público de cita CC (sin PII): lectura anónima get-only.
+    match /citaSeguimiento/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if canOperarCC() || canOperar();
+      allow delete: if false;
+    }
+
+    // Diario de llamadas del agente (día vivo CC) — mini dashboard Mis registros.
+    match /ccLlamadasDia/{llamadaId} {
+      allow read: if isStaff();
+      allow create: if
+        canOperarCC()
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'telefono', 'startedAt', 'estadoLlamada'
+        ])
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.agenteEmail.lower() == email().lower();
+      allow update: if
+        canOperarCC()
+        && resource.data.agenteEmail is string
+        && resource.data.agenteEmail.lower() == email().lower()
+        && request.resource.data.agenteEmail == resource.data.agenteEmail;
+      allow delete: if isMtps() && isRoot();
+    }
+
     // ── Operación (F0.11) ───────────────────────────────────────
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {
       allow read: if true;
+      allow write: if isMtps() && isRoot();
+    }
+
+    // Config operativa Call Center / SLAs (sin secretos). Staff lee; ROOT escribe.
+    match /configOperativo/{docId} {
+      allow read: if isStaff();
       allow write: if isMtps() && isRoot();
     }
 

@@ -2,8 +2,13 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
 
+/**
+ * `npm run dev:stable` → mode=stable: sin file-watch / sin HMR.
+ * Uso en Call Center: evita que escrituras externas (Cursor/agente) tumben llamadas.
+ */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const stable = mode === 'stable'
   const upstream = String(env.ATUS_UPSTREAM_URL || '').trim()
 
   let atusProxy: Record<string, object> | undefined
@@ -36,6 +41,34 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: atusProxy,
+      // Modo operación CC: el navegador no se recarga solo.
+      hmr: stable ? false : undefined,
+      watch: stable
+        ? {
+            // Ignorar todo el árbol → cero reinicios por FS.
+            ignored: ['**/*'],
+          }
+        : {
+            ignored: [
+              '**/dist/**',
+              '**/.git/**',
+              '**/node_modules/**',
+              '**/.firebase/**',
+              '**/firebase-debug.log',
+              '**/coverage/**',
+              '**/*.md',
+              '**/docs/**',
+              '**/gas/**',
+              '**/infra/**',
+              '**/scripts/**',
+              '**/firestore.rules',
+              '**/firestore.indexes.json',
+              '**/.env.example',
+              '**/.gitattributes',
+              '**/src/vite-env.d.ts',
+              '**/.vscode/**',
+            ],
+          },
     },
   }
 })

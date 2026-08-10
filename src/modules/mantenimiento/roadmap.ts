@@ -292,11 +292,18 @@ export const ROADMAP: RoadmapFase[] = [
           'atusTelIndex desde Sheet · modal multi-hit · distrito obligatorio · BQ telefono_1/2 · manual 08 v1.3 (2026-08-07)',
       },
       {
+        id: 'F2.2d',
+        tarea: 'Captura Colson: canal/subcanal, trámites, conmutador',
+        estado: 'hecho',
+        detalle:
+          'Tipos muertos fuera · ANI→ENTRANTE · buzón subcanal · LIST_TRAM searchable · extensión transferencia · centros select (2026-08-07)',
+      },
+      {
         id: 'F2.3',
         tarea: 'Bridges Gmail/DMS',
         estado: 'en-progreso',
         detalle:
-          'F2.3a código en prod (2026-08-07). UAT planta DMS en hold (LAN local). F2.3b Gmail pendiente.',
+          'F2.3a DMS prod. F2.3b: tab Buzones iframe + postMessage MTPS_CC_ATTEND_EMAIL → captura SIAC (2026-08-07). Reply/list siguen en GAS. UAT planta DMS en hold.',
       },
       { id: 'F2.4', tarea: 'SLA', estado: 'pendiente' },
       { id: 'F2.5', tarea: 'jsPDF productividad agente / ficha gestión', estado: 'pendiente' },
@@ -305,7 +312,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Manual CallCenter',
         estado: 'hecho',
         detalle:
-          'usuarios/08 v1.3 · tecnicos/07 v1.2 · F2.2c lookup tel (2026-08-07)',
+          'usuarios/08 v1.4 · tecnicos/07 v1.3 · F2.2d + buzones (2026-08-07)',
       },
       {
         id: 'F2.7',

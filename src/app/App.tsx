@@ -4,7 +4,7 @@ import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
 import { HomePage } from '@/app/pages/HomePage'
 import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
-import { CallCenterPage } from '@/modules/callcenter'
+import { CallCenterPage, SeguimientoCitaPage } from '@/modules/callcenter'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { SupervisionPage } from '@/modules/supervision'
@@ -26,6 +26,8 @@ export default function App() {
 
         {/* Fila virtual del ciudadano en su móvil: sin login, solo lee proyecciones sin PII. */}
         <Route path="consulta" element={<ConsultaTurnoPage />} />
+        {/* Cita presencial Call Center: espejo público sin PII. */}
+        <Route path="seguimiento" element={<SeguimientoCitaPage />} />
 
         {/* Personal: nada visible hasta autenticar @mtps.gob.sv */}
         <Route element={<StaffAuthGate />}>

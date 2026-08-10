@@ -245,6 +245,12 @@ function _siacSeedConfigSheet(ss, ids) {
     ['ID_FILE_HIST_TURNOS', ids.ID_FILE_HIST_TURNOS, 'ID histórico turnos'],
     ['ID_FILE_HIST_GESTIONES', ids.ID_FILE_HIST_GESTIONES, 'ID histórico gestiones'],
     ['ID_FILE_HIST_CASOS', ids.ID_FILE_HIST_CASOS || '', 'ID histórico casos'],
+    [
+      'ID_FILE_HIST_LOG_AGENTE',
+      ids.ID_FILE_HIST_LOG_AGENTE || '1Yn7jRMP8rn1FyPiIwT9HIZ_bLuxpeCaMNHIvmjklQUM',
+      'Histórico llamadas agentes CC (hoja Log_Agente)',
+    ],
+    ['TBL_LOG_AGENTE_HOJA', 'Log_Agente', 'Nombre hoja histórico agentes CC'],
     ['ID_FOLDER_EVIDENCIAS', ids.ID_FOLDER_EVIDENCIAS, 'Subcarpeta 05_EVIDENCIAS'],
     ['ID_FOLDER_IDENTIDAD', ids.ID_FOLDER_IDENTIDAD, 'Subcarpeta 06_IDENTIDAD'],
     ['ID_FOLDER_CONFIG', ids.ID_FOLDER_CONFIG || '', '01_CONFIG'],
