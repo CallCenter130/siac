@@ -174,12 +174,12 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
   if (!respuestaColaborador) throw new Error('Falta respuesta del colaborador')
   if (!agenteEmail) throw new Error('Falta agente')
 
-  let estado = String(input.estado || 'CERRADA').toUpperCase()
+  const estado = String(input.estado || 'CERRADA').toUpperCase()
   let prioridad = String(input.prioridad || 'NORMAL').toUpperCase()
   if (estado === 'DERIVADA_PRESENCIAL') prioridad = 'URGENTE'
 
   const ahora = new Date().toISOString()
-  let casoId = input.casoId?.trim() || nuevoCasoId('CC')
+  const casoId = input.casoId?.trim() || nuevoCasoId('CC')
 
   const cierreMotivo =
     input.cierreMotivo ||

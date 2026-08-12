@@ -60,7 +60,7 @@ export async function resolverOficinaDesdeTramite(
     }
   }
   let correo = ''
-  let unidadId = String(dir.unidadId || '').trim()
+  const unidadId = String(dir.unidadId || '').trim()
   if (unidadId) {
     try {
       const snap = await getDoc(doc(db(), 'orgUnidades', unidadId))
