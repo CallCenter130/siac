@@ -3,12 +3,13 @@ import { useAuth } from '@/core'
 import { LoginPage } from '@/app/pages/LoginPage'
 import { StaffNotRegisteredPage } from '@/app/pages/StaffNotRegisteredPage'
 import { AppLayout } from '@/app/layout/AppLayout'
+import { StaffFichaGate } from '@/app/layout/StaffFichaGate'
 
 /**
  * Shell del personal:
  * 1) Sin Auth Google/@mtps → Login
  * 2) Auth OK pero sin ficha users/{uid} activa con roles de módulo → alerta, sin AppLayout
- * 3) Registrado → AppLayout + rutas
+ * 3) Registrado → ficha personal (si aplica) → AppLayout + rutas
  *
  * TV/Kiosco viven FUERA de esta ruta (no usan este gate).
  */
@@ -52,8 +53,10 @@ export function StaffAuthGate() {
   }
 
   return (
-    <AppLayout>
-      <Outlet />
-    </AppLayout>
+    <StaffFichaGate>
+      <AppLayout>
+        <Outlet />
+      </AppLayout>
+    </StaffFichaGate>
   )
 }

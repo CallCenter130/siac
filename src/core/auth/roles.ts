@@ -10,6 +10,7 @@ export const SIAC_ROLES = [
   'ADMIN_COMUNICACION',
   'AGENTE_CC',
   'SUPERVISOR_CC',
+  'NORMATIVA',
   'COLABORADOR',
   'ETICA',
 ] as const
@@ -23,6 +24,7 @@ export type SiacModuleId =
   | 'SUPERVISION'
   | 'CALLCENTER'
   | 'NORMATIVA'
+  | 'ALERTAS'
   | 'STT_PUBLIC'
 
 /** Nombre a presentar en UI (código Firestore se mantiene estable). */
@@ -36,6 +38,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
   ADMIN_COMUNICACION: 'COMUNICACIONES',
   AGENTE_CC: 'AGENTE CC',
   SUPERVISOR_CC: 'SUPERVISOR CC',
+  NORMATIVA: 'NORMATIVA',
   COLABORADOR: 'CONTACTO',
   ETICA: 'ETICA',
 }
@@ -43,6 +46,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
 /**
  * Roles del cuadro con módulo futuro (contacto / ética).
  * AGENTE_CC / SUPERVISOR_CC abren CALLCENTER desde F2.1.
+ * NORMATIVA abre solo Calculadora Laboral (módulo NORMATIVA).
  */
 export const SIAC_ROLES_RESERVED = new Set<string>(['COLABORADOR', 'ETICA'])
 
@@ -64,7 +68,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
   CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC'],
-  // Asesoría laboral (130 / ventanilla / supervisión)
+  // Solo Calculadora Laboral (/normativa, /calculadora). Rol dedicado: NORMATIVA.
   NORMATIVA: [
     'ROOT',
     'ADMIN',
@@ -73,7 +77,10 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
     'VENTANILLA',
     'AGENTE_CC',
     'SUPERVISOR_CC',
+    'NORMATIVA',
   ],
+  // Acceso real también por nivelPuesto (canGestionarAlertas) en AuthProvider.
+  ALERTAS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'SUPERVISOR_CC'],
   STT_PUBLIC: [],
 }
 

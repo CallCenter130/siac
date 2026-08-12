@@ -18,7 +18,9 @@ import {
   upsertUser,
   upsertUserInvite,
 } from '../api/usersDevices'
+import { notificarAccesoSiac } from '../api/notificarAccesoSiac'
 import { EstadoLabel } from './EstadoLabel'
+import { FichaUsuarioModal } from './FichaUsuarioModal'
 
 type UsuariosPanelProps = {
   sedes: Sede[]
@@ -62,8 +64,13 @@ export function UsuariosPanel({
   const [unidadIds, setUnidadIds] = useState<string[]>([])
   const [colaIds, setColaIds] = useState<string[]>([])
   const [direccionesOrg, setDireccionesOrg] = useState<OrgUnidad[]>([])
+  const [orgAll, setOrgAll] = useState<OrgUnidad[]>([])
   const [colasCatalogo, setColasCatalogo] = useState<Cola[]>([])
   const [target, setTarget] = useState<EditTarget | null>(null)
+  const [loteOpen, setLoteOpen] = useState(false)
+  const [loteEmails, setLoteEmails] = useState('')
+  const [loteRoles, setLoteRoles] = useState<string[]>(['NORMATIVA'])
+  const [fichaView, setFichaView] = useState<SiacDirectoryUser | null>(null)
 
   const muestraAlcance = rolesRequierenSede(roles)
 
@@ -72,19 +79,34 @@ export function UsuariosPanel({
     void fetchOrgUnidades()
       .then((org) => {
         if (cancel) return
+        const active = org.filter((u) => u.activo !== false)
+        setOrgAll(active)
         setDireccionesOrg(
-          org
-            .filter((u) => u.activo !== false && u.tipo === 'DIRECCION')
+          active
+            .filter((u) => u.tipo === 'DIRECCION')
             .sort((a, b) => a.nombre.localeCompare(b.nombre))
         )
       })
       .catch(() => {
-        if (!cancel) setDireccionesOrg([])
+        if (!cancel) {
+          setOrgAll([])
+          setDireccionesOrg([])
+        }
       })
     return () => {
       cancel = true
     }
   }, [])
+
+  const unidadNombre = useMemo(() => {
+    const map = new Map(orgAll.map((u) => [u.unidadId, u.nombre]))
+    return (id: string) => map.get(id) || id
+  }, [orgAll])
+
+  const sedeNombreById = useMemo(() => {
+    const map = new Map(sedes.map((s) => [s.sedeId, s.nombre]))
+    return (id: string) => map.get(id) || id
+  }, [sedes])
 
   useEffect(() => {
     if (!sedeIds.length) {
@@ -338,13 +360,63 @@ export function UsuariosPanel({
           },
           currentEmail
         )
+        const mail = await notificarAccesoSiac([normalized])
+        const mailNote = mail.success
+          ? ' Correo de acceso enviado.'
+          : ` Correo no enviado (${mail.message || 'revisar GAS / VITE_SIAC_GAS_URL'}).`
         setMsg(
-          target.mode === 'create'
+          (target.mode === 'create'
             ? 'Invitación guardada. El UID se vinculará al primer inicio de sesión con Google.'
-            : 'Invitación actualizada'
+            : 'Invitación actualizada') + mailNote
         )
       }
       resetForm()
+    })
+  }
+
+  async function saveLote() {
+    await run(async () => {
+      if (!loteRoles.length) throw new Error('Seleccioná al menos un rol para el lote.')
+      const lines = loteEmails
+        .split(/[\n,;]+/)
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+      const emails = [...new Set(lines)]
+      if (!emails.length) throw new Error('Ingresá al menos un correo @mtps.gob.sv')
+      const bad = emails.filter((e) => !e.endsWith('@mtps.gob.sv'))
+      if (bad.length) throw new Error(`Correos inválidos: ${bad.slice(0, 3).join(', ')}`)
+      if (rolesRequierenSede(loteRoles)) {
+        throw new Error(
+          'El lote con roles de sede (AGENTE SIAC / SUPERVISOR / SEDE ADMIN) debe hacerse uno a uno para asignar sedes.'
+        )
+      }
+      let ok = 0
+      for (const em of emails) {
+        const existsLinked = users.some(
+          (u) => u.kind === 'linked' && u.email.toLowerCase() === em
+        )
+        if (existsLinked) continue
+        await upsertUserInvite(
+          {
+            email: em,
+            roles: loteRoles,
+            sedeIds: [],
+            unidadIds: [],
+            colaIds: [],
+            activo: true,
+          },
+          currentEmail
+        )
+        ok++
+      }
+      if (!ok) throw new Error('Ninguna invitación nueva (¿ya estaban vinculados?)')
+      const mail = await notificarAccesoSiac(emails)
+      const mailNote = mail.success
+        ? ` Correos de acceso: ${mail.sent ?? emails.length}.`
+        : ` Correo no enviado (${mail.message || 'revisar GAS'}).`
+      setMsg(`Lote: ${ok} invitación(es) guardada(s).${mailNote}`)
+      setLoteEmails('')
+      setLoteOpen(false)
     })
   }
 
@@ -411,7 +483,7 @@ export function UsuariosPanel({
     )
   }
 
-  const showActions = canWrite || canDelete
+  const showActions = true
   const formOpen = Boolean(target)
 
   return (
@@ -442,6 +514,28 @@ export function UsuariosPanel({
             >
               Actualizar
             </button>
+            {canWrite ? (
+              <>
+                <button
+                  type="button"
+                  onClick={startCreate}
+                  className="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-mtps-navy hover:bg-white/90"
+                >
+                  Nuevo acceso
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoteOpen(true)
+                    setMsg(null)
+                    resetForm()
+                  }}
+                  className="rounded-lg border border-white/40 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                >
+                  Alta por lote
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
       </header>
@@ -453,6 +547,72 @@ export function UsuariosPanel({
         >
           {msg}
         </p>
+      ) : null}
+
+      {canWrite && loteOpen ? (
+        <section className="space-y-4 rounded-2xl border border-mtps-line bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display text-lg font-bold text-mtps-navy">Alta por lote</h3>
+              <p className="mt-1 text-sm text-slate-600">
+                Un correo por línea (mínimo). Al guardar se crea la invitación y se envía aviso con el
+                link https://siac-mtps.web.app/
+              </p>
+            </div>
+            <button
+              type="button"
+              className="text-xs font-medium text-slate-500 underline"
+              onClick={() => setLoteOpen(false)}
+            >
+              Cerrar
+            </button>
+          </div>
+          <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
+            Correos @mtps.gob.sv
+            <textarea
+              className="mt-1 w-full border border-mtps-line px-3 py-2 font-mono text-sm"
+              rows={8}
+              value={loteEmails}
+              onChange={(e) => setLoteEmails(e.target.value)}
+              placeholder={'agente1@mtps.gob.sv\nagente2@mtps.gob.sv'}
+            />
+          </label>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">Roles del lote</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {roleOptions.map((r) => (
+                <label
+                  key={r}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs ${
+                    loteRoles.includes(r)
+                      ? 'border-mtps-navy bg-mtps-navy text-white'
+                      : 'border-mtps-line bg-white text-mtps-ink'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={loteRoles.includes(r)}
+                    onChange={() =>
+                      setLoteRoles((prev) =>
+                        prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r]
+                      )
+                    }
+                  />
+                  {roleLabel(r)}
+                </label>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void saveLote()}
+            className="rounded bg-mtps-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {busy ? 'Guardando…' : 'Guardar lote y notificar'}
+          </button>
+        </section>
       ) : null}
 
       {canWrite && formOpen && target ? (
@@ -770,13 +930,21 @@ export function UsuariosPanel({
                 >
                   <td className="px-5 py-3">
                     <p className="font-medium text-mtps-ink">{u.email}</p>
+                    {u.kind === 'linked' && (u.nombres || u.apellidos) ? (
+                      <p className="mt-0.5 text-xs text-mtps-navy">
+                        {[u.nombres, u.apellidos].filter(Boolean).join(' ')}
+                        {u.nivelPuesto ? ` · ${u.nivelPuesto}` : ''}
+                      </p>
+                    ) : null}
                     {u.kind === 'pending' ? (
                       <p className="mt-1 inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-amber-200/80">
                         Pendiente de primer login
                       </p>
                     ) : (
-                      <p className="mt-1 font-mono text-[10px] text-slate-400" title={u.uid}>
-                        UID · {u.uid.slice(0, 12)}…
+                      <p className="mt-1 text-[10px] text-slate-500">
+                        {u.fichaCompletadaAt
+                          ? `Ficha · ${new Date(u.fichaCompletadaAt).toLocaleDateString('es-SV')}`
+                          : 'Ficha pendiente'}
                       </p>
                     )}
                   </td>
@@ -814,6 +982,15 @@ export function UsuariosPanel({
                   </td>
                   {showActions ? (
                     <td className="space-x-2 whitespace-nowrap px-5 py-3">
+                      {u.kind === 'linked' ? (
+                        <button
+                          type="button"
+                          className="text-xs font-semibold text-mtps-navy hover:underline"
+                          onClick={() => setFichaView(u)}
+                        >
+                          Ver ficha
+                        </button>
+                      ) : null}
                       {canWrite ? (
                         <>
                           <button
@@ -868,6 +1045,15 @@ export function UsuariosPanel({
         <button type="button" className="siac-fab" title="Nuevo usuario" onClick={startCreate}>
           + Usuario
         </button>
+      ) : null}
+
+      {fichaView && fichaView.kind === 'linked' ? (
+        <FichaUsuarioModal
+          profile={fichaView}
+          sedeNombre={sedeNombreById}
+          unidadNombre={unidadNombre}
+          onClose={() => setFichaView(null)}
+        />
       ) : null}
     </div>
   )

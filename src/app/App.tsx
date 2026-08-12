@@ -7,6 +7,7 @@ import { AtusPage } from '@/modules/atus'
 import { CallCenterPage, SeguimientoCitaPage } from '@/modules/callcenter'
 import { MantenimientoPage } from '@/modules/mantenimiento'
 import { CalculadoraPage, NormativaPage } from '@/modules/normativa'
+import { AlertasGestionPage } from '@/modules/alertas/pages/AlertasGestionPage'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { SupervisionPage } from '@/modules/supervision'
 import { ConfirmProvider } from '@/modules/shared-ui'
@@ -41,6 +42,14 @@ export default function App() {
             element={
               <RequireAuth module="MANTENIMIENTO">
                 <MantenimientoPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="alertas"
+            element={
+              <RequireAuth module="ALERTAS">
+                <AlertasGestionPage />
               </RequireAuth>
             }
           />

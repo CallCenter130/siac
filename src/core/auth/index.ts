@@ -22,6 +22,20 @@ export {
   type SiacRole,
 } from './roles'
 export {
+  fichaPersonalPendiente,
+  requiresFichaPersonal,
+  canBypassFichaPersonal,
+  mustBlockOnFichaPersonal,
+  showFichaPersonalHeaderAlert,
+  canGestionarAlertas,
+  validateFichaPersonal,
+  NIVELES_PUESTO,
+  NIVELES_PUBLICAN_ALERTAS,
+  type FichaPersonalInput,
+  type NivelPuesto,
+} from './fichaPersonal'
+export { completeFichaPersonal } from './completeFichaPersonal'
+export {
   colasOperacionDesdeDirecciones,
   etiquetaAlcanceAgente,
   filtrarColasDireccionPorAlcance,

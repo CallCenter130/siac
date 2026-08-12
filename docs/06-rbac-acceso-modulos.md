@@ -2,7 +2,7 @@
 
 **Objetivo:** cada usuario accede solo a los módulos y sedes que le corresponden.
 **Estado:** implementado en React + Firestore rules (ya no en Apps Script).
-**Última actualización:** 2026-07-29
+**Última actualización:** 2026-08-12
 
 > **Este documento es el contrato que implementan `src/core/auth/roles.ts` y `firestore.rules`.**
 > Antes de modificar reglas o permisos hay que actualizar acá y luego alinear el código,
@@ -25,6 +25,7 @@ Códigos en Firestore (`users/{uid}.roles`) y etiqueta que ve el usuario:
 | `ADMIN_COMUNICACION` | COMUNICACIONES | Identidad institucional / medios |
 | `AGENTE_CC` | AGENTE CC | CallCenter canal 130 (F2.1+) |
 | `SUPERVISOR_CC` | SUPERVISOR CC | Supervisión CallCenter (F2.1+) |
+| `NORMATIVA` | NORMATIVA | Solo Calculadora Laboral (`/normativa`, `/calculadora`) |
 | `COLABORADOR` | CONTACTO | Reservado (alta asistida, fase futura) |
 | `ETICA` | ETICA | Reservado (canal ético, fase futura) |
 
@@ -53,15 +54,15 @@ Riesgos, Reportes, Documental) quedan fuera de esta matriz hasta que existan.
 
 ## 3. Matriz módulo × rol (acceso a pantalla)
 
-| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC |
-|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|
-| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — |
-| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
-| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
-| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
-| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ |
-| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ |
-| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC | NORMATIVA |
+|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|:---------:|
+| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — | — |
+| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
+| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
+| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — |
+| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ | — |
+| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
+| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 `R` = solo lectura. Escritura de catálogo la controla `isWriteAdmin` (`ROOT`, `ADMIN`, `ADMIN_SEDE`).
 Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
@@ -71,7 +72,7 @@ Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
 ## 4. Matriz colección × operación (Firestore rules)
 
 Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
-(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC`).
+(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC` / `NORMATIVA`).
 `operador` = `canOperar()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
 `operadorCC` = `canOperarCC()` (admin + `AGENTE_CC` / `SUPERVISOR_CC`) — gestiones con `origen: CALLCENTER`.
 
@@ -157,3 +158,5 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 | 2026-07-29 | Reescrito a la implementación real: roles y módulos vigentes, matriz colección × operación, módulo `SUPERVISION`, criterios verificables |
 | 2026-07-31 | F2.1: módulo `CALLCENTER`, roles CC activos en staff; bridge CRM vía `VITE_CALLCENTER_CRM_URL` |
 | 2026-08-12 | Módulo `NORMATIVA` (`/normativa`): calculadora laboral; acceso CC + ventanilla + supervisión + admin |
+| 2026-08-12 | Rol dedicado `NORMATIVA`: solo Calculadora Laboral (sin Call Center / Ventanilla / etc.) |
+| 2026-08-12 | Alta lote + correo acceso SIAC; ficha personal primer ingreso (omitida si solo rol NORMATIVA) |

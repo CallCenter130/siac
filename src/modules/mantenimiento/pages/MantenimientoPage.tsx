@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAuth } from '@/core'
+import { canGestionarAlertas, useAuth } from '@/core'
 import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { CopyPanel } from '../components/CopyPanel'
@@ -11,6 +11,7 @@ import { RoadmapPanel } from '../components/RoadmapPanel'
 import { SedesPanel } from '../components/SedesPanel'
 import { TicketPanel } from '../components/TicketPanel'
 import { UsuariosPanel } from '../components/UsuariosPanel'
+import { AlertasPanel } from '../components/AlertasPanel'
 import { useListasMaestras, useListasMeta, useSedes } from '../hooks/useCatalog'
 import { useIdentityAdmin, useIdentityVersions, useTicketTemplateAdmin, useUiCopyAdmin } from '../hooks/useCms'
 import { useAuditLog } from '../hooks/useOps'
@@ -26,6 +27,7 @@ type TabId =
   | 'identidad'
   | 'auditoria'
   | 'config'
+  | 'alertas'
   | 'roadmap'
 type IdentidadSubTabId = 'marca' | 'textos' | 'medios'
 
@@ -37,6 +39,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'ticket', label: 'Ticket' },
   { id: 'identidad', label: 'Identidad' },
   { id: 'usuarios', label: 'Usuarios' },
+  { id: 'alertas', label: 'Alertas' },
   { id: 'auditoria', label: 'Auditoría' },
   { id: 'config', label: 'CONFIG' },
   { id: 'roadmap', label: 'Roadmap' },
@@ -247,6 +250,18 @@ npm run seed:root`}
             error={auditLog.error}
             onReload={auditLog.reload}
           />
+        ) : null}
+        {tab === 'alertas' ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Publicación manual con alcance por sede, dirección y jefatura. Historial de
+              visto/atendido en Firestore. La campana la ven todos los staff.
+            </p>
+            <AlertasPanel
+              canWrite={canGestionarAlertas(auth.profile)}
+              currentEmail={currentEmail}
+            />
+          </div>
         ) : null}
         {tab === 'config' ? (
           <ConfigPanel

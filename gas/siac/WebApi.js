@@ -25,6 +25,7 @@ function jsonpOrJson_(e, obj) {
  * ?page=api&action=lookupPhone&phone=+1…
  * ?page=api&action=ping
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita
+ * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
  */
 function doGet(e) {
   const page = e && e.parameter && e.parameter.page;
@@ -66,9 +67,23 @@ function doGet(e) {
     }
   }
 
+  if (page === 'api' && action === 'notifyAcceso') {
+    try {
+      const one = (e.parameter && e.parameter.email) || '';
+      const many = (e.parameter && e.parameter.emails) || '';
+      const out = notifyAccesoSiac(many || one);
+      return jsonpOrJson_(e, out);
+    } catch (err) {
+      return jsonpOrJson_(e, {
+        success: false,
+        message: String(err && err.message ? err.message : err)
+      });
+    }
+  }
+
   return jsonpOrJson_(e, {
     success: false,
-    message: 'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion'
+    message: 'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso'
   });
 }
 

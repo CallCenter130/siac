@@ -64,6 +64,7 @@ service cloud.firestore {
           || hasRole('ADMIN_COMUNICACION')
           || hasRole('AGENTE_CC')
           || hasRole('SUPERVISOR_CC')
+          || hasRole('NORMATIVA')
         );
     }
 
@@ -107,6 +108,15 @@ service cloud.firestore {
     match /orgUnidades/{unidadId} {
       allow read: if true;
       allow write: if isMtps() && isAdmin();
+      // Alta de JEFATURA desde ficha personal (bajo DIRECCION o DEPARTAMENTO).
+      allow create: if isStaff()
+        && request.resource.data.tipo == 'JEFATURA'
+        && request.resource.data.parentId is string
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 120
+        && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId))
+        && get(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO'];
     }
 
     match /servicios/{servicioId} {
@@ -300,6 +310,23 @@ service cloud.firestore {
     }
 
     // ── Usuarios / dispositivos ────────────────────────────────
+    // Self: ficha personal o campos no privilegiados. Completar ficha puede fijar sedeIds/unidadIds una vez.
+    function selfUserUpdateOk() {
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      return completingFichaPersonal(diff)
+        || !diff.hasAny(['roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'email', 'uid']);
+    }
+
+    function completingFichaPersonal(diff) {
+      return request.auth.uid == request.resource.data.uid
+        && (!('fichaCompletadaAt' in resource.data)
+            || resource.data.fichaCompletadaAt == null
+            || resource.data.fichaCompletadaAt == '')
+        && request.resource.data.fichaCompletadaAt is string
+        && request.resource.data.fichaCompletadaAt.size() >= 10
+        && !diff.hasAny(['roles', 'colaIds', 'activo', 'email', 'uid']);
+    }
+
     match /users/{uid} {
       allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR'));
       // ROOT alta directa, o el propio usuario reclamando invitación (roles/sedes = invite).
@@ -318,8 +345,7 @@ service cloud.firestore {
       );
       allow update: if isMtps() && (
         isRoot()
-        || (request.auth.uid == uid
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['roles', 'sedeIds', 'unidadIds', 'colaIds']))
+        || (request.auth.uid == uid && selfUserUpdateOk())
       );
       allow delete: if isMtps() && isRoot();
     }
@@ -339,6 +365,40 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys()
             .hasAny(['email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo']);
       allow delete: if isMtps() && isRoot();
+    }
+
+    // Alertas SIAC (manuales). Staff lee; Director→Supervisor / admin escriben.
+    function canWriteAlertas() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (
+          isAdmin()
+          || hasRole('SUPERVISOR')
+          || hasRole('SUPERVISOR_CC')
+          || (
+            userDoc().nivelPuesto is string
+            && userDoc().nivelPuesto in ['Director', 'Sub Director', 'Jefe', 'Supervisor']
+          )
+        );
+    }
+
+    match /alertasSiac/{alertaId} {
+      allow read: if isStaff();
+      allow create, update, delete: if canWriteAlertas();
+    }
+
+    // Historial visto/atendido (no volátil). Staff lee y registra el propio evento.
+    match /alertaEventos/{eventoId} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == email().lower()
+        && request.resource.data.alertaKey is string
+        && request.resource.data.tipo in ['visto', 'atendido']
+        && request.resource.data.at is string;
+      allow update, delete: if false;
     }
 
     match /devices/{deviceId} {

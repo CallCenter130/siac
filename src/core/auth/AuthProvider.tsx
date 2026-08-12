@@ -37,6 +37,7 @@ import {
   isWriteAdmin,
   type SiacModuleId,
 } from './roles'
+import { canGestionarAlertas } from './fichaPersonal'
 
 export { loadUserProfile } from './userProfile'
 
@@ -257,7 +258,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       reloadProfile,
       hasRole: (...r) => hasAnyRole(roles, r),
-      canAccess: (moduleId) => canAccessModule(roles, moduleId),
+      canAccess: (moduleId) => {
+        if (moduleId === 'ALERTAS') return canGestionarAlertas(profile)
+        return canAccessModule(roles, moduleId)
+      },
     }),
     [
       user,

@@ -47,6 +47,10 @@ export async function fetchUsers(): Promise<SiacUserProfile[]> {
   const snap = await getDocs(collection(db(), 'users'))
   return snap.docs.map((d) => {
     const data = d.data()
+    const str = (v: unknown) => {
+      const s = String(v ?? '').trim()
+      return s || undefined
+    }
     return {
       uid: String(data.uid || d.id),
       email: String(data.email || ''),
@@ -55,6 +59,17 @@ export async function fetchUsers(): Promise<SiacUserProfile[]> {
       unidadIds: Array.isArray(data.unidadIds) ? data.unidadIds.map(String) : [],
       colaIds: Array.isArray(data.colaIds) ? data.colaIds.map(String) : [],
       activo: data.activo !== false,
+      nombres: str(data.nombres),
+      apellidos: str(data.apellidos),
+      nr: str(data.nr),
+      dui: str(data.dui),
+      sedeFichaId: str(data.sedeFichaId),
+      direccionId: str(data.direccionId),
+      jefaturaId: str(data.jefaturaId),
+      nivelPuesto: str(data.nivelPuesto),
+      extensionAsignada: str(data.extensionAsignada),
+      celularAsignado: str(data.celularAsignado),
+      fichaCompletadaAt: str(data.fichaCompletadaAt),
     } satisfies SiacUserProfile
   })
 }

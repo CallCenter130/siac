@@ -13,6 +13,7 @@ export {
   ROLES_ALCANCE_SEDE,
   assignableRoles,
   canAccessModule,
+  canGestionarAlertas,
   canManageUserProfile,
   canWriteAtusEspejo,
   colasOperacionDesdeDirecciones,

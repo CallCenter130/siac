@@ -2,9 +2,9 @@
 
 **Tipo:** Usuario  
 **Módulo:** Normativa  
-**Audiencia:** AGENTE_CC, SUPERVISOR_CC, VENTANILLA, SUPERVISOR, ADMIN_SEDE, ROOT, ADMIN  
+**Audiencia:** rol `NORMATIVA` (solo calculadora); también AGENTE_CC, SUPERVISOR_CC, VENTANILLA, SUPERVISOR, ADMIN_SEDE, ROOT, ADMIN  
 **Última actualización:** 2026-08-12  
-**Versión:** 1.1  
+**Versión:** 1.2  
 
 ---
 
@@ -16,7 +16,16 @@ Apoyar la asesoría laboral con estimaciones de descuentos (AFP, ISSS, ISR), dis
 
 ## 2. Quién puede usarla
 
-Personal de Call Center (130), ventanilla, supervisión y administradores. Ver matriz en `docs/06-rbac-acceso-modulos.md` (módulo `NORMATIVA`).
+| Rol | Acceso |
+|-----|--------|
+| **NORMATIVA** | Solo Normativa / Calculadora Laboral (sin Call Center, Ventanilla, etc.) |
+| AGENTE_CC / SUPERVISOR_CC | Call Center + Normativa |
+| VENTANILLA / SUPERVISOR / ADMIN_SEDE | Operación sede + Normativa |
+| ROOT / ADMIN | Todo |
+
+Ver matriz en `docs/06-rbac-acceso-modulos.md` (módulo `NORMATIVA` y rol `NORMATIVA`).
+
+**Alta:** Mantenimiento → Usuarios → asignar rol **NORMATIVA** (solo ese rol si no debe ver otros módulos).
 
 ## 3. Cómo ingresar
 

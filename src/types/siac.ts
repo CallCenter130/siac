@@ -115,6 +115,30 @@ export interface SiacUserProfile {
   activo?: boolean
   estadoAtencion?: EstadoAtencionPersonal
   codPausa?: CodPausa
+  /** Ficha de primer ingreso (no aplica si solo rol NORMATIVA). */
+  nombres?: string
+  apellidos?: string
+  nr?: string
+  dui?: string
+  /** Sede de ficha HR (también se refleja en sedeIds al completar). */
+  sedeFichaId?: string
+  /** Dirección org (tipo DIRECCION). */
+  direccionId?: string
+  /** Jefatura org (tipo JEFATURA) bajo la dirección. */
+  jefaturaId?: string
+  /**
+   * Nivel orgánico del puesto (reemplaza puesto libre).
+   * Director | Sub Director | Jefe | Supervisor | Colaborador
+   */
+  nivelPuesto?: string
+  /** @deprecated preferir jefaturaId / nivelPuesto */
+  oficina?: string
+  /** @deprecated preferir nivelPuesto */
+  puestoFuncional?: string
+  extensionAsignada?: string
+  celularAsignado?: string
+  /** ISO — si falta y el usuario no es solo NORMATIVA, se pide el modal. */
+  fichaCompletadaAt?: string
 }
 
 /**
