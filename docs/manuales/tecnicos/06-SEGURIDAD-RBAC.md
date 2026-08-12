@@ -1,4 +1,4 @@
-﻿# Manual Técnico — Seguridad y RBAC
+# Manual Técnico — Seguridad y RBAC
 
 **Tipo:** Técnico
 **Audiencia:** TI / desarrollo
@@ -96,3 +96,4 @@ auditoría no interrumpe la operación del usuario.
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-29 | 1.0 | Contenido real: capas, helpers, superficies públicas, verificación y pendientes | Equipo |
+| 2026-08-12 | 1.1 | Módulo UI `NORMATIVA` (calculadora laboral; sin colección Firestore) | Equipo |

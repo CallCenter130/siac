@@ -222,7 +222,12 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
         </section>
       ) : null}
 
-      <SiacOperativoPanel canRoot={canRoot} currentEmail={currentEmail} currentUid={currentUid} />
+      <SiacOperativoPanel
+        canRoot={canRoot}
+        canWrite={canWrite}
+        currentEmail={currentEmail}
+        currentUid={currentUid}
+      />
 
       <section className="space-y-2">
         <p>

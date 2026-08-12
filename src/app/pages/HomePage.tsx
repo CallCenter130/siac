@@ -26,6 +26,12 @@ const ACCESOS = [
     title: 'Call Center',
     desc: 'Canal 130 — CRM (bridge) y gestiones remotas.',
   },
+  {
+    to: '/normativa',
+    module: 'NORMATIVA' as const,
+    title: 'Normativa',
+    desc: 'Calculadora Laboral — descuentos, prestaciones y Quincena 25.',
+  },
 ]
 
 export function HomePage() {

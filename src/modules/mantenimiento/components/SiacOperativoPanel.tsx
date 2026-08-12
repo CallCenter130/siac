@@ -8,6 +8,8 @@ import {
 
 type Props = {
   canRoot: boolean
+  /** ADMIN / ROOT con escritura en mantenimiento. */
+  canWrite?: boolean
   currentEmail?: string
   currentUid?: string
 }
@@ -17,7 +19,13 @@ const CONFIG_SHEET =
 const GAS_SIAC_EDIT =
   'https://script.google.com/home/projects/16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou/edit'
 
-export function SiacOperativoPanel({ canRoot, currentEmail, currentUid }: Props) {
+export function SiacOperativoPanel({
+  canRoot,
+  canWrite = false,
+  currentEmail,
+  currentUid,
+}: Props) {
+  const canSave = Boolean((canRoot || canWrite) && currentEmail)
   const [cfg, setCfg] = useState<SiacOperativoConfig>({ ...SIAC_OPERATIVO_DEFAULTS })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -40,7 +48,10 @@ export function SiacOperativoPanel({ canRoot, currentEmail, currentUid }: Props)
   }
 
   async function save() {
-    if (!canRoot || !currentEmail) return
+    if (!canSave || !currentEmail) {
+      setMsg('No tiene permiso para guardar (se requiere ROOT o ADMIN).')
+      return
+    }
     setBusy(true)
     setMsg(null)
     try {
@@ -56,15 +67,38 @@ export function SiacOperativoPanel({ canRoot, currentEmail, currentUid }: Props)
 
   const siacGasUrl = String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
 
+  const saveBar = (
+    <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-white/95 py-2">
+      {canSave ? (
+        <button
+          type="button"
+          className="rounded bg-mtps-navy px-4 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50"
+          disabled={busy}
+          onClick={() => void save()}
+        >
+          {busy ? 'Guardando…' : 'Guardar config operativa SIAC'}
+        </button>
+      ) : (
+        <p className="text-xs text-amber-800">
+          Solo ROOT o ADMIN pueden guardar. Los campos están en solo lectura.
+        </p>
+      )}
+      {msg ? <span className="text-xs text-slate-700">{msg}</span> : null}
+    </div>
+  )
+
   return (
     <section className="space-y-4 rounded border border-slate-200 bg-white p-4">
-      <div>
-        <h2 className="siac-section-title">Config operativa SIAC</h2>
-        <p className="text-xs text-slate-500">
-          Parámetros no secretos del Call Center / alertas. Viven en Firestore DB{' '}
-          <code>siac</code> → <code>configOperativo/current</code>. La API key NumLookup{' '}
-          <strong>no</strong> se guarda aquí: solo en el GAS SIAC.
-        </p>
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 space-y-2 border-b border-slate-200 bg-white px-4 pb-2 pt-4">
+        <div>
+          <h2 className="siac-section-title">Config operativa SIAC</h2>
+          <p className="text-xs text-slate-500">
+            Parámetros no secretos del Call Center / alertas. Viven en Firestore DB{' '}
+            <code>siac</code> → <code>configOperativo/current</code>. La API key NumLookup{' '}
+            <strong>no</strong> se guarda aquí: solo en el GAS SIAC.
+          </p>
+        </div>
+        {saveBar}
       </div>
 
       <div className="rounded border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-700">
@@ -100,7 +134,7 @@ export function SiacOperativoPanel({ canRoot, currentEmail, currentUid }: Props)
         <label className="mt-2 flex items-center gap-2">
           <input
             type="checkbox"
-            disabled={!canRoot || busy}
+            disabled={!canSave || busy}
             checked={cfg.numLookupEnGasConfirmado}
             onChange={(e) => setField('numLookupEnGasConfirmado', e.target.checked)}
           />
@@ -121,41 +155,159 @@ export function SiacOperativoPanel({ canRoot, currentEmail, currentUid }: Props)
             ['allowedDomain', 'Dominio permitido'],
             ['logoUrl', 'URL logo'],
             ['dmsExtensionDefault', 'Extensión DMS por defecto'],
+            ['dmsAgenteUrl', 'URL planta telefónica (agente.php)'],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className="block space-y-1 text-xs">
             <span className="font-medium text-slate-700">{label}</span>
             <input
               className="w-full rounded border border-slate-300 px-2 py-1.5"
-              disabled={!canRoot || busy}
+              disabled={!canSave || busy}
               value={String(cfg[key] ?? '')}
               onChange={(e) => setField(key, e.target.value)}
+              placeholder={
+                key === 'dmsAgenteUrl'
+                  ? 'http://172.16.0.1/CallCenterV2/agente.php'
+                  : undefined
+              }
             />
+            {key === 'dmsAgenteUrl' ? (
+              <span className="block text-[10px] text-slate-500">
+                Link del botón «Abrir planta telefónica» en el escritorio CC. Si DTIC cambia IP o
+                path, actualícelo aquí (LAN).
+              </span>
+            ) : null}
           </label>
         ))}
       </div>
 
-      {canRoot ? (
-        <button
-          type="button"
-          className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
-          disabled={busy}
-          onClick={() => void save()}
-        >
-          Guardar config operativa SIAC
-        </button>
-      ) : (
-        <p className="text-xs text-amber-800">Solo ROOT puede guardar.</p>
-      )}
+      {saveBar}
+
+      <div className="space-y-3 rounded border border-slate-200 bg-slate-50/80 px-3 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-mtps-navy">Estado al cerrar captura</h3>
+          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+            No va en Listas. Aquí se editan etiqueta, orden, visibilidad y el valor por defecto del
+            escritorio CC. Los códigos de sistema (CERRADA, ABIERTA, etc.) no se renombran en
+            Firestore: solo la etiqueta que ve el agente.
+          </p>
+        </div>
+
+        <label className="block max-w-sm space-y-1 text-xs">
+          <span className="font-medium text-slate-700">Valor por defecto</span>
+          <select
+            className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+            disabled={!canSave || busy}
+            value={cfg.estadoCierreDefault}
+            onChange={(e) =>
+              setField('estadoCierreDefault', e.target.value as typeof cfg.estadoCierreDefault)
+            }
+          >
+            {cfg.estadosCierreCaptura
+              .filter((e) => e.activo)
+              .map((e) => (
+                <option key={e.codigo} value={e.codigo}>
+                  {e.label} ({e.codigo})
+                </option>
+              ))}
+          </select>
+        </label>
+
+        <ul className="space-y-2">
+          {cfg.estadosCierreCaptura.map((est, idx) => (
+            <li
+              key={est.codigo}
+              className="grid gap-2 rounded border border-slate-200 bg-white px-2.5 py-2 sm:grid-cols-12"
+            >
+              <div className="sm:col-span-2">
+                <p className="text-[10px] font-semibold uppercase text-slate-500">Código</p>
+                <p className="font-mono text-xs font-semibold text-slate-800">{est.codigo}</p>
+              </div>
+              <label className="sm:col-span-3 text-xs">
+                <span className="text-[10px] font-semibold uppercase text-slate-500">Orden</span>
+                <input
+                  type="number"
+                  className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
+                  disabled={!canSave || busy}
+                  value={est.orden}
+                  onChange={(e) => {
+                    const orden = Number(e.target.value) || 0
+                    setCfg((c) => ({
+                      ...c,
+                      estadosCierreCaptura: c.estadosCierreCaptura.map((x, i) =>
+                        i === idx ? { ...x, orden } : x
+                      ),
+                    }))
+                  }}
+                />
+              </label>
+              <label className="sm:col-span-4 text-xs">
+                <span className="text-[10px] font-semibold uppercase text-slate-500">
+                  Etiqueta agente
+                </span>
+                <input
+                  className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
+                  disabled={!canSave || busy}
+                  value={est.label}
+                  onChange={(e) => {
+                    const label = e.target.value
+                    setCfg((c) => ({
+                      ...c,
+                      estadosCierreCaptura: c.estadosCierreCaptura.map((x, i) =>
+                        i === idx ? { ...x, label } : x
+                      ),
+                    }))
+                  }}
+                />
+              </label>
+              <label className="flex items-end gap-2 pb-1 text-xs sm:col-span-3">
+                <input
+                  type="checkbox"
+                  disabled={!canSave || busy || est.codigo === 'CERRADA'}
+                  checked={est.activo}
+                  onChange={(e) => {
+                    const activo = e.target.checked
+                    setCfg((c) => ({
+                      ...c,
+                      estadosCierreCaptura: c.estadosCierreCaptura.map((x, i) =>
+                        i === idx ? { ...x, activo } : x
+                      ),
+                    }))
+                  }}
+                />
+                <span>Visible en captura{est.codigo === 'CERRADA' ? ' (siempre)' : ''}</span>
+              </label>
+              <label className="text-xs sm:col-span-12">
+                <span className="text-[10px] font-semibold uppercase text-slate-500">
+                  Descripción (leyenda)
+                </span>
+                <input
+                  className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
+                  disabled={!canSave || busy}
+                  value={est.descripcion}
+                  onChange={(e) => {
+                    const descripcion = e.target.value
+                    setCfg((c) => ({
+                      ...c,
+                      estadosCierreCaptura: c.estadosCierreCaptura.map((x, i) =>
+                        i === idx ? { ...x, descripcion } : x
+                      ),
+                    }))
+                  }}
+                />
+              </label>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {saveBar}
 
       {cfg.updatedAt ? (
         <p className="text-[11px] text-slate-500">
           Última actualización: {cfg.updatedAt}
           {cfg.updatedBy ? ` · ${cfg.updatedBy}` : ''}
         </p>
-      ) : null}
-      {msg ? (
-        <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">{msg}</p>
       ) : null}
     </section>
   )

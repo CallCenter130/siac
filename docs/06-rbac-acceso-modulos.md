@@ -43,6 +43,7 @@ Los roles aún reservados (`COLABORADOR`, `ETICA` en `SIAC_ROLES_RESERVED`) no a
 | `ATUS` | *(sin menú)* | Padrón ciudadano y bitácora. Se opera dentro de Ventanilla |
 | `SUPERVISION` | `/supervision` | Métricas del día, agentes en línea, asignación de ventanillas |
 | `CALLCENTER` | `/callcenter` | Canal 130 — bridge CRM GAS (F2.1); gestiones nativas F2.2 |
+| `NORMATIVA` | `/normativa` | Calculadora laboral (asesoría) — AFP/ISSS/ISR, extras, vacaciones, aguinaldo, Quincena 25 |
 | `STT_PUBLIC` | `/kiosco` `/tv` `/consulta` | Público sin sesión (dispositivo o ciudadano) |
 
 Módulos aún no construidos (Satisfacción, NC/AC, Canal Ético, Capacitación,
@@ -59,6 +60,7 @@ Riesgos, Reportes, Documental) quedan fuera de esta matriz hasta que existan.
 | ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
 | CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ |
+| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ |
 | Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 `R` = solo lectura. Escritura de catálogo la controla `isWriteAdmin` (`ROOT`, `ADMIN`, `ADMIN_SEDE`).
@@ -154,3 +156,4 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 | 2026-07-24 | Alta (matriz sugerida sobre Apps Script) |
 | 2026-07-29 | Reescrito a la implementación real: roles y módulos vigentes, matriz colección × operación, módulo `SUPERVISION`, criterios verificables |
 | 2026-07-31 | F2.1: módulo `CALLCENTER`, roles CC activos en staff; bridge CRM vía `VITE_CALLCENTER_CRM_URL` |
+| 2026-08-12 | Módulo `NORMATIVA` (`/normativa`): calculadora laboral; acceso CC + ventanilla + supervisión + admin |

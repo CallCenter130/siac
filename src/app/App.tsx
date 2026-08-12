@@ -6,6 +6,7 @@ import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
 import { CallCenterPage, SeguimientoCitaPage } from '@/modules/callcenter'
 import { MantenimientoPage } from '@/modules/mantenimiento'
+import { CalculadoraPage, NormativaPage } from '@/modules/normativa'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { SupervisionPage } from '@/modules/supervision'
 import { ConfirmProvider } from '@/modules/shared-ui'
@@ -23,6 +24,9 @@ export default function App() {
         <Route path="kiosco" element={<KioscoPage />} />
         <Route path="kiosko" element={<KioscoPage />} />
         <Route path="tv" element={<TvPage />} />
+
+        {/* Calculadora: link dedicado (como /tv) + correo autorizado */}
+        <Route path="calculadora" element={<CalculadoraPage />} />
 
         {/* Fila virtual del ciudadano en su móvil: sin login, solo lee proyecciones sin PII. */}
         <Route path="consulta" element={<ConsultaTurnoPage />} />
@@ -69,6 +73,14 @@ export default function App() {
             element={
               <RequireAuth module="CALLCENTER">
                 <CallCenterPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="normativa"
+            element={
+              <RequireAuth module="NORMATIVA">
+                <NormativaPage />
               </RequireAuth>
             }
           />

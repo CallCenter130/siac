@@ -14,6 +14,7 @@ const navItems: NavItem[] = [
   { to: '/ventanilla', label: 'Ventanilla', module: 'VENTANILLA' },
   { to: '/supervision', label: 'Supervisión', module: 'SUPERVISION' },
   { to: '/callcenter', label: 'Call Center', module: 'CALLCENTER' },
+  { to: '/normativa', label: 'Normativa', module: 'NORMATIVA' },
 ]
 
 type AppLayoutProps = {

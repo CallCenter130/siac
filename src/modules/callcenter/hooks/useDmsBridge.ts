@@ -81,8 +81,14 @@ export function parseDmsMessage(raw: unknown): {
   call?: DmsCallPayload
   fin?: boolean
 } | null {
-  const d = tryParse(raw)
-  if (!d) return null
+  const d0 = tryParse(raw)
+  if (!d0) return null
+
+  // Compat: a veces el evento viene anidado en `payload`
+  const d =
+    d0.payload && typeof d0.payload === 'object'
+      ? ({ ...d0, ...(d0.payload as Record<string, unknown>) } as Record<string, unknown>)
+      : d0
 
   if (String(d.tipo || '') === 'MTPS_BRIDGE_STATUS') {
     return {
@@ -119,9 +125,9 @@ export function parseDmsMessage(raw: unknown): {
   return {
     call: {
       telefono,
-      callId: String(d.callId || d.codigo || d.txtCodigo || ''),
-      extension: String(d.extension || d.valExtension || ''),
-      tipoNumero: String(d.tipoNumero || d.tipo || ''),
+      callId: String(d.callId || d.codigo || d.txtCodigo || d.call_id || ''),
+      extension: String(d.extension || d.valExtension || d.ext || ''),
+      tipoNumero: String(d.tipoNumero || d.tipo_numero || ''),
       origen: String(d.origen || 'POSTMESSAGE'),
       evento: evento || 'INICIO',
     },

@@ -4,7 +4,7 @@ import {
   fetchGestionesCcAgente,
   type GestionCcDoc,
 } from '../api/gestionesCc'
-import { CC_ESTADOS } from '../lib/catalogosCc'
+import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 
 type Props = {
   agenteEmail: string
@@ -12,6 +12,7 @@ type Props = {
 }
 
 export function ListaGestionesCc({ agenteEmail, refreshToken = 0 }: Props) {
+  const { opciones: estadosCierre } = useEstadosCierreCc()
   const [items, setItems] = useState<GestionCcDoc[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
@@ -83,11 +84,15 @@ export function ListaGestionesCc({ agenteEmail, refreshToken = 0 }: Props) {
                   disabled={busyId === g.gestionId}
                   onChange={(e) => void onEstado(g, e.target.value)}
                 >
-                  {CC_ESTADOS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
+                  {estadosCierre.map((s) => (
+                    <option key={s.codigo} value={s.codigo}>
+                      {s.label}
                     </option>
                   ))}
+                  {/* Si la gestión tiene un código ya no visible, mantenerlo en el select */}
+                  {g.estado && !estadosCierre.some((s) => s.codigo === g.estado) ? (
+                    <option value={g.estado}>{g.estado}</option>
+                  ) : null}
                 </select>
               </label>
             </li>

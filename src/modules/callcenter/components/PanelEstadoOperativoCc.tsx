@@ -1,5 +1,6 @@
 import { normalizarTelefonoCc } from '../lib/identidadCc'
 import { metaFaseLlamada, type EstadoLlamadaCc } from '../lib/faseLlamadaCc'
+import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 
 type Props = {
   llamada: EstadoLlamadaCc
@@ -8,12 +9,13 @@ type Props = {
 
 /**
  * Compacto para columna derecha (espacio sobre «Mis registros»).
- * Estado de llamada + leyenda de estados al cerrar captura.
+ * Estado de llamada + leyenda de estados al cerrar captura (config operativa).
  */
 export function PanelEstadoOperativoCc({ llamada, onMarcarAtendiendo }: Props) {
   const fase = metaFaseLlamada(llamada.fase || 'DISPONIBLE')
   const tel =
     normalizarTelefonoCc(llamada.telefono) || llamada.telefono.trim() || ''
+  const { opciones: estadosCierre } = useEstadosCierreCc()
 
   return (
     <div className="grid shrink-0 gap-2">
@@ -48,21 +50,12 @@ export function PanelEstadoOperativoCc({ llamada, onMarcarAtendiendo }: Props) {
           Estados al cerrar captura
         </p>
         <ul className="mt-1 space-y-0.5">
-          <li>
-            <span className="font-semibold text-slate-800">Cerrada</span> — atendida
-            (default)
-          </li>
-          <li>
-            <span className="font-semibold text-amber-900">Abierta</span> — sigue en oficina
-          </li>
-          <li>
-            <span className="font-semibold text-sky-900">Derivada presencial</span> — cita +
-            correo
-          </li>
-          <li>
-            <span className="font-semibold text-slate-700">En proceso</span> — manual del
-            agente
-          </li>
+          {estadosCierre.map((e) => (
+            <li key={e.codigo}>
+              <span className="font-semibold text-slate-800">{e.label}</span>
+              {e.descripcion ? ` — ${e.descripcion}` : ''}
+            </li>
+          ))}
         </ul>
       </div>
     </div>

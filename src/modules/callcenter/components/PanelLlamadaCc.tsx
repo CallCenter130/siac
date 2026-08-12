@@ -8,6 +8,7 @@ import {
 import {
   type EstadoLlamadaCc,
 } from '../lib/faseLlamadaCc'
+import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -69,12 +70,27 @@ export function PanelLlamadaCc({
   embedded = false,
 }: Props) {
   const [tick, setTick] = useState(0)
+  const [dmsAgenteUrl, setDmsAgenteUrl] = useState(DMS_AGENTE_URL)
 
   useEffect(() => {
     if (!value.enCurso || !value.iniciadoEn) return
     const id = window.setInterval(() => setTick((n) => n + 1), 1000)
     return () => window.clearInterval(id)
   }, [value.enCurso, value.iniciadoEn])
+
+  useEffect(() => {
+    let cancelled = false
+    void loadSiacOperativo()
+      .then((cfg) => {
+        if (cancelled) return
+        const url = String(cfg.dmsAgenteUrl || '').trim()
+        if (url) setDmsAgenteUrl(url)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const elapsed =
     value.enCurso && value.iniciadoEn
@@ -204,13 +220,14 @@ export function PanelLlamadaCc({
               <strong>otra pestaña del mismo Chrome</strong>:
             </p>
             <a
-              href={DMS_AGENTE_URL}
+              href={dmsAgenteUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-1.5 inline-block font-semibold text-mtps-navy underline underline-offset-2"
             >
               Abrir planta telefónica
             </a>
+            <p className="mt-1 break-all font-mono text-[10px] text-amber-900/70">{dmsAgenteUrl}</p>
             <p className="mt-1.5 text-amber-900/90">
               No se embebe dentro de SIAC: hacen falta <strong>dos pestañas</strong> (CMS + Call
               Center).

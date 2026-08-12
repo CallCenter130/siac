@@ -22,7 +22,6 @@ import {
   CC_BUZONES_MEDIOS,
   CC_CANALES_BUZONES,
   CC_CANALES_LLAMADA,
-  CC_ESTADOS,
   CC_SUBCANALES_DIGITALES,
   CC_TIPOS_SERVICIO,
   esCanalCorreos,
@@ -31,6 +30,7 @@ import {
   panelParaTipoServicio,
   requiereSubcanalMedios,
 } from '../lib/catalogosCc'
+import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 import {
   analizarTelefonoCc,
   CC_TIPOS_CONTACTO,
@@ -142,13 +142,22 @@ export function FormularioCapturaCc({
   const [ubicacionIntl, setUbicacionIntl] = useState('')
   const { data: listasGeo } = useListasMaestras(true)
   const { data: sedes } = useSedes(true)
+  const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
   const [err, setErr] = useState<string | null>(null)
 
   const ultimoAniBuscado = useRef('')
   const ultimoPrefillId = useRef('')
+  const estadoDefaultAplicado = useRef(false)
   /** Solo llamada activa DMS/simulada fuerza canal; no bloquear captura de correo. */
   const canalBloqueadoPorAni = llamadaEnCurso && origenOmni === 'llamada'
   const esModoBuzones = origenOmni === 'buzones' || Boolean(emailThreadId)
+
+  useEffect(() => {
+    if (estadoDefaultAplicado.current) return
+    if (!estadoCierreDefault) return
+    estadoDefaultAplicado.current = true
+    setEstado(estadoCierreDefault)
+  }, [estadoCierreDefault])
 
   useEffect(() => {
     if (estado !== 'ABIERTA') {
@@ -773,7 +782,7 @@ export function FormularioCapturaCc({
       setCorreoUsuario('')
       setFechaMensaje('')
       setHoraMensaje('')
-      setEstado('CERRADA')
+      setEstado(estadoCierreDefault || 'CERRADA')
       setOficinaResuelta(null)
       setNotificarOficina(true)
       setCitaFecha('')
@@ -1224,17 +1233,9 @@ export function FormularioCapturaCc({
       <label className="text-sm">
         <span className="siac-field-label">Estado al cerrar captura</span>
         <select className={field} value={estado} onChange={(e) => setEstado(e.target.value)}>
-          {CC_ESTADOS.map((s) => (
-            <option key={s} value={s}>
-              {s === 'CERRADA'
-                ? 'CERRADA (atendida)'
-                : s === 'ABIERTA'
-                  ? 'ABIERTA (seguir en oficina)'
-                  : s === 'DERIVADA_PRESENCIAL'
-                    ? 'DERIVADA PRESENCIAL (cita)'
-                    : s === 'EN_PROCESO'
-                      ? 'EN PROCESO'
-                      : s}
+          {estadosCierre.map((s) => (
+            <option key={s.codigo} value={s.codigo}>
+              {s.label}
             </option>
           ))}
         </select>

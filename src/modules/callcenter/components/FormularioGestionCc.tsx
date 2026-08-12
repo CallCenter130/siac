@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { buscarCiudadano } from '@/modules/atus/api/ciudadanos'
 import {
   TIPOS_DOCUMENTO_ATUS,
@@ -7,10 +7,10 @@ import {
 import { registrarGestionCc } from '../api/gestionesCc'
 import {
   CC_CANALES,
-  CC_ESTADOS,
   CC_PRIORIDADES,
   CC_TIPOS_SERVICIO,
 } from '../lib/catalogosCc'
+import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 
 type Props = {
   agenteEmail: string
@@ -21,6 +21,7 @@ const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 
 export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
+  const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAtus>('DUI-')
   const [numero, setNumero] = useState('')
   const [keyAtus, setKeyAtus] = useState('')
@@ -37,6 +38,10 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (estadoCierreDefault) setEstado(estadoCierreDefault)
+  }, [estadoCierreDefault])
 
   async function onBuscar() {
     setErr(null)
@@ -87,7 +92,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
       setRespuestaColaborador('')
       setServicios('')
       setTelefonoLlamada('')
-      setEstado('CERRADA')
+      setEstado(estadoCierreDefault || 'CERRADA')
       setPrioridad('NORMAL')
       onRegistrada?.(docG.gestionId, docG.casoId)
     } catch (e) {
@@ -207,9 +212,9 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         <label className="text-sm">
           <span className="siac-field-label">Estado</span>
           <select className={field} value={estado} onChange={(e) => setEstado(e.target.value)}>
-            {CC_ESTADOS.map((s) => (
-              <option key={s} value={s}>
-                {s}
+            {estadosCierre.map((s) => (
+              <option key={s.codigo} value={s.codigo}>
+                {s.label}
               </option>
             ))}
           </select>

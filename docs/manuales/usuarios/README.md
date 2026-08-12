@@ -21,6 +21,7 @@
 | 12 | [Consultar e imprimir informes](12-INFORMES-USUARIO.md) | Generar PDF / abrir tableros | Borrador |
 | 13 | [Supervisión](13-SUPERVISION.md) | Métricas del día y asignación de ventanillas | **Vigente** |
 | 14 | [Fila virtual en el móvil](14-FILA-VIRTUAL.md) | Seguimiento del turno por QR (ciudadano) | **Vigente** |
+| 15 | [Normativa](15-NORMATIVA.md) | Calculadora laboral (asesoría 130 / ventanilla) | **Vigente** |
 
 ## Criterio de un Manual de Usuario
 

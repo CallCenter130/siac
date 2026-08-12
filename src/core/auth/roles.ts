@@ -22,6 +22,7 @@ export type SiacModuleId =
   | 'ATUS'
   | 'SUPERVISION'
   | 'CALLCENTER'
+  | 'NORMATIVA'
   | 'STT_PUBLIC'
 
 /** Nombre a presentar en UI (código Firestore se mantiene estable). */
@@ -63,6 +64,16 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
   CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC'],
+  // Asesoría laboral (130 / ventanilla / supervisión)
+  NORMATIVA: [
+    'ROOT',
+    'ADMIN',
+    'ADMIN_SEDE',
+    'SUPERVISOR',
+    'VENTANILLA',
+    'AGENTE_CC',
+    'SUPERVISOR_CC',
+  ],
   STT_PUBLIC: [],
 }
 

@@ -6,6 +6,7 @@ const RUTAS = [
   { to: '/', label: 'Inicio (personal)' },
   { to: '/kiosco', label: 'Kiosco — toma de turno' },
   { to: '/tv', label: 'TV — pantalla de sala' },
+  { to: '/calculadora', label: 'Calculadora Laboral (correo autorizado)' },
   { to: '/ventanilla', label: 'Ventanilla — atención' },
   { to: '/callcenter', label: 'Call Center — canal 130' },
   { to: '/mantenimiento', label: 'Mantenimiento' },

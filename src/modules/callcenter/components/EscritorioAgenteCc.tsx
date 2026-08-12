@@ -27,6 +27,7 @@ import {
   limpiarSnapshotEscritorioCc,
 } from '../lib/persistenciaEscritorioCc'
 import { useDmsBridge } from '../hooks/useDmsBridge'
+import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 
 type Vista = 'escritorio' | 'mis' | 'legacy'
 
@@ -118,15 +119,24 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
     enabled: vista === 'escritorio' || vista === 'mis',
     onCallStart: (call) => {
       atendidaUiRef.current = false
-      setLlamada({
-        telefono: call.telefono,
-        callId: call.callId,
-        extension: call.extension || '',
-        enCurso: true,
-        iniciadoEn: Date.now(),
-        origen: call.origen,
-        tipoNumero: call.tipoNumero || undefined,
-        fase: 'ENTRANTE',
+      setLlamada((prev) => {
+        const sameCall =
+          prev.enCurso &&
+          normalizarTelefonoCc(prev.telefono) === normalizarTelefonoCc(call.telefono)
+        return {
+          telefono: call.telefono,
+          callId: call.callId || (sameCall ? prev.callId : '') || '',
+          extension:
+            call.extension ||
+            (sameCall ? prev.extension : '') ||
+            prev.extension ||
+            '',
+          enCurso: true,
+          iniciadoEn: sameCall && prev.iniciadoEn ? prev.iniciadoEn : Date.now(),
+          origen: call.origen,
+          tipoNumero: call.tipoNumero || (sameCall ? prev.tipoNumero : undefined),
+          fase: prev.fase === 'ATENDIENDO' && sameCall ? 'ATENDIENDO' : 'ENTRANTE',
+        }
       })
       onAplicarAni(call.telefono)
     },
@@ -139,6 +149,25 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       }))
     },
   })
+
+  // Si la planta no mandó extensión, usar default de config operativa
+  useEffect(() => {
+    if (!llamada.enCurso || llamada.extension.trim()) return
+    let cancelled = false
+    void loadSiacOperativo()
+      .then((cfg) => {
+        if (cancelled) return
+        const ext = String(cfg.dmsExtensionDefault || '').trim()
+        if (!ext) return
+        setLlamada((prev) =>
+          prev.enCurso && !prev.extension.trim() ? { ...prev, extension: ext } : prev
+        )
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [llamada.enCurso, llamada.extension])
 
   // Persistir llamada activa (sobrevive page reload de Vite)
   useEffect(() => {

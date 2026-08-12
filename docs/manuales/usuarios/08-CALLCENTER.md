@@ -103,6 +103,7 @@ Pestaña de respaldo del sistema previo. El escritorio actual **no depende** de 
 - Técnico: `docs/manuales/tecnicos/07-INTEGRACIONES.md`  
 - Escritorio: `docs/32-callcenter-escritorio-nativo.md`  
 - DMS: `docs/33-dms-bridge-telefonia.md`  
+- **Normativa (calculadora laboral):** menú SIAC → Normativa · manual `15-NORMATIVA.md` — herramienta informativa (Código de Trabajo / D.499); no es dictamen legal.  
 
 ## 8. Historial
 
@@ -112,3 +113,4 @@ Pestaña de respaldo del sistema previo. El escritorio actual **no depende** de 
 | 2026-08-07 | 1.1 | Producción Hosting · DMS F2.3a · enlaces doc 33/34 | SIAC |
 | 2026-08-07 | 1.3 | Lookup tel ATUS · distrito | SIAC |
 | 2026-08-07 | 1.4 | F2.2d captura Colson · pestaña Buzones F2.3b | SIAC |
+| 2026-08-12 | 1.5 | Enlace a módulo Normativa (calculadora laboral) | SIAC |

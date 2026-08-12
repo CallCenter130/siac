@@ -284,10 +284,10 @@ service cloud.firestore {
       allow write: if isMtps() && isRoot();
     }
 
-    // Config operativa Call Center / SLAs (sin secretos). Staff lee; ROOT escribe.
+    // Config operativa Call Center / SLAs (sin secretos). Staff lee; ROOT/ADMIN escribe (DTIC).
     match /configOperativo/{docId} {
       allow read: if isStaff();
-      allow write: if isMtps() && isRoot();
+      allow write: if isMtps() && isAdmin();
     }
 
     // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
