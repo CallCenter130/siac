@@ -29,6 +29,11 @@ export interface Sede {
   activo: boolean
   departamentoGeo?: string
   orden?: number
+  /** WGS84 — validación GPS aproximada en TV/Kiosco (Mantenimiento → Sedes). */
+  latitud?: number
+  longitud?: number
+  /** Radio permitido en metros; default según tipo de sede. */
+  radioMetros?: number
 }
 
 export interface OrgUnidad {
@@ -187,7 +192,7 @@ export interface SiacDevice {
   deviceId: string
   deviceCode: string
   tipo: DeviceTipo
-  /** Texto inventario TI (el navegador no lee MAC) */
+  /** MAC de la PC/mini-PC (inventario TI). Obligatoria en TV; el navegador no la lee en runtime. */
   macInventario?: string
   sedeId: string
   /**

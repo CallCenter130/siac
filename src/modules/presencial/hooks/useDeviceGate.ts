@@ -9,6 +9,9 @@ type GateState =
   | { status: 'loading' }
   | { status: 'denied'; reason: string }
 
+const MSG_GATE_SIN_DEVICE =
+  'Acceso restringido. Registre la PC o mini-PC que muestra esta pantalla en Mantenimiento → Dispositivos (tipo TV, con MAC de inventario) y abra el link «Copiar link» (?d=CODIGO) solo en ese equipo. Con gate activo no se permite /tv sin dispositivo vinculado.'
+
 function storageKey(tipo: DeviceTipo): string {
   return `siac.device.bind.${tipo}`
 }
@@ -70,8 +73,7 @@ export function useDeviceGate(expectedTipo: DeviceTipo): GateState {
       if (DEVICE_GATE_ENABLED) {
         setState({
           status: 'denied',
-          reason:
-            'Falta código de dispositivo (?d=). Registra el equipo en Mantenimiento → Dispositivos y abrí el link «Copiar link».',
+          reason: MSG_GATE_SIN_DEVICE,
         })
       } else {
         setState({ status: 'open', device: null })

@@ -14,10 +14,15 @@ import { useOrgCatalog, useSedeOperativa } from '../hooks/useOrg'
 import { nextColaId } from '../lib/ids'
 import {
   describeAnuncioTv,
+  sedeUsaZonas,
   tvsEnSede,
   tvsEnZona,
   zonaLabelOf,
 } from '../lib/tvAnuncio'
+import {
+  sugerirColaDisposicion,
+  sugerirZonaServicio,
+} from '../lib/zonaConocimiento'
 import { EstadoLabel } from './EstadoLabel'
 import { OrgTreeEditor } from './OrgTreeEditor'
 import { OfertaSedePanel } from './OfertaSedePanel'
@@ -77,6 +82,72 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
     [devices, sedeId, colaEdificio, colaNivel]
   )
   const tvsSede = useMemo(() => tvsEnSede(devices, sedeId), [devices, sedeId])
+  const sedeActual = useMemo(() => sedes.find((s) => s.sedeId === sedeId), [sedes, sedeId])
+  const sedeRequiereZona = useMemo(
+    () => sedeUsaZonas(sedeActual, op.colas.filter((c) => c.colaId !== editingColaId)),
+    [sedeActual, op.colas, editingColaId]
+  )
+
+  const ofertaServicioDisp = useMemo(
+    () =>
+      dispServicio && sedeId
+        ? ofertas.find((o) => o.sedeId === sedeId && o.servicioId === dispServicio) || null
+        : null,
+    [ofertas, dispServicio, sedeId]
+  )
+
+  const sugerenciaDisp = useMemo(
+    () =>
+      dispServicio && sedeId
+        ? sugerirColaDisposicion({
+            servicioId: dispServicio,
+            sedeId,
+            servicios: org.servicios,
+            colas: op.colas,
+            disposicion: op.disposicion,
+            unidades: org.unidades,
+            oferta: ofertaServicioDisp,
+          })
+        : null,
+    [
+      dispServicio,
+      sedeId,
+      org.servicios,
+      org.unidades,
+      op.colas,
+      op.disposicion,
+      ofertaServicioDisp,
+    ]
+  )
+
+  const zonaServicioDisp = useMemo(
+    () =>
+      dispServicio && sedeId
+        ? sugerirZonaServicio({
+            servicioId: dispServicio,
+            sedeId,
+            servicios: org.servicios,
+            colas: op.colas,
+            disposicion: op.disposicion,
+            unidades: org.unidades,
+            oferta: ofertaServicioDisp,
+          })
+        : null,
+    [
+      dispServicio,
+      sedeId,
+      org.servicios,
+      org.unidades,
+      op.colas,
+      op.disposicion,
+      ofertaServicioDisp,
+    ]
+  )
+
+  useEffect(() => {
+    if (!showDispForm || editingDisp || !sugerenciaDisp?.colaId) return
+    setDispCola((prev) => prev || sugerenciaDisp.colaId)
+  }, [showDispForm, editingDisp, sugerenciaDisp?.colaId])
 
   const sedeNombre = useMemo(
     () =>
@@ -506,6 +577,12 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                 setMsg('Indica edificio y nivel juntos, o déjalos vacíos')
                 return
               }
+              if (sedeRequiereZona && (!ed || !nv)) {
+                setMsg(
+                  'Esta sede usa zonas (campus). Indica edificio y nivel para kiosco, ticket y locución TV.'
+                )
+                return
+              }
               // TV es opcional: la cola se puede guardar sin dispositivos (web / preprod).
               // Solo exige elegir TV de respaldo si marcó «No» y ya hay TVs en la sede.
               if (hayTvZona === false && tvsSede.length > 0 && !tvAnuncioId) {
@@ -646,6 +723,28 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                     />
                   </label>
                 </div>
+                {colaEdificio.trim() && colaNivel.trim() ? (
+                  <p className="text-[11px] text-slate-600">
+                    TV recepción locutará destino:{' '}
+                    <strong>{zonaLabelOf(colaEdificio, colaNivel)}</strong>
+                    {' · '}
+                    {describeAnuncioTv(
+                      {
+                        colaId: editingColaId || 'preview',
+                        sedeId: sedeId || '',
+                        codigo: colaPrefijo,
+                        nombre: colaNombre,
+                        prefijoTicket: colaPrefijo,
+                        edificio: colaEdificio.trim(),
+                        nivel: colaNivel.trim(),
+                        tvAnuncioDeviceId: tvAnuncioId || undefined,
+                        activo: true,
+                        modoAtencion: colaModo,
+                      },
+                      devices
+                    )}
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -921,6 +1020,17 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                 ))}
               </select>
             </label>
+            {sugerenciaDisp ? (
+              <p className="w-full text-xs text-sky-800">
+                Sugerencia (Conocimiento / orgánica): cola «{sugerenciaDisp.colaNombre}» —{' '}
+                {sugerenciaDisp.hint}
+                {zonaServicioDisp?.zonaLabel ? ` · Zona ${zonaServicioDisp.zonaLabel}` : ''}
+              </p>
+            ) : dispServicio && zonaServicioDisp?.zonaLabel ? (
+              <p className="w-full text-xs text-sky-800">
+                Zona sugerida al crear cola: {zonaServicioDisp.zonaLabel} ({zonaServicioDisp.hint})
+              </p>
+            ) : null}
             <button
               type="submit"
               className="rounded bg-mtps-navy px-3 py-1.5 font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-50"

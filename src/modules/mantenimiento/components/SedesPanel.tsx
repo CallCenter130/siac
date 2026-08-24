@@ -32,6 +32,9 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
   const [tipo, setTipo] = useState<SedeTipo>('REGIONAL')
   const [departamentoGeo, setDepartamentoGeo] = useState('')
   const [orden, setOrden] = useState('')
+  const [latitud, setLatitud] = useState('')
+  const [longitud, setLongitud] = useState('')
+  const [radioMetros, setRadioMetros] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
@@ -43,6 +46,9 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
     setTipo('REGIONAL')
     setDepartamentoGeo('')
     setOrden('')
+    setLatitud('')
+    setLongitud('')
+    setRadioMetros('')
   }
 
   function startCreate() {
@@ -52,6 +58,9 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
     setTipo('REGIONAL')
     setDepartamentoGeo('')
     setOrden(String((sedes.reduce((m, s) => Math.max(m, s.orden || 0), 0) || 0) + 1))
+    setLatitud('')
+    setLongitud('')
+    setRadioMetros('')
     setShowForm(true)
     setMsg(null)
     requestAnimationFrame(() =>
@@ -66,6 +75,9 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
     setTipo(s.tipo)
     setDepartamentoGeo(s.departamentoGeo || '')
     setOrden(s.orden != null ? String(s.orden) : '')
+    setLatitud(s.latitud != null ? String(s.latitud) : '')
+    setLongitud(s.longitud != null ? String(s.longitud) : '')
+    setRadioMetros(s.radioMetros != null ? String(s.radioMetros) : '')
     setShowForm(true)
     setMsg(null)
     requestAnimationFrame(() =>
@@ -81,6 +93,17 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
       if (!id) throw new Error('Código de sede requerido (ej. SS-CENTRAL)')
       if (!nombre.trim()) throw new Error('Nombre requerido')
       const existing = sedes.find((s) => s.sedeId === id)
+      const lat = latitud.trim() === '' ? undefined : Number(latitud)
+      const lng = longitud.trim() === '' ? undefined : Number(longitud)
+      const radio = radioMetros.trim() === '' ? undefined : Number(radioMetros)
+      if (latitud.trim() && !Number.isFinite(lat)) throw new Error('Latitud inválida')
+      if (longitud.trim() && !Number.isFinite(lng)) throw new Error('Longitud inválida')
+      if ((lat != null && lng == null) || (lat == null && lng != null)) {
+        throw new Error('Indique latitud y longitud juntas, o déjelas vacías')
+      }
+      if (radioMetros.trim() && (!Number.isFinite(radio) || (radio ?? 0) <= 0)) {
+        throw new Error('Radio inválido (metros)')
+      }
       await upsertSede(
         {
           sedeId: id,
@@ -89,6 +112,9 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
           activo: existing ? existing.activo !== false : true,
           departamentoGeo: departamentoGeo.trim() || undefined,
           orden: orden.trim() === '' ? undefined : Number(orden),
+          latitud: lat,
+          longitud: lng,
+          radioMetros: radio,
         },
         currentEmail
       )
@@ -135,6 +161,10 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
         <div>
           <h2 className="siac-section-title">Sedes</h2>
           <p className="text-sm font-medium text-slate-600">{sedes.length} registros</p>
+          <p className="mt-1 max-w-3xl text-xs text-slate-500">
+            Latitud/longitud (WGS84) validan ubicación aproximada en TV/Kiosco vía GPS del navegador.
+            Radio opcional en metros; si falta, se usa default según tipo de sede.
+          </p>
         </div>
         <button type="button" onClick={onReload} className="text-sm font-semibold text-mtps-navy hover:underline">
           Actualizar
@@ -218,6 +248,37 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
                 disabled={busy}
               />
             </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Latitud (GPS)</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
+                placeholder="13.7942"
+                value={latitud}
+                onChange={(e) => setLatitud(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Longitud (GPS)</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
+                placeholder="-89.1890"
+                value={longitud}
+                onChange={(e) => setLongitud(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="siac-field-label">Radio GPS (m)</span>
+              <input
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                type="number"
+                placeholder="1500 central"
+                value={radioMetros}
+                onChange={(e) => setRadioMetros(e.target.value)}
+                disabled={busy}
+              />
+            </label>
           </div>
           <button
             type="submit"
@@ -238,6 +299,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
               <th className="px-3 py-2 font-medium">Tipo</th>
               <th className="px-3 py-2 font-medium">Depto.</th>
               <th className="px-3 py-2 font-medium">Orden</th>
+              <th className="px-3 py-2 font-medium">GPS</th>
               <th className="px-3 py-2 font-medium">Estado</th>
               {canWrite ? <th className="px-3 py-2 font-medium">Acciones</th> : null}
             </tr>
@@ -254,6 +316,11 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
                 </td>
                 <td className="px-3 py-2 text-slate-600">{s.departamentoGeo || '—'}</td>
                 <td className="px-3 py-2">{s.orden ?? '—'}</td>
+                <td className="px-3 py-2 font-mono text-[11px] text-slate-600">
+                  {s.latitud != null && s.longitud != null
+                    ? `${s.latitud}, ${s.longitud}${s.radioMetros ? ` · ${s.radioMetros}m` : ''}`
+                    : '—'}
+                </td>
                 <td className="px-3 py-2">
                   <EstadoLabel activo={s.activo} />
                 </td>

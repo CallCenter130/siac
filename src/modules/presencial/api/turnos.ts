@@ -130,6 +130,26 @@ function mapLlamado(raw: unknown): ColaStateLlamado | null {
     puestoEtiqueta: data.puestoEtiqueta ? String(data.puestoEtiqueta) : undefined,
     ts: String(data.ts || ''),
     atendiendo: data.atendiendo === true,
+    zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
+    edificio: data.edificio ? String(data.edificio) : undefined,
+    nivel: data.nivel ? String(data.nivel) : undefined,
+  }
+}
+
+/** Snapshot de zona del turno en `colaState.llamando` (TV recepción). */
+function llamadoDesdeTurno(
+  turno: Pick<Turno, 'turnoId' | 'codigo' | 'zonaLabel' | 'edificio' | 'nivel'>,
+  extra: Pick<ColaStateLlamado, 'puestoEtiqueta' | 'ts' | 'atendiendo'>
+): ColaStateLlamado {
+  return {
+    turnoId: turno.turnoId,
+    codigo: turno.codigo,
+    puestoEtiqueta: extra.puestoEtiqueta,
+    ts: extra.ts,
+    ...(extra.atendiendo ? { atendiendo: true } : {}),
+    ...(turno.zonaLabel ? { zonaLabel: turno.zonaLabel } : {}),
+    ...(turno.edificio ? { edificio: turno.edificio } : {}),
+    ...(turno.nivel ? { nivel: turno.nivel } : {}),
   }
 }
 
@@ -657,12 +677,10 @@ export async function llamarSiguiente(
       espera: base.espera.filter(
         (e) => e.turnoId !== turno.turnoId && !huerfanos.has(e.turnoId)
       ),
-      llamando: {
-        turnoId: turno.turnoId,
-        codigo: turno.codigo,
+      llamando: llamadoDesdeTurno(turno, {
         puestoEtiqueta: agente.puestoEtiqueta,
         ts: ahora,
-      },
+      }),
     })
 
     const metrics = aplicarMetricsDelta(metricsPrev, {
@@ -748,14 +766,11 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
       },
       estado: {
         ...estado,
-        llamando: {
-          turnoId: turno.turnoId,
-          codigo: turno.codigo,
+        llamando: llamadoDesdeTurno(turno, {
           puestoEtiqueta: turno.puestoEtiqueta,
           ts: ahora,
-          // Sin esto la TV pierde la confirmación y reinicia el bucle de locución.
           ...(yaAtendiendo ? { atendiendo: true } : {}),
-        },
+        }),
         espera: quitarDeEspera(estado, turno.turnoId),
       },
     }
@@ -799,15 +814,14 @@ export async function iniciarAtencion(turnoId: string, agente: AgenteAtencion = 
     }
     // Si otro llamado pisó `colaState.llamando`, se reclama para este turno: sin eso la TV
     // nunca recibe `atendiendo` y sigue anunciando.
-    const llamando: ColaStateLlamado = {
-      turnoId: turno.turnoId,
-      codigo: turno.codigo,
+    const llamando: ColaStateLlamado = llamadoDesdeTurno(turno, {
       puestoEtiqueta: puesto,
-      ts: estado.llamando?.turnoId === turno.turnoId
-        ? estado.llamando.ts
-        : turno.llamadoAt || ahora,
+      ts:
+        estado.llamando?.turnoId === turno.turnoId
+          ? estado.llamando.ts
+          : turno.llamadoAt || ahora,
       atendiendo: true,
-    }
+    })
     return {
       turnoPatch: patch,
       estado: { ...estado, llamando },

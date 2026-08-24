@@ -8,7 +8,8 @@
 import type { Sede } from '@/types/siac'
 
 export const SEED_SEDES: Sede[] = [
-  { sedeId: 'SS-CENTRAL', tipo: 'CENTRAL', nombre: 'Sede Central — San Salvador', departamentoGeo: 'SAN SALVADOR', activo: true, orden: 1 },
+  // Pin Google Maps: Ministerio de Trabajo y Previsión Social (San Salvador)
+  { sedeId: 'SS-CENTRAL', tipo: 'CENTRAL', nombre: 'Sede Central — San Salvador', departamentoGeo: 'SAN SALVADOR', activo: true, orden: 1, latitud: 13.7055318, longitud: -89.200286, radioMetros: 1500 },
   { sedeId: 'AHU-DEP', tipo: 'DEPARTAMENTAL', nombre: 'Oficina Departamental Ahuachapán', departamentoGeo: 'AHUACHAPAN', activo: true, orden: 2 },
   { sedeId: 'SA-REG', tipo: 'REGIONAL', nombre: 'Oficina Regional Occidente — Santa Ana', departamentoGeo: 'SANTA ANA', activo: true, orden: 3 },
   { sedeId: 'SON-DEP', tipo: 'DEPARTAMENTAL', nombre: 'Oficina Departamental Sonsonate', departamentoGeo: 'SONSONATE', activo: true, orden: 4 },

@@ -45,6 +45,8 @@ export {
 } from './auth'
 export {
   DEVICE_GATE_ENABLED,
+  DEVICE_GEO_ENABLED,
+  DEVICE_GEO_STRICT,
   deviceAbsoluteLink,
   deviceLinkPath,
 } from './deviceGate'

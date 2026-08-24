@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useIdentity, useUiCopy } from '@/core'
+import { useIdentity, useUiCopy, DEVICE_GATE_ENABLED } from '@/core'
 import type { ColaState, ColaStateLlamado } from '@/types/turnos'
 import { MaintenanceGate, MtpsLogo } from '@/modules/shared-ui'
+import { GeoSedeBloqueo } from '../components/GeoSedeBloqueo'
 import { useColasState } from '../hooks/useColaState'
+import { useVerificacionGeoSede } from '../hooks/useVerificacionGeoSede'
 import { useDeviceGate } from '../hooks/useDeviceGate'
 import { useSedesActivas, useSeleccionRecordada, useZonasSede } from '../hooks/useCatalogoPresencial'
 import {
@@ -14,7 +16,7 @@ import {
 } from '../hooks/useLocucion'
 import { TvBrandedPlayer } from '../components/TvBrandedPlayer'
 import { listaVideosTvDesdeMedios } from '@/modules/mantenimiento/lib/youtube'
-import { colaIdsParaTv, destinoLocucion, esTvRecepcion } from '@/modules/mantenimiento/lib/tvAnuncio'
+import { colaIdsParaTv, destinoLlamado, esTvRecepcion } from '@/modules/mantenimiento/lib/tvAnuncio'
 
 /** Cuántos turnos caben en cada lista sin encoger la tipografía de sala. */
 const MAX_ANUNCIADOS = 4
@@ -75,16 +77,84 @@ export function TvPage() {
   const { hora, fecha } = useRelojZona()
 
   const device = gate.status === 'open' ? gate.device : null
-  const [sedeManual, setSedeManual] = useSeleccionRecordada('tv.sede', params.get('sede') || '')
-  const [zonaManual, setZonaManual] = useSeleccionRecordada('tv.zona', params.get('zona') || '')
-  const sedeId = device?.sedeId || sedeManual
+  const sedeParam = params.get('sede') || ''
+  const zonaParam = params.get('zona') || ''
+  const alcanceParam = params.get('alcance') || ''
+  const [sedeManual, setSedeManual] = useSeleccionRecordada('tv.sede', sedeParam)
+  const [zonaManual, setZonaManual] = useSeleccionRecordada(
+    'tv.zona',
+    alcanceParam === 'recepcion' ? '__RECEPCION__' : zonaParam
+  )
+  const sedeId = device?.sedeId || (!DEVICE_GATE_ENABLED ? sedeManual : '')
 
   const { sedes } = useSedesActivas()
+  const geo = useVerificacionGeoSede(device?.sedeId, sedes, {
+    enabled: Boolean(device?.sedeId),
+    modulo: 'TV',
+    deviceCode: device?.deviceCode,
+  })
   const { zonas, colas } = useZonasSede(sedeId)
 
   const modoRecepcion =
     esTvRecepcion(device) ||
-    (!device && (params.get('alcance') === 'recepcion' || zonaManual === '__RECEPCION__'))
+    (!device && (alcanceParam === 'recepcion' || zonaManual === '__RECEPCION__'))
+
+  // Web sin device: deep link ?alcance=recepcion o auto-zona si solo hay una.
+  useEffect(() => {
+    if (device || !sedeId) return
+    if (alcanceParam === 'recepcion' && zonaManual !== '__RECEPCION__') {
+      setZonaManual('__RECEPCION__')
+      return
+    }
+    if (zonaParam && zonaManual !== zonaParam) {
+      setZonaManual(zonaParam)
+      return
+    }
+    if (!zonaManual && zonas.length === 1 && zonas[0].clave) {
+      setZonaManual(zonas[0].clave)
+    }
+  }, [
+    device,
+    sedeId,
+    alcanceParam,
+    zonaParam,
+    zonaManual,
+    zonas,
+    setZonaManual,
+  ])
+
+  // Mantener URL compartible al elegir sede/zona manualmente (solo web sin device).
+  useEffect(() => {
+    if (device || !sedeId) return
+    const next = new URLSearchParams(params)
+    let changed = false
+    if (next.get('sede') !== sedeId) {
+      next.set('sede', sedeId)
+      changed = true
+    }
+    if (modoRecepcion) {
+      if (next.get('alcance') !== 'recepcion') {
+        next.set('alcance', 'recepcion')
+        changed = true
+      }
+      if (next.has('zona')) {
+        next.delete('zona')
+        changed = true
+      }
+    } else if (zonaManual && zonaManual !== '__RECEPCION__') {
+      if (next.get('zona') !== zonaManual) {
+        next.set('zona', zonaManual)
+        changed = true
+      }
+      if (next.has('alcance')) {
+        next.delete('alcance')
+        changed = true
+      }
+    }
+    if (changed) {
+      window.history.replaceState(null, '', `${window.location.pathname}?${next.toString()}`)
+    }
+  }, [device, sedeId, zonaManual, modoRecepcion, params])
 
   // Con dispositivo de zona la clave sale de edificio/nivel; recepción no usa zona.
   const zonaClave = modoRecepcion
@@ -137,22 +207,40 @@ export function TvPage() {
   /** Calibración del atenuado: Mantenimiento → Identidad → Medios (doc 02 · Locución). */
   const calibracion = useMemo(() => normalizarCalibracion(locCfg), [locCfg])
 
+  const destinoActual = useMemo(
+    () =>
+      llamandoAhora
+        ? destinoLlamado(llamandoAhora, colasById[llamandoAhora.colaId])
+        : '',
+    [llamandoAhora, colasById]
+  )
+
   // El texto vive en `uiCopy` (doc 14 §11.2): se ajusta desde Mantenimiento sin tocar código.
   // Recepción incluye {destino} (edificio · nivel) para orientar a quien está perdido en el hall.
   const textoLocucion = useCallback(
     (llamado: LlamadoZona) => {
-      const destino = destinoLocucion(colasById[llamado.colaId])
-      const conDestino = modoRecepcion && Boolean(destino)
+      const destino = destinoLlamado(llamado, colasById[llamado.colaId])
+      const conDestino = Boolean(destino)
       let plantilla: string
-      if (conDestino && llamado.puestoEtiqueta) {
+      if (modoRecepcion && conDestino && llamado.puestoEtiqueta) {
         plantilla = t(
           'tv.locucionRecepcion',
           'Turno {codigo}. Diríjase a {destino}, {puesto}.'
         )
-      } else if (conDestino) {
+      } else if (modoRecepcion && conDestino) {
         plantilla = t(
           'tv.locucionRecepcionSinPuesto',
           'Turno {codigo}. Diríjase a {destino} y espere su llamado.'
+        )
+      } else if (!modoRecepcion && conDestino && llamado.puestoEtiqueta) {
+        plantilla = t(
+          'tv.locucionZonaConDestino',
+          'Turno {codigo}. {destino}. Favor pasar a {puesto}.'
+        )
+      } else if (!modoRecepcion && conDestino) {
+        plantilla = t(
+          'tv.locucionZonaConDestinoSinPuesto',
+          'Turno {codigo}. {destino}. Favor acercarse.'
         )
       } else if (llamado.puestoEtiqueta) {
         plantilla = t('tv.locucion', 'Turno {codigo}, favor pasar a {puesto}')
@@ -221,8 +309,18 @@ export function TvPage() {
       <div className="m-6 rounded border border-red-200 bg-red-50 p-4 text-sm text-red-900">
         <p className="font-medium">TV — acceso denegado</p>
         <p className="mt-1">{gate.reason}</p>
+        {DEVICE_GATE_ENABLED ? (
+          <p className="mt-2 text-xs text-red-800">
+            El parámetro <code>?sede=</code> no sustituye al código de dispositivo. Use el link{' '}
+            <code>?d=CODIGO</code> copiado desde Mantenimiento → Dispositivos.
+          </p>
+        ) : null}
       </div>
     )
+  }
+
+  if (device && (geo.status === 'loading' || geo.bloqueado)) {
+    return <GeoSedeBloqueo geo={geo} titulo="TV" />
   }
 
   return (
@@ -353,11 +451,11 @@ export function TvPage() {
                     </>
                   )}
                 </p>
-              ) : (
+              ) : !DEVICE_GATE_ENABLED ? (
                 <>
                   <p className="mt-1 text-sm text-white/70">
-                    Elegí sede y alcance: <strong>Recepción</strong> (todas las colas, con destino)
-                    o una <strong>zona</strong> (edificio · nivel). Preferible: link{' '}
+                    Modo desarrollo (gate off): elegí sede y alcance{' '}
+                    <strong>Recepción</strong> o una <strong>zona</strong>. En producción usá el link{' '}
                     <code>?d=CODIGO</code> desde Dispositivos.
                   </p>
                   <div className="mt-4 flex flex-wrap items-end gap-4">
@@ -407,7 +505,7 @@ export function TvPage() {
                     </label>
                   </div>
                 </>
-              )}
+              ) : null}
             </div>
           </main>
         ) : (
@@ -429,9 +527,9 @@ export function TvPage() {
                     {llamandoAhora.codigo}
                   </span>
                   <div className="flex flex-col gap-1">
-                    {modoRecepcion && destinoLocucion(colasById[llamandoAhora.colaId]) ? (
+                    {destinoActual ? (
                       <span className="text-2xl font-semibold text-mtps-navy/80">
-                        {destinoLocucion(colasById[llamandoAhora.colaId])}
+                        {destinoActual}
                       </span>
                     ) : null}
                     {llamandoAhora.puestoEtiqueta ? (
@@ -484,8 +582,8 @@ export function TvPage() {
                       <li key={a.turnoId} className="flex items-baseline justify-between gap-3">
                         <span className="font-display text-3xl font-bold">{a.codigo}</span>
                         <span className="text-right text-lg text-mtps-accent">
-                          {modoRecepcion && destinoLocucion(colasById[a.colaId])
-                            ? `${destinoLocucion(colasById[a.colaId])} · `
+                          {destinoLlamado(a, colasById[a.colaId])
+                            ? `${destinoLlamado(a, colasById[a.colaId])} · `
                             : ''}
                           {a.puestoEtiqueta || '—'}
                         </span>

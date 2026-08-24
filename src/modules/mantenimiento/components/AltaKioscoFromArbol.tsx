@@ -3,19 +3,27 @@
  * Zona/TV se capturan aquí: la TV de sala escucha por edificio|nivel o tvAnuncioDeviceId.
  * No toca ofertaSede.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { etiquetaModoAtencionCola } from '@/core'
-import type { Cola, Servicio, SiacDevice } from '@/types/siac'
+import type { Cola, OrgUnidad, Servicio, SedeServicio, SiacDevice } from '@/types/siac'
+import type { KbOfertaSede } from '@/types/conocimiento'
 import { upsertCola, upsertSedeServicio } from '../api/catalog'
 import { nextColaId, nextPrefijoTicket } from '../lib/ids'
-import { tvsEnSede, tvsEnZona, zonaLabelOf, zonaPredominante } from '../lib/tvAnuncio'
+import { tvsEnSede, tvsEnZona, sedeUsaZonas, zonaLabelOf } from '../lib/tvAnuncio'
+import { sugerirColaDisposicion, sugerirZonaServicio } from '../lib/zonaConocimiento'
+import type { SedeTipo } from '@/types/siac'
 
 type Props = {
   modo: 'cola' | 'disposicion'
   sedeId: string
   servicio: Servicio
+  servicios?: Servicio[]
   colas: Cola[]
+  disposicion?: SedeServicio[]
+  unidades?: OrgUnidad[]
+  oferta?: KbOfertaSede | null
   devices?: SiacDevice[]
+  sedeTipo?: SedeTipo
   colaPrefillId?: string
   canWrite: boolean
   busy: boolean
@@ -30,8 +38,13 @@ export function AltaKioscoFromArbol({
   modo,
   sedeId,
   servicio,
+  servicios: serviciosCat = [],
   colas,
+  disposicion = [],
+  unidades = [],
+  oferta = null,
   devices = [],
+  sedeTipo,
   colaPrefillId,
   canWrite,
   busy,
@@ -45,19 +58,50 @@ export function AltaKioscoFromArbol({
     () => colas.filter((c) => c.activo !== false && c.sedeId === sedeId),
     [colas, sedeId]
   )
-  const sedeTieneZonas = colasActivas.some((c) => c.edificio || c.nivel)
-  const pred = useMemo(() => zonaPredominante(colasActivas), [colasActivas])
+  const sedeTieneZonas = sedeUsaZonas(
+    sedeTipo ? { tipo: sedeTipo } : undefined,
+    colasActivas
+  )
+  const catServicios = serviciosCat.length ? serviciosCat : [servicio]
+  const zonaSugerida = useMemo(
+    () =>
+      sugerirZonaServicio({
+        servicioId: servicio.servicioId,
+        sedeId,
+        servicios: catServicios,
+        colas,
+        disposicion,
+        unidades,
+        oferta,
+      }),
+    [servicio, sedeId, catServicios, colas, disposicion, unidades, oferta]
+  )
+  const colaSugerida = useMemo(
+    () =>
+      modo === 'disposicion'
+        ? sugerirColaDisposicion({
+            servicioId: servicio.servicioId,
+            sedeId,
+            servicios: catServicios,
+            colas,
+            disposicion,
+            unidades,
+            oferta,
+          })
+        : null,
+    [modo, servicio, sedeId, catServicios, colas, disposicion, unidades, oferta]
+  )
 
   const [colaId, setColaId] = useState(
-    colaPrefillId || colasActivas[0]?.colaId || ''
+    colaPrefillId || colaSugerida?.colaId || colasActivas[0]?.colaId || ''
   )
   const [nombre, setNombre] = useState(servicio.nombre)
   const [prefijo, setPrefijo] = useState(
     nextPrefijoTicket(colas.map((c) => c.prefijoTicket || c.codigo || ''))
   )
   const [modoAtencion, setModoAtencion] = useState<Cola['modoAtencion']>('MIXTO')
-  const [edificio, setEdificio] = useState(pred.edificio)
-  const [nivel, setNivel] = useState(pred.nivel)
+  const [edificio, setEdificio] = useState(zonaSugerida.edificio)
+  const [nivel, setNivel] = useState(zonaSugerida.nivel)
   const [hayTvZona, setHayTvZona] = useState<boolean | null>(null)
   const [tvAnuncioId, setTvAnuncioId] = useState('')
 
@@ -66,6 +110,11 @@ export function AltaKioscoFromArbol({
     [devices, sedeId, edificio, nivel]
   )
   const tvsSede = useMemo(() => tvsEnSede(devices, sedeId), [devices, sedeId])
+
+  useEffect(() => {
+    if (modo !== 'disposicion' || colaPrefillId) return
+    if (colaSugerida?.colaId) setColaId((prev) => prev || colaSugerida.colaId)
+  }, [modo, colaPrefillId, colaSugerida?.colaId])
 
   async function guardarCola() {
     if (!canWrite) return
@@ -226,6 +275,13 @@ export function AltaKioscoFromArbol({
             />
           </label>
         </div>
+        {zonaSugerida.hint ? (
+          <p className="text-xs text-sky-800">
+            Zona sugerida (Conocimiento / orgánica):{' '}
+            {zonaSugerida.zonaLabel || `${zonaSugerida.edificio} · ${zonaSugerida.nivel}`} —{' '}
+            {zonaSugerida.hint}
+          </p>
+        ) : null}
         {edificio.trim() && nivel.trim() ? (
           <fieldset className="space-y-1.5 text-xs">
             <legend className="font-semibold text-slate-700">¿Hay TV en esa zona?</legend>

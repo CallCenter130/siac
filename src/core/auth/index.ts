@@ -1,4 +1,5 @@
-export { AuthProvider, useAuth, loadUserProfile, MTPS_DOMAIN } from './AuthProvider'
+export { AuthProvider, loadUserProfile, MTPS_DOMAIN } from './AuthProvider'
+export { useAuth } from './useAuth'
 export { RequireAuth } from './RequireAuth'
 export {
   SIAC_ROLES,

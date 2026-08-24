@@ -59,6 +59,9 @@ export async function fetchSedes(opts?: CatalogReadOpts): Promise<Sede[]> {
             activo: Boolean(data.activo),
             departamentoGeo: data.departamentoGeo ? String(data.departamentoGeo) : undefined,
             orden: typeof data.orden === 'number' ? data.orden : undefined,
+            latitud: typeof data.latitud === 'number' ? data.latitud : undefined,
+            longitud: typeof data.longitud === 'number' ? data.longitud : undefined,
+            radioMetros: typeof data.radioMetros === 'number' ? data.radioMetros : undefined,
           } satisfies Sede
         })
         .sort(

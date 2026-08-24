@@ -209,6 +209,10 @@ export interface ColaStateLlamado {
    * repite la locución: es la única señal que tiene para saber si el llamado surtió efecto.
    */
   atendiendo?: boolean
+  /** Snapshot de zona al llamar — recepción locuta sin depender del catálogo `colas` en caliente. */
+  zonaLabel?: string
+  edificio?: string
+  nivel?: string
 }
 
 /** Entrada de la fila de espera — solo lo mínimo para no engordar el documento. */

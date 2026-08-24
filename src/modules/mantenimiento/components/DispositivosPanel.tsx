@@ -5,6 +5,7 @@ import type { AlcanceKiosco, AlcanceTv, Cola, DeviceTipo, Sede, SiacDevice } fro
 import { fetchColasBySede } from '../api/catalog'
 import { deleteDevice, upsertDevice } from '../api/usersDevices'
 import { nextDeviceCode } from '../lib/ids'
+import { normalizarMacInventario } from '../lib/macInventario'
 import { tvsEnZona, zonaLabelOf } from '../lib/tvAnuncio'
 import { EstadoLabel } from './EstadoLabel'
 
@@ -193,6 +194,20 @@ export function DispositivosPanel({
       if (tipo === 'KIOSCO' && alcanceKiosco === 'COLA' && colaIds.length === 0) {
         throw new Error('Kiosco alcance COLA: elige al menos una cola')
       }
+      let macNorm = ''
+      if (tipo === 'TV') {
+        macNorm = normalizarMacInventario(mac)
+        if (!macNorm) {
+          throw new Error(
+            'TV: indica la MAC de la PC o mini-PC que abre /tv (ej. AA:BB:CC:DD:EE:FF). El navegador no puede leerla sola; TI la registra aquí para inventario y auditoría.'
+          )
+        }
+      } else if (mac.trim()) {
+        macNorm = normalizarMacInventario(mac)
+        if (!macNorm) {
+          throw new Error('MAC inválida. Use 12 dígitos hex (con : o - opcional).')
+        }
+      }
       const code =
         editingCode ||
         nextDeviceCode(
@@ -213,7 +228,7 @@ export function DispositivosPanel({
             deviceId: editingId || code,
             deviceCode: code,
             tipo,
-            macInventario: mac,
+            macInventario: macNorm,
             sedeId,
             colaId: kioscoColas[0],
             colaIds: kioscoColas.length ? kioscoColas : undefined,
@@ -292,7 +307,13 @@ export function DispositivosPanel({
           <h2 className="siac-section-title">Dispositivos</h2>
           <p className="text-sm font-medium text-slate-600">
             TV / Kiosco · {devices.length} · vínculo <code>?d=</code>
-            {DEVICE_GATE_ENABLED ? ' · gate ON' : ' · gate off (bind opcional con link)'}
+            {DEVICE_GATE_ENABLED ? ' · gate ON (prod)' : ' · gate off (solo desarrollo)'}
+          </p>
+          <p className="mt-1 max-w-3xl text-xs text-slate-500">
+            Cada pantalla TV = la <strong>PC o mini-PC</strong> que abre Chrome en{' '}
+            <code>/tv</code>, registrada como tipo TV con <strong>MAC obligatoria</strong> (inventario
+            TI). En producción el gate exige el link <code>?d=CODIGO</code>; la MAC no se valida en
+            el navegador — complemente con VLAN/WiFi por MAC en red.
           </p>
         </div>
         <button type="button" onClick={onReload} className="text-sm font-semibold text-mtps-navy hover:underline">
@@ -351,13 +372,16 @@ export function DispositivosPanel({
               />
             </label>
             <label className="text-sm">
-              <span className="siac-field-label">MAC inventario</span>
+              <span className="siac-field-label">
+                MAC inventario{tipo === 'TV' ? ' (obligatoria)' : ''}
+              </span>
               <input
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
-                placeholder="Opcional"
+                placeholder={tipo === 'TV' ? 'AA:BB:CC:DD:EE:FF' : 'Opcional'}
                 value={mac}
                 onChange={(e) => setMac(e.target.value)}
                 disabled={busy}
+                required={tipo === 'TV'}
               />
             </label>
             <label className="text-sm">

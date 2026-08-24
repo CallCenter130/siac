@@ -220,8 +220,15 @@ export function ArbolSttPanel({
       <AltaKioscoFromArbol
         modo={panel.tipo === 'cola' ? 'cola' : 'disposicion'}
         sedeId={sedeId}
+        sedeTipo={sedes.find((s) => s.sedeId === sedeId)?.tipo}
         servicio={expandFila.servicio}
+        servicios={servicios}
         colas={colas}
+        disposicion={disposicion}
+        unidades={unidades}
+        oferta={ofertas.find(
+          (o) => o.sedeId === sedeId && o.servicioId === expandFila.servicio?.servicioId
+        )}
         devices={devices}
         colaPrefillId={ultimaColaId}
         canWrite={canWrite}

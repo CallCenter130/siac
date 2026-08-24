@@ -11,7 +11,9 @@ import { TecladoNumerico } from '../components/TecladoNumerico'
 import { BotoneraServicios } from '../components/BotoneraServicios'
 import { QrConsultaTurno } from '../components/QrConsultaTurno'
 import { useDeviceGate } from '../hooks/useDeviceGate'
-import { claveZona } from '@/modules/mantenimiento/lib/tvAnuncio'
+import { GeoSedeBloqueo } from '../components/GeoSedeBloqueo'
+import { useVerificacionGeoSede } from '../hooks/useVerificacionGeoSede'
+import { claveZona, zonaLabelOf } from '@/modules/mantenimiento/lib/tvAnuncio'
 import {
   useOfertaSede,
   useSedesActivas,
@@ -102,9 +104,14 @@ export function KioscoPage() {
   const docInputRef = useRef<HTMLInputElement>(null)
 
   const [sedeManual, setSedeManual] = useSeleccionRecordada('kiosco.sede')
-  const sedeId = device?.sedeId || sedeManual
+  const sedeId = device?.sedeId || (!DEVICE_GATE_ENABLED ? sedeManual : '')
 
   const { sedes } = useSedesActivas()
+  const geo = useVerificacionGeoSede(device?.sedeId, sedes, {
+    enabled: Boolean(device?.sedeId),
+    modulo: 'KIOSCO',
+    deviceCode: device?.deviceCode,
+  })
   const { oferta, colas, loading: ofertaLoading, error: ofertaError } = useOfertaSede(sedeId)
   /** Menú público: sin el servicio de registro (ese ticket se emite por rama). */
   const servicios = useMemo(
@@ -307,15 +314,17 @@ export function KioscoPage() {
       setEmitiendo(true)
       setErrorEmision(null)
       try {
+        const dest = servicio.cola
         const resultado = await crearTurno({
           sedeId,
           colaId: cola.colaId,
           servicioId: servicioRegId,
           prefijo: cola.prefijoTicket || cola.codigo,
           prioridad,
-          edificio: cola.edificio,
-          nivel: cola.nivel,
-          zonaLabel: cola.zonaLabel || 'Atención al Usuario — Registro',
+          // Zona del trámite destino (no la de REG): ticket y TV recepción orientan al edificio correcto.
+          edificio: dest.edificio,
+          nivel: dest.nivel,
+          zonaLabel: dest.zonaLabel || zonaLabelOf(dest.edificio, dest.nivel) || servicio.nombre,
           ciudadanoNombre: ciudadano.nombre,
           ciudadanoDui: ciudadano.tipoDoc === 'DUI-' ? ciudadano.docNorm : undefined,
           ciudadanoTipoDoc: ciudadano.tipoDoc,
@@ -407,6 +416,10 @@ export function KioscoPage() {
         <p className="mt-1">{gate.reason}</p>
       </div>
     )
+  }
+
+  if (device && (geo.status === 'loading' || geo.bloqueado)) {
+    return <GeoSedeBloqueo geo={geo} titulo="Kiosco" />
   }
 
   return (

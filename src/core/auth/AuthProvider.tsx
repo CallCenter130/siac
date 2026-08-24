@@ -20,9 +20,7 @@ import {
   type User,
 } from 'firebase/auth'
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -35,9 +33,9 @@ import {
   canAccessModule,
   hasAnyRole,
   isWriteAdmin,
-  type SiacModuleId,
 } from './roles'
 import { canGestionarAlertas } from './fichaPersonal'
+import { AuthContext, type AuthContextValue } from './authContext'
 
 export { loadUserProfile } from './userProfile'
 
@@ -57,27 +55,6 @@ function preferGoogleRedirect(): boolean {
   if (typeof window === 'undefined') return false
   return String(import.meta.env.VITE_AUTH_GOOGLE_REDIRECT || 'N').toUpperCase() === 'S'
 }
-
-type AuthContextValue = {
-  user: User | null
-  profile: SiacUserProfile | null
-  ready: boolean
-  profileReady: boolean
-  isAuthenticated: boolean
-  /** Auth OK + users/{uid} activo con al menos un rol de módulo operativo. */
-  isStaffRegistered: boolean
-  canWrite: boolean
-  error: string | null
-  loginWithGoogle: () => Promise<void>
-  loginWithPassword: (email: string, password: string) => Promise<void>
-  logout: () => Promise<void>
-  reloadProfile: () => Promise<void>
-  hasRole: (...roles: string[]) => boolean
-  canAccess: (moduleId: SiacModuleId) => boolean
-  login: () => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -281,12 +258,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext)
-  if (!ctx) {
-    throw new Error('useAuth debe usarse dentro de AuthProvider')
-  }
-  return ctx
 }

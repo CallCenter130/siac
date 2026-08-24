@@ -1,4 +1,4 @@
-import type { AlcanceTv, Cola, SiacDevice } from '@/types/siac'
+import type { AlcanceTv, Cola, Sede, SiacDevice } from '@/types/siac'
 
 export function claveZona(edificio?: string, nivel?: string): string {
   const e = (edificio || '').trim()
@@ -17,6 +17,26 @@ export function esTvRecepcion(device: SiacDevice | null | undefined): boolean {
 
 export function alcanceTvEfectivo(device: SiacDevice | null | undefined): AlcanceTv {
   return esTvRecepcion(device) ? 'RECEPCION' : 'ZONA'
+}
+
+/** Sede campus (Central) o con colas que ya usan edificio/nivel → zona obligatoria en nuevas colas. */
+export function sedeUsaZonas(
+  sede: Pick<Sede, 'tipo'> | undefined,
+  colasEnSede: Pick<Cola, 'edificio' | 'nivel'>[]
+): boolean {
+  if (sede?.tipo === 'CENTRAL') return true
+  return colasEnSede.some((c) => Boolean((c.edificio || '').trim() || (c.nivel || '').trim()))
+}
+
+/**
+ * ¿Alguna TV anunciará esta cola? Incluye TVs de recepción (oyen todas las colas de la sede).
+ */
+export function colaTieneTvAnuncio(cola: Cola, devices: SiacDevice[]): boolean {
+  const enSede = devices.filter(
+    (d) => d.tipo === 'TV' && d.activo !== false && d.sedeId === cola.sedeId
+  )
+  if (resolveTvsAnuncio(cola, enSede).length > 0) return true
+  return enSede.some((d) => esTvRecepcion(d))
 }
 
 export function zonaPredominante(colas: Cola[]): { edificio: string; nivel: string } {
@@ -93,6 +113,24 @@ export function zonaLabelOf(edificio?: string, nivel?: string, fallback?: string
 export function destinoLocucion(cola: Pick<Cola, 'zonaLabel' | 'edificio' | 'nivel'> | undefined): string {
   if (!cola) return ''
   return zonaLabelOf(cola.edificio, cola.nivel, cola.zonaLabel)
+}
+
+type DestinoLlamadoLike = {
+  zonaLabel?: string
+  edificio?: string
+  nivel?: string
+}
+
+/** Destino para locución: snapshot del llamado → cola catálogo → nombre cola. */
+export function destinoLlamado(
+  llamado: DestinoLlamadoLike,
+  cola?: Pick<Cola, 'zonaLabel' | 'edificio' | 'nivel' | 'nombre'> | null
+): string {
+  const desdeLlamado = zonaLabelOf(llamado.edificio, llamado.nivel, llamado.zonaLabel)
+  if (desdeLlamado) return desdeLlamado
+  const desdeCola = destinoLocucion(cola ?? undefined)
+  if (desdeCola) return desdeCola
+  return cola?.nombre?.trim() || ''
 }
 
 export function sameZona(

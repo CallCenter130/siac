@@ -345,6 +345,43 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
+    // Intentos de acceso TV/Kiosco/Ventanilla con verificación GPS (append-only; detalle solo para ROOT/AUDITOR).
+    function geoAccessLogValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'ts', 'modulo', 'motivo', 'sedeId', 'deviceCode', 'actorEmail',
+          'lat', 'lng', 'accuracy', 'distanciaMetros', 'radioMetros', 'sedeCercanaId', 'reason'
+        ])
+        && d.ts is string && d.ts.size() > 0 && d.ts.size() <= 40
+        && d.modulo in ['TV', 'KIOSCO', 'VENTANILLA']
+        && d.motivo in ['lejos', 'denegado', 'error', 'sin_coords']
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && (!('deviceCode' in d) || (d.deviceCode is string && d.deviceCode.size() <= 80))
+        && (!('actorEmail' in d) || (d.actorEmail is string && d.actorEmail.size() <= 120))
+        && (!('lat' in d) || d.lat is number)
+        && (!('lng' in d) || d.lng is number)
+        && (!('accuracy' in d) || (d.accuracy is number && d.accuracy >= 0))
+        && (!('distanciaMetros' in d) || (d.distanciaMetros is number && d.distanciaMetros >= 0))
+        && (!('radioMetros' in d) || (d.radioMetros is number && d.radioMetros > 0))
+        && (!('sedeCercanaId' in d) || (d.sedeCercanaId is string && d.sedeCercanaId.size() <= 60))
+        && (!('reason' in d) || (d.reason is string && d.reason.size() <= 500))
+        && (
+          d.modulo in ['TV', 'KIOSCO']
+          || (
+            d.modulo == 'VENTANILLA'
+            && isStaff()
+            && ('actorEmail' in d)
+            && d.actorEmail.lower() == email().lower()
+          )
+        );
+    }
+
+    match /geoAccessLog/{entryId} {
+      allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
+      allow create: if geoAccessLogValido();
+      allow update, delete: if false;
+    }
+
     // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
     match /auditLog/{entryId} {
       allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));

@@ -12,11 +12,16 @@ import {
   veTodasLasSedes,
 } from '@/core'
 import type { Turno } from '@/types/turnos'
+import type { Cola } from '@/types/siac'
 import { FormularioAtusSiac } from '@/modules/atus'
+import { useDevices } from '@/modules/mantenimiento/hooks/useUsersDevices'
+import { colaTieneTvAnuncio, esTvRecepcion } from '@/modules/mantenimiento/lib/tvAnuncio'
 import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignment'
 import { usePresenceHeartbeat } from '@/modules/supervision/hooks/usePresenceHeartbeat'
 import { subscribeMetricsDaily } from '@/modules/supervision/api/metrics'
 import { MaintenanceGate } from '@/modules/shared-ui'
+import { GeoSedeBloqueo } from '../components/GeoSedeBloqueo'
+import { useVerificacionGeoSede } from '../hooks/useVerificacionGeoSede'
 import {
   fetchTurno,
   finalizarAtencion,
@@ -83,6 +88,12 @@ export function VentanillaPage() {
   const [colaDestino, setColaDestino] = useState('')
 
   const { sedes } = useSedesActivas()
+  const geo = useVerificacionGeoSede(sedeId, sedes, {
+    enabled: Boolean(sedeId),
+    modulo: 'VENTANILLA',
+    actorEmail: auth.user?.email || undefined,
+  })
+  const { data: devicesList } = useDevices(Boolean(sedeId))
   const { direcciones: direccionesSede, colas: colasSede, loading: dirLoading, error: dirError } =
     useDireccionesSede(sedeId)
 
@@ -191,6 +202,37 @@ export function VentanillaPage() {
       : colaSel
         ? [colaSel]
         : []
+
+  /** Indica si alguna TV recibirá el llamado de la(s) cola(s) operativa(s). */
+  const avisoTvAnuncio = useMemo(() => {
+    if (!sedeId || !colaIdsOperacion.length) return null
+    const colasOp = colaIdsOperacion
+      .map((id) => colasSede.find((c) => c.colaId === id))
+      .filter((c): c is Cola => Boolean(c))
+    if (!colasOp.length) return null
+
+    const sinTv = colasOp.filter((c) => !colaTieneTvAnuncio(c, devicesList))
+    const hayRecepcion = devicesList.some(
+      (d) => d.tipo === 'TV' && d.activo !== false && d.sedeId === sedeId && esTvRecepcion(d)
+    )
+
+    if (sinTv.length === 0) {
+      return {
+        ok: true as const,
+        texto: hayRecepcion
+          ? 'TV recepción activa — anunciará turnos de todas las colas de la sede.'
+          : 'Anuncio TV configurado para la(s) cola(s) seleccionada(s).',
+      }
+    }
+    const nombres = sinTv.map((c) => c.nombre).join(', ')
+    return {
+      ok: false as const,
+      texto:
+        sinTv.length === colasOp.length
+          ? `Sin TV de anuncio para: ${nombres}. Registre una TV en Dispositivos o vincule respaldo en Organización → Colas.`
+          : `Sin TV para: ${nombres}. Las demás colas sí tienen pantalla de anuncio.`,
+    }
+  }, [sedeId, colaIdsOperacion, colasSede, devicesList])
   const colaIdUnica = mixto ? '' : colaSel
 
   const { puestos } = usePuestosCola(sedeId, colaIdUnica || colasDireccion[0]?.colaId || '')
@@ -451,6 +493,10 @@ export function VentanillaPage() {
     return dir.colas
   }, [direcciones, dirDestino, colasSede])
 
+  if (sedeId && (geo.status === 'loading' || geo.bloqueado)) {
+    return <GeoSedeBloqueo geo={geo} titulo="Ventanilla" />
+  }
+
   return (
     <MaintenanceGate bypassRoot>
       <div className="space-y-2">
@@ -629,6 +675,14 @@ export function VentanillaPage() {
             {dirError ? <p className="mt-1 text-xs text-red-700">{dirError}</p> : null}
             {avisoSinColas ? (
               <p className="mt-1 text-xs text-amber-800">{avisoSinColas}</p>
+            ) : null}
+            {avisoTvAnuncio ? (
+              <p
+                className={`mt-1 text-xs ${avisoTvAnuncio.ok ? 'text-emerald-800' : 'text-amber-800'}`}
+              >
+                {avisoTvAnuncio.ok ? '✓ ' : '⚠ '}
+                {avisoTvAnuncio.texto}
+              </p>
             ) : null}
             {contextoBloqueadoPorSupervisor ? (
               <p className="mt-1 text-xs text-slate-600">

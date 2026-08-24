@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore'
 import type { SiacDevice, SiacDirectoryUser, SiacUserInvite, SiacUserProfile } from '@/types/siac'
 import { getSiacFirestore, logAdminAction } from '@/core'
+import { normalizarMacInventario } from '@/modules/mantenimiento/lib/macInventario'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -219,6 +220,16 @@ export async function fetchDeviceByCode(deviceCode: string): Promise<SiacDevice 
 export async function upsertDevice(device: SiacDevice, actorEmail?: string): Promise<void> {
   const code = device.deviceCode.trim().toUpperCase()
   if (!code) throw new Error('deviceCode requerido')
+  let macInventario = ''
+  if (device.tipo === 'TV') {
+    macInventario = normalizarMacInventario(device.macInventario || '')
+    if (!macInventario) {
+      throw new Error('TV: MAC de inventario obligatoria (PC que abre /tv)')
+    }
+  } else if (device.macInventario?.trim()) {
+    macInventario = normalizarMacInventario(device.macInventario)
+    if (!macInventario) throw new Error('MAC inválida')
+  }
   const id = device.deviceId.trim() || code
   const colaIds =
     device.tipo === 'KIOSCO' && device.alcanceKiosco === 'COLA'
@@ -235,7 +246,7 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
       deviceId: id,
       deviceCode: code,
       tipo: device.tipo,
-      macInventario: device.macInventario?.trim() || '',
+      macInventario,
       sedeId: device.sedeId,
       colaId,
       colaIds,

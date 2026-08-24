@@ -189,6 +189,8 @@ export const DEFAULT_UI_COPY: Record<string, string> = {
   'tv.locucionSinPuesto': 'Turno {codigo}, favor acercarse',
   'tv.locucionRecepcion': 'Turno {codigo}. Diríjase a {destino}, {puesto}.',
   'tv.locucionRecepcionSinPuesto': 'Turno {codigo}. Diríjase a {destino} y espere su llamado.',
+  'tv.locucionZonaConDestino': 'Turno {codigo}. {destino}. Favor pasar a {puesto}.',
+  'tv.locucionZonaConDestinoSinPuesto': 'Turno {codigo}. {destino}. Favor acercarse.',
   'tv.audioBloqueado': 'Toca la pantalla para activar el aviso de voz',
   'ventanilla.llamarSiguiente': 'Llamar siguiente',
   'ventanilla.rellamar': 'Rellamar',
@@ -258,6 +260,14 @@ export const DEFAULT_UI_COPY_META: Record<string, { modulo: string; descripcion:
   'tv.locucionRecepcionSinPuesto': {
     modulo: 'tv',
     descripcion: 'Locución recepción sin puesto · admite {codigo} y {destino}',
+  },
+  'tv.locucionZonaConDestino': {
+    modulo: 'tv',
+    descripcion: 'Locución TV de zona con destino · admite {codigo}, {destino} y {puesto}',
+  },
+  'tv.locucionZonaConDestinoSinPuesto': {
+    modulo: 'tv',
+    descripcion: 'Locución TV de zona con destino sin puesto · admite {codigo} y {destino}',
   },
   'tv.audioBloqueado': {
     modulo: 'tv',

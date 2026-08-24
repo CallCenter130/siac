@@ -5,7 +5,10 @@
     "nombre": "Sede Central — San Salvador",
     "departamentoGeo": "SAN SALVADOR",
     "activo": true,
-    "orden": 1
+    "orden": 1,
+    "latitud": 13.7055318,
+    "longitud": -89.200286,
+    "radioMetros": 1500
   },
   {
     "sedeId": "AHU-DEP",
