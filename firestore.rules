@@ -46,8 +46,11 @@ service cloud.firestore {
       return hasRole('ROOT');
     }
 
+    // hasAny: un solo barrido de roles (evita N× hasRole → límite 1000 expresiones).
     function isAdmin() {
-      return isRoot() || hasRole('ADMIN_SEDE') || hasRole('ADMIN');
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'ADMIN_SEDE']);
     }
 
     // Personal operativo: Auth @mtps + ficha users/{uid} ACTIVA con rol de módulo.
@@ -55,21 +58,12 @@ service cloud.firestore {
     function hasStaffRole() {
       return hasUserDoc()
         && userDoc().activo != false
-        && (
-          hasRole('ROOT')
-          || hasRole('ADMIN')
-          || hasRole('ADMIN_SEDE')
-          || hasRole('SUPERVISOR')
-          || hasRole('VENTANILLA')
-          || hasRole('AUDITOR')
-          || hasRole('ADMIN_COMUNICACION')
-          || hasRole('AGENTE_CC')
-          || hasRole('SUPERVISOR_CC')
-          || hasRole('CORREO_CC')
-          || hasRole('NORMATIVA')
-          || hasRole('EDITOR_DG')
-          || hasRole('REVISOR_DG')
-        );
+        && userDoc().roles is list
+        && userDoc().roles.hasAny([
+          'ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA',
+          'AUDITOR', 'ADMIN_COMUNICACION', 'AGENTE_CC', 'SUPERVISOR_CC',
+          'CORREO_CC', 'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
+        ]);
     }
 
     function isStaff() {
@@ -84,11 +78,10 @@ service cloud.firestore {
       return isMtps()
         && hasUserDoc()
         && userDoc().activo != false
-        && (
-          isAdmin()
-          || hasRole('SUPERVISOR')
-          || hasRole('VENTANILLA')
-        );
+        && userDoc().roles is list
+        && userDoc().roles.hasAny([
+          'ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'
+        ]);
     }
 
     // CallCenter (F2): lectura staff vía hasStaffRole; escritura gestiones CC en F2.2.
@@ -97,12 +90,11 @@ service cloud.firestore {
       return isMtps()
         && hasUserDoc()
         && userDoc().activo != false
-        && (
-          isAdmin()
-          || hasRole('AGENTE_CC')
-          || hasRole('SUPERVISOR_CC')
-          || hasRole('CORREO_CC')
-        );
+        && userDoc().roles is list
+        && userDoc().roles.hasAny([
+          'ROOT', 'ADMIN', 'ADMIN_SEDE',
+          'AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'
+        ]);
     }
     // ── Catálogo sedes / org / servicios / colas ───────────────
     match /sedes/{sedeId} {
@@ -748,7 +740,9 @@ service cloud.firestore {
     // ── Catálogo de conocimiento F8 (docs/35) ──────────────────
     // ADMIN_SEDE no edita la ficha nacional (`isAdmin` lo incluye: no usarlo aquí).
     function isKbNacional() {
-      return isRoot() || hasRole('ADMIN');
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN']);
     }
 
     function dirEnAlcanceDg(direccionId) {
@@ -758,15 +752,19 @@ service cloud.firestore {
         && direccionId in userDoc().unidadIds;
     }
 
+    // Sin re-llamar isStaff(): antes isStaff×13 hasRole + isKbNacional tumba el get (límite 1000).
     function canReadKbFichaData(d) {
-      return isStaff() && (
-        isKbNacional()
-        || hasRole('AUDITOR')
-        || (
-          (hasRole('EDITOR_DG') || hasRole('REVISOR_DG'))
-          && dirEnAlcanceDg(d.direccionId)
-        )
-      );
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && (
+          userDoc().roles.hasAny(['ROOT', 'ADMIN', 'AUDITOR'])
+          || (
+            userDoc().roles.hasAny(['EDITOR_DG', 'REVISOR_DG'])
+            && dirEnAlcanceDg(d.direccionId)
+          )
+        );
     }
 
     function kbIdentidadKeysOk() {
@@ -811,8 +809,9 @@ service cloud.firestore {
       return isMtps()
         && hasUserDoc()
         && userDoc().activo != false
+        && userDoc().roles is list
         && (
-          isKbNacional()
+          userDoc().roles.hasAny(['ROOT', 'ADMIN'])
           || (hasRole('EDITOR_DG') && dirEnAlcanceDg(d.direccionId) && d.estado in ['BORRADOR', 'OBSERVADO', 'EN_REVISION'])
           || (hasRole('REVISOR_DG') && dirEnAlcanceDg(d.direccionId) && d.estado in ['EN_REVISION', 'OBSERVADO', 'APROBADO', 'VIGENTE', 'OBSOLETO', 'BORRADOR'])
         );
@@ -855,11 +854,10 @@ service cloud.firestore {
     }
 
     match /kbFichas/{servicioId} {
-      // get de doc inexistente: resource == null (el SDK web no pasa `is int` en numbers).
-      allow get: if isStaff() && (
-        resource == null
-        || canReadKbFichaData(resource.data)
-      );
+      // get inexistente: basta isStaff. get existente: canReadKbFichaData (sin doble isStaff).
+      allow get: if resource == null
+        ? isStaff()
+        : canReadKbFichaData(resource.data);
       // list nacional sin tocar resource.data — si no, un OR con direccionId tumba el query de ROOT/ADMIN.
       allow list: if isStaff() && (isKbNacional() || hasRole('AUDITOR'));
       allow list: if isStaff()
