@@ -96,9 +96,9 @@ function titleFromMarkdown(source: string, id: string): string {
   }
   return (
     title
-      .replace(/^Manuales?\s*[—–\-]\s*/i, '')
-      .replace(/^Manual técnico\s*[—–\-]\s*/i, '')
-      .replace(/^Manual de usuario\s*[—–\-]\s*/i, '')
+      .replace(/^Manuales?\s*[—–-]\s*/i, '')
+      .replace(/^Manual técnico\s*[—–-]\s*/i, '')
+      .replace(/^Manual de usuario\s*[—–-]\s*/i, '')
       .replace(/\s*\*+$/g, '')
       .trim() || id
   )
