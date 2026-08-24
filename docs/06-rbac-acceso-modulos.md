@@ -109,11 +109,11 @@ Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
 | `metricsDaily` | staff | operador | operador | admin |
 | `agentPresence` | `get` propio · `list` admin/SUPERVISOR | propio uid | propio uid | admin · propio |
 | `agentAssignments` | `get` propio · `list` admin/SUPERVISOR | admin · SUPERVISOR | admin · SUPERVISOR | admin · SUPERVISOR |
-| `ciudadanos` | staff | operador | operador | ROOT |
-| `ciudadanos/{k}/versiones` | staff | operador | — | — |
+| `ciudadanos` | staff | operador · operadorCC | operador · operadorCC | ROOT |
+| `ciudadanos/{k}/versiones` | staff | operador · operadorCC | — | — |
 | `ciudadanosLegacy` | staff | — | — | — |
 | `gestiones` | staff | operador (ATUS) · operadorCC (`origen:CALLCENTER`, email propio) | operador (ATUS) · operadorCC (CC) | ROOT |
-| `atusEspejo` | público (`get`, no `list`) | operador | operador | ROOT |
+| `atusEspejo` | público (`get`, no `list`) | operador · operadorCC | operador · operadorCC | ROOT |
 | `auditLog` | ROOT · AUDITOR | staff (actor propio) | — | — |
 | `kbFichas` | ROOT/ADMIN/AUDITOR · EDITOR/REVISOR de su Dirección | ROOT/ADMIN · EDITOR_DG (borrador de su DG) | EDITOR (borrador/observado + enviar revisión) · REVISOR (transiciones) · ROOT/ADMIN | ROOT |
 | `kbPublicado` | staff | ROOT/ADMIN · REVISOR_DG (su Dirección) | idem | ROOT · ADMIN · REVISOR (su Dirección) |
@@ -190,3 +190,4 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 | 2026-08-12 | Rol `CORREO_CC`: pestaña Buzones Gmail (`asesorialaboral@`); AGENTE_CC ya no ve buzones por defecto |
 | 2026-08-18 | F8 Catálogo de conocimiento: módulo CONOCIMIENTO, roles EDITOR_DG / REVISOR_DG, rules `kbFichas` por Dirección |
 | 2026-08-18 | Biblioteca in-app: ROOT ve Documentación + Usuario + Técnico; el resto solo Usuario por módulo |
+| 2026-08-24 | Matriz: `ciudadanos` / `atusEspejo` escritura también `operadorCC` (captura 130); prueba CC alineada |

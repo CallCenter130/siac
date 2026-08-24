@@ -1070,7 +1070,7 @@ async function testKbFichasAlcanceDireccion() {
   )
 }
 
-/** CC es staff; escribe gestiones CALLCENTER, no ATUS ni padrón. */
+/** CC es staff: lee padrón, escribe ciudadanos (captura 130) y gestiones CALLCENTER; no ATUS ni turnos. */
 async function testAgenteCcEsStaffSinOperar() {
   await seedStaff('cc-agent', ['AGENTE_CC'], 'cc-agent@mtps.gob.sv')
   await seedStaff('cc-vent', ['VENTANILLA'], 'cc-vent@mtps.gob.sv')
@@ -1086,7 +1086,8 @@ async function testAgenteCcEsStaffSinOperar() {
     })
   )
   await assertSucceeds(getDoc(doc(db(cc), 'ciudadanos/DUI-CC0000001')))
-  await assertFails(
+  // Captura CC: alta/actualización de padrón permitida (canOperarCC · escritorio 130)
+  await assertSucceeds(
     setDoc(doc(db(cc), 'ciudadanos/DUI-CC0000002'), {
       ...CIUDADANO_BASE,
       keyAtus: 'DUI-CC0000002',
