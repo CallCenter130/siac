@@ -98,7 +98,13 @@ export function VentanillaPage() {
   )
 
   const mixtoSede = direccionId === DIR_SEDE
-  const direccion = mixtoSede ? undefined : direcciones.find((d) => d.unidadId === direccionId)
+  const direccion = mixtoSede
+    ? undefined
+    : direcciones.find(
+        (d) =>
+          d.unidadId === direccionId ||
+          d.aliasUnidadIds?.includes(direccionId)
+      )
   const colasDireccion = useMemo(() => {
     if (mixtoSede || !direccion) return []
     return filtrarColasDireccionPorAlcance(
@@ -108,6 +114,12 @@ export function VentanillaPage() {
       alcanceModo
     )
   }, [mixtoSede, direccion, roles, perfilColaIds, alcanceModo])
+
+  // Si quedó guardado un alias (LIST_DIREC vs árbol), normaliza al id canónico.
+  useEffect(() => {
+    if (!direccionId || mixtoSede || !direccion) return
+    if (direccion.unidadId !== direccionId) setDireccionId(direccion.unidadId)
+  }, [direccionId, mixtoSede, direccion, setDireccionId])
 
   const colaIdsSedeIntegral = useMemo(
     () => colasOperacionDesdeDirecciones(direcciones, roles, perfilColaIds, alcanceModo),
@@ -139,8 +151,9 @@ export function VentanillaPage() {
     if (!direccionId || dirLoading || !direccion) return null
     if (direccion.colaIds.length === 0) {
       return (
-        `«${direccion.nombre}» no tiene colas configuradas en esta sede. Un administrador debe ` +
-        'crearlas en Mantenimiento → Colas y vincular el servicio en Mantenimiento → Disposición.'
+        `«${direccion.nombre}» no tiene colas vinculadas en esta sede. Revisá en Mantenimiento → ` +
+        'Disposición que el servicio cuelgue de esta dirección (o una unidad hija) y esté activo. ' +
+        'Ej.: CALCULO está bajo Inspección de Trabajo, no bajo Dirección Administrativa.'
       )
     }
     if (colasDireccion.length === 0) {

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import { subscribeCatalogInvalidation } from '@/core/catalogCache'
-import { aliasDirecciones } from '@/modules/conocimiento/lib/orgKb'
+import { aliasDirecciones, idsEquivalentesDireccion } from '@/modules/conocimiento/lib/orgKb'
 import type { Cola, OrgUnidad, Puesto, Sede, Servicio } from '@/types/siac'
 import {
   fetchColasBySede,
@@ -226,8 +226,11 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
           return null
         }
 
-        function bajoDireccion(dirId: string): Set<string> {
-          const ids = new Set<string>([dirId])
+        // Alias LIST_DIREC ↔ árbol: hijos de un id deben contar en el otro (ej. Dir. Admin).
+        const alias = aliasDirecciones(orgActivas, enSede)
+
+        function bajoDireccionGrupo(dirId: string): Set<string> {
+          const ids = new Set<string>(idsEquivalentesDireccion(alias, dirId))
           let cambio = true
           while (cambio) {
             cambio = false
@@ -242,23 +245,30 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
         }
 
         const dirs = unidadesSede.filter((u) => u.tipo === 'DIRECCION')
-        // Si no hay DIRECCION tipada, agrupa por raíz de cada unidad presente.
-        const direccionIds =
-          dirs.length > 0
-            ? dirs.map((d) => d.unidadId)
-            : [
-                ...new Set(
-                  unidadesSede
-                    .map((u) => raizDireccion(u.unidadId)?.unidadId)
-                    .filter((id): id is string => Boolean(id))
-                ),
-              ]
+        const direccionIdSet = new Set<string>()
+        if (dirs.length > 0) {
+          for (const d of dirs) direccionIdSet.add(d.unidadId)
+        } else {
+          for (const u of unidadesSede) {
+            const r = raizDireccion(u.unidadId)
+            if (r) direccionIdSet.add(r.unidadId)
+          }
+        }
+        // Incluir raíces de la disposición aunque la unidad no esté en sedeUnidades
+        // (evita Dir. Admin vacía cuando Atención al Usuario cuelga de un alias).
+        for (const d of disposicion) {
+          if (!d.activo || !colaPorId.has(d.colaId)) continue
+          const srv = servicios.find((s) => s.servicioId === d.servicioId && s.activo)
+          if (!srv) continue
+          const raiz = raizDireccion(srv.unidadId)
+          if (raiz) direccionIdSet.add(raiz.unidadId)
+        }
 
         const resultado: DireccionConColas[] = []
-        for (const dirId of direccionIds) {
+        for (const dirId of direccionIdSet) {
           const dir = porId.get(dirId)
-          if (!dir) continue
-          const subarbol = bajoDireccion(dirId)
+          if (!dir || dir.tipo !== 'DIRECCION') continue
+          const subarbol = bajoDireccionGrupo(dirId)
           const serviciosDir = new Set(
             servicios.filter((s) => s.activo && subarbol.has(s.unidadId)).map((s) => s.servicioId)
           )
@@ -277,7 +287,6 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
           })
         }
         resultado.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-        const alias = aliasDirecciones(orgActivas)
         const merged = new Map<string, DireccionConColas>()
         for (const row of resultado) {
           const canon = alias.canonPorId.get(row.unidadId)
