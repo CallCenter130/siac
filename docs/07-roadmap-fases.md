@@ -129,6 +129,28 @@ Orden recomendado de implementación en `TomaTurno`, alineado a ISO 9001/37001, 
 
 ---
 
+## Fase 8 — Catálogo de conocimiento del Call Center (SIAC)
+
+**No es** F6 (registro ISO de capacitaciones). Es la base digital del §18–§25 del *Plan de capacitación del Call Center* (2026-08-17).
+
+**Entregables**
+
+- Ficha institucional por Dirección dueña (requisitos, ley, proceso, tiempos, FAQ, sistemas, contactos)
+- Consulta en escritorio 130 y correos (solo vigente)
+- Kiosco: mismo `servicioId`, solo el nombre, si hay cola/personal
+- Oferta regional + enlace por Dirección; modo de cola directo/integral/mixto (F05.15)
+- Import desde plantilla Sheet de las DG; runtime en Firestore
+
+**Criterio de salida:** el agente identifica servicio → requisitos → ley → proceso → tiempo → documento → sistema → escalamiento **oficiales** en la llamada.
+
+**Docs:** [35-catalogo-conocimiento-callcenter.md](35-catalogo-conocimiento-callcenter.md) · manuales usuario 16 y técnico 10  
+**Roadmap UI:** fase `F8` en `src/modules/mantenimiento/roadmap.ts`  
+**Código (2026-08-18):** F8.1–F8.7 — fichas, oferta regional, workflow BORRADOR→VIGENTE y matriz §19. F8.8+ pendiente (consulta 130).
+
+**Fuera:** sistema GAS+Excel aparte; portal/IA/Chat; evaluaciones de Coatepeque.
+
+---
+
 ## Vista rápida
 
 ```text
@@ -138,8 +160,9 @@ F2 KPIs / Looker (+ BigQuery lote)
 F3 Satisfacción (UIMEL)
 F4 NC / AC
 F5 Canal ético
-F6 Capacitación + documental
+F6 Capacitación ISO + documental
 F7 Riesgos + auditorías
+F8 Catálogo de conocimiento CC (ficha DG → 130/kiosco)
 ```
 
 ---

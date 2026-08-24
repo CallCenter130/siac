@@ -202,11 +202,18 @@ export async function fetchDevices(): Promise<SiacDevice[]> {
 export async function fetchDeviceByCode(deviceCode: string): Promise<SiacDevice | null> {
   const code = deviceCode.trim()
   if (!code) return null
-  const q = query(collection(db(), 'devices'), where('deviceCode', '==', code))
-  const snap = await getDocs(q)
-  if (snap.empty) return null
-  const d = snap.docs[0]
-  return mapDevice(d.id, d.data())
+  try {
+    const q = query(
+      collection(db(), 'devices'),
+      where('deviceCode', '==', code),
+      where('activo', '==', true)
+    )
+    const snap = await getDocs(q)
+    if (snap.empty) return null
+    return mapDevice(snap.docs[0].id, snap.docs[0].data())
+  } catch {
+    return null
+  }
 }
 
 export async function upsertDevice(device: SiacDevice, actorEmail?: string): Promise<void> {
@@ -238,6 +245,7 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
       nivel: device.nivel?.trim() || '',
       zonaLabel: device.zonaLabel?.trim() || '',
       alcanceKiosco: device.tipo === 'KIOSCO' ? device.alcanceKiosco || 'SEDE' : '',
+      alcanceTv: device.tipo === 'TV' ? device.alcanceTv || 'ZONA' : '',
       updatedAt: new Date().toISOString(),
     },
     { merge: true }
@@ -265,6 +273,9 @@ function mapDevice(id: string, data: Record<string, unknown>): SiacDevice {
     alcanceRaw === 'ZONA' || alcanceRaw === 'COLA' || alcanceRaw === 'SEDE'
       ? alcanceRaw
       : undefined
+  const alcanceTvRaw = String(data.alcanceTv || '')
+  const alcanceTv =
+    alcanceTvRaw === 'RECEPCION' || alcanceTvRaw === 'ZONA' ? alcanceTvRaw : undefined
   const colaId = data.colaId ? String(data.colaId) : ''
   const colaIdsRaw = Array.isArray(data.colaIds) ? data.colaIds.map(String).filter(Boolean) : []
   const colaIds = colaIdsRaw.length ? colaIdsRaw : colaId ? [colaId] : []
@@ -282,5 +293,6 @@ function mapDevice(id: string, data: Record<string, unknown>): SiacDevice {
     nivel: data.nivel ? String(data.nivel) : undefined,
     zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
     alcanceKiosco,
+    alcanceTv,
   }
 }

@@ -14,6 +14,7 @@ import {
 } from '../hooks/useLocucion'
 import { TvBrandedPlayer } from '../components/TvBrandedPlayer'
 import { listaVideosTvDesdeMedios } from '@/modules/mantenimiento/lib/youtube'
+import { colaIdsParaTv, destinoLocucion, esTvRecepcion } from '@/modules/mantenimiento/lib/tvAnuncio'
 
 /** Cuántos turnos caben en cada lista sin encoger la tipografía de sala. */
 const MAX_ANUNCIADOS = 4
@@ -79,16 +80,33 @@ export function TvPage() {
   const sedeId = device?.sedeId || sedeManual
 
   const { sedes } = useSedesActivas()
-  const { zonas } = useZonasSede(sedeId)
+  const { zonas, colas } = useZonasSede(sedeId)
 
-  // Con dispositivo vinculado la zona sale de su edificio/nivel; si no, de la selección local.
-  const zonaClave = device?.edificio || device?.nivel
-    ? `${device.edificio || ''}|${device.nivel || ''}`
-    : zonaManual
-  const zona = zonas.find((z) => z.clave === zonaClave) || (zonas.length === 1 ? zonas[0] : null)
-  const configurada = Boolean(sedeId && zona)
+  const modoRecepcion =
+    esTvRecepcion(device) ||
+    (!device && (params.get('alcance') === 'recepcion' || zonaManual === '__RECEPCION__'))
 
-  const { estados, error } = useColasState(sedeId, zona?.colaIds || [])
+  // Con dispositivo de zona la clave sale de edificio/nivel; recepción no usa zona.
+  const zonaClave = modoRecepcion
+    ? null
+    : device?.edificio || device?.nivel
+      ? `${device.edificio || ''}|${device.nivel || ''}`
+      : zonaManual && zonaManual !== '__RECEPCION__'
+        ? zonaManual
+        : ''
+  const zona =
+    modoRecepcion
+      ? null
+      : zonas.find((z) => z.clave === zonaClave) ||
+        (!device && zonas.length === 1 ? zonas[0] : null)
+  const colaIdsTv = useMemo(
+    () => colaIdsParaTv(colas, device, zona ? zona.clave : null, { recepcion: modoRecepcion }),
+    [colas, device, zona, modoRecepcion]
+  )
+  const colasById = useMemo(() => Object.fromEntries(colas.map((c) => [c.colaId, c])), [colas])
+  const configurada = Boolean(sedeId && colaIdsTv.length)
+
+  const { estados, error } = useColasState(sedeId, colaIdsTv)
   const { llamandoAhora, anunciados, espera, atendidos, ticker } = useMemo(
     () => agregarZona(estados),
     [estados]
@@ -120,16 +138,33 @@ export function TvPage() {
   const calibracion = useMemo(() => normalizarCalibracion(locCfg), [locCfg])
 
   // El texto vive en `uiCopy` (doc 14 §11.2): se ajusta desde Mantenimiento sin tocar código.
+  // Recepción incluye {destino} (edificio · nivel) para orientar a quien está perdido en el hall.
   const textoLocucion = useCallback(
     (llamado: LlamadoZona) => {
-      const plantilla = llamado.puestoEtiqueta
-        ? t('tv.locucion', 'Turno {codigo}, favor pasar a {puesto}')
-        : t('tv.locucionSinPuesto', 'Turno {codigo}, favor acercarse')
+      const destino = destinoLocucion(colasById[llamado.colaId])
+      const conDestino = modoRecepcion && Boolean(destino)
+      let plantilla: string
+      if (conDestino && llamado.puestoEtiqueta) {
+        plantilla = t(
+          'tv.locucionRecepcion',
+          'Turno {codigo}. Diríjase a {destino}, {puesto}.'
+        )
+      } else if (conDestino) {
+        plantilla = t(
+          'tv.locucionRecepcionSinPuesto',
+          'Turno {codigo}. Diríjase a {destino} y espere su llamado.'
+        )
+      } else if (llamado.puestoEtiqueta) {
+        plantilla = t('tv.locucion', 'Turno {codigo}, favor pasar a {puesto}')
+      } else {
+        plantilla = t('tv.locucionSinPuesto', 'Turno {codigo}, favor acercarse')
+      }
       return plantilla
         .replace(/\{codigo\}/g, codigoParaVoz(llamado.codigo))
         .replace(/\{puesto\}/g, llamado.puestoEtiqueta || '')
+        .replace(/\{destino\}/g, destino)
     },
-    [t]
+    [t, modoRecepcion, colasById]
   )
 
   /**
@@ -172,7 +207,11 @@ export function TvPage() {
   const ministerio = t('app.ministerio', 'Ministerio de Trabajo y Previsión Social')
   const etiquetaPantalla =
     device?.etiqueta ||
-    (sedeNombre ? `TV · ${sedeNombre}${zona ? ` · ${zona.label}` : ''}` : 'TV')
+    (sedeNombre
+      ? modoRecepcion
+        ? `TV · ${sedeNombre} · Recepción`
+        : `TV · ${sedeNombre}${zona ? ` · ${zona.label}` : ''}`
+      : 'TV')
 
   if (gate.status === 'loading') {
     return <p className="p-6 text-sm text-slate-500">Validando dispositivo…</p>
@@ -301,16 +340,25 @@ export function TvPage() {
               <h1 className="font-display text-2xl font-bold">Configura esta pantalla</h1>
               {device ? (
                 <p className="mt-2 text-sm text-amber-200">
-                  Dispositivo <code className="text-white">{device.deviceCode}</code> vinculado, pero no
-                  hay zona coincidente (edificio/nivel). Revisá Mantenimiento → Dispositivos y que las
-                  colas de la sede usen la misma zona.
+                  {modoRecepcion ? (
+                    <>
+                      Dispositivo <code className="text-white">{device.deviceCode}</code> en modo
+                      recepción, pero la sede no tiene colas activas.
+                    </>
+                  ) : (
+                    <>
+                      Dispositivo <code className="text-white">{device.deviceCode}</code> vinculado, pero
+                      no hay colas para anunciar. Revisá edificio/nivel de la TV y de las colas, o
+                      el vínculo en Organización → Colas.
+                    </>
+                  )}
                 </p>
               ) : (
                 <>
                   <p className="mt-1 text-sm text-white/70">
-                    Una TV se ubica por <strong>sede y zona física</strong> (edificio + nivel) y anuncia
-                    todas las colas que se atienden ahí. Preferible: link con <code>?d=CODIGO</code> desde
-                    Dispositivos. También puedes fijarla aquí o con <code>?sede=&amp;zona=</code>.
+                    Elegí sede y alcance: <strong>Recepción</strong> (todas las colas, con destino)
+                    o una <strong>zona</strong> (edificio · nivel). Preferible: link{' '}
+                    <code>?d=CODIGO</code> desde Dispositivos.
                   </p>
                   <div className="mt-4 flex flex-wrap items-end gap-4">
                     <label className="text-sm">
@@ -336,7 +384,7 @@ export function TvPage() {
 
                     <label className="text-sm">
                       <span className="mb-1 block text-xs font-medium text-white/70">
-                        Zona (edificio · nivel)
+                        Alcance
                       </span>
                       <select
                         className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
@@ -345,7 +393,10 @@ export function TvPage() {
                         disabled={!sedeId}
                       >
                         <option value="" className="text-slate-900">
-                          {zonas.length ? 'Selecciona una zona' : 'La sede no tiene colas activas'}
+                          Selecciona…
+                        </option>
+                        <option value="__RECEPCION__" className="text-slate-900">
+                          Recepción (toda la sede)
                         </option>
                         {zonas.map((z) => (
                           <option key={z.clave} value={z.clave} className="text-slate-900">
@@ -373,15 +424,22 @@ export function TvPage() {
                 {t('tv.llamandoAhora', 'Llamando ahora')}
               </p>
               {llamandoAhora ? (
-                <div className="flex items-baseline gap-8">
+                <div className="flex flex-wrap items-baseline gap-6 sm:gap-8">
                   <span className="font-display text-8xl font-bold leading-none text-mtps-navy">
                     {llamandoAhora.codigo}
                   </span>
-                  {llamandoAhora.puestoEtiqueta ? (
-                    <span className="text-5xl font-semibold text-mtps-accent">
-                      {llamandoAhora.puestoEtiqueta}
-                    </span>
-                  ) : null}
+                  <div className="flex flex-col gap-1">
+                    {modoRecepcion && destinoLocucion(colasById[llamandoAhora.colaId]) ? (
+                      <span className="text-2xl font-semibold text-mtps-navy/80">
+                        {destinoLocucion(colasById[llamandoAhora.colaId])}
+                      </span>
+                    ) : null}
+                    {llamandoAhora.puestoEtiqueta ? (
+                      <span className="text-5xl font-semibold text-mtps-accent">
+                        {llamandoAhora.puestoEtiqueta}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               ) : (
                 <span className="text-4xl text-mtps-navy/35">
@@ -425,7 +483,12 @@ export function TvPage() {
                     {anunciados.slice(0, MAX_ANUNCIADOS).map((a) => (
                       <li key={a.turnoId} className="flex items-baseline justify-between gap-3">
                         <span className="font-display text-3xl font-bold">{a.codigo}</span>
-                        <span className="text-lg text-mtps-accent">{a.puestoEtiqueta || '—'}</span>
+                        <span className="text-right text-lg text-mtps-accent">
+                          {modoRecepcion && destinoLocucion(colasById[a.colaId])
+                            ? `${destinoLocucion(colasById[a.colaId])} · `
+                            : ''}
+                          {a.puestoEtiqueta || '—'}
+                        </span>
                       </li>
                     ))}
                     {!anunciados.length ? <li className="text-white/40">—</li> : null}

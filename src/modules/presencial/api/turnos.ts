@@ -32,7 +32,7 @@ import {
   type Firestore,
   type Transaction,
 } from 'firebase/firestore'
-import { getFirebaseAuth, getSiacFirestore } from '@/core'
+import { getSiacFirestore } from '@/core'
 import type {
   AgenteAtencion,
   ColaState,
@@ -415,6 +415,10 @@ export interface TurnoEmitido {
 /**
  * Emite un turno: asigna el correlativo del día y lo encola, todo en una sola transacción.
  * Devuelve el turno ya con su código (`A-045`) para imprimirlo en el kiosco.
+ *
+ * `metricsDaily` va DESPUÉS de la txn: el kiosco anónimo no puede escribirlo (rules: canOperar)
+ * y una sesión de AUDITOR/CC en la misma pestaña no debe tumbar el emitido. Supervisión usa
+ * `colaState.totalEmitidos` como fuente de emitidos del kiosco.
  */
 export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> {
   const sedeId = input.sedeId.trim()
@@ -425,16 +429,10 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
 
   const fecha = fechaOperativa()
   const ahora = new Date().toISOString()
-  // Kiosco anónimo no puede escribir metricsDaily (rules: canOperar). Agente ATUS sí:
-  // si hay sesión, el emitido entra en la misma txn; si no, best-effort aparte.
-  const emisorAutenticado = Boolean(getFirebaseAuth().currentUser)
 
   const emitido = await runTransaction(db(), async (tx) => {
     const prev = await leerColaState(tx, sedeId, colaId)
     const base = estadoVigente(prev, sedeId, colaId, input.prefijo.trim(), fecha)
-    const metricsPrev = emisorAutenticado
-      ? await leerMetricsDaily(tx, sedeId, fecha)
-      : null
 
     const secuencia = base.secuencia + 1
     const prefijo = base.prefijo
@@ -501,19 +499,10 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
     })
     tx.set(turnoRef(id), sinUndefined({ ...turno }))
     tx.set(colaStateRef(sedeId, colaId), serializarColaState(nuevoEstado))
-    if (metricsPrev) {
-      tx.set(
-        metricsDailyRef(sedeId, fecha),
-        serializarMetricsDaily(aplicarMetricsDelta(metricsPrev, { colaId, emitidos: 1 }))
-      )
-    }
     return { turno, estado: nuevoEstado }
   })
   await sincronizarTurnoPublico(emitido.turno)
-  // Kiosco anónimo: Supervisión usa colaState.totalEmitidos como fuente de emitidos.
-  if (!emisorAutenticado) {
-    await incrementarEmitidosMetrics(sedeId, fecha, colaId)
-  }
+  await incrementarEmitidosMetrics(sedeId, fecha, colaId)
   return emitido
 }
 

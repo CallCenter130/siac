@@ -7,10 +7,12 @@ import {
   modoAlcanceAgente,
   roleLabel,
   rolesRequierenSede,
+  rolesRequierenDireccionDg,
   type AlcanceAgenteModo,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
 import type { Cola, OrgUnidad, Sede, SiacDirectoryUser } from '@/types/siac'
+import { direccionesUnicas } from '@/modules/conocimiento/lib/orgKb'
 import { fetchColasBySede, fetchOrgUnidades } from '../api/catalog'
 import {
   deleteUserInvite,
@@ -73,6 +75,9 @@ export function UsuariosPanel({
   const [fichaView, setFichaView] = useState<SiacDirectoryUser | null>(null)
 
   const muestraAlcance = rolesRequierenSede(roles)
+  const muestraDireccionDg = rolesRequierenDireccionDg(roles)
+  const muestraPickerDireccion =
+    muestraDireccionDg || (muestraAlcance && alcanceModo === 'UNIDAD')
 
   useEffect(() => {
     let cancel = false
@@ -81,11 +86,7 @@ export function UsuariosPanel({
         if (cancel) return
         const active = org.filter((u) => u.activo !== false)
         setOrgAll(active)
-        setDireccionesOrg(
-          active
-            .filter((u) => u.tipo === 'DIRECCION')
-            .sort((a, b) => a.nombre.localeCompare(b.nombre))
-        )
+        setDireccionesOrg(direccionesUnicas(active))
       })
       .catch(() => {
         if (!cancel) {
@@ -326,6 +327,14 @@ export function UsuariosPanel({
         }
         // INTEGRAL: ambos vacíos = todas las colas de las sedes asignadas (doc 23 §6).
       }
+      if (rolesRequierenDireccionDg(roles)) {
+        if (!unidadIds.length) {
+          throw new Error(
+            'EDITOR DIRECCIÓN y REVISOR DIRECCIÓN requieren al menos una Dirección dueña.'
+          )
+        }
+        nextUnidadIds = [...unidadIds]
+      }
       if (target.mode === 'edit-linked') {
         const prev = users.find((u) => u.kind === 'linked' && u.uid === target.uid)
         if (!prev || prev.kind !== 'linked') throw new Error('Usuario no encontrado')
@@ -388,6 +397,11 @@ export function UsuariosPanel({
       if (rolesRequierenSede(loteRoles)) {
         throw new Error(
           'El lote con roles de sede (AGENTE SIAC / SUPERVISOR / SEDE ADMIN) debe hacerse uno a uno para asignar sedes.'
+        )
+      }
+      if (rolesRequierenDireccionDg(loteRoles)) {
+        throw new Error(
+          'EDITOR / REVISOR de Dirección se dan de alta uno a uno para asignar la Dirección dueña.'
         )
       }
       let ok = 0
@@ -810,32 +824,10 @@ export function UsuariosPanel({
                     ))}
                   </div>
 
-                  {alcanceModo === 'UNIDAD' ? (
-                    <div className="mt-3 grid max-h-48 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
-                      {direccionesOrg.map((d) => {
-                        const on = unidadIds.includes(d.unidadId)
-                        return (
-                          <label
-                            key={d.unidadId}
-                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs ${
-                              on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              className="accent-[rgb(var(--mtps-navy))]"
-                              checked={on}
-                              disabled={busy}
-                              onChange={() => toggleUnidad(d.unidadId)}
-                            />
-                            {d.nombre}
-                          </label>
-                        )
-                      })}
-                      {direccionesOrg.length === 0 ? (
-                        <p className="text-xs text-slate-500">No hay direcciones en el organigrama.</p>
-                      ) : null}
-                    </div>
+                  {alcanceModo === 'UNIDAD' && !muestraDireccionDg ? (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Elegí las direcciones en el recuadro siguiente.
+                    </p>
                   ) : null}
 
                   {alcanceModo === 'COLA' ? (
@@ -880,8 +872,55 @@ export function UsuariosPanel({
                     <p className="mt-2 text-xs text-slate-500">
                       Ventanilla podrá usar «Todas las direcciones (integral)» sobre las sedes
                       asignadas.
+                      {muestraDireccionDg
+                        ? ' Si también es EDITOR/REVISOR, el catálogo usa las Direcciones de abajo y Ventanilla deja de ser integral.'
+                        : ''}
                     </p>
                   ) : null}
+                </fieldset>
+              ) : null}
+
+              {muestraPickerDireccion ? (
+                <fieldset className="mt-4 border-t border-slate-100 pt-4">
+                  <legend className="siac-field-label">
+                    {muestraDireccionDg
+                      ? 'Dirección dueña (catálogo de conocimiento)'
+                      : 'Direcciones de alcance'}
+                    {muestraDireccionDg ? (
+                      <span className="ml-1 font-normal text-amber-700">(obligatorio)</span>
+                    ) : null}
+                  </legend>
+                  {muestraDireccionDg ? (
+                    <p className="mb-2 text-xs text-slate-500">
+                      EDITOR y REVISOR solo ven y editan fichas de estas Direcciones. No es el
+                      encargado de sede (ADMIN_SEDE no edita la ficha nacional).
+                    </p>
+                  ) : null}
+                  <div className="mt-1 grid max-h-48 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                    {direccionesOrg.map((d) => {
+                      const on = unidadIds.includes(d.unidadId)
+                      return (
+                        <label
+                          key={d.unidadId}
+                          className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs ${
+                            on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="accent-[rgb(var(--mtps-navy))]"
+                            checked={on}
+                            disabled={busy}
+                            onChange={() => toggleUnidad(d.unidadId)}
+                          />
+                          {d.nombre}
+                        </label>
+                      )
+                    })}
+                    {direccionesOrg.length === 0 ? (
+                      <p className="text-xs text-slate-500">No hay direcciones en el organigrama.</p>
+                    ) : null}
+                  </div>
                 </fieldset>
               ) : null}
             </div>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { deviceAbsoluteLink, DEVICE_GATE_ENABLED } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
-import type { AlcanceKiosco, Cola, DeviceTipo, Sede, SiacDevice } from '@/types/siac'
+import type { AlcanceKiosco, AlcanceTv, Cola, DeviceTipo, Sede, SiacDevice } from '@/types/siac'
 import { fetchColasBySede } from '../api/catalog'
 import { deleteDevice, upsertDevice } from '../api/usersDevices'
 import { nextDeviceCode } from '../lib/ids'
@@ -37,6 +37,7 @@ export function DispositivosPanel({
   const [edificio, setEdificio] = useState('')
   const [nivel, setNivel] = useState('')
   const [alcanceKiosco, setAlcanceKiosco] = useState<AlcanceKiosco>('SEDE')
+  const [alcanceTv, setAlcanceTv] = useState<AlcanceTv>('ZONA')
   const [colas, setColas] = useState<Cola[]>([])
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingCode, setEditingCode] = useState<string | null>(null)
@@ -117,6 +118,7 @@ export function DispositivosPanel({
     setEdificio('')
     setNivel('')
     setAlcanceKiosco('SEDE')
+    setAlcanceTv('ZONA')
     setShowForm(false)
   }
 
@@ -130,6 +132,7 @@ export function DispositivosPanel({
     setEdificio('')
     setNivel('')
     setAlcanceKiosco('SEDE')
+    setAlcanceTv('ZONA')
     setShowForm(true)
     setMsg(null)
     requestAnimationFrame(() =>
@@ -148,6 +151,10 @@ export function DispositivosPanel({
     setEdificio(d.edificio || '')
     setNivel(d.nivel || '')
     setAlcanceKiosco(d.alcanceKiosco || 'SEDE')
+    setAlcanceTv(
+      d.alcanceTv ||
+        ((d.edificio || '').trim() && (d.nivel || '').trim() ? 'ZONA' : 'RECEPCION')
+    )
     setShowForm(true)
     setMsg(null)
     requestAnimationFrame(() =>
@@ -177,8 +184,8 @@ export function DispositivosPanel({
       if ((ed && !nv) || (!ed && nv)) {
         throw new Error('Indica edificio y nivel juntos, o déjalos vacíos')
       }
-      if (tipo === 'TV' && (!ed || !nv)) {
-        throw new Error('TV: indica edificio y nivel de la sala (el anuncio se vincula desde Colas)')
+      if (tipo === 'TV' && alcanceTv === 'ZONA' && (!ed || !nv)) {
+        throw new Error('TV de zona: indica edificio y nivel de la sala')
       }
       if (tipo === 'KIOSCO' && alcanceKiosco === 'ZONA' && (!ed || !nv)) {
         throw new Error('Kiosco alcance ZONA requiere edificio y nivel')
@@ -194,7 +201,10 @@ export function DispositivosPanel({
           etiqueta,
           devices.map((d) => d.deviceCode)
         )
-      const zonaLabel = zonaLabelOf(ed, nv)
+      const tvRecepcion = tipo === 'TV' && alcanceTv === 'RECEPCION'
+      const edSave = tvRecepcion ? '' : ed
+      const nvSave = tvRecepcion ? '' : nv
+      const zonaLabel = zonaLabelOf(edSave, nvSave)
       const existing = editingId ? devices.find((d) => d.deviceId === editingId) : undefined
       const kioscoColas = tipo === 'KIOSCO' && alcanceKiosco === 'COLA' ? colaIds : []
       await run(async () => {
@@ -209,21 +219,24 @@ export function DispositivosPanel({
             colaIds: kioscoColas.length ? kioscoColas : undefined,
             etiqueta: etiqueta.trim(),
             activo: existing ? existing.activo !== false : true,
-            edificio: ed || undefined,
-            nivel: nv || undefined,
+            edificio: edSave || undefined,
+            nivel: nvSave || undefined,
             zonaLabel: zonaLabel || undefined,
             alcanceKiosco: tipo === 'KIOSCO' ? alcanceKiosco : undefined,
+            alcanceTv: tipo === 'TV' ? alcanceTv : undefined,
           },
           currentEmail
         )
         const hint =
-          tipo === 'TV' && ed && nv
-            ? tvsMismaZona.length
-              ? ` · Ya había TV en ${zonaLabel}`
-              : colasMismaZona.length
-                ? ` · Colas en esa zona usarán esta TV (configura anuncio en Colas si hace falta)`
-                : ` · Zona ${zonaLabel} lista — vincula anuncio desde Colas`
-            : ''
+          tipo === 'TV' && tvRecepcion
+            ? ' · Recepción: anuncia todas las colas de la sede (con destino en locución)'
+            : tipo === 'TV' && edSave && nvSave
+              ? tvsMismaZona.length
+                ? ` · Ya había TV en ${zonaLabel}`
+                : colasMismaZona.length
+                  ? ` · Colas en esa zona usarán esta TV (configura anuncio en Colas si hace falta)`
+                  : ` · Zona ${zonaLabel} lista — vincula anuncio desde Colas`
+              : ''
         setMsg(`Guardado. Código: ${code}${hint}`)
         resetForm()
       })
@@ -369,7 +382,7 @@ export function DispositivosPanel({
                 placeholder="2"
                 value={edificio}
                 onChange={(e) => setEdificio(e.target.value)}
-                disabled={busy}
+                disabled={busy || (tipo === 'TV' && alcanceTv === 'RECEPCION')}
               />
             </label>
             <label className="text-sm">
@@ -379,9 +392,30 @@ export function DispositivosPanel({
                 placeholder="1"
                 value={nivel}
                 onChange={(e) => setNivel(e.target.value)}
-                disabled={busy}
+                disabled={busy || (tipo === 'TV' && alcanceTv === 'RECEPCION')}
               />
             </label>
+            {tipo === 'TV' ? (
+              <label className="text-sm sm:col-span-2">
+                <span className="siac-field-label">Alcance de anuncio</span>
+                <select
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                  value={alcanceTv}
+                  onChange={(e) => {
+                    const v = e.target.value as AlcanceTv
+                    setAlcanceTv(v)
+                    if (v === 'RECEPCION') {
+                      setEdificio('')
+                      setNivel('')
+                    }
+                  }}
+                  disabled={busy}
+                >
+                  <option value="RECEPCION">Recepción (todas las colas de la sede)</option>
+                  <option value="ZONA">Zona (edificio + nivel)</option>
+                </select>
+              </label>
+            ) : null}
             {tipo === 'KIOSCO' ? (
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Alcance menú</span>
@@ -405,10 +439,19 @@ export function DispositivosPanel({
 
           {tipo === 'TV' ? (
             <p className="rounded border border-mtps-line bg-mtps-paper px-3 py-2 text-xs text-mtps-ink/80">
-              La TV se ubica por <strong>sede + edificio + nivel</strong>. El anuncio de cada cola se
-              configura en <strong>Organización → Colas</strong> (TV de zona o TV de respaldo). No se
-              asigna una cola aquí. El contenido/fondo (video, marca) se administra en{' '}
-              <strong>Identidad → Medios (TV)</strong>, no en Dispositivos.
+              {alcanceTv === 'RECEPCION' ? (
+                <>
+                  <strong>Recepción / lobby:</strong> escucha todas las colas de la sede y locuta con
+                  destino (edificio · nivel). Ideal para usuarios desorientados. Las TVs de zona
+                  siguen anunciando solo su sala. Video en <strong>Identidad → Medios</strong>.
+                </>
+              ) : (
+                <>
+                  La TV se ubica por <strong>sede + edificio + nivel</strong>. El anuncio de cada cola
+                  se configura en <strong>Organización → Colas</strong>. Video en{' '}
+                  <strong>Identidad → Medios (TV)</strong>.
+                </>
+              )}
             </p>
           ) : null}
 
@@ -492,12 +535,17 @@ export function DispositivosPanel({
                         <div className="text-slate-500">{colaNombres(d)}</div>
                       ) : null}
                     </>
+                  ) : d.alcanceTv === 'RECEPCION' ||
+                    (!(d.edificio || '').trim() || !(d.nivel || '').trim()) ? (
+                    <span className="font-medium text-mtps-navy">Recepción</span>
                   ) : (
-                    <span className="text-slate-400">Anuncio vía Colas / zona</span>
+                    <span className="text-slate-600">Zona</span>
                   )}
                 </td>
                 <td className="px-3 py-2 text-xs text-slate-600">
-                  {d.zonaLabel || zonaLabelOf(d.edificio, d.nivel) || '—'}
+                  {d.alcanceTv === 'RECEPCION'
+                    ? 'Toda la sede'
+                    : d.zonaLabel || zonaLabelOf(d.edificio, d.nivel) || '—'}
                 </td>
                 <td className="px-3 py-2 font-mono text-xs">{d.macInventario || '—'}</td>
                 <td className="px-3 py-2">

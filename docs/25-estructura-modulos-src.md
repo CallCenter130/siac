@@ -1,6 +1,6 @@
 # 25 — Estructura modular `src/` (SIAC)
 
-**Fecha:** 2026-07-25 · **Actualizado:** 2026-07-29
+**Fecha:** 2026-07-25 · **Actualizado:** 2026-08-18
 **Decisión:** un solo frontend Vite + Hosting; separación por **módulos de dominio** bajo `src/modules/*`.
 **No** microfrontends ni repos por canal en F0.
 
@@ -18,14 +18,17 @@ src/
   types/               # Contratos dominio (siac, turnos, ops)
   modules/
     shared-ui/         # UI reutilizable (MaintenanceGate, ConfirmDialog, logo)
-    mantenimiento/     # Sedes, org, colas, servicios, usuarios, dispositivos, listas
+    mantenimiento/     # Sedes, org, colas, servicios, usuarios, dispositivos, listas, manuales in-app
     presencial/        # Kiosco, TV, Ventanilla y consulta pública del turno
     supervision/       # Dashboard diario, presencia y asignación de ventanillas
     atus/              # Padrón ciudadano y bitácora (formulario embebido en Ventanilla)
     listas/            # Lectura compartida de listas maestras
     identidad/         # Panel de identidad y medios
     citas/             # Prep DTIC (flag N)
-    callcenter/        # F1 (vacío)
+    callcenter/        # Canal 130 (escritorio nativo)
+    normativa/         # Calculadora laboral
+    alertas/           # Cintillo / campana
+    conocimiento/      # F8 — fichas DG (docs/35); identidad CRUD F8.3
   main.tsx
   index.css
 ```
@@ -56,7 +59,7 @@ Permitidas hoy y por qué:
 3. Páginas “thin”: rutas en `app` importan exports del módulo.
 4. Cada módulo expone su superficie pública en `index.ts`; no se importan rutas internas
    de otro módulo salvo hooks y API explícitamente compartidos.
-5. CallCenter: README + `index.ts` vacío hasta F1.
+5. CallCenter: módulo activo (F2). Conocimiento (F8.1–F8.3): `src/modules/conocimiento/` + `/conocimiento`; consulta en 130 es F8.8.
 6. GAS sigue en `gas/` (clasp: `siac/` + `atus/`); citas server-side en `gas/siac/CitasLookup.js` hasta bridge.
    El ATUS de Apps Script queda congelado como fuente histórica: el alta nueva ocurre en SIAC.
 

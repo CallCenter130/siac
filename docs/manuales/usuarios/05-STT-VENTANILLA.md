@@ -1,10 +1,10 @@
-﻿# Manual — Ventanilla
+# Manual — Ventanilla
 
 **Módulo:** Ventanilla (`/ventanilla`)
 **Audiencia:** AGENTE SIAC (`VENTANILLA`), SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR, ROOT
-**Versión:** 1.0
-**Estado:** Vigente
-**Última actualización:** 2026-07-29
+**Versión:** 1.1  
+**Estado:** Vigente  
+**Última actualización:** 2026-08-18
 
 ---
 
@@ -29,6 +29,11 @@ registrar al visitante ([manual 07](07-ATUS.md)).
 1. Abrir https://siac-mtps.web.app e iniciar sesión con la cuenta `@mtps.gob.sv`.
 2. Elegir **Ventanilla** en el menú superior.
 3. Seleccionar **Sede**, **Dirección** y **Cola** en la barra del encabezado.
+
+   - **Personal directo:** cola de ventanilla asignada (Inspección u otra especializada).  
+   - **Integral de sede:** opción *Todas las direcciones* — solo colas en modo *Solo integral* o *Mixto*. No llama filas de personal directo.  
+   - **Por dirección:** mixto de esa Dirección (incluye sus colas directas).
+
 4. Pulsar sobre **Puesto** y escribir la ventanilla en la que está sentado
    (por ejemplo `Ventanilla 3`). Esa etiqueta es la que escucha y ve el ciudadano en la TV.
 
@@ -73,6 +78,7 @@ Los contadores se vacían solos al cambiar el día, sin recargar el navegador.
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
 | Selector de sede vacío / solo «Selecciona una sede» | El perfil AGENTE SIAC no tiene `sedeIds` | Pedir a ROOT/ADMIN: Mantenimiento → Usuarios → editar el agente → marcar al menos una sede → Guardar. Luego cerrar sesión y volver a entrar |
+| No ve una cola que sí existe | Es de personal directo y su alcance es integral de sede | Pedir modo Mixto en Mantenimiento → Organización → Colas, o asignación a esa cola |
 | «Elegir ventanilla» en rojo | No escribió su puesto | Pulsar Puesto y escribirlo |
 | No puede cambiar sede/cola | Tiene un turno en la mano | Finalizar, reencolar o marcar no presentado |
 | Firestore rechazó la operación | Reglas desactualizadas o perfil sin rol | Avisar a TI: hay que correr el despliegue manual de reglas |
@@ -95,4 +101,4 @@ Los contadores se vacían solos al cambiar el día, sin recargar el navegador.
 | Fecha | Versión | Cambio | Autor |
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta borrador estructura | Equipo |
-| 2026-07-29 | 1.0 | Contenido real: puesto editable, contador por agente, ATUS embebido, estados de botones | Equipo |
+| 2026-08-18 | 1.1 | F05.15: integral de sede no llama colas de personal directo | Equipo |

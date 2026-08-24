@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { Cola, OrgUnidad, SedeServicio, SedeUnidad, Servicio } from '@/types/siac'
 import {
+  fetchColasAll,
   fetchColasBySede,
   fetchOrgUnidades,
   fetchSedeServicios,
+  fetchSedeServiciosAll,
   fetchSedeUnidades,
   fetchServicios,
 } from '../api/catalog'
@@ -19,7 +21,8 @@ export function useOrgCatalog() {
     let cancelled = false
     setLoading(true)
     setError(null)
-    Promise.all([fetchOrgUnidades(), fetchServicios()])
+    const opts = tick > 0 ? { fresh: true } : undefined
+    Promise.all([fetchOrgUnidades(opts), fetchServicios(opts)])
       .then(([u, s]) => {
         if (!cancelled) {
           setUnidades(u)
@@ -55,21 +58,15 @@ export function useSedeOperativa(sedeId: string) {
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
-    if (!sedeId) {
-      setColas([])
-      setDisposicion([])
-      setSedeUnidades([])
-      setLoading(false)
-      return
-    }
     let cancelled = false
     setLoading(true)
     setError(null)
-    Promise.all([
-      fetchColasBySede(sedeId),
-      fetchSedeServicios(sedeId),
-      fetchSedeUnidades(sedeId),
-    ])
+    const opts = tick > 0 ? { fresh: true } : undefined
+    Promise.all(
+      sedeId.trim()
+        ? [fetchColasBySede(sedeId, opts), fetchSedeServicios(sedeId, opts), fetchSedeUnidades(sedeId)]
+        : [fetchColasAll(opts), fetchSedeServiciosAll(opts), Promise.resolve([])]
+    )
       .then(([c, d, su]) => {
         if (!cancelled) {
           setColas(c)

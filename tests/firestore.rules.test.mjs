@@ -153,7 +153,7 @@ async function after() {
 
 
 
-async function seedStaff(uid, roles, email = 'agente@mtps.gob.sv') {
+async function seedStaff(uid, roles, email = 'agente@mtps.gob.sv', extra = {}) {
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
 
@@ -167,7 +167,9 @@ async function seedStaff(uid, roles, email = 'agente@mtps.gob.sv') {
 
       roles,
 
-      sedeIds: ['sede-centro'],
+      sedeIds: extra.sedeIds || ['sede-centro'],
+
+      unidadIds: extra.unidadIds || [],
 
     })
 
@@ -915,6 +917,159 @@ async function testAuditLogAppendOnly() {
   )
 }
 
+function kbFichaBase(servicioId, direccionId, extra = {}) {
+  return {
+    servicioId,
+    nombre: 'Aguinaldo',
+    direccionId,
+    sedeCasaId: 'SS-CENTRAL',
+    estado: 'BORRADOR',
+    visibilidadDefault: 'INTERNO',
+    canales: ['TELEFONO'],
+    version: 1,
+    ...extra,
+  }
+}
+
+/** F8.2: EDITOR_DG escribe su Dirección; no la ajena. ADMIN_SEDE no toca la ficha. */
+async function testKbFichasAlcanceDireccion() {
+  await seedStaff('kb-ed', ['EDITOR_DG'], 'kb-ed@mtps.gob.sv', { unidadIds: ['DIR-DGT'] })
+  await seedStaff('kb-ed2', ['EDITOR_DG'], 'kb-ed2@mtps.gob.sv', { unidadIds: ['DIR-DGIT'] })
+  await seedStaff('kb-rev', ['REVISOR_DG'], 'kb-rev@mtps.gob.sv', { unidadIds: ['DIR-DGT'] })
+  await seedStaff('kb-sede', ['ADMIN_SEDE'], 'kb-sede@mtps.gob.sv', {
+    sedeIds: ['SS-SANTA-ANA'],
+  })
+  await seedStaff('kb-cc', ['AGENTE_CC'], 'kb-cc@mtps.gob.sv')
+  await seedStaff('kb-adm', ['ADMIN'], 'kb-adm@mtps.gob.sv')
+
+  const ed = ctxStaff('kb-ed', 'kb-ed@mtps.gob.sv')
+  const ed2 = ctxStaff('kb-ed2', 'kb-ed2@mtps.gob.sv')
+  const rev = ctxStaff('kb-rev', 'kb-rev@mtps.gob.sv')
+  const sede = ctxStaff('kb-sede', 'kb-sede@mtps.gob.sv')
+  const cc = ctxStaff('kb-cc', 'kb-cc@mtps.gob.sv')
+  const adm = ctxStaff('kb-adm', 'kb-adm@mtps.gob.sv')
+
+  await assertSucceeds(
+    setDoc(doc(db(ed), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT'))
+  )
+  await assertFails(
+    setDoc(doc(db(ed), 'kbFichas/SRV-INSP'), kbFichaBase('SRV-INSP', 'DIR-DGIT'))
+  )
+  await assertSucceeds(getDoc(doc(db(ed), 'kbFichas/SRV-AGUI')))
+  await assertSucceeds(getDoc(doc(db(rev), 'kbFichas/SRV-AGUI')))
+  await assertFails(
+    setDoc(doc(db(rev), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT', { nombre: 'X' }))
+  )
+  await assertFails(getDoc(doc(db(ed2), 'kbFichas/SRV-AGUI')))
+  await assertFails(
+    setDoc(doc(db(sede), 'kbFichas/SRV-AGUI2'), kbFichaBase('SRV-AGUI2', 'DIR-DGT'))
+  )
+  await assertFails(getDoc(doc(db(cc), 'kbFichas/SRV-AGUI')))
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'kbPublicado/SRV-AGUI'), {
+      servicioId: 'SRV-AGUI',
+      nombre: 'Aguinaldo',
+      direccionId: 'DIR-DGT',
+      version: 1,
+      publicadoAt: '2026-08-18T00:00:00.000Z',
+    })
+  })
+  await assertSucceeds(getDoc(doc(db(cc), 'kbPublicado/SRV-AGUI')))
+  await assertFails(
+    setDoc(doc(db(cc), 'kbPublicado/SRV-AGUI'), { servicioId: 'SRV-AGUI', nombre: 'Hack' })
+  )
+
+  await assertSucceeds(
+    setDoc(doc(db(sede), 'ofertaSede/SS-SANTA-ANA_SRV-AGUI'), {
+      sedeId: 'SS-SANTA-ANA',
+      servicioId: 'SRV-AGUI',
+      direccionId: 'DIR-DGT',
+      activo: true,
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(sede), 'ofertaSede/SS-CENTRAL_SRV-AGUI'), {
+      sedeId: 'SS-CENTRAL',
+      servicioId: 'SRV-AGUI',
+      direccionId: 'DIR-DGT',
+      activo: true,
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(ed), 'ofertaSede/SS-CENTRAL_SRV-AGUI'), {
+      sedeId: 'SS-CENTRAL',
+      servicioId: 'SRV-AGUI',
+      direccionId: 'DIR-DGT',
+      activo: true,
+    })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(sede), 'enlaceSedeDir/SS-SANTA-ANA_DIR-DGT'), {
+      sedeId: 'SS-SANTA-ANA',
+      direccionId: 'DIR-DGT',
+      enlaceNombre: 'Enlace DGT Santa Ana',
+      telefono: '2440-0000',
+      celular: '',
+      correo: 'enlace.sa@mtps.gob.sv',
+      extension: '123',
+      activo: true,
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(sede), 'enlaceSedeDir/SS-CENTRAL_DIR-DGT'), {
+      sedeId: 'SS-CENTRAL',
+      direccionId: 'DIR-DGT',
+      enlaceNombre: 'Hack',
+      activo: true,
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(ed), 'enlaceSedeDir/SS-CENTRAL_DIR-DGT'), {
+      sedeId: 'SS-CENTRAL',
+      direccionId: 'DIR-DGT',
+      enlaceNombre: 'Editor no es encargado',
+      activo: true,
+    })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(adm), 'kbFichas/SRV-NAC'), kbFichaBase('SRV-NAC', 'DIR-DGIT'))
+  )
+
+  await assertSucceeds(
+    setDoc(doc(db(ed), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT', { estado: 'EN_REVISION' }))
+  )
+  await assertFails(
+    setDoc(doc(db(ed), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT', { estado: 'VIGENTE' }))
+  )
+  await assertSucceeds(
+    setDoc(doc(db(rev), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT', { estado: 'APROBADO' }))
+  )
+  await assertSucceeds(
+    setDoc(doc(db(rev), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT', { estado: 'VIGENTE' }))
+  )
+  await assertSucceeds(
+    setDoc(doc(db(rev), 'kbPublicado/SRV-AGUI'), {
+      servicioId: 'SRV-AGUI',
+      nombre: 'Aguinaldo',
+      direccionId: 'DIR-DGT',
+      version: 1,
+      publicadoAt: '2026-08-18T00:00:00.000Z',
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(ed), 'kbPublicado/SRV-HACK'), {
+      servicioId: 'SRV-HACK',
+      nombre: 'Hack',
+      direccionId: 'DIR-DGT',
+      version: 1,
+    })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(ed), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT', { estado: 'BORRADOR', version: 2 }))
+  )
+}
+
 /** CC es staff; escribe gestiones CALLCENTER, no ATUS ni padrón. */
 async function testAgenteCcEsStaffSinOperar() {
   await seedStaff('cc-agent', ['AGENTE_CC'], 'cc-agent@mtps.gob.sv')
@@ -1020,7 +1175,9 @@ async function run() {
 
     await testAuditLogAppendOnly()
 
-    console.log('firestore rules: OK (23 pruebas)')
+    await testKbFichasAlcanceDireccion()
+
+    console.log('firestore rules: OK (24 pruebas)')
 
   } finally {
 

@@ -11,6 +11,7 @@ import { TecladoNumerico } from '../components/TecladoNumerico'
 import { BotoneraServicios } from '../components/BotoneraServicios'
 import { QrConsultaTurno } from '../components/QrConsultaTurno'
 import { useDeviceGate } from '../hooks/useDeviceGate'
+import { claveZona } from '@/modules/mantenimiento/lib/tvAnuncio'
 import {
   useOfertaSede,
   useSedesActivas,
@@ -66,11 +67,13 @@ function filtrarPorAlcance(oferta: ServicioDisponible[], device: SiacDevice | nu
   if (!device) return oferta
   const alcance = device.alcanceKiosco || 'SEDE'
   if (alcance === 'ZONA') {
-    return oferta.filter((s) => s.cola.edificio === device.edificio && s.cola.nivel === device.nivel)
+    const zonaDevice = claveZona(device.edificio, device.nivel)
+    return oferta.filter((s) => claveZona(s.cola.edificio, s.cola.nivel) === zonaDevice)
   }
   if (alcance === 'COLA') {
     const permitidas = device.colaIds?.length ? device.colaIds : device.colaId ? [device.colaId] : []
-    return permitidas.length ? oferta.filter((s) => permitidas.includes(s.cola.colaId)) : oferta
+    if (!permitidas.length) return []
+    return oferta.filter((s) => permitidas.includes(s.cola.colaId))
   }
   return oferta
 }
@@ -294,7 +297,7 @@ export function KioscoPage() {
         setErrorEmision(
           t(
             'kiosco.sinColaRegistro',
-            'No hay cola «Registro de Usuario» en esta sede. En Mantenimiento → Organización → Colas debe existir una cola activa con ese nombre (ej. COLA-SSCENT-RU) y disposición al servicio Registro.'
+            'No hay cola «Registro de Usuario» en esta sede. Sin ella el kiosco no puede emitir si el ciudadano no está en el espejo ATUS. En Organización → Colas debe existir una cola activa con ese nombre (ej. COLA-SSCENT-RU) y disposición al servicio Registro.'
           )
         )
         return
@@ -795,10 +798,15 @@ export function KioscoPage() {
               ) : servicios.length === 0 ? (
                 <div className="siac-form-panel">
                   <p className="text-sm text-slate-600">
-                    {t(
-                      'kiosco.sinServicios',
-                      'Esta sede aún no tiene servicios disponibles. Solicita apoyo al personal.'
-                    )}
+                    {device
+                      ? t(
+                          'kiosco.sinServicios',
+                          'Esta sede aún no tiene servicios disponibles. Solicita apoyo al personal.'
+                        )
+                      : t(
+                          'kiosco.sinServiciosAdmin',
+                          'Esta sede aún no tiene trámites en kiosco. Falta la disposición (servicio → cola) en Organización; marcar la sede en el catálogo no alcanza.'
+                        )}
                   </p>
                   {!device ? (
                     <SelectorSedeCola sedeId={sedeManual} onSede={setSedeManual} conCola={false} />

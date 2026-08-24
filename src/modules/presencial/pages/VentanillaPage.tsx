@@ -3,6 +3,7 @@ import {
   useAuth,
   useUiCopy,
   colasOperacionDesdeDirecciones,
+  etiquetaModoAtencionCola,
   filtrarColasDireccionPorAlcance,
   filtrarDireccionesPorAlcance,
   filtrarSedesPorAlcance,
@@ -100,8 +101,18 @@ export function VentanillaPage() {
   const direccion = mixtoSede ? undefined : direcciones.find((d) => d.unidadId === direccionId)
   const colasDireccion = useMemo(() => {
     if (mixtoSede || !direccion) return []
-    return filtrarColasDireccionPorAlcance(direccion.colas, roles, perfilColaIds)
-  }, [mixtoSede, direccion, roles, perfilColaIds])
+    return filtrarColasDireccionPorAlcance(
+      direccion.colas,
+      roles,
+      perfilColaIds,
+      alcanceModo
+    )
+  }, [mixtoSede, direccion, roles, perfilColaIds, alcanceModo])
+
+  const colaIdsSedeIntegral = useMemo(
+    () => colasOperacionDesdeDirecciones(direcciones, roles, perfilColaIds, alcanceModo),
+    [direcciones, roles, perfilColaIds, alcanceModo]
+  )
 
   /**
    * Una dirección puede quedarse sin colas por dos motivos distintos, y el agente no
@@ -110,8 +121,14 @@ export function VentanillaPage() {
    */
   const avisoSinColas = useMemo(() => {
     if (mixtoSede) {
-      const ids = colasOperacionDesdeDirecciones(direcciones, roles, perfilColaIds)
-      if (!dirLoading && direcciones.length && ids.length === 0) {
+      if (!dirLoading && direcciones.length && colaIdsSedeIntegral.length === 0) {
+        if (alcanceModo === 'INTEGRAL') {
+          return (
+            'No hay colas en modo integral o mixto en esta sede. Las de personal directo ' +
+            'las atiende la ventanilla asignada. Pedí al encargado que ajuste el modo en ' +
+            'Mantenimiento → Organización → Colas.'
+          )
+        }
         return (
           'Tu alcance no incluye colas en esta sede. Pedí a un administrador que ajuste ' +
           'direcciones o colas en Mantenimiento → Usuarios.'
@@ -127,6 +144,12 @@ export function VentanillaPage() {
       )
     }
     if (colasDireccion.length === 0) {
+      if (alcanceModo === 'INTEGRAL') {
+        return (
+          `«${direccion.nombre}» solo tiene colas de personal directo. El agente integral no las ` +
+          'atiende. Elegí otra dirección o pedí modo Mixto / Solo integral en esa cola.'
+        )
+      }
       return (
         `Tu perfil está limitado a colas que no pertenecen a «${direccion.nombre}». Pedí a un ` +
         'administrador que ajuste tus colas en Mantenimiento → Usuarios.'
@@ -142,12 +165,14 @@ export function VentanillaPage() {
     direcciones,
     roles,
     perfilColaIds,
+    alcanceModo,
+    colaIdsSedeIntegral.length,
   ])
 
   const mixtoDir = colaSel === COLA_MIXTO
   const mixto = mixtoSede || mixtoDir
   const colaIdsOperacion = mixtoSede
-    ? colasOperacionDesdeDirecciones(direcciones, roles, perfilColaIds)
+    ? colaIdsSedeIntegral
     : mixtoDir
       ? colasDireccion.map((c) => c.colaId)
       : colaSel
@@ -177,6 +202,13 @@ export function VentanillaPage() {
   const contextoBloqueadoPorSupervisor = Boolean(
     respetaAsignacionRemota && asignacionRemota?.sedeId
   )
+
+  useEffect(() => {
+    if (contextoBloqueadoPorSupervisor || mixtoSede) return
+    if (!colaSel || colaSel === COLA_MIXTO) return
+    if (!colasDireccion.length) return
+    if (!colasDireccion.some((c) => c.colaId === colaSel)) setColaSel('')
+  }, [colasDireccion, colaSel, mixtoSede, contextoBloqueadoPorSupervisor, setColaSel])
 
   /**
    * Temporal: puesto elegido por el agente hasta contar con mantenimiento/asignación de supervisor.
@@ -520,15 +552,23 @@ export function VentanillaPage() {
                   }}
                 >
                   <option value="">{dirLoading ? 'Cargando…' : 'Selecciona una dirección'}</option>
-                  {puedeMixtoSede && direcciones.length > 1 ? (
+                  {puedeMixtoSede && colaIdsSedeIntegral.length > 0 && direcciones.length > 1 ? (
                     <option value={DIR_SEDE}>Todas las direcciones (integral)</option>
                   ) : null}
-                  {direcciones.map((d) => (
-                    <option key={d.unidadId} value={d.unidadId}>
-                      {d.nombre}
-                      {d.colaIds.length ? ` (${d.colaIds.length})` : ''}
-                    </option>
-                  ))}
+                  {direcciones.map((d) => {
+                    const nVisibles = filtrarColasDireccionPorAlcance(
+                      d.colas,
+                      roles,
+                      perfilColaIds,
+                      alcanceModo
+                    ).length
+                    return (
+                      <option key={d.unidadId} value={d.unidadId}>
+                        {d.nombre}
+                        {nVisibles ? ` (${nVisibles})` : ''}
+                      </option>
+                    )
+                  })}
                 </select>
               </label>
 
@@ -540,7 +580,7 @@ export function VentanillaPage() {
                   disabled={!direccionId || mixtoSede || turnoEnMano || contextoBloqueadoPorSupervisor}
                   title={
                     mixtoSede
-                      ? 'Integral de sede: atiende todas las colas visibles'
+                      ? 'Integral de sede: atiende colas en modo integral o mixto (no personal directo)'
                       : contextoBloqueadoPorSupervisor
                         ? 'Asignado por Supervisión — liberá la ventanilla en Supervisión → Agentes activos'
                         : turnoEnMano
@@ -550,18 +590,22 @@ export function VentanillaPage() {
                   onChange={(e) => setColaSel(e.target.value)}
                 >
                   {mixtoSede ? (
-                    <option value={COLA_MIXTO}>Mixto — todas las colas de la sede</option>
+                    <option value={COLA_MIXTO}>Mixto — colas integral/mixto de la sede</option>
                   ) : (
                     <>
                       <option value="">
                         {colasDireccion.length ? 'Selecciona una cola' : 'Sin colas disponibles'}
                       </option>
                       {colasDireccion.length > 1 ? (
-                        <option value={COLA_MIXTO}>Mixto — todas las colas de la dirección</option>
+                        <option value={COLA_MIXTO}>
+                          {alcanceModo === 'INTEGRAL'
+                            ? 'Mixto — colas integral/mixto de la dirección'
+                            : 'Mixto — todas las colas de la dirección'}
+                        </option>
                       ) : null}
                       {colasDireccion.map((c) => (
                         <option key={c.colaId} value={c.colaId}>
-                          {c.nombre} ({c.prefijoTicket})
+                          {c.nombre} ({c.prefijoTicket}) · {etiquetaModoAtencionCola(c.modoAtencion)}
                         </option>
                       ))}
                     </>

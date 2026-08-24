@@ -7,14 +7,23 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_STORAGE_BUCKET: string
   readonly VITE_FIREBASE_MESSAGING_SENDER_ID: string
   readonly VITE_FIREBASE_APP_ID: string
-  /** URL Web App GAS del CRM 130 (`…/exec`). Vacío = bridge buzones deshabilitado. */
-  readonly VITE_CALLCENTER_CRM_URL?: string
-  /** URL Web App GAS SIAC (`…/exec`) — NumLookup / API nativa. */
+  /** URL Web App GAS SIAC (`…/exec`) — NumLookup / notify / Buzones. */
   readonly VITE_SIAC_GAS_URL?: string
+  /** Token Script Property SIAC_BUZONES_TOKEN (API JSONP buzones). */
+  readonly VITE_SIAC_BUZONES_TOKEN?: string
+  /** Opcional: CRM legacy solo pestaña «Sistema anterior». */
+  readonly VITE_CALLCENTER_CRM_URL?: string
+  /** @deprecated preferir VITE_SIAC_BUZONES_TOKEN */
+  readonly VITE_CALLCENTER_BUZONES_TOKEN?: string
   /** Evitar en prod: expone la key en el bundle. */
   readonly VITE_NUM_LOOKUP_API_KEY?: string
 }
 
 interface ImportMeta {
   readonly env: ImportMetaEnv
+}
+
+declare module '*.md?raw' {
+  const source: string
+  export default source
 }

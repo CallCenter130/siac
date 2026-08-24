@@ -22,6 +22,7 @@ Sedes, listas, org/colas, **usuarios**, **dispositivos**, **ticket**, **identida
 | Tab Auditoría | Solo lectura (ROOT/AUDITOR) · últimas 200 entradas de `auditLog` · filtros por módulo/acción/correo |
 | Tab CONFIG | Modo mantenimiento + **config operativa SIAC** (`configOperativo`) + cola Registro + Resembrar + links Sheet SIAC |
 | Tab Roadmap | Plan completo por fases (F0…F5, piloto) con estado real (hecho/en progreso/pendiente/diferido) — fuente `src/modules/mantenimiento/roadmap.ts`, sin Firestore. Para que cualquiera vea el avance del sistema sin preguntar |
+| Tab Manuales | Biblioteca in-app de `docs/**/*.md`. ROOT: Documentación + Usuario + Técnico. Resto: solo Usuario por módulo. Misma UI en `/manuales`. La pantalla no menciona ROOT. |
 | Auth | `RequireAuth` módulo MANTENIMIENTO · `canWrite` ROOT/ADMIN/ADMIN_SEDE · AUDITOR y ADMIN_COMUNICACION también entran (solo lectura salvo permisos puntuales en rules) |
 
 **TV/Kiosco:** links `/tv?d=` y `/kiosco?d=` — gate **off** hasta preprod (`DEVICE_GATE_ENABLED=false`).

@@ -1,0 +1,855 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  canWriteFichaConocimiento,
+  hasAnyRole,
+  useAuth,
+  veTodasLasSedes,
+} from '@/core'
+import { fetchOrgUnidades, fetchSedes, fetchServicios } from '@/modules/mantenimiento/api/catalog'
+import { useListasMaestras } from '@/modules/mantenimiento/hooks/useCatalog'
+import type { OrgUnidad, Sede, Servicio } from '@/types/siac'
+import {
+  KB_PUBLICO_OBJETIVO,
+  KB_PUBLICO_OBJETIVO_LABELS,
+  KB_SEDE_CASA_DEFAULT,
+  etiquetaEstadoKb,
+  type KbAprobacion,
+  type KbFicha,
+  type KbOfertaSede,
+  type KbPublicoObjetivo,
+  type KbVersion,
+} from '@/types/conocimiento'
+import { emptyKbFicha, fetchKbFichas, upsertKbFichaIdentidad } from '../api/kbFichas'
+import { ejecutarAccionKb, fetchKbAprobaciones, fetchKbVersiones } from '../api/kbWorkflow'
+import {
+  fetchOfertasSede,
+  sedeIdsActivosDeServicio,
+  servicioAsignadoASede,
+} from '../api/ofertaSede'
+import { CompletitudPanel } from '../components/CompletitudPanel'
+import { FichaCuerpoFields } from '../components/FichaCuerpoFields'
+import { MatrizJerarquia } from '../components/MatrizJerarquia'
+import { evaluarCompletitud } from '../lib/completitudKb'
+import { accionesWorkflow, puedeEditarCuerpoFicha, type KbAccionWorkflow } from '../lib/workflowKb'
+import {
+  aliasDirecciones,
+  buildFilasMatriz,
+  cadenaOrganica,
+  direccionesParaSelectKb,
+  direccionesVisiblesKb,
+  etiquetaOficinaResponsable,
+  idsEquivalentesDireccion,
+  unidadIdsAlcanceServicios,
+  unidadesBajoDireccion,
+} from '../lib/orgKb'
+
+function mensajeCargaKb(err: unknown): string {
+  const raw = err instanceof Error ? err.message : 'No se pudieron cargar las fichas.'
+  if (/permission|insufficient|permissions/i.test(raw)) {
+    return (
+      'No se pudieron listar las fichas: las reglas F8 de Firestore no están publicadas en la base siac ' +
+      '(o tu perfil no alcanza esa Dirección). Las Direcciones sí cargan; para guardar hace falta el deploy de rules.'
+    )
+  }
+  return raw
+}
+
+export function ConocimientoPage() {
+  const auth = useAuth()
+  const roles = auth.profile?.roles
+  const canWrite = canWriteFichaConocimiento(roles)
+  const nacional = veTodasLasSedes(roles) || hasAnyRole(roles, ['AUDITOR'])
+  const unidadIds = auth.profile?.unidadIds || []
+  const listas = useListasMaestras(true)
+
+  const [org, setOrg] = useState<OrgUnidad[]>([])
+  const [sedes, setSedes] = useState<Sede[]>([])
+  const [servicios, setServicios] = useState<Servicio[]>([])
+  const [rows, setRows] = useState<KbFicha[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [editing, setEditing] = useState<KbFicha | null>(null)
+  const [esAlta, setEsAlta] = useState(false)
+  const [ofertas, setOfertas] = useState<KbOfertaSede[]>([])
+  const [filtroSedeId, setFiltroSedeId] = useState('')
+  const [tab, setTab] = useState<'arbol' | 'catalogo' | 'completitud'>('arbol')
+  const [comentarioRevision, setComentarioRevision] = useState('')
+  const [versiones, setVersiones] = useState<KbVersion[]>([])
+  const [historial, setHistorial] = useState<KbAprobacion[]>([])
+
+  const canEditBody = editing
+    ? puedeEditarCuerpoFicha(editing.estado, roles, esAlta)
+    : canWrite
+  const acciones = editing ? accionesWorkflow(editing.estado, roles) : []
+  const completitud = editing ? evaluarCompletitud(editing) : null
+
+  const listasDirec = useMemo(
+    () =>
+      listas.data.filter(
+        (item) => item.codCategoria === 'LIST_DIREC' && item.activo !== false
+      ),
+    [listas.data]
+  )
+
+  const direccionesAlcance = useMemo(
+    () => direccionesVisiblesKb(org, roles, unidadIds, nacional),
+    [org, roles, unidadIds, nacional]
+  )
+
+  const direcciones = useMemo(
+    () => direccionesParaSelectKb(direccionesAlcance, org, servicios, listasDirec),
+    [direccionesAlcance, org, servicios, listasDirec]
+  )
+
+  const responsables = useMemo(
+    () => (editing ? unidadesBajoDireccion(org, editing.direccionId) : []),
+    [org, editing]
+  )
+
+  const serviciosDeDireccion = useMemo(() => {
+    if (!editing?.direccionId) return []
+    const ids = new Set(responsables.map((u) => u.unidadId))
+    return servicios
+      .filter((s) => s.activo !== false && ids.has(s.unidadId))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre))
+  }, [editing?.direccionId, responsables, servicios])
+
+  const oficinaLabel = useMemo(() => {
+    if (!editing?.unidadResponsableId && !editing?.servicioId) return '—'
+    const unidadId =
+      editing.unidadResponsableId ||
+      servicios.find((s) => s.servicioId === editing.servicioId)?.unidadId ||
+      ''
+    return etiquetaOficinaResponsable(org, unidadId)
+  }, [editing, org, servicios])
+
+  const sedesDelServicio = useMemo(() => {
+    if (!editing?.servicioId) return []
+    return sedeIdsActivosDeServicio(editing.servicioId, ofertas)
+  }, [editing?.servicioId, ofertas])
+
+  const filasKb = useMemo(() => {
+    const alias = aliasDirecciones(
+      org,
+      listasDirec.map((l) => l.unidadId).filter((id): id is string => Boolean(id))
+    )
+    const dirIds = new Set(
+      direccionesAlcance.flatMap((d) => idsEquivalentesDireccion(alias, d.unidadId))
+    )
+    const include = (s: Servicio) => {
+      const c = cadenaOrganica(org, s.unidadId)
+      if (!c.direccion || !dirIds.has(c.direccion.unidadId)) return false
+      if (!filtroSedeId) return true
+      return servicioAsignadoASede(s.servicioId, filtroSedeId, ofertas)
+    }
+    return buildFilasMatriz({
+      unidades: org,
+      servicios,
+      visibleUnidadIds: unidadIdsAlcanceServicios(org, servicios, include),
+      includeServicio: include,
+    })
+  }, [org, servicios, direccionesAlcance, filtroSedeId, ofertas, listasDirec])
+
+  const rowsFiltradas = useMemo(() => {
+    if (!filtroSedeId) return rows
+    return rows.filter((r) => servicioAsignadoASede(r.servicioId, filtroSedeId, ofertas))
+  }, [rows, filtroSedeId, ofertas])
+
+  const sedesConDatos = useMemo(() => {
+    const ids = new Set(ofertas.filter((o) => o.activo).map((o) => o.sedeId))
+    const conOferta = new Set(ofertas.map((o) => o.servicioId))
+    if (servicios.some((s) => s.activo !== false && !conOferta.has(s.servicioId))) {
+      ids.add(KB_SEDE_CASA_DEFAULT)
+    }
+    if (filtroSedeId) ids.add(filtroSedeId)
+    return sedes
+      .filter((s) => s.activo !== false && ids.has(s.sedeId))
+      .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0) || a.nombre.localeCompare(b.nombre, 'es'))
+  }, [sedes, ofertas, servicios, filtroSedeId])
+
+  function nombreSede(id: string) {
+    return sedes.find((s) => s.sedeId === id)?.nombre || id
+  }
+
+  function etiquetasSedesOferta(servicioId: string) {
+    return sedeIdsActivosDeServicio(servicioId, ofertas)
+      .map((id) => nombreSede(id))
+      .join(', ')
+  }
+
+  async function reload() {
+    setLoading(true)
+    try {
+      const [orgRes, sedesRes, fichasRes, srvRes, ofertaRes] = await Promise.allSettled([
+        fetchOrgUnidades(),
+        fetchSedes(),
+        fetchKbFichas({
+          nacional: veTodasLasSedes(roles) || hasAnyRole(roles, ['AUDITOR']),
+          direccionIds: unidadIds,
+        }),
+        fetchServicios(),
+        fetchOfertasSede(),
+      ])
+      if (orgRes.status === 'fulfilled') {
+        setOrg(orgRes.value.filter((u) => u.activo !== false))
+      } else {
+        setOrg([])
+      }
+      if (sedesRes.status === 'fulfilled') {
+        setSedes(sedesRes.value.filter((x) => x.activo !== false))
+      } else {
+        setSedes([])
+      }
+      if (srvRes.status === 'fulfilled') {
+        setServicios(srvRes.value.filter((s) => s.activo !== false))
+      } else {
+        setServicios([])
+      }
+      if (ofertaRes.status === 'fulfilled') {
+        setOfertas(ofertaRes.value)
+      } else {
+        setOfertas([])
+      }
+      if (fichasRes.status === 'fulfilled') {
+        setRows(fichasRes.value)
+        setMsg(null)
+      } else {
+        setRows([])
+        setMsg(mensajeCargaKb(fichasRes.reason))
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void reload()
+    // Alcance del perfil; no recargar por identidad de objeto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nacional, unidadIds.join('|')])
+
+  useEffect(() => {
+    if (!editing?.servicioId || esAlta) {
+      setVersiones([])
+      setHistorial([])
+      return
+    }
+    let cancel = false
+    void Promise.all([fetchKbVersiones(editing.servicioId), fetchKbAprobaciones(editing.servicioId)])
+      .then(([v, h]) => {
+        if (!cancel) {
+          setVersiones(v)
+          setHistorial(h)
+        }
+      })
+      .catch(() => {
+        if (!cancel) {
+          setVersiones([])
+          setHistorial([])
+        }
+      })
+    return () => {
+      cancel = true
+    }
+  }, [editing?.servicioId, esAlta, editing?.estado, editing?.version])
+
+  function startCreate() {
+    const dir = direcciones[0]?.unidadId || ''
+    setEsAlta(true)
+    setEditing(emptyKbFicha({ direccionId: dir, sedeCasaId: KB_SEDE_CASA_DEFAULT }))
+    setTab('catalogo')
+    setMsg(null)
+  }
+
+  function startEdit(row: KbFicha) {
+    setEsAlta(false)
+    setEditing({ ...row })
+    setTab('catalogo')
+    setMsg(null)
+  }
+
+  function abrirDesdeArbol(s: Servicio) {
+    const ya = rows.find((r) => r.servicioId === s.servicioId)
+    if (ya) {
+      startEdit(ya)
+      return
+    }
+    const cadena = cadenaOrganica(org, s.unidadId)
+    setEsAlta(true)
+    setEditing(
+      emptyKbFicha({
+        direccionId: cadena.direccion?.unidadId || '',
+        servicioId: s.servicioId,
+        nombre: s.nombre,
+        nombreCorto: s.nombre,
+        codigo: s.servicioId,
+        servicioSttId: s.servicioId,
+        unidadResponsableId: s.unidadId,
+        tramiteCod: s.tramiteCod || '',
+        sedeCasaId: KB_SEDE_CASA_DEFAULT,
+      })
+    )
+    setTab('catalogo')
+    setMsg(null)
+  }
+
+  async function save() {
+    if (!editing || !canEditBody) return
+    if (!editing.servicioId) {
+      setMsg('Elegí el servicio desde Organización.')
+      return
+    }
+    const nombre = editing.nombre.trim()
+    if (nombre.length < 3) {
+      setMsg('El servicio de Organización debe tener nombre.')
+      return
+    }
+    if (!editing.direccionId) {
+      setMsg('Elegí la Dirección.')
+      return
+    }
+    if (!nacional && !unidadIds.includes(editing.direccionId)) {
+      setMsg('Solo podés crear fichas de tu Dirección.')
+      return
+    }
+    if (!canEditBody) {
+      setMsg('Esta ficha no se edita en este estado. Usá las acciones de workflow.')
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      await upsertKbFichaIdentidad(
+        {
+          ...editing,
+          nombre,
+          codigo: editing.codigo.trim() || editing.servicioId,
+          servicioSttId: editing.servicioSttId.trim() || editing.servicioId,
+          estado: esAlta ? 'BORRADOR' : editing.estado,
+          sedeCasaId: KB_SEDE_CASA_DEFAULT,
+        },
+        auth.user?.email || undefined,
+        esAlta || !editing.createdAt
+      )
+      setMsg(esAlta || editing.estado === 'BORRADOR' ? 'Ficha guardada como borrador.' : 'Ficha guardada.')
+      setEditing(null)
+      setEsAlta(false)
+      await reload()
+    } catch (err: unknown) {
+      setMsg(err instanceof Error ? err.message : 'No se pudo guardar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runAccion(accion: KbAccionWorkflow) {
+    if (!editing || esAlta) return
+    const def = acciones.find((a) => a.id === accion)
+    if (!def) return
+    if (def.requiereCompletitud && completitud && !completitud.listaParaRevision) {
+      setMsg(
+        `Completá lo obligatorio: ${completitud.items
+          .filter((i) => i.nivel === 'obligatorio' && !i.ok)
+          .map((i) => i.label)
+          .join('; ')}`
+      )
+      return
+    }
+    if (def.requiereComentario && !comentarioRevision.trim()) {
+      setMsg('Escribí el comentario de observación.')
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      const next = await ejecutarAccionKb({
+        ficha: editing,
+        accion,
+        actorEmail: auth.user?.email || undefined,
+        comentario: comentarioRevision,
+        direccionNombre: dirNombre(editing.direccionId),
+      })
+      setEditing(next)
+      setEsAlta(false)
+      setComentarioRevision('')
+      setMsg(
+        accion === 'PUBLICAR'
+          ? 'Ficha vigente: el agente 130 la verá en F8.8.'
+          : `Estado: ${etiquetaEstadoKb(next.estado)}.`
+      )
+      await reload()
+    } catch (err: unknown) {
+      setMsg(err instanceof Error ? err.message : 'No se pudo cambiar el estado')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function aplicarServicio(servicioId: string) {
+    if (!editing) return
+    const ya = rows.find((r) => r.servicioId === servicioId)
+    if (ya && (esAlta || ya.servicioId !== editing.servicioId)) {
+      setEsAlta(false)
+      setEditing({ ...ya, sedeCasaId: KB_SEDE_CASA_DEFAULT })
+      setMsg('Ya existe ficha para este servicio; se abre para editar.')
+      return
+    }
+    const srv = servicios.find((s) => s.servicioId === servicioId)
+    if (!srv) return
+    setEditing({
+      ...editing,
+      servicioId: srv.servicioId,
+      nombre: srv.nombre,
+      nombreCorto: editing.nombreCorto || srv.nombre,
+      codigo: editing.codigo || srv.servicioId,
+      servicioSttId: srv.servicioId,
+      unidadResponsableId: srv.unidadId,
+    })
+  }
+
+  const dirNombre = (id: string) => org.find((u) => u.unidadId === id)?.nombre || id
+
+  return (
+    <div className="space-y-4">
+      <header className="border-b border-mtps-line pb-3">
+        <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-mtps-navy">
+          Catálogo de conocimiento
+        </h1>
+        <p className="mt-1 max-w-3xl text-sm text-slate-600">
+          Primero se carga la organización en Mantenimiento → Catálogo. La matriz muestra
+          Dirección, depto, jefatura, oficina, servicio e ID de ficha. Si no hay ficha, se
+          crea; si hay, el ID abre la visualización. El filtro de sede no es la casa del
+          trámite. El revisor publica al agente (vigente); eso no crea colas.
+        </p>
+      </header>
+
+      {msg ? (
+        <p className="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">{msg}</p>
+      ) : null}
+
+      <nav className="siac-sticky-subnav-nested flex flex-wrap gap-1">
+        {(
+          [
+            ['arbol', 'Árbol'],
+            ['catalogo', 'Catálogo'],
+            ['completitud', 'Completitud'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={`px-3 py-2 text-sm ${
+              tab === id
+                ? 'border-b-2 border-mtps-navy font-bold text-mtps-navy'
+                : 'font-medium text-slate-600 hover:text-mtps-navy'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <label className="text-xs font-semibold uppercase text-mtps-navy/70">
+        Filtrar por sede
+        <select
+          className="mt-1 block min-w-[14rem] border border-mtps-line px-3 py-2 text-sm font-normal normal-case"
+          value={filtroSedeId}
+          onChange={(e) => setFiltroSedeId(e.target.value)}
+        >
+          <option value="">Todas</option>
+          {sedesConDatos.map((s) => (
+            <option key={s.sedeId} value={s.sedeId}>
+              {s.nombre}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {tab === 'arbol' ? (
+        <section className="space-y-3">
+          {loading ? (
+            <p className="text-sm text-slate-500">Cargando…</p>
+          ) : (
+            <MatrizJerarquia
+              filas={filasKb}
+              emptyText={
+                direcciones.length === 0
+                  ? 'No hay Direcciones en tu alcance. Cargalas en Mantenimiento → Organización → Catálogo.'
+                  : filasKb.length === 0
+                    ? filtroSedeId
+                      ? 'No hay direcciones con servicios en esa sede.'
+                      : 'No hay direcciones con servicios en tu alcance.'
+                    : 'No hay filas para mostrar.'
+              }
+              extraHeaders={['Servicio', 'ID ficha']}
+              renderExtra={(fila) => {
+                const s = fila.servicio
+                if (!s) return ['—', '—']
+                const ficha = rows.find((r) => r.servicioId === s.servicioId)
+                return [
+                  <span key="n" className="font-medium text-mtps-ink">
+                    {s.nombre}
+                  </span>,
+                  ficha ? (
+                    <div key="id">
+                      <button
+                        type="button"
+                        className="font-mono text-xs font-semibold text-mtps-navy underline"
+                        onClick={() => abrirDesdeArbol(s)}
+                        title="Ver ficha"
+                      >
+                        {ficha.servicioId}
+                      </button>
+                      <div className="text-[11px] text-slate-500">{etiquetaEstadoKb(ficha.estado)}</div>
+                    </div>
+                  ) : canWrite ? (
+                    <button
+                      key="new"
+                      type="button"
+                      className="text-xs font-semibold text-mtps-navy underline disabled:opacity-50"
+                      disabled={busy}
+                      onClick={() => abrirDesdeArbol(s)}
+                    >
+                      Crear ficha
+                    </button>
+                  ) : (
+                    <span key="none" className="text-slate-400">
+                      —
+                    </span>
+                  ),
+                ]
+              }}
+            />
+          )}
+        </section>
+      ) : null}
+
+      {tab === 'completitud' ? (
+        <CompletitudPanel
+          fichas={rowsFiltradas}
+          dirNombre={dirNombre}
+          onOpen={(f) => {
+            startEdit(f)
+          }}
+        />
+      ) : null}
+
+      {tab === 'catalogo' ? (
+        <>
+      {canWrite ? (
+        <div>
+          <button
+            type="button"
+            className="bg-mtps-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            onClick={startCreate}
+            disabled={busy || loading || direcciones.length === 0}
+          >
+            Nueva ficha
+          </button>
+          {!loading && direcciones.length === 0 ? (
+            <p className="mt-2 text-xs text-amber-800">
+              {nacional
+                ? 'No hay Direcciones activas en Organización. Creá al menos una en Mantenimiento → Organización.'
+                : 'No hay Direcciones en tu alcance. Pedí a un administrador que te asigne la Dirección dueña en Usuarios (rol EDITOR DIRECCIÓN).'}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-600">
+          Solo lectura del cuerpo. Si sos revisor, abrí la ficha y usá Observar / Aprobar /
+          Publicar.
+        </p>
+      )}
+
+      {editing ? (
+        <section className="siac-form-panel">
+          <p className="text-sm font-semibold text-mtps-navy">
+            {esAlta
+              ? 'Nueva ficha (borrador)'
+              : `${canEditBody ? 'Editar' : 'Revisar'} · ${editing.servicioId} · ${etiquetaEstadoKb(editing.estado)} v${editing.version || 1}`}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
+              Dirección
+              <select
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
+                value={editing.direccionId}
+                disabled={busy || !canEditBody || (!esAlta && !nacional)}
+                onChange={(e) =>
+                  setEditing({
+                    ...editing,
+                    direccionId: e.target.value,
+                    servicioId: '',
+                    nombre: '',
+                    unidadResponsableId: '',
+                  })
+                }
+              >
+                <option value="">Seleccionar…</option>
+                {direcciones.map((d) => (
+                  <option key={d.unidadId} value={d.unidadId}>
+                    {d.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="block text-xs font-semibold uppercase text-mtps-navy/70">
+              Oficina responsable
+              <p className="mt-1 border border-mtps-line bg-slate-50 px-3 py-2 text-sm font-normal normal-case text-slate-800">
+                {oficinaLabel}
+              </p>
+              <p className="mt-1 text-[11px] font-normal normal-case text-slate-500">
+                Departamento / jefatura según el servicio en Organización. Hasta elegir servicio:
+                —
+              </p>
+            </div>
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
+              Servicio
+              <select
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
+                value={editing.servicioId}
+                disabled={busy || !canEditBody || !editing.direccionId}
+                onChange={(e) => aplicarServicio(e.target.value)}
+              >
+                <option value="">
+                  {editing.direccionId
+                    ? serviciosDeDireccion.length
+                      ? 'Seleccionar servicio de Organización…'
+                      : 'No hay servicios en esta Dirección — créalos en Organización'
+                    : 'Primero elige Dirección…'}
+                </option>
+                {serviciosDeDireccion.map((s) => (
+                  <option key={s.servicioId} value={s.servicioId}>
+                    {s.nombre}
+                  </option>
+                ))}
+                {editing.servicioId &&
+                !serviciosDeDireccion.some((s) => s.servicioId === editing.servicioId) ? (
+                  <option value={editing.servicioId}>{editing.nombre || editing.servicioId}</option>
+                ) : null}
+              </select>
+            </label>
+            {editing.servicioId ? (
+              <div className="sm:col-span-2 text-xs font-semibold uppercase text-mtps-navy/70">
+                Sedes donde se brinda (Organización)
+                <div className="mt-1 flex flex-wrap gap-1.5 font-normal normal-case">
+                  {sedesDelServicio.map((id) => (
+                    <span
+                      key={id}
+                      className="rounded-full border border-mtps-line bg-slate-50 px-2.5 py-1 text-sm text-slate-800"
+                    >
+                      {nombreSede(id)}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-1 text-[11px] font-normal normal-case text-slate-500">
+                  Solo lectura. Las sedes se marcan al dar de alta el servicio en Organización;
+                  no abren cola ni kiosco.
+                </p>
+              </div>
+            ) : null}
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
+              ID ficha
+              <input
+                className="mt-1 w-full border border-mtps-line bg-slate-50 px-3 py-2 text-sm"
+                value={editing.servicioId}
+                readOnly
+                placeholder="Se toma del servicio"
+              />
+            </label>
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
+              Nombre corto
+              <input
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
+                value={editing.nombreCorto}
+                onChange={(e) => setEditing({ ...editing, nombreCorto: e.target.value })}
+                disabled={busy || !canEditBody}
+              />
+            </label>
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
+              Público objetivo
+              <select
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
+                value={editing.publicoObjetivo}
+                disabled={busy || !canEditBody}
+                onChange={(e) => setEditing({ ...editing, publicoObjetivo: e.target.value })}
+              >
+                <option value="">Seleccionar…</option>
+                {KB_PUBLICO_OBJETIVO.map((v) => (
+                  <option key={v} value={v}>
+                    {KB_PUBLICO_OBJETIVO_LABELS[v]}
+                  </option>
+                ))}
+                {editing.publicoObjetivo &&
+                !KB_PUBLICO_OBJETIVO.includes(editing.publicoObjetivo as KbPublicoObjetivo) ? (
+                  <option value={editing.publicoObjetivo}>{editing.publicoObjetivo}</option>
+                ) : null}
+              </select>
+            </label>
+            <FichaCuerpoFields
+              ficha={editing}
+              onChange={setEditing}
+              disabled={busy || !canEditBody}
+            />
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
+              Descripción (uso interno)
+              <textarea
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
+                rows={2}
+                value={editing.descripcion}
+                onChange={(e) => setEditing({ ...editing, descripcion: e.target.value })}
+                disabled={busy || !canEditBody}
+              />
+            </label>
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
+              Qué decirle al ciudadano (borrador)
+              <textarea
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
+                rows={2}
+                value={editing.descripcionCiudadano}
+                onChange={(e) => setEditing({ ...editing, descripcionCiudadano: e.target.value })}
+                disabled={busy || !canEditBody}
+              />
+            </label>
+          {completitud ? (
+            <div className="sm:col-span-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              Completitud §19:{' '}
+              <strong>
+                {completitud.obligatoriosOk}/{completitud.obligatoriosTotal} obligatorios
+              </strong>
+              {completitud.listaParaRevision ? ' · lista para revisión' : ''}
+              <ul className="mt-1 list-disc pl-4">
+                {completitud.items
+                  .filter((i) => !i.ok)
+                  .map((i) => (
+                    <li key={i.id}>
+                      {i.nivel === 'obligatorio' ? 'Obligatorio: ' : 'Recomendado: '}
+                      {i.label}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ) : null}
+          {acciones.some((a) => a.requiereComentario) ? (
+            <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
+              Comentario de observación
+              <textarea
+                className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm font-normal normal-case"
+                rows={2}
+                value={comentarioRevision}
+                onChange={(e) => setComentarioRevision(e.target.value)}
+                disabled={busy}
+              />
+            </label>
+          ) : null}
+          {(versiones.length > 0 || historial.length > 0) && !esAlta ? (
+            <div className="sm:col-span-2 text-xs text-slate-600">
+              {versiones.length ? (
+                <p>
+                  Versiones publicadas:{' '}
+                  {versiones.map((v) => `v${v.version}`).join(', ')}
+                </p>
+              ) : null}
+              {historial[0] ? (
+                <p className="mt-1">
+                  Último movimiento: {etiquetaEstadoKb(historial[0].deEstado)} →{' '}
+                  {etiquetaEstadoKb(historial[0].aEstado)}
+                  {historial[0].comentario ? ` · ${historial[0].comentario}` : ''}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          </div>
+          <div className="flex flex-wrap gap-2 pt-2">
+            {canEditBody ? (
+              <button
+                type="button"
+                className="bg-mtps-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                {editing.estado === 'OBSERVADO' ? 'Guardar correcciones' : 'Guardar borrador'}
+              </button>
+            ) : null}
+            {acciones.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={
+                  a.danger
+                    ? 'border border-red-300 px-4 py-2 text-sm font-semibold text-red-800 disabled:opacity-50'
+                    : 'border border-mtps-navy px-4 py-2 text-sm font-semibold text-mtps-navy disabled:opacity-50'
+                }
+                disabled={busy || esAlta}
+                onClick={() => void runAccion(a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="border border-mtps-line px-4 py-2 text-sm"
+              disabled={busy}
+              onClick={() => {
+                setEditing(null)
+                setEsAlta(false)
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="border border-mtps-line bg-white p-4">
+        <h2 className="mb-3 text-sm font-semibold text-mtps-navy">Fichas</h2>
+        {loading ? (
+          <p className="text-sm text-slate-500">Cargando…</p>
+        ) : rowsFiltradas.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            {filtroSedeId
+              ? 'No hay fichas con oferta en esa sede (los servicios sin asignación se ven solo en Central).'
+              : 'Aún no hay fichas en tu alcance.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-mtps-line text-xs uppercase text-slate-500">
+                  <th className="py-2 pr-3">Nombre</th>
+                  <th className="py-2 pr-3">Dirección</th>
+                  <th className="py-2 pr-3">Estado</th>
+                  <th className="py-2 pr-3">Sedes</th>
+                  <th className="py-2"> </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rowsFiltradas.map((r) => (
+                  <tr key={r.servicioId} className="border-b border-slate-100">
+                    <td className="py-2 pr-3 font-medium text-mtps-navy">{r.nombre}</td>
+                    <td className="py-2 pr-3 text-slate-600">{dirNombre(r.direccionId)}</td>
+                    <td className="py-2 pr-3">{etiquetaEstadoKb(r.estado)}</td>
+                    <td className="py-2 pr-3 text-slate-600">{etiquetasSedesOferta(r.servicioId)}</td>
+                    <td className="py-2">
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-mtps-navy underline"
+                        onClick={() => startEdit(r)}
+                      >
+                        {puedeEditarCuerpoFicha(r.estado, roles, false) ? 'Editar' : 'Ver'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+        </>
+      ) : null}
+    </div>
+  )
+}

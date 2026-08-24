@@ -4,12 +4,13 @@ import {
   doc,
   getDoc,
   getDocs,
-  orderBy,
   query,
   setDoc,
   writeBatch,
   where,
+  type DocumentData,
   type Firestore,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import type {
   Cola,
@@ -22,7 +23,7 @@ import type {
   Servicio,
 } from '@/types/siac'
 import { getSiacFirestore, logAdminAction } from '@/core'
-import { cachedCatalogFetch, invalidateCatalogCache } from '@/core/catalogCache'
+import { cachedCatalogFetch, invalidateCatalogCache, type CatalogReadOpts } from '@/core/catalogCache'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -43,22 +44,30 @@ export function sedeServicioDocId(sedeId: string, servicioId: string): string {
   return `${sedeId}_${servicioId}`
 }
 
-export async function fetchSedes(): Promise<Sede[]> {
-  return cachedCatalogFetch('sedes', async () => {
-    const q = query(collection(db(), 'sedes'), orderBy('orden', 'asc'))
-    const snap = await getDocs(q)
-    return snap.docs.map((d) => {
-      const data = d.data()
-      return {
-        sedeId: String(data.sedeId || d.id),
-        tipo: data.tipo,
-        nombre: String(data.nombre || d.id),
-        activo: Boolean(data.activo),
-        departamentoGeo: data.departamentoGeo ? String(data.departamentoGeo) : undefined,
-        orden: typeof data.orden === 'number' ? data.orden : undefined,
-      } satisfies Sede
-    })
-  })
+export async function fetchSedes(opts?: CatalogReadOpts): Promise<Sede[]> {
+  return cachedCatalogFetch(
+    'sedes',
+    async () => {
+      const snap = await getDocs(collection(db(), 'sedes'))
+      return snap.docs
+        .map((d) => {
+          const data = d.data()
+          return {
+            sedeId: String(data.sedeId || d.id),
+            tipo: data.tipo,
+            nombre: String(data.nombre || d.id),
+            activo: Boolean(data.activo),
+            departamentoGeo: data.departamentoGeo ? String(data.departamentoGeo) : undefined,
+            orden: typeof data.orden === 'number' ? data.orden : undefined,
+          } satisfies Sede
+        })
+        .sort(
+          (a, b) =>
+            (a.orden ?? 9999) - (b.orden ?? 9999) || a.nombre.localeCompare(b.nombre, 'es')
+        )
+    },
+    opts
+  )
 }
 
 export async function upsertSede(sede: Sede, actorEmail?: string): Promise<void> {
@@ -352,7 +361,13 @@ export async function deleteListaMaestra(
 function mapOrgUnidad(id: string, data: Record<string, unknown>): OrgUnidad {
   const tipoRaw = String(data.tipo || 'DIRECCION')
   const tipo: OrgUnidad['tipo'] =
-    tipoRaw === 'JEFATURA' ? 'JEFATURA' : tipoRaw === 'DEPARTAMENTO' ? 'DEPARTAMENTO' : 'DIRECCION'
+    tipoRaw === 'OFICINA'
+      ? 'OFICINA'
+      : tipoRaw === 'JEFATURA'
+        ? 'JEFATURA'
+        : tipoRaw === 'DEPARTAMENTO'
+          ? 'DEPARTAMENTO'
+          : 'DIRECCION'
   const opt = (k: string) => (data[k] ? String(data[k]) : undefined)
   return {
     unidadId: String(data.unidadId || id),
@@ -371,11 +386,15 @@ function mapOrgUnidad(id: string, data: Record<string, unknown>): OrgUnidad {
   }
 }
 
-export async function fetchOrgUnidades(): Promise<OrgUnidad[]> {
-  return cachedCatalogFetch('orgUnidades', async () => {
-    const snap = await getDocs(collection(db(), 'orgUnidades'))
-    return snap.docs.map((d) => mapOrgUnidad(d.id, d.data() as Record<string, unknown>))
-  })
+export async function fetchOrgUnidades(opts?: CatalogReadOpts): Promise<OrgUnidad[]> {
+  return cachedCatalogFetch(
+    'orgUnidades',
+    async () => {
+      const snap = await getDocs(collection(db(), 'orgUnidades'))
+      return snap.docs.map((d) => mapOrgUnidad(d.id, d.data() as Record<string, unknown>))
+    },
+    opts
+  )
 }
 
 export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promise<void> {
@@ -383,7 +402,7 @@ export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promis
     throw new Error('Una DIRECCIÓN no puede tener padre')
   }
   if (u.tipo !== 'DIRECCION' && !u.parentId) {
-    throw new Error('DEPARTAMENTO y JEFATURA requieren unidad padre')
+    throw new Error('Departamento, jefatura y oficina requieren unidad padre')
   }
   if (u.parentId) {
     const parentSnap = await getDoc(doc(db(), 'orgUnidades', u.parentId))
@@ -394,8 +413,12 @@ export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promis
     if (u.tipo === 'DEPARTAMENTO' && parent.tipo !== 'DIRECCION') {
       throw new Error('Un DEPARTAMENTO solo puede pertenecer a una DIRECCIÓN')
     }
-    if (u.tipo === 'JEFATURA' && parent.tipo !== 'DIRECCION' && parent.tipo !== 'DEPARTAMENTO') {
-      throw new Error('Una JEFATURA solo puede pertenecer a DIRECCIÓN o DEPARTAMENTO')
+    if (
+      (u.tipo === 'JEFATURA' || u.tipo === 'OFICINA') &&
+      parent.tipo !== 'DIRECCION' &&
+      parent.tipo !== 'DEPARTAMENTO'
+    ) {
+      throw new Error('Jefatura u oficina solo pueden pertenecer a DIRECCIÓN o DEPARTAMENTO')
     }
   }
   await setDoc(
@@ -455,6 +478,9 @@ export async function deleteOrgUnidad(
 
   await deleteDoc(doc(db(), 'orgUnidades', id))
   audit(actorEmail, 'eliminar', 'orgUnidad', id)
+  invalidateCatalogCache('orgUnidades')
+  invalidateCatalogCache('servicios')
+  invalidateCatalogCache('sedeServicios')
 }
 
 /** Borra servicio y todos los vínculos sedeServicios de ese servicio. */
@@ -468,6 +494,8 @@ export async function deleteServicioCascade(servicioId: string, actorEmail?: str
   }
   await deleteDoc(doc(db(), 'servicios', id))
   audit(actorEmail, 'eliminar', 'servicio', id)
+  invalidateCatalogCache('servicios')
+  invalidateCatalogCache('sedeServicios')
 }
 
 export function sedeUnidadDocId(sedeId: string, unidadId: string): string {
@@ -518,22 +546,26 @@ export async function deleteSedeUnidad(
   audit(actorEmail, 'eliminar', 'sedeUnidad', id)
 }
 
-export async function fetchServicios(): Promise<Servicio[]> {
-  return cachedCatalogFetch('servicios', async () => {
-    const snap = await getDocs(collection(db(), 'servicios'))
-    return snap.docs.map((d) => {
-      const data = d.data()
-      const tramiteCod = data.tramiteCod ? String(data.tramiteCod).trim().toUpperCase() : ''
-      return {
-        servicioId: String(data.servicioId || d.id),
-        unidadId: String(data.unidadId || ''),
-        nombre: String(data.nombre || d.id),
-        descripcion: data.descripcion ? String(data.descripcion) : undefined,
-        activo: Boolean(data.activo),
-        tramiteCod: tramiteCod || undefined,
-      } satisfies Servicio
-    })
-  })
+export async function fetchServicios(opts?: CatalogReadOpts): Promise<Servicio[]> {
+  return cachedCatalogFetch(
+    'servicios',
+    async () => {
+      const snap = await getDocs(collection(db(), 'servicios'))
+      return snap.docs.map((d) => {
+        const data = d.data()
+        const tramiteCod = data.tramiteCod ? String(data.tramiteCod).trim().toUpperCase() : ''
+        return {
+          servicioId: String(data.servicioId || d.id),
+          unidadId: String(data.unidadId || ''),
+          nombre: String(data.nombre || d.id),
+          descripcion: data.descripcion ? String(data.descripcion) : undefined,
+          activo: Boolean(data.activo),
+          tramiteCod: tramiteCod || undefined,
+        } satisfies Servicio
+      })
+    },
+    opts
+  )
 }
 
 export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<void> {
@@ -554,29 +586,46 @@ export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<
   invalidateCatalogCache('servicios')
 }
 
-export async function fetchColasBySede(sedeId: string): Promise<Cola[]> {
+function mapCola(d: QueryDocumentSnapshot<DocumentData>): Cola {
+  const data = d.data()
+  return {
+    colaId: String(data.colaId || d.id),
+    sedeId: String(data.sedeId || ''),
+    codigo: String(data.codigo || ''),
+    nombre: String(data.nombre || d.id),
+    prefijoTicket: String(data.prefijoTicket || data.codigo || ''),
+    modoAtencion: (data.modoAtencion as Cola['modoAtencion']) || 'VENTANILLA',
+    activo: data.activo !== false,
+    edificio: data.edificio ? String(data.edificio) : undefined,
+    nivel: data.nivel ? String(data.nivel) : undefined,
+    zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
+    tvAnuncioDeviceId: data.tvAnuncioDeviceId ? String(data.tvAnuncioDeviceId) : undefined,
+  }
+}
+
+export async function fetchColasBySede(sedeId: string, opts?: CatalogReadOpts): Promise<Cola[]> {
   const sid = sedeId.trim()
   if (!sid) return []
-  return cachedCatalogFetch(`colas:${sid}`, async () => {
-    const q = query(collection(db(), 'colas'), where('sedeId', '==', sid))
-    const snap = await getDocs(q)
-    return snap.docs.map((d) => {
-      const data = d.data()
-      return {
-        colaId: String(data.colaId || d.id),
-        sedeId: String(data.sedeId || ''),
-        codigo: String(data.codigo || ''),
-        nombre: String(data.nombre || d.id),
-        prefijoTicket: String(data.prefijoTicket || data.codigo || ''),
-        modoAtencion: data.modoAtencion || 'VENTANILLA',
-        activo: data.activo !== false,
-        edificio: data.edificio ? String(data.edificio) : undefined,
-        nivel: data.nivel ? String(data.nivel) : undefined,
-        zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
-        tvAnuncioDeviceId: data.tvAnuncioDeviceId ? String(data.tvAnuncioDeviceId) : undefined,
-      } satisfies Cola
-    })
-  })
+  return cachedCatalogFetch(
+    `colas:${sid}`,
+    async () => {
+      const q = query(collection(db(), 'colas'), where('sedeId', '==', sid))
+      const snap = await getDocs(q)
+      return snap.docs.map(mapCola)
+    },
+    opts
+  )
+}
+
+export async function fetchColasAll(opts?: CatalogReadOpts): Promise<Cola[]> {
+  return cachedCatalogFetch(
+    'colas:all',
+    async () => {
+      const snap = await getDocs(collection(db(), 'colas'))
+      return snap.docs.map(mapCola)
+    },
+    opts
+  )
 }
 
 export async function upsertCola(c: Cola, actorEmail?: string): Promise<void> {
@@ -600,6 +649,7 @@ export async function upsertCola(c: Cola, actorEmail?: string): Promise<void> {
     { merge: true }
   )
   audit(actorEmail, 'actualizar', 'cola', c.colaId, c.nombre)
+  invalidateCatalogCache('colas')
 }
 
 export async function deleteCola(colaId: string, actorEmail?: string): Promise<void> {
@@ -607,24 +657,42 @@ export async function deleteCola(colaId: string, actorEmail?: string): Promise<v
   if (!id) throw new Error('colaId requerido')
   await deleteDoc(doc(db(), 'colas', id))
   audit(actorEmail, 'eliminar', 'cola', id)
+  invalidateCatalogCache('colas')
 }
 
-export async function fetchSedeServicios(sedeId: string): Promise<SedeServicio[]> {
+function mapSedeServicio(d: QueryDocumentSnapshot<DocumentData>): SedeServicio {
+  const data = d.data()
+  return {
+    sedeId: String(data.sedeId || ''),
+    servicioId: String(data.servicioId || ''),
+    colaId: String(data.colaId || ''),
+    activo: Boolean(data.activo),
+  }
+}
+
+export async function fetchSedeServicios(sedeId: string, opts?: CatalogReadOpts): Promise<SedeServicio[]> {
   const sid = sedeId.trim()
   if (!sid) return []
-  return cachedCatalogFetch(`sedeServicios:${sid}`, async () => {
-    const q = query(collection(db(), 'sedeServicios'), where('sedeId', '==', sid))
-    const snap = await getDocs(q)
-    return snap.docs.map((d) => {
-      const data = d.data()
-      return {
-        sedeId: String(data.sedeId || ''),
-        servicioId: String(data.servicioId || ''),
-        colaId: String(data.colaId || ''),
-        activo: Boolean(data.activo),
-      } satisfies SedeServicio
-    })
-  })
+  return cachedCatalogFetch(
+    `sedeServicios:${sid}`,
+    async () => {
+      const q = query(collection(db(), 'sedeServicios'), where('sedeId', '==', sid))
+      const snap = await getDocs(q)
+      return snap.docs.map(mapSedeServicio)
+    },
+    opts
+  )
+}
+
+export async function fetchSedeServiciosAll(opts?: CatalogReadOpts): Promise<SedeServicio[]> {
+  return cachedCatalogFetch(
+    'sedeServicios:all',
+    async () => {
+      const snap = await getDocs(collection(db(), 'sedeServicios'))
+      return snap.docs.map(mapSedeServicio)
+    },
+    opts
+  )
 }
 
 export async function upsertSedeServicio(ss: SedeServicio, actorEmail?: string): Promise<void> {
@@ -635,6 +703,7 @@ export async function upsertSedeServicio(ss: SedeServicio, actorEmail?: string):
     { merge: true }
   )
   audit(actorEmail, 'actualizar', 'sedeServicio', id)
+  invalidateCatalogCache('sedeServicios')
 }
 
 export async function deleteSedeServicio(
@@ -646,6 +715,7 @@ export async function deleteSedeServicio(
   const id = sedeServicioDocId(sedeId, servicioId)
   await deleteDoc(doc(db(), 'sedeServicios', id))
   audit(actorEmail, 'eliminar', 'sedeServicio', id)
+  invalidateCatalogCache('sedeServicios')
 }
 
 /**
@@ -714,7 +784,7 @@ export async function asegurarColaRegistroUsuario(
       codigo: 'R',
       nombre: 'Registro de Usuario',
       prefijoTicket: 'R',
-      modoAtencion: 'VENTANILLA',
+      modoAtencion: 'MIXTO',
       zonaLabel: 'Atención al Usuario — Registro',
       activo: true,
     },

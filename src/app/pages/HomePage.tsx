@@ -3,10 +3,22 @@ import { roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
 
 const ACCESOS = [
   {
+    to: '/manuales',
+    module: null,
+    title: 'Manuales',
+    desc: 'Guías de operación de cada módulo.',
+  },
+  {
     to: '/mantenimiento',
     module: 'MANTENIMIENTO' as const,
     title: 'Mantenimiento',
     desc: 'Sedes, organización, colas, usuarios y dispositivos.',
+  },
+  {
+    to: '/conocimiento',
+    module: 'CONOCIMIENTO' as const,
+    title: 'Conocimiento',
+    desc: 'Fichas institucionales de cada Dirección (catálogo para el 130).',
   },
   {
     to: '/ventanilla',
@@ -40,7 +52,7 @@ export function HomePage() {
   const { identity } = useIdentity()
   const name = auth.profile?.email?.split('@')[0] || auth.user?.email?.split('@')[0] || 'colaborador'
 
-  const accesos = ACCESOS.filter((a) => auth.canAccess(a.module))
+  const accesos = ACCESOS.filter((a) => !a.module || auth.canAccess(a.module))
 
   return (
     <div className="space-y-8">

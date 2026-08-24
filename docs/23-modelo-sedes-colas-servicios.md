@@ -154,7 +154,15 @@ Aplica a **todos** los que atienden usuarios (ventanilla, módulo, colaborador i
 Estados de puesto/usuario: `DISPONIBLE` | `ATENDIENDO` | `EN_PAUSA` (+ `codPausa`).  
 Tiempo ocioso = intervalos `DISPONIBLE` sin turno asignado (métrica §7).
 
-`COLAB_INTEGRAL` es un **modo/alcance** (más colas/servicios asignados), no un régimen distinto de pausas.
+`COLAB_INTEGRAL` es un **modo de la cola** (F05.15), no un rol. El alcance de la **persona** (cola / dirección / integral sede, F05.14) se cruza con ese modo:
+
+| Modo de cola | Quién puede llamarla |
+|--------------|----------------------|
+| Personal directo (`VENTANILLA`) | Agente asignado a esa cola o a esa Dirección. **No** el integral de sede |
+| Solo integral (`COLAB_INTEGRAL`) | Alcance integral (sede o mixto de dirección) |
+| Mixto (`MIXTO`) | Ventanilla propia **y** overflow del integral |
+
+ROOT/ADMIN y una asignación explícita de Supervisión no se recortan. El kiosco ignora el modo (solo muestra el nombre). Se configura en Mantenimiento → Organización → Colas.
 
 ---
 
@@ -284,7 +292,27 @@ En `colas` y `devices` (sobre todo Central; opcionales en regionales):
 
 Regionales: zona vacía; una sede ≈ una zona.
 
-### 9.4 Anuncio TV: ¿hay TV en edificio/nivel?
+### 9.4 Anuncio TV: recepción vs zona
+
+**Decisión 2026-08-24.** Dos modos de TV (`devices.alcanceTv`):
+
+| Modo | Dónde | Qué escucha | Locución |
+|------|-------|-------------|----------|
+| **RECEPCION** | Lobby / hall | Todas las colas activas de la sede | Turno + **destino** (edificio·nivel) + puesto |
+| **ZONA** | Sala de un edificio+nivel | Solo colas de esa zona | Turno + puesto (ya está en el lugar) |
+
+La recepción orienta a **usuarios desorientados**: oyen el llamado aunque no estén en la sala correcta. Las TVs de zona no se sustituyen: anuncia cada una a su sala; la recepción **también** oye esos llamados.
+
+Patrón operativo:
+
+```text
+TV recepción (lobby)  → todas las colas · «Diríjase a Edificio 2, nivel 1, Ventanilla 3»
+TV Edif. 2 · Niv. 1   → solo esa zona · «favor pasar a Ventanilla 3»
+```
+
+Alta en **Dispositivos**: alcance Recepción (sin edificio/nivel) o Zona (edificio+nivel obligatorios).
+
+### 9.5 Anuncio TV: ¿hay TV en edificio/nivel?
 
 **Regla 2026-07-27 (ajustada).** Al configurar una cola con zona:
 

@@ -27,3 +27,5 @@ manuales/
 - Manual técnico de operación/instalación → `manuales/tecnicos/`  
 - Manual de uso de pantallas → `manuales/usuarios/`  
 - Capturas: solo URLs externas, nunca binarios en git.
+
+**En la aplicación:** menú **Manuales** (`/manuales`) y Mantenimiento → pestaña **Manuales**. Empaqueta `docs/**/*.md` en tres familias: Documentación, Usuario y Técnico. Solo ROOT ve Documentación y Técnico; el resto ve Usuario filtrado por módulo. La UI no expone ese recorte.

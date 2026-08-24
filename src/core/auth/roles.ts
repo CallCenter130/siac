@@ -10,7 +10,10 @@ export const SIAC_ROLES = [
   'ADMIN_COMUNICACION',
   'AGENTE_CC',
   'SUPERVISOR_CC',
+  'CORREO_CC',
   'NORMATIVA',
+  'EDITOR_DG',
+  'REVISOR_DG',
   'COLABORADOR',
   'ETICA',
 ] as const
@@ -24,6 +27,7 @@ export type SiacModuleId =
   | 'SUPERVISION'
   | 'CALLCENTER'
   | 'NORMATIVA'
+  | 'CONOCIMIENTO'
   | 'ALERTAS'
   | 'STT_PUBLIC'
 
@@ -38,15 +42,19 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
   ADMIN_COMUNICACION: 'COMUNICACIONES',
   AGENTE_CC: 'AGENTE CC',
   SUPERVISOR_CC: 'SUPERVISOR CC',
+  CORREO_CC: 'CORREO CC',
   NORMATIVA: 'NORMATIVA',
+  EDITOR_DG: 'EDITOR DIRECCIÓN',
+  REVISOR_DG: 'REVISOR DIRECCIÓN',
   COLABORADOR: 'CONTACTO',
   ETICA: 'ETICA',
 }
 
 /**
  * Roles del cuadro con módulo futuro (contacto / ética).
- * AGENTE_CC / SUPERVISOR_CC abren CALLCENTER desde F2.1.
+ * AGENTE_CC / SUPERVISOR_CC / CORREO_CC abren CALLCENTER desde F2.1.
  * NORMATIVA abre solo Calculadora Laboral (módulo NORMATIVA).
+ * EDITOR_DG / REVISOR_DG abren CONOCIMIENTO (F8); alcance por `unidadIds`.
  */
 export const SIAC_ROLES_RESERVED = new Set<string>(['COLABORADOR', 'ETICA'])
 
@@ -67,7 +75,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   // Mismo perfil operativo que ventanilla: agentes de sala / registro
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
-  CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC'],
+  CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'],
   // Solo Calculadora Laboral (/normativa, /calculadora). Rol dedicado: NORMATIVA.
   NORMATIVA: [
     'ROOT',
@@ -77,8 +85,11 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
     'VENTANILLA',
     'AGENTE_CC',
     'SUPERVISOR_CC',
+    'CORREO_CC',
     'NORMATIVA',
   ],
+  // Ficha institucional DG. ADMIN_SEDE no entra: oferta local es Org → Oferta / enlace (F8.6).
+  CONOCIMIENTO: ['ROOT', 'ADMIN', 'EDITOR_DG', 'REVISOR_DG', 'AUDITOR'],
   // Acceso real también por nivelPuesto (canGestionarAlertas) en AuthProvider.
   ALERTAS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'SUPERVISOR_CC'],
   STT_PUBLIC: [],
@@ -126,6 +137,14 @@ export function canAccessModule(
 }
 
 /**
+ * Pestaña Buzones (Gmail asesorialaboral@): no todos los agentes CC.
+ * Paridad CRM: mailboxAccess → rol SIAC `CORREO_CC` (+ supervisores/admin).
+ */
+export function canAccessBuzonesCc(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, ['ROOT', 'ADMIN', 'SUPERVISOR_CC', 'CORREO_CC'])
+}
+
+/**
  * ADMIN no visualiza/edita/agrega perfiles ROOT (cuadro operativo).
  * ROOT ve todo.
  */
@@ -150,6 +169,18 @@ export function veTodasLasSedes(roles: string[] | undefined): boolean {
 /** Alta/edición de agente o supervisor sin sede deja Ventanilla y Supervisión sin opciones. */
 export function rolesRequierenSede(roles: string[] | undefined): boolean {
   return hasAnyRole(roles, [...ROLES_ALCANCE_SEDE])
+}
+
+/** EDITOR/REVISOR de Dirección: el catálogo F8 se recorta por `users.unidadIds`. */
+export const ROLES_ALCANCE_DIRECCION_DG = ['EDITOR_DG', 'REVISOR_DG'] as const
+
+export function rolesRequierenDireccionDg(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, [...ROLES_ALCANCE_DIRECCION_DG])
+}
+
+/** Crear/editar cuerpo de ficha (borrador u observado). REVISOR aprueba/publica (F8.7). */
+export function canWriteFichaConocimiento(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, ['ROOT', 'ADMIN', 'EDITOR_DG'])
 }
 
 /** Filtra el catálogo de sedes al alcance del perfil. */

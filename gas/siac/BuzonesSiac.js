@@ -1,0 +1,476 @@
+/**
+ * Buzones Gmail — nativo SIAC (plantilla lógica del CRM CallCenter, sin depender de ese proyecto).
+ * Web App SIAC debe ejecutarse como asesorialaboral@mtps.gob.sv (executeAs USER_DEPLOYING).
+ *
+ * Properties:
+ *   GMAIL_CUENTA_BUZONES (default asesorialaboral@mtps.gob.sv)
+ *   SIAC_BUZONES_TOKEN (opcional; si existe, JSONP debe enviar token=)
+ *
+ * Cuota Gmail (evitar agotar Workspace ~50k ops/día):
+ *   - listCorreos: CacheService 90 s (0 Gmail si hay caché)
+ *   - syncCorreos: cooldown 120 s entre lecturas reales a Gmail
+ *   - tope 30 hilos; sin getLabels() por hilo (búsquedas tipadas)
+ *
+ * API (WebApi doGet):
+ *   page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo
+ */
+
+var SIAC_BUZONES_DEFAULT_CUENTA_ = 'asesorialaboral@mtps.gob.sv';
+var SIAC_BUZONES_CACHE_SEC_ = 90;
+var SIAC_BUZONES_SYNC_COOLDOWN_MS_ = 120000;
+var SIAC_BUZONES_MAX_HILOS_ = 30;
+
+var SIAC_BUZONES_DEFS_ = [
+  {
+    badge: 'asesoria',
+    buzon: 'asesorialaboral@mtps.gob.sv',
+    labels: ['Asesoría Laboral', 'Asesoria Laboral']
+  },
+  {
+    badge: 'sugerencias',
+    buzon: 'buzon.sugerencias@mtps.gob.sv',
+    labels: ['Buzón Sugerencias', 'Buzon Sugerencias', '[Buzón de Sugerencias]']
+  }
+];
+
+function siacGmailCuentaBuzones_() {
+  return String(
+    PropertiesService.getScriptProperties().getProperty('GMAIL_CUENTA_BUZONES') ||
+      SIAC_BUZONES_DEFAULT_CUENTA_
+  )
+    .trim()
+    .toLowerCase();
+}
+
+function siacGmailServicioOk_() {
+  try {
+    var eff = Session.getEffectiveUser() && Session.getEffectiveUser().getEmail();
+    return String(eff || '')
+      .trim()
+      .toLowerCase() === siacGmailCuentaBuzones_();
+  } catch (e) {
+    return false;
+  }
+}
+
+function assertSiacBuzonesApi_(agenteEmail, token) {
+  var email = String(agenteEmail || '')
+    .toLowerCase()
+    .trim();
+  if (!email || !/@mtps\.gob\.sv$/i.test(email)) {
+    throw new Error('agenteEmail @mtps.gob.sv requerido');
+  }
+  var expected = String(
+    PropertiesService.getScriptProperties().getProperty('SIAC_BUZONES_TOKEN') || ''
+  ).trim();
+  if (expected) {
+    if (String(token || '').trim() !== expected) {
+      throw new Error('Token buzones inválido (SIAC_BUZONES_TOKEN)');
+    }
+  }
+  return email;
+}
+
+function siacParseEmailFrom_(fromHeader) {
+  var s = String(fromHeader || '');
+  var m = s.match(/<([^>]+)>/);
+  if (m) return String(m[1]).trim().toLowerCase();
+  if (s.indexOf('@') >= 0) return s.trim().toLowerCase();
+  return '';
+}
+
+function siacParseNombreFrom_(fromHeader) {
+  var s = String(fromHeader || '').trim();
+  var m = s.match(/^"?([^"<]+)"?\s*</);
+  if (m) return String(m[1]).trim();
+  return '';
+}
+
+function siacFormatFecha_(d) {
+  if (!d) return '';
+  try {
+    return Utilities.formatDate(d, 'America/El_Salvador', 'yyyy-MM-dd HH:mm');
+  } catch (e) {
+    return String(d);
+  }
+}
+
+/** Listado liviano: 1 mensaje (último), sin getLabels. */
+function siacMapThreadLite_(thread, def) {
+  var msgs = thread.getMessages();
+  var msg = msgs.length ? msgs[msgs.length - 1] : null;
+  if (!msg) return null;
+  var from = msg.getFrom();
+  var body = String(msg.getPlainBody() || '');
+  return {
+    id: thread.getId(),
+    threadId: thread.getId(),
+    gmailOnly: true,
+    buzon: def.buzon,
+    buzonBadge: def.badge,
+    de: from,
+    deRaw: from,
+    emailRemitente: siacParseEmailFrom_(from),
+    nombreRemitente: siacParseNombreFrom_(from),
+    faltaEmailRemitente: !siacParseEmailFrom_(from),
+    asunto: String(msg.getSubject() || thread.getFirstMessageSubject() || ''),
+    resumen: body.substring(0, 200),
+    cuerpo: body.substring(0, 800),
+    fecha: siacFormatFecha_(msg.getDate() || thread.getLastMessageDate()),
+    fechaTs: (msg.getDate() || thread.getLastMessageDate() || new Date()).getTime(),
+    estado: 'RECIBIDO',
+    keyCiudadano: '',
+    rowIdGestion: '',
+    respuestaEnviada: '',
+    agenteAsignado: ''
+  };
+}
+
+function siacUserLabelNames_() {
+  try {
+    var raw = CacheService.getScriptCache().get('siac_buz_labels');
+    if (raw) return JSON.parse(raw);
+  } catch (e0) {
+    /* ignore */
+  }
+  var names = [];
+  try {
+    names = GmailApp.getUserLabels().map(function (l) {
+      return l.getName();
+    });
+    CacheService.getScriptCache().put('siac_buz_labels', JSON.stringify(names), 3600);
+  } catch (e) {
+    Logger.log('siacUserLabelNames_: ' + e.message);
+  }
+  return names;
+}
+
+function siacResolverDefs_() {
+  var out = [];
+  var userLabels = siacUserLabelNames_();
+
+  SIAC_BUZONES_DEFS_.forEach(function (def) {
+    var found = [];
+    def.labels.forEach(function (want) {
+      if (
+        userLabels.some(function (n) {
+          return n.toLowerCase() === String(want).toLowerCase();
+        })
+      ) {
+        found.push(want);
+      }
+    });
+    if (!found.length) {
+      userLabels.forEach(function (n) {
+        var low = n.toLowerCase();
+        if (def.badge === 'sugerencias' && /sugerencia|buz[oó]n.*suger/i.test(low)) found.push(n);
+        if (def.badge === 'asesoria' && /asesor[ií]a/i.test(low)) found.push(n);
+      });
+    }
+    out.push({
+      badge: def.badge,
+      buzon: def.buzon,
+      labels: found.length ? found : def.labels.slice()
+    });
+  });
+  return out;
+}
+
+function siacCacheKey_(filtro) {
+  return 'siac_buz_' + String(filtro || 'general');
+}
+
+function siacLeerCache_(filtro) {
+  try {
+    var raw = CacheService.getScriptCache().get(siacCacheKey_(filtro));
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+function siacGuardarCache_(filtro, payload) {
+  try {
+    CacheService.getScriptCache().put(
+      siacCacheKey_(filtro),
+      JSON.stringify(payload),
+      SIAC_BUZONES_CACHE_SEC_
+    );
+  } catch (e) {
+    Logger.log('siacGuardarCache_: ' + e.message);
+  }
+}
+
+function siacInvalidarCachesBuzones_() {
+  try {
+    var c = CacheService.getScriptCache();
+    c.remove(siacCacheKey_('general'));
+    c.remove(siacCacheKey_('asesoria'));
+    c.remove(siacCacheKey_('sugerencias'));
+    c.remove(siacCacheKey_('todos'));
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+function siacBuscarPorEtiqueta_(def, max, intoItems, seen) {
+  def.labels.forEach(function (labelName) {
+    if (intoItems.length >= max) return;
+    var q =
+      'is:unread in:inbox label:"' +
+      String(labelName).replace(/"/g, '') +
+      '" -category:promotions -category:social';
+    var threads;
+    try {
+      threads = GmailApp.search(q, 0, max);
+    } catch (e) {
+      Logger.log('siacBuscarPorEtiqueta_ ' + labelName + ': ' + e.message);
+      return;
+    }
+    threads.forEach(function (thread) {
+      if (intoItems.length >= max) return;
+      var tid = thread.getId();
+      if (seen[tid]) return;
+      seen[tid] = true;
+      var mapped = siacMapThreadLite_(thread, def);
+      if (mapped) intoItems.push(mapped);
+    });
+  });
+}
+
+/**
+ * Máx. ~3 búsquedas Gmail + 1 getMessages por hilo (tope 30).
+ * Sin getLabels() por hilo (eso multiplicaba la cuota en el CRM).
+ */
+function siacBuscarPendientes_(filtro, limite) {
+  var max = Math.min(Number(limite) || SIAC_BUZONES_MAX_HILOS_, SIAC_BUZONES_MAX_HILOS_);
+  var defs = siacResolverDefs_();
+  var items = [];
+  var seen = {};
+  var counts = { asesoria: 0, sugerencias: 0 };
+  var f = String(filtro || 'general');
+
+  try {
+    if (f === 'general' || f === 'todos') {
+      defs.forEach(function (def) {
+        siacBuscarPorEtiqueta_(def, max, items, seen);
+      });
+      if (items.length < max) {
+        var threadsGen = GmailApp.search(
+          'is:unread in:inbox -category:promotions -category:social',
+          0,
+          max
+        );
+        threadsGen.forEach(function (thread) {
+          if (items.length >= max) return;
+          var tid = thread.getId();
+          if (seen[tid]) return;
+          seen[tid] = true;
+          var mapped = siacMapThreadLite_(thread, {
+            badge: 'general',
+            buzon: siacGmailCuentaBuzones_(),
+            labels: []
+          });
+          if (mapped) items.push(mapped);
+        });
+      }
+    } else {
+      defs.forEach(function (def) {
+        if (f !== def.badge) return;
+        siacBuscarPorEtiqueta_(def, max, items, seen);
+      });
+    }
+  } catch (e) {
+    Logger.log('siacBuscarPendientes_: ' + e.message);
+    return {
+      success: false,
+      message: String(e.message || e),
+      data: [],
+      total: 0,
+      asesoria: 0,
+      sugerencias: 0,
+      gmailCuenta: siacGmailCuentaBuzones_(),
+      gmailOk: siacGmailServicioOk_(),
+      fromCache: false
+    };
+  }
+
+  items.forEach(function (it) {
+    if (it.buzonBadge === 'asesoria') counts.asesoria++;
+    if (it.buzonBadge === 'sugerencias') counts.sugerencias++;
+  });
+
+  items.sort(function (a, b) {
+    return (b.fechaTs || 0) - (a.fechaTs || 0);
+  });
+
+  return {
+    success: true,
+    data: items.slice(0, max),
+    total: items.length,
+    asesoria: counts.asesoria,
+    sugerencias: counts.sugerencias,
+    gmailCuenta: siacGmailCuentaBuzones_(),
+    gmailOk: siacGmailServicioOk_(),
+    fromCache: false
+  };
+}
+
+function siacListCorreos_(filtro, limite) {
+  if (!siacGmailServicioOk_()) {
+    return {
+      success: false,
+      message:
+        'Gmail SIAC no ejecuta como ' +
+        siacGmailCuentaBuzones_() +
+        '. Redesplegar Web App GAS SIAC como esa cuenta (executeAs USER_DEPLOYING).',
+      data: [],
+      total: 0,
+      asesoria: 0,
+      sugerencias: 0,
+      gmailCuenta: siacGmailCuentaBuzones_(),
+      gmailOk: false,
+      fromCache: false
+    };
+  }
+
+  var f = filtro || 'general';
+  var cached = siacLeerCache_(f);
+  if (cached && cached.success) {
+    cached.fromCache = true;
+    cached.message = cached.message || 'Caché (' + SIAC_BUZONES_CACHE_SEC_ + ' s) — sin Gmail';
+    return cached;
+  }
+
+  var fresh = siacBuscarPendientes_(f, limite);
+  if (fresh.success) siacGuardarCache_(f, fresh);
+  return fresh;
+}
+
+function siacSyncCorreos_(filtro, limite) {
+  if (!siacGmailServicioOk_()) {
+    return siacListCorreos_(filtro, limite);
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var last = Number(props.getProperty('SIAC_BUZONES_LAST_SYNC_MS') || '0') || 0;
+  var ahora = Date.now();
+  var espera = SIAC_BUZONES_SYNC_COOLDOWN_MS_ - (ahora - last);
+  if (last && espera > 0) {
+    var cached = siacLeerCache_(filtro || 'general') || siacListCorreos_(filtro, limite);
+    cached.message =
+      'Sync en espera ' + Math.ceil(espera / 1000) + ' s (protege cuota Gmail). Mostrando caché.';
+    cached.fromCache = true;
+    cached.omitido = true;
+    return cached;
+  }
+
+  siacInvalidarCachesBuzones_();
+  props.setProperty('SIAC_BUZONES_LAST_SYNC_MS', String(ahora));
+  var out = siacBuscarPendientes_(filtro || 'general', limite);
+  if (out.success) {
+    siacGuardarCache_(filtro || 'general', out);
+    out.message =
+      'Actualizado desde Gmail (próximo sync en ' + SIAC_BUZONES_SYNC_COOLDOWN_MS_ / 1000 + ' s)';
+  }
+  return out;
+}
+
+function siacDetalleCorreo_(threadId, agenteEmail) {
+  if (!threadId) return { success: false, message: 'ID de hilo requerido' };
+  if (!siacGmailServicioOk_()) {
+    return {
+      success: false,
+      message: 'Gmail no configurado como ' + siacGmailCuentaBuzones_()
+    };
+  }
+  try {
+    var thread = GmailApp.getThreadById(String(threadId));
+    if (!thread) return { success: false, message: 'Hilo no encontrado' };
+    var msgs = thread.getMessages();
+    var parts = [];
+    var maxMsg = Math.min(msgs.length, 5);
+    for (var i = Math.max(0, msgs.length - maxMsg); i < msgs.length; i++) {
+      var m = msgs[i];
+      parts.push(
+        '--- ' +
+          siacFormatFecha_(m.getDate()) +
+          ' · ' +
+          m.getFrom() +
+          ' ---\n' +
+          String(m.getPlainBody() || '').substring(0, 3000)
+      );
+    }
+    var last = msgs.length ? msgs[msgs.length - 1] : null;
+    var from = last ? last.getFrom() : '';
+    var def = { badge: 'general', buzon: siacGmailCuentaBuzones_() };
+    var subj = String((last && last.getSubject()) || thread.getFirstMessageSubject() || '').toLowerCase();
+    if (/sugerencia|queja/.test(subj)) def = SIAC_BUZONES_DEFS_[1];
+    else if (/asesor/.test(subj)) def = SIAC_BUZONES_DEFS_[0];
+
+    var data = {
+      id: thread.getId(),
+      threadId: thread.getId(),
+      buzon: def.buzon,
+      buzonBadge: def.badge,
+      de: from,
+      emailRemitente: siacParseEmailFrom_(from),
+      nombreRemitente: siacParseNombreFrom_(from),
+      asunto: last ? String(last.getSubject() || '') : '',
+      resumen: last ? String(last.getPlainBody() || '').substring(0, 200) : '',
+      cuerpo: parts.join('\n\n').substring(0, 12000),
+      fecha: last ? siacFormatFecha_(last.getDate()) : '',
+      estado: 'EN_PROCESO',
+      agenteAsignado: String(agenteEmail || '').toLowerCase()
+    };
+    return { success: true, data: data };
+  } catch (e) {
+    return { success: false, message: String(e.message || e) };
+  }
+}
+
+/** Router JSONP — llamado desde WebApi.js */
+function handleSiacBuzonesApi_(e) {
+  var action = e && e.parameter && e.parameter.action;
+  if (
+    action !== 'pingBuzones' &&
+    action !== 'listCorreos' &&
+    action !== 'syncCorreos' &&
+    action !== 'detalleCorreo'
+  ) {
+    return null;
+  }
+
+  if (action === 'pingBuzones') {
+    return {
+      success: true,
+      app: 'SIAC-Buzones',
+      gmailCuenta: siacGmailCuentaBuzones_(),
+      gmailOk: siacGmailServicioOk_(),
+      cacheSec: SIAC_BUZONES_CACHE_SEC_,
+      syncCooldownSec: SIAC_BUZONES_SYNC_COOLDOWN_MS_ / 1000
+    };
+  }
+
+  try {
+    var agente = assertSiacBuzonesApi_(
+      e.parameter.agenteEmail || e.parameter.email,
+      e.parameter.token
+    );
+    var filtro = String(e.parameter.filtro || e.parameter.filtroBuzon || 'general');
+    var limite = Number(e.parameter.limite || SIAC_BUZONES_MAX_HILOS_) || SIAC_BUZONES_MAX_HILOS_;
+    if (action === 'listCorreos') return siacListCorreos_(filtro, limite);
+    if (action === 'syncCorreos') return siacSyncCorreos_(filtro, limite);
+    if (action === 'detalleCorreo') {
+      return siacDetalleCorreo_(e.parameter.id || e.parameter.correoId, agente);
+    }
+  } catch (err) {
+    return {
+      success: false,
+      message: String(err && err.message ? err.message : err),
+      data: []
+    };
+  }
+  return { success: false, message: 'Acción desconocida', data: [] };
+}

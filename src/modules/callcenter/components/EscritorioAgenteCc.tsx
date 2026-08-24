@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CiudadanoDoc } from '@/types/siac'
+import { canAccessBuzonesCc, useAuth } from '@/core'
 import { FormularioCapturaCc } from './FormularioCapturaCc'
 import { PanelHistorialAgenteCc } from './PanelHistorialAgenteCc'
 import { PanelAlertasCc } from './PanelAlertasCc'
@@ -84,6 +85,8 @@ function estadoInicialEscritorio(): {
  * izq Llamada|Buzones + historial ciudadano · centro captura · der mis registros hoy | alertas.
  */
 export function EscritorioAgenteCc({ agenteEmail }: Props) {
+  const auth = useAuth()
+  const puedeBuzones = canAccessBuzonesCc(auth.profile?.roles)
   const crmLegacy = resolveCrmBridgeConfig()
   const init = useRef(estadoInicialEscritorio()).current
   const [vista, setVista] = useState<Vista>('escritorio')
@@ -293,17 +296,26 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
     setKeyHistorial(c?.keyAtus || '')
   }, [])
 
+  const onAtenderCorreo = useCallback((pre: PrefillCorreoCc) => {
+    setPrefillCorreo(pre)
+    setOmniTab('buzones')
+    setVista('escritorio')
+  }, [])
+
+  useEffect(() => {
+    if (!puedeBuzones && omniTab === 'buzones') setOmniTab('llamada')
+  }, [puedeBuzones, omniTab])
+
   useEffect(() => {
     function onMessage(ev: MessageEvent) {
+      if (!puedeBuzones) return
       const pre = parseAttendEmail(ev.data)
       if (!pre) return
-      setPrefillCorreo(pre)
-      setOmniTab('buzones')
-      setVista('escritorio')
+      onAtenderCorreo(pre)
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [puedeBuzones, onAtenderCorreo])
 
   const faseMeta = metaFaseLlamada(llamada.fase)
   const mostrarBanner =
@@ -375,6 +387,9 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               bridgeStatus={bridgeStatus}
               keyHistorial={keyHistorial}
               refreshHistorial={refreshHist}
+              canAccessBuzones={puedeBuzones}
+              agenteEmail={agenteEmail}
+              onAtenderCorreo={onAtenderCorreo}
             />
           </div>
           <div className="lg:col-span-6 min-h-[32rem]">

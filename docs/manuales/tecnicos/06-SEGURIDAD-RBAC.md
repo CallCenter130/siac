@@ -35,6 +35,8 @@ Ocultar un botón **no** es control de acceso: toda acción se revalida en rules
 | `hasUserDoc()` / `userDoc()` | Existe ficha en `users/{uid}` |
 | `isStaff()` | Dominio + ficha activa + algún rol de módulo |
 | `isAdmin()` | `ROOT`, `ADMIN` o `ADMIN_SEDE` |
+| `isKbNacional()` | Solo `ROOT` o `ADMIN` (ficha de conocimiento; **no** `ADMIN_SEDE`) |
+| `dirEnAlcanceDg()` | `direccionId` está en `users.unidadIds` |
 | `isRoot()` | Solo `ROOT` (borrados y `config/*`) |
 | `canOperar()` | Roles que mueven operación: turnos, padrón, bitácora, métricas |
 | `canSupervisePresence()` | `isAdmin()` o `SUPERVISOR`: recorre presencia y asignaciones |
@@ -97,3 +99,4 @@ auditoría no interrumpe la operación del usuario.
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-29 | 1.0 | Contenido real: capas, helpers, superficies públicas, verificación y pendientes | Equipo |
 | 2026-08-12 | 1.1 | Módulo UI `NORMATIVA` (calculadora laboral; sin colección Firestore) | Equipo |
+| 2026-08-18 | 1.2 | F8: `kbFichas` por Dirección; `isKbNacional` ≠ `isAdmin` | Equipo |

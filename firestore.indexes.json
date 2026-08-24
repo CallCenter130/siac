@@ -129,6 +129,14 @@
         { "fieldPath": "sedeId", "order": "ASCENDING" },
         { "fieldPath": "lastSeenAt", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "kbFichas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "direccionId", "order": "ASCENDING" },
+        { "fieldPath": "nombre", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [

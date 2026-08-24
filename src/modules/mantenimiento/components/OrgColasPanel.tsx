@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { etiquetaModoAtencionCola, filtrarSedesPorAlcance, useAuth } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
 import type { Cola, OrgUnidad, Sede, SedeServicio, Servicio, SiacDevice } from '@/types/siac'
+import { KB_SEDE_CASA_DEFAULT, type KbOfertaSede } from '@/types/conocimiento'
+import { fetchOfertasSede } from '@/modules/conocimiento/api/ofertaSede'
 import {
   deleteCola,
   deleteSedeServicio,
@@ -17,6 +20,8 @@ import {
 } from '../lib/tvAnuncio'
 import { EstadoLabel } from './EstadoLabel'
 import { OrgTreeEditor } from './OrgTreeEditor'
+import { OfertaSedePanel } from './OfertaSedePanel'
+import { ArbolSttPanel } from './ArbolSttPanel'
 
 type OrgColasPanelProps = {
   sedes: Sede[]
@@ -26,18 +31,20 @@ type OrgColasPanelProps = {
 }
 
 export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgColasPanelProps) {
-  const [sedeId, setSedeId] = useState(
-    sedes.find((s) => s.sedeId === 'SS-CENTRAL')?.sedeId || sedes[0]?.sedeId || ''
-  )
+  const [sedeId, setSedeId] = useState('')
   const confirm = useConfirm()
+  const auth = useAuth()
   const org = useOrgCatalog()
   const op = useSedeOperativa(sedeId)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [ofertas, setOfertas] = useState<KbOfertaSede[]>([])
+  const [sedeIdsConCola, setSedeIdsConCola] = useState<Set<string>>(() => new Set())
+  const [sedeIdsConDisp, setSedeIdsConDisp] = useState<Set<string>>(() => new Set())
 
   const [colaNombre, setColaNombre] = useState('')
   const [colaPrefijo, setColaPrefijo] = useState('')
-  const [colaModo, setColaModo] = useState<Cola['modoAtencion']>('VENTANILLA')
+  const [colaModo, setColaModo] = useState<Cola['modoAtencion']>('MIXTO')
   const [colaEdificio, setColaEdificio] = useState('')
   const [colaNivel, setColaNivel] = useState('')
   /** null = aún no responde; true = hay TV en zona; false = usar TV vinculada */
@@ -51,7 +58,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
   const [editingDisp, setEditingDisp] = useState(false)
   const [showColaForm, setShowColaForm] = useState(false)
   const [showDispForm, setShowDispForm] = useState(false)
-  const [subTab, setSubTab] = useState<'organizacion' | 'colas' | 'disposicion'>('organizacion')
+  const [subTab, setSubTab] = useState<'arbol' | 'catalogo' | 'oferta' | 'colas' | 'disposicion'>('arbol')
 
   const servicioById = useMemo(() => {
     const m = new Map<string, Servicio>()
@@ -72,16 +79,102 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
   const tvsSede = useMemo(() => tvsEnSede(devices, sedeId), [devices, sedeId])
 
   const sedeNombre = useMemo(
-    () => sedes.find((s) => s.sedeId === sedeId)?.nombre || sedeId || '—',
+    () =>
+      sedeId
+        ? sedes.find((s) => s.sedeId === sedeId)?.nombre || sedeId
+        : 'Todas las sedes',
     [sedes, sedeId]
   )
+
+  useEffect(() => {
+    let cancel = false
+    void fetchOfertasSede()
+      .then((rows) => {
+        if (!cancel) setOfertas(rows)
+      })
+      .catch(() => {
+        if (!cancel) setOfertas([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [org.servicios])
+
+  useEffect(() => {
+    if (sedeId) {
+      setSedeIdsConCola((prev) => {
+        const next = new Set(prev)
+        for (const c of op.colas) if (c.sedeId) next.add(c.sedeId)
+        return next
+      })
+      setSedeIdsConDisp((prev) => {
+        const next = new Set(prev)
+        for (const d of op.disposicion) if (d.sedeId) next.add(d.sedeId)
+        return next
+      })
+      return
+    }
+    setSedeIdsConCola(new Set(op.colas.map((c) => c.sedeId).filter(Boolean)))
+    setSedeIdsConDisp(new Set(op.disposicion.map((d) => d.sedeId).filter(Boolean)))
+  }, [sedeId, op.colas, op.disposicion])
+
+  const sedesEnSelect = useMemo(() => {
+    const sortSedes = (list: typeof sedes) =>
+      [...list].sort(
+        (a, b) => (a.orden ?? 0) - (b.orden ?? 0) || a.nombre.localeCompare(b.nombre, 'es')
+      )
+    const activas = sedes.filter((s) => s.activo !== false)
+    if (subTab === 'oferta') {
+      return sortSedes(
+        filtrarSedesPorAlcance(activas, auth.profile?.roles, auth.profile?.sedeIds)
+      )
+    }
+    const ids = new Set<string>()
+    if (subTab === 'disposicion') {
+      for (const id of sedeIdsConDisp) ids.add(id)
+    } else if (subTab === 'colas') {
+      for (const id of sedeIdsConCola) ids.add(id)
+    } else {
+      for (const o of ofertas) if (o.activo && o.sedeId) ids.add(o.sedeId)
+      const conOferta = new Set(ofertas.map((o) => o.servicioId))
+      if (org.servicios.some((s) => s.activo !== false && !conOferta.has(s.servicioId))) {
+        ids.add(KB_SEDE_CASA_DEFAULT)
+      }
+    }
+    if (sedeId) ids.add(sedeId)
+    return sortSedes(activas.filter((s) => ids.has(s.sedeId)))
+  }, [
+    subTab,
+    sedeIdsConCola,
+    sedeIdsConDisp,
+    ofertas,
+    org.servicios,
+    sedes,
+    sedeId,
+    auth.profile?.roles,
+    auth.profile?.sedeIds,
+  ])
+
+  function nombreSede(id: string): string {
+    return sedes.find((s) => s.sedeId === id)?.nombre || id
+  }
 
   useEffect(() => {
     setShowColaForm(false)
     setShowDispForm(false)
     setEditingColaId(null)
     setEditingDisp(false)
-  }, [sedeId, subTab])
+  }, [subTab])
+
+  useEffect(() => {
+    if (subTab !== 'oferta' || sedeId) return
+    const visibles = filtrarSedesPorAlcance(
+      sedes.filter((s) => s.activo !== false),
+      auth.profile?.roles,
+      auth.profile?.sedeIds
+    )
+    if (visibles.length === 1) setSedeId(visibles[0].sedeId)
+  }, [subTab, sedeId, sedes, auth.profile?.roles, auth.profile?.sedeIds])
 
   function orgPath(unidadId: string | undefined): string {
     if (!unidadId) return '—'
@@ -99,6 +192,9 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
   function reloadAll() {
     org.reload()
     op.reload()
+    void fetchOfertasSede()
+      .then(setOfertas)
+      .catch(() => setOfertas([]))
   }
 
   async function run(action: () => Promise<void>) {
@@ -122,7 +218,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
     setColaNivel('')
     setHayTvZona(null)
     setTvAnuncioId('')
-    setColaModo('VENTANILLA')
+    setColaModo('MIXTO')
     setShowColaForm(false)
   }
 
@@ -134,7 +230,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
     setColaNivel('')
     setHayTvZona(null)
     setTvAnuncioId('')
-    setColaModo('VENTANILLA')
+    setColaModo('MIXTO')
     setLastColaId(null)
     setShowColaForm(true)
     setMsg(null)
@@ -144,6 +240,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
   }
 
   function startEditCola(c: Cola) {
+    if (c.sedeId && c.sedeId !== sedeId) setSedeId(c.sedeId)
     setEditingColaId(c.colaId)
     setColaNombre(c.nombre)
     setColaPrefijo(c.prefijoTicket || c.codigo || '')
@@ -190,6 +287,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
   }
 
   function startEditDisp(d: SedeServicio) {
+    if (d.sedeId && d.sedeId !== sedeId) setSedeId(d.sedeId)
     setEditingDisp(true)
     setDispServicio(d.servicioId)
     setDispCola(d.colaId)
@@ -250,9 +348,11 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
       <nav className="siac-sticky-subnav-nested flex flex-wrap gap-1">
         {(
           [
-            ['organizacion', '1. Organización'],
-            ['colas', '2. Colas'],
-            ['disposicion', '3. Disposición'],
+            ['arbol', '1. Árbol'],
+            ['catalogo', '2. Catálogo'],
+            ['oferta', '3. Oferta / enlace'],
+            ['colas', '4. Colas'],
+            ['disposicion', '5. Disposición'],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -272,13 +372,20 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
 
       <div className="flex flex-wrap items-end gap-3 rounded border border-mtps-navy/20 bg-white px-3 py-2.5">
         <label className="text-sm">
-          <span className="siac-field-label">Sede en trabajo</span>
+          <span className="siac-field-label">Filtrar por sede</span>
           <select
             className="min-w-[14rem] rounded border border-slate-300 bg-white px-2 py-1.5 font-medium"
             value={sedeId}
-            onChange={(e) => setSedeId(e.target.value)}
+            onChange={(e) => {
+              setSedeId(e.target.value)
+              setShowColaForm(false)
+              setShowDispForm(false)
+              setEditingColaId(null)
+              setEditingDisp(false)
+            }}
           >
-            {sedes.map((s) => (
+            <option value="">Todas</option>
+            {sedesEnSelect.map((s) => (
               <option key={s.sedeId} value={s.sedeId}>
                 {s.nombre}
               </option>
@@ -286,14 +393,64 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
           </select>
         </label>
         <p className="pb-1.5 text-sm text-slate-600">
-          Trabajando en: <strong className="text-mtps-navy">{sedeNombre}</strong>
+          {subTab === 'catalogo' || subTab === 'arbol' ? (
+            <>
+              Vista de <strong className="text-mtps-navy">{sedeNombre}</strong>
+              {subTab === 'catalogo'
+                ? ' (oferta). Direcciones con servicios y sus depto/jefatura (aunque estén vacíos). Las unidades nuevas nacen en Sede Central.'
+                : '. Direcciones con servicios. Para crear cola o disposición, elegí una sede.'}
+            </>
+          ) : subTab === 'oferta' ? (
+            <>
+              {sedeId ? (
+                <>
+                  Oferta y enlace en: <strong className="text-mtps-navy">{sedeNombre}</strong>
+                  . No abre kiosco.
+                </>
+              ) : (
+                <>Elegí una sede para marcar servicios y el enlace por Dirección.</>
+              )}
+            </>
+          ) : (
+            <>
+              {sedeId ? (
+                <>
+                  Trabajando en: <strong className="text-mtps-navy">{sedeNombre}</strong>
+                </>
+              ) : (
+                <>
+                  Vista nacional. El combo solo incluye sedes que ya tienen{' '}
+                  {subTab === 'colas' ? 'colas' : 'disposición'}.
+                </>
+              )}
+            </>
+          )}
         </p>
         <button type="button" className="pb-1.5 text-sm font-semibold text-mtps-navy hover:underline" onClick={reloadAll}>
           Actualizar
         </button>
       </div>
 
-      {subTab === 'organizacion' ? (
+      {subTab === 'arbol' ? (
+        <ArbolSttPanel
+          unidades={org.unidades}
+          servicios={org.servicios}
+          sedeId={sedeId}
+          sedeNombre={sedeNombre}
+          colas={op.colas}
+          disposicion={op.disposicion}
+          sedes={sedes}
+          devices={devices}
+          canWrite={canWrite}
+          busy={busy}
+          currentEmail={currentEmail}
+          onBusy={setBusy}
+          onMsg={setMsg}
+          onReload={reloadAll}
+        />
+      ) : null}
+
+      {subTab === 'catalogo' ? (
         <OrgTreeEditor
           unidades={org.unidades}
           servicios={org.servicios}
@@ -310,9 +467,28 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
         />
       ) : null}
 
+      {subTab === 'oferta' ? (
+        <OfertaSedePanel
+          unidades={org.unidades}
+          servicios={org.servicios}
+          sedeId={sedeId}
+          sedeNombre={sedeNombre}
+          canWrite={canWrite}
+          currentEmail={currentEmail}
+          busy={busy}
+          onBusy={setBusy}
+          onMsg={setMsg}
+          onReload={reloadAll}
+        />
+      ) : null}
+
       {subTab === 'colas' ? (
       <section className="space-y-4">
         <h2 className="siac-section-title">Colas · {sedeNombre}</h2>
+        <p className="text-sm text-slate-600">
+          Listado y edición. El alta cotidiana (cola + disposición) está en Árbol, sobre el
+          servicio.
+        </p>
         {canWrite && sedeId && showColaForm ? (
           <form
             id="cola-form"
@@ -425,17 +601,21 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                 />
               </label>
               <label className="text-sm sm:col-span-3 lg:col-span-2">
-                <span className="siac-field-label">Modo</span>
+                <span className="siac-field-label">Quién atiende la cola</span>
                 <select
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   value={colaModo}
                   onChange={(e) => setColaModo(e.target.value as Cola['modoAtencion'])}
                   disabled={busy}
                 >
-                  <option value="VENTANILLA">VENTANILLA</option>
-                  <option value="COLAB_INTEGRAL">COLAB_INTEGRAL</option>
-                  <option value="MIXTO">MIXTO</option>
+                  <option value="MIXTO">Mixto — directo y overflow integral</option>
+                  <option value="VENTANILLA">Personal directo (ventanilla asignada)</option>
+                  <option value="COLAB_INTEGRAL">Solo agentes integrales</option>
                 </select>
+                <p className="mt-1 text-[10px] leading-snug text-slate-600">
+                  Directo: no la llama el integral de sede. Integral: sin puesto dedicado. Mixto:
+                  ventanilla propia y el integral puede tomar overflow.
+                </p>
               </label>
               <div className="rounded border border-sky-300/60 bg-sky-50/90 px-2.5 py-1.5 sm:col-span-12 lg:col-span-5">
                 <div className="mb-1 flex min-h-[1.25rem] items-baseline justify-between gap-2">
@@ -589,6 +769,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
+                {!sedeId ? <th className="px-3 py-2">Sede</th> : null}
                 <th className="px-3 py-2">Cola</th>
                 <th className="px-3 py-2">Prefijo</th>
                 <th className="px-3 py-2">Zona</th>
@@ -601,6 +782,9 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
             <tbody>
               {op.colas.map((c) => (
                 <tr key={c.colaId} className="border-t border-slate-100">
+                  {!sedeId ? (
+                    <td className="px-3 py-2 text-sm">{nombreSede(c.sedeId)}</td>
+                  ) : null}
                   <td className="px-3 py-2">
                     {c.nombre}{' '}
                     <span className="font-mono text-xs text-slate-400">{c.colaId}</span>
@@ -612,7 +796,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                   <td className="px-3 py-2 text-xs text-slate-600">
                     {describeAnuncioTv(c, devices)}
                   </td>
-                  <td className="px-3 py-2">{c.modoAtencion}</td>
+                  <td className="px-3 py-2">{etiquetaModoAtencionCola(c.modoAtencion)}</td>
                   <td className="px-3 py-2">
                     <EstadoLabel activo={c.activo} />
                   </td>
@@ -648,8 +832,8 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
               ))}
               {!op.loading && op.colas.length === 0 ? (
                 <tr>
-                  <td colSpan={canWrite ? 7 : 6} className="px-3 py-3 text-slate-500">
-                    Sin colas para esta sede.
+                  <td colSpan={(canWrite ? 7 : 6) + (!sedeId ? 1 : 0)} className="px-3 py-3 text-slate-500">
+                    {sedeId ? 'Sin colas para esta sede.' : 'No hay colas registradas.'}
                   </td>
                 </tr>
               ) : null}
@@ -662,6 +846,10 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
       {subTab === 'disposicion' ? (
       <section className="space-y-4">
         <h2 className="siac-section-title">Disposición · {sedeNombre}</h2>
+        <p className="text-sm text-slate-600">
+          Inventario servicio → cola de esta sede (lo que ve el kiosco). Crear o reasignar desde
+          Árbol; aquí se edita, desactiva o elimina.
+        </p>
         {canWrite && sedeId && showDispForm ? (
           <form
             id="disp-form"
@@ -741,6 +929,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
+                {!sedeId ? <th className="px-3 py-2">Sede</th> : null}
                 <th className="px-3 py-2">Servicio</th>
                 <th className="px-3 py-2">Unidad (vinculación)</th>
                 <th className="px-3 py-2">Cola</th>
@@ -753,6 +942,9 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                 const srv = servicioById.get(d.servicioId)
                 return (
                   <tr key={`${d.sedeId}_${d.servicioId}`} className="border-t border-slate-100">
+                    {!sedeId ? (
+                      <td className="px-3 py-2 text-sm">{nombreSede(d.sedeId)}</td>
+                    ) : null}
                     <td className="px-3 py-2">
                       {srv?.nombre || d.servicioId}
                       <div className="font-mono text-xs text-slate-400">{d.servicioId}</div>
@@ -804,8 +996,8 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
               })}
               {!op.loading && op.disposicion.length === 0 ? (
                 <tr>
-                  <td colSpan={canWrite ? 5 : 4} className="px-3 py-3 text-slate-500">
-                    Sin disposición en esta sede.
+                  <td colSpan={(canWrite ? 5 : 4) + (!sedeId ? 1 : 0)} className="px-3 py-3 text-slate-500">
+                    {sedeId ? 'Sin disposición en esta sede.' : 'No hay disposición registrada.'}
                   </td>
                 </tr>
               ) : null}
@@ -820,7 +1012,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
       </section>
       ) : null}
 
-      {canWrite && subTab === 'colas' ? (
+      {canWrite && subTab === 'colas' && sedeId ? (
         <button
           type="button"
           className="siac-fab"
@@ -830,7 +1022,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
           + Cola
         </button>
       ) : null}
-      {canWrite && subTab === 'disposicion' ? (
+      {canWrite && subTab === 'disposicion' && sedeId ? (
         <button
           type="button"
           className="siac-fab"

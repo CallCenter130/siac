@@ -7,6 +7,7 @@ import { DispositivosPanel } from '../components/DispositivosPanel'
 import { IdentidadPanel } from '../components/IdentidadPanel'
 import { ListasPanel } from '../components/ListasPanel'
 import { OrgColasPanel } from '../components/OrgColasPanel'
+import { ManualesPanel } from '../components/ManualesPanel'
 import { RoadmapPanel } from '../components/RoadmapPanel'
 import { SedesPanel } from '../components/SedesPanel'
 import { TicketPanel } from '../components/TicketPanel'
@@ -29,6 +30,7 @@ type TabId =
   | 'config'
   | 'alertas'
   | 'roadmap'
+  | 'manuales'
 type IdentidadSubTabId = 'marca' | 'textos' | 'medios'
 
 const TABS: { id: TabId; label: string }[] = [
@@ -43,6 +45,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'auditoria', label: 'Auditoría' },
   { id: 'config', label: 'CONFIG' },
   { id: 'roadmap', label: 'Roadmap' },
+  { id: 'manuales', label: 'Manuales' },
 ]
 
 const IDENTIDAD_SUBTABS: { id: IdentidadSubTabId; label: string }[] = [
@@ -272,6 +275,7 @@ npm run seed:root`}
           />
         ) : null}
         {tab === 'roadmap' ? <RoadmapPanel /> : null}
+        {tab === 'manuales' ? <ManualesPanel /> : null}
       </section>
     </div>
   )

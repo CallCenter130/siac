@@ -58,21 +58,24 @@ se resuelve en Mantenimiento → Organización, no aquí.
 - BigQuery (`dim_ciudadano_atus`) es solo BI; no alimenta el kiosco.  
 Ops espejo: `gas/atus/SyncEspejoAtus.js` + deploy `firestore.rules` (`atusEspejo`).
 
-**Ventanilla — Dirección y mixto:** el agente elige sede → dirección orgánica → una cola o
-"Mixto" (todas las colas de esa dirección vía `useDireccionesSede` + `llamarSiguienteEnColas`).
-"Llamar siguiente" queda bloqueado mientras hay turno en mano; se libera al finalizar, reencolar
-o marcar no presentado.
+**Ventanilla — Dirección y mixto (F05.14 / F05.15):** el agente elige sede → dirección orgánica → una cola o
+"Mixto". **Integral de sede** (`unidadIds` y `colaIds` vacíos) solo llama colas `COLAB_INTEGRAL` o `MIXTO`;
+las de personal directo (`VENTANILLA`) quedan fuera. "Llamar siguiente" queda bloqueado mientras hay turno en mano.
 
-**La TV se ubica por zona, no por cola** (doc 23 §9.4): se configura con sede + edificio + nivel y
-anuncia **todas** las colas de esa zona (`useZonasSede` deriva las zonas de las colas activas de la
-sede; `useColasState` abre una suscripción por cola). En regionales las colas no traen zona, así que
-queda una sola zona con toda la sede. Vincular una TV a una cola sería incorrecto: una sala puede
-tener varias colas y el ciudadano que espera ahí necesita verlas todas.
+**La TV tiene dos alcances** (`alcanceTv`, doc 23 §9.4):
+
+- **Recepción** — lobby: escucha **todas** las colas de la sede y locuta con destino
+  (`tv.locucionRecepcion`: `{codigo}`, `{destino}`, `{puesto}`). Sirve para usuarios desorientados.
+- **Zona** — sala: sede + edificio + nivel; anuncia solo esas colas (`tv.locucion` con
+  `{codigo}` / `{puesto}`).
+
+`useZonasSede` deriva las zonas de las colas; `useColasState` abre una suscripción por cola.
+En regionales las colas suelen ir sin zona (una sola sala). Vincular una TV solo a una cola sería
+incorrecto: una sala puede tener varias colas.
 
 **Sede/zona/cola sin dispositivo vinculado:** mientras `DEVICE_GATE_ENABLED=false`, cada pantalla deja
 elegirlas y las recuerda en `localStorage` (`useSeleccionRecordada`); la TV además acepta
-`?sede=&zona=`. Al activar el gate en preproducción, el vínculo `?d=` manda (la TV toma su zona del
-`edificio`/`nivel` del dispositivo) y el selector queda de respaldo.
+`?sede=` + alcance Recepción o `?zona=`. Al activar el gate, el vínculo `?d=` manda.
 
 **El puesto de ventanilla no se teclea:** sale de `puestos` de la cola (si hay uno, se asigna solo) y,
 mientras esa colección esté vacía, del prefijo de la cola (`Ventanilla A`). El agente puede corregirlo

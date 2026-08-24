@@ -5,7 +5,8 @@ import { HomePage } from '@/app/pages/HomePage'
 import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
 import { CallCenterPage, SeguimientoCitaPage } from '@/modules/callcenter'
-import { MantenimientoPage } from '@/modules/mantenimiento'
+import { ConocimientoPage } from '@/modules/conocimiento'
+import { ManualesPage, MantenimientoPage } from '@/modules/mantenimiento'
 import { CalculadoraPage, NormativaPage } from '@/modules/normativa'
 import { AlertasGestionPage } from '@/modules/alertas/pages/AlertasGestionPage'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
@@ -38,10 +39,26 @@ export default function App() {
         <Route element={<StaffAuthGate />}>
           <Route index element={<HomePage />} />
           <Route
+            path="manuales"
+            element={
+              <RequireAuth>
+                <ManualesPage />
+              </RequireAuth>
+            }
+          />
+          <Route
             path="mantenimiento"
             element={
               <RequireAuth module="MANTENIMIENTO">
                 <MantenimientoPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="conocimiento"
+            element={
+              <RequireAuth module="CONOCIMIENTO">
+                <ConocimientoPage />
               </RequireAuth>
             }
           />

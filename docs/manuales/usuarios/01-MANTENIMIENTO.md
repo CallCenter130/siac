@@ -1,4 +1,4 @@
-﻿# Manual — Mantenimiento general
+# Manual — Mantenimiento general
 
 **Módulo:** Mantenimiento general  
 **Audiencia:** ROOT, ADMIN_SEDE  
@@ -23,13 +23,21 @@ Sedes, colas, usuarios, dispositivos, modo sistema.
 
 ## 3. Acceso
 
-1. Ingresar a la aplicación SGAU (Firebase Hosting).  
+1. Ingresar a la aplicación SIAC (Firebase Hosting).  
 2. Autenticarse con cuenta del dominio institucional.  
 3. Verificar que el usuario tenga el módulo habilitado en Mantenimiento.
+4. **Manuales** — pestaña al final de Mantenimiento, o menú **Manuales**.
 
 ## 4. Flujos paso a paso
 
-_(Pendiente de captura en UAT del módulo.)_
+Organización (Mantenimiento):
+
+1. **Árbol** — matriz nacional por defecto (**Todas**). Solo se listan direcciones que ya tienen servicios. El combo de sede muestra únicamente sedes con oferta. Para crear cola o disposición hay que elegir una sede. La cola nueva nace en modo **Mixto** y pide zona (edificio/nivel) si la sede ya usa zonas, para que la TV de piso la anuncie.  
+2. **Catálogo** — igual: solo direcciones con servicios; unidades nuevas nacen en Sede Central.  
+3. **Oferta / enlace** — el encargado marca qué servicios se brindan en **su** sede y carga un contacto por Dirección. No abre kiosco.  
+4. **Colas** / **Disposición** — listados (con **Todas** se ve el inventario nacional y una columna Sede). El combo solo incluye sedes que ya tienen colas o disposición, según la pestaña.
+
+_(Capturas UAT pendientes.)_
 
 **Capturas (URLs):**
 
@@ -40,7 +48,12 @@ _(Pendiente de captura en UAT del módulo.)_
 
 | Campo / lista | Origen | Editable |
 |---------------|--------|----------|
-| _(completar)_ | Listas maestras / FS / Identidad | Sí/No |
+| Sedes | Firestore `sedes` | Sí (admin) |
+| Colas — modo de atención | `colas.modoAtencion` | Personal directo / Solo integral / Mixto (F05.15) |
+| Usuarios — alcance | `unidadIds` / `colaIds` | Por cola, por dirección, o integral de sede |
+| Usuarios — catálogo F8 | `EDITOR_DG` / `REVISOR_DG` + `unidadIds` | Dirección dueña de las fichas |
+
+El kiosco no muestra el modo: solo el nombre del servicio. El modo limita quién llama la fila en Ventanilla.
 
 ## 6. Errores frecuentes
 
@@ -48,6 +61,7 @@ _(Pendiente de captura en UAT del módulo.)_
 |---------|----------------|-----------|
 | Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
 | Al guardar agente: «requieren al menos una sede» | Rol AGENTE/SUPERVISOR/SEDE ADMIN sin sede marcada | Marcar ≥ 1 sede en el formulario y guardar |
+| Al guardar EDITOR/REVISOR: falta Dirección | Rol de catálogo sin `unidadIds` | Marcar ≥ 1 Dirección dueña |
 | El agente ve selector de sede vacío en Ventanilla | Perfil sin `sedeIds` | Editar el usuario, asignar sede(s), pedir que cierre sesión y vuelva a entrar |
 
 ## 7. Dependencias
@@ -65,3 +79,5 @@ _(Pendiente de captura en UAT del módulo.)_
 | Fecha | Versión | Cambio | Autor |
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta borrador estructura | Equipo |
+| 2026-08-18 | 0.2 | Modo de cola (directo / integral / mixto) F05.15 | Equipo |
+| 2026-08-18 | 0.3 | Alta EDITOR/REVISOR de Dirección (catálogo F8) | Equipo |

@@ -2,8 +2,8 @@
  * SIAC — Web API mínima (JSONP) para Hosting / Mant / Call Center.
  * Proyecto: 16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou
  *
- * Deploy: Implementar → Web App → Ejecutar como Yo → Cualquier persona
- * Luego: VITE_SIAC_GAS_URL=…/exec  y  saveConfigProperty('GAS_WEBAPP_URL', url)
+ * Deploy: Implementar → Web App → Ejecutar como Yo → Dominio / Cualquier persona
+ * Buzones Gmail: ejecutar Web App como asesorialaboral@mtps.gob.sv + scopes gmail.*
  *
  * NumLookup: Property NUM_LOOKUP_API_KEY (nunca en VITE_* ni Firestore).
  *   configurarNumLookupSiac('clave')
@@ -26,6 +26,7 @@ function jsonpOrJson_(e, obj) {
  * ?page=api&action=ping
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
+ * ?page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo (BuzonesSiac.js)
  */
 function doGet(e) {
   const page = e && e.parameter && e.parameter.page;
@@ -35,8 +36,19 @@ function doGet(e) {
     return jsonpOrJson_(e, {
       success: true,
       app: 'SIAC',
-      numLookupConfigured: !!String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim()
+      numLookupConfigured: !!String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim(),
+      gmailCuentaBuzones: typeof siacGmailCuentaBuzones_ === 'function' ? siacGmailCuentaBuzones_() : '',
+      gmailBuzonesOk: typeof siacGmailServicioOk_ === 'function' ? siacGmailServicioOk_() : false
     });
+  }
+
+  if (
+    page === 'api' &&
+    action &&
+    typeof handleSiacBuzonesApi_ === 'function'
+  ) {
+    const buz = handleSiacBuzonesApi_(e);
+    if (buz) return jsonpOrJson_(e, buz);
   }
 
   if (page === 'api' && action === 'lookupPhone') {
@@ -83,7 +95,8 @@ function doGet(e) {
 
   return jsonpOrJson_(e, {
     success: false,
-    message: 'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso'
+    message:
+      'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso|listCorreos|syncCorreos|detalleCorreo|pingBuzones'
   });
 }
 

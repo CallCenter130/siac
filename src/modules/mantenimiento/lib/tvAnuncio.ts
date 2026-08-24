@@ -1,4 +1,99 @@
-import type { Cola, SiacDevice } from '@/types/siac'
+import type { AlcanceTv, Cola, SiacDevice } from '@/types/siac'
+
+export function claveZona(edificio?: string, nivel?: string): string {
+  const e = (edificio || '').trim()
+  const n = (nivel || '').trim()
+  return e || n ? `${e}|${n}` : ''
+}
+
+/** TV de recepción (lobby): anuncia todas las colas de la sede. */
+export function esTvRecepcion(device: SiacDevice | null | undefined): boolean {
+  if (!device || device.tipo !== 'TV') return false
+  if (device.alcanceTv === 'RECEPCION') return true
+  if (device.alcanceTv === 'ZONA') return false
+  // Legacy sin campo: sin zona física = recepción de facto.
+  return !(device.edificio || '').trim() || !(device.nivel || '').trim()
+}
+
+export function alcanceTvEfectivo(device: SiacDevice | null | undefined): AlcanceTv {
+  return esTvRecepcion(device) ? 'RECEPCION' : 'ZONA'
+}
+
+export function zonaPredominante(colas: Cola[]): { edificio: string; nivel: string } {
+  const counts = new Map<string, { edificio: string; nivel: string; n: number }>()
+  for (const c of colas) {
+    if (c.activo === false) continue
+    const edificio = (c.edificio || '').trim()
+    const nivel = (c.nivel || '').trim()
+    if (!edificio && !nivel) continue
+    const k = claveZona(edificio, nivel)
+    const cur = counts.get(k) || { edificio, nivel, n: 0 }
+    cur.n += 1
+    counts.set(k, cur)
+  }
+  let best: { edificio: string; nivel: string; n: number } | null = null
+  for (const v of counts.values()) {
+    if (!best || v.n > best.n) best = v
+  }
+  return best ? { edificio: best.edificio, nivel: best.nivel } : { edificio: '', nivel: '' }
+}
+
+export function deviceRefEquals(device: SiacDevice, ref: string | undefined): boolean {
+  const r = (ref || '').trim()
+  if (!r) return false
+  return r === device.deviceId || r === device.deviceCode
+}
+
+/**
+ * Colas que esta TV debe escuchar.
+ * - Recepción: todas las colas activas de la sede (lobby / usuarios desorientados).
+ * - Zona: misma zona, `tvAnuncioDeviceId`, o ancla legacy.
+ */
+export function colaIdsParaTv(
+  colas: Cola[],
+  device: SiacDevice | null,
+  zonaClave: string | null,
+  opts?: { recepcion?: boolean }
+): string[] {
+  const recepcion = opts?.recepcion === true || esTvRecepcion(device)
+  if (recepcion) {
+    return colas.filter((c) => c.activo !== false).map((c) => c.colaId)
+  }
+
+  const ids = new Set<string>()
+  const claves = new Set<string>()
+  if (zonaClave !== null) claves.add(zonaClave)
+  if (device && (device.edificio || device.nivel)) {
+    claves.add(claveZona(device.edificio, device.nivel))
+  }
+
+  for (const cola of colas) {
+    if (cola.activo === false) continue
+    if (claves.has(claveZona(cola.edificio, cola.nivel))) ids.add(cola.colaId)
+    if (device && deviceRefEquals(device, cola.tvAnuncioDeviceId)) ids.add(cola.colaId)
+    if (device) {
+      const legacy = device.colaIds?.length ? device.colaIds : device.colaId ? [device.colaId] : []
+      if (legacy.includes(cola.colaId)) ids.add(cola.colaId)
+    }
+  }
+  return [...ids]
+}
+
+export function zonaLabelOf(edificio?: string, nivel?: string, fallback?: string): string {
+  if (fallback?.trim()) return fallback.trim()
+  const e = (edificio || '').trim()
+  const n = (nivel || '').trim()
+  if (e && n) return `Edificio ${e} · Nivel ${n}`
+  if (e) return `Edificio ${e}`
+  if (n) return `Nivel ${n}`
+  return ''
+}
+
+/** Destino legible para locución / placa (edificio · nivel). */
+export function destinoLocucion(cola: Pick<Cola, 'zonaLabel' | 'edificio' | 'nivel'> | undefined): string {
+  if (!cola) return ''
+  return zonaLabelOf(cola.edificio, cola.nivel, cola.zonaLabel)
+}
 
 export function sameZona(
   a: { edificio?: string; nivel?: string },
@@ -10,16 +105,6 @@ export function sameZona(
   const bn = (b.nivel || '').trim()
   if (!ae || !an || !be || !bn) return false
   return ae === be && an === bn
-}
-
-export function zonaLabelOf(edificio?: string, nivel?: string, fallback?: string): string {
-  if (fallback?.trim()) return fallback.trim()
-  const e = (edificio || '').trim()
-  const n = (nivel || '').trim()
-  if (e && n) return `Edificio ${e} · Nivel ${n}`
-  if (e) return `Edificio ${e}`
-  if (n) return `Nivel ${n}`
-  return ''
 }
 
 /** TVs activas en la misma sede + edificio + nivel. */
@@ -55,7 +140,10 @@ export function resolveTvsAnuncio(cola: Cola, devices: SiacDevice[]): SiacDevice
 
   if (cola.tvAnuncioDeviceId) {
     const explicit = devices.find(
-      (d) => d.deviceId === cola.tvAnuncioDeviceId && d.tipo === 'TV' && d.activo !== false
+      (d) =>
+        d.tipo === 'TV' &&
+        d.activo !== false &&
+        deviceRefEquals(d, cola.tvAnuncioDeviceId)
     )
     if (explicit) return [explicit]
   }

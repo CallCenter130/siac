@@ -2,7 +2,7 @@
 
 **Tipo:** Usuario  
 **Módulo:** Call Center  
-**Audiencia:** AGENTE_CC, SUPERVISOR_CC, ROOT, ADMIN  
+**Audiencia:** AGENTE_CC, CORREO_CC, SUPERVISOR_CC, ROOT, ADMIN  
 **Versión:** 1.5  
 **Estado:** Vigente (producción Hosting)  
 **Última actualización:** 2026-08-09  
@@ -17,7 +17,8 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
 
 | Rol | Qué puede hacer |
 |-----|-----------------|
-| AGENTE_CC | Escritorio: identificar, capturar, finalizar gestiones propias; buzones |
+| AGENTE_CC | Escritorio: identificar, capturar, finalizar gestiones propias (voz) |
+| CORREO_CC | Escritorio + pestaña **Buzones** (Gmail `asesorialaboral@mtps.gob.sv`) |
 | SUPERVISOR_CC | Igual (tablero SLA supervisor llega en F2.4) |
 | ROOT / ADMIN | Acceso completo al módulo |
 
@@ -37,7 +38,7 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
 
 1. **Izquierda — Llamada | Buzones**  
    - **Llamada:** número de la llamada (automático si la telefonía está lista, o digitado).  
-   - **Buzones:** filtros Todos / Asesoría / Sugerencias. «Atender en formulario» pasa el correo a la captura.  
+   - **Buzones** (rol CORREO_CC / SUPERVISOR_CC / admin): Gmail `asesorialaboral@mtps.gob.sv` (Asesoría / Sugerencias). Requiere bridge CRM. «Atender en formulario» pasa el correo a la captura.  
 2. **Centro — Captura:**  
    - Checkbox **Anónimo** (junto a sexo): oculta nombre y documento.  
    - En **SOLICITUD DE INSPECCION:** pestañas **Empresa** y **Denunciante**.  
@@ -93,7 +94,8 @@ Pestaña de respaldo del sistema previo. El escritorio actual **no depende** de 
 |---------|----------------|-----------|
 | Sin coincidencia por teléfono | Persona no registrada aún | Continuar; al finalizar se crea la ficha por teléfono o anónimo |
 | Canal bloqueado | Hay una llamada en curso | Finalice la llamada o limpie el panel |
-| Bandeja de correos vacía / no carga | Buzones no habilitados | Avisar a soporte |
+| Bandeja de correos vacía / no carga | Sin `VITE_CALLCENTER_CRM_URL` o Web App no desplegada como asesorialaboral@ | Avisar a soporte |
+| No ve pestaña Buzones | Falta rol CORREO_CC (o SUPERVISOR_CC / admin) | Pedir alta del rol en Usuarios |
 | Número automático incompleto | Falta extensión o planta cerrada | Abrir planta telefónica / pedir extensión a soporte; o digitar el número |
 | Trámites sin sugerencias | Catálogo incompleto | Escribir el trámite y Enter; avisar a Mant. si faltan opciones |
 | Extensión pedida | Tipo = TRANSFERENCIA INTERNA | Indicar extensión destino |

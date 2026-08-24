@@ -98,6 +98,7 @@ Detalle completo: [04-modulo-mantenimiento.md](04-modulo-mantenimiento.md).
 | E1 | Auditorías | Fase 2 |
 | E2 | Acciones correctivas | Agregar con A3 |
 | **M** | **Mantenimiento** | **Construir primero** |
+| **K** | **Catálogo de conocimiento CC** | **F8** — fichas DG; no sistema aparte |
 
 ---
 

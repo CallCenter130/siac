@@ -11,7 +11,9 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: '/', label: 'Inicio' },
+  { to: '/manuales', label: 'Manuales' },
   { to: '/mantenimiento', label: 'Mantenimiento', module: 'MANTENIMIENTO' },
+  { to: '/conocimiento', label: 'Conocimiento', module: 'CONOCIMIENTO' },
   { to: '/alertas', label: 'Alertas', module: 'ALERTAS' },
   { to: '/ventanilla', label: 'Ventanilla', module: 'VENTANILLA' },
   { to: '/supervision', label: 'Supervisión', module: 'SUPERVISION' },

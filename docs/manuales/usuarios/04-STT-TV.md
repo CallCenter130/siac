@@ -1,65 +1,41 @@
 ﻿# Manual — Pantalla TV
 
-**Módulo:** Pantalla TV  
-**Audiencia:** TI sede  
-**Versión:** 0.1  
-**Estado:** Borrador  
-**Última actualización:** 2026-07-24  
-
-> Completar siguiendo [`_PLANTILLA.md`](_PLANTILLA.md).  
-> Capturas: pegar solo URLs del contenedor externo.
+**Módulo:** Pantalla TV (`/tv`)  
+**Audiencia:** TI sede, ADMIN_SEDE  
+**Versión:** 0.2  
+**Estado:** Vigente (recepción + zona)  
+**Última actualización:** 2026-08-24  
 
 ---
 
 ## 1. Objetivo
 
-colaState, player branded, mensajes.
+Mostrar y locutar turnos llamados: lista de espera, anuncios y video institucional.
 
-## 2. Roles que acceden
+## 2. Dos modos de TV
 
-| Rol | Puede |
-|-----|-------|
-| Ver audiencia arriba | Operar según RBAC del módulo |
+| Modo | Uso | Locución |
+|------|-----|----------|
+| **Recepción** | Lobby / hall de la sede | *«Turno A 45. Diríjase a Edificio 2, nivel 1, Ventanilla 3.»* |
+| **Zona** | Sala de un edificio + nivel | *«Turno A 45, favor pasar a Ventanilla 3.»* |
 
-## 3. Acceso
+La recepción oye **todas** las colas: quien se perdió en el hall escucha adónde ir. La TV de zona solo habla a quien ya está en esa sala.
 
-1. Ingresar a la aplicación SGAU (Firebase Hosting).  
-2. Autenticarse con cuenta del dominio institucional.  
-3. Verificar que el usuario tenga el módulo habilitado en Mantenimiento.
+## 3. Alta en Mantenimiento
 
-## 4. Flujos paso a paso
+1. **Dispositivos** → tipo TV → sede.  
+2. Alcance **Recepción** (sin edificio/nivel) o **Zona** (edificio + nivel).  
+3. Copiar link `?d=CODIGO` y abrirlo en el televisor.  
+4. Colas de Central: indicar edificio/nivel en **Organización → Colas** para que el destino salga en recepción y el ticket.
 
-_(Pendiente de captura en UAT del módulo.)_
+## 4. Acceso sin dispositivo (preprod)
 
-**Capturas (URLs):**
+Con el gate apagado: `/tv` → elegir sede → **Recepción (toda la sede)** o una zona.
 
-- [ ] Pantalla principal — `https://…`  
-- [ ] Flujo completo — `https://…`  
+## 5. Errores frecuentes
 
-## 5. Campos y listas que administra
-
-| Campo / lista | Origen | Editable |
-|---------------|--------|----------|
-| _(completar)_ | Listas maestras / FS / Identidad | Sí/No |
-
-## 6. Errores frecuentes
-
-| Síntoma | Causa probable | Qué hacer |
-|---------|----------------|-----------|
-| Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
-
-## 7. Dependencias
-
-- Ver plan de trabajo `docs/13-plan-de-trabajo.md`.  
-- Listas: `docs/15-listas-maestras-y-aclaracion-hardware.md`.  
-
-## 8. Informe asociado
-
-- jsPDF: _(definir al implementar)_  
-- Looker: _(definir al implementar)_  
-
-## 9. Historial de cambios
-
-| Fecha | Versión | Cambio | Autor |
-|-------|---------|--------|-------|
-| 2026-07-24 | 0.1 | Alta borrador estructura | Equipo |
+| Síntoma | Qué hacer |
+|---------|-----------|
+| Recepción sin destino en la voz | Completar edificio/nivel en la cola |
+| TV de zona no anuncia | Misma sede + edificio + nivel que la cola |
+| Sin audio | Tocar la pantalla (bloqueo del navegador) |

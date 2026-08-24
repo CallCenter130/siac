@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
+import { subscribeCatalogInvalidation } from '@/core/catalogCache'
+import { aliasDirecciones } from '@/modules/conocimiento/lib/orgKb'
 import type { Cola, OrgUnidad, Puesto, Sede, Servicio } from '@/types/siac'
 import {
   fetchColasBySede,
@@ -17,15 +19,27 @@ import {
 
 type Estado = { loading: boolean; error: string | null }
 
+const FRESH = { fresh: true } as const
+
+function useCatalogEpoch(): number {
+  const [epoch, setEpoch] = useState(0)
+  useEffect(
+    () => subscribeCatalogInvalidation(() => setEpoch((n) => n + 1)),
+    []
+  )
+  return epoch
+}
+
 export function useSedesActivas(): Estado & { sedes: Sede[] } {
   const [sedes, setSedes] = useState<Sede[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const epoch = useCatalogEpoch()
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
-    fetchSedes()
+    fetchSedes(FRESH)
       .then((all) => {
         if (!cancelled) setSedes(all.filter((s) => s.activo))
       })
@@ -38,7 +52,7 @@ export function useSedesActivas(): Estado & { sedes: Sede[] } {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [epoch])
 
   return { sedes, loading, error }
 }
@@ -47,6 +61,7 @@ export function useColasActivas(sedeId: string): Estado & { colas: Cola[] } {
   const [colas, setColas] = useState<Cola[]>([])
   const [loading, setLoading] = useState(Boolean(sedeId))
   const [error, setError] = useState<string | null>(null)
+  const epoch = useCatalogEpoch()
 
   useEffect(() => {
     if (!sedeId) {
@@ -57,7 +72,7 @@ export function useColasActivas(sedeId: string): Estado & { colas: Cola[] } {
     let cancelled = false
     setLoading(true)
     setError(null)
-    fetchColasBySede(sedeId)
+    fetchColasBySede(sedeId, FRESH)
       .then((all) => {
         if (!cancelled) setColas(all.filter((c) => c.activo !== false))
       })
@@ -70,7 +85,7 @@ export function useColasActivas(sedeId: string): Estado & { colas: Cola[] } {
     return () => {
       cancelled = true
     }
-  }, [sedeId])
+  }, [sedeId, epoch])
 
   return { colas, loading, error }
 }
@@ -137,6 +152,8 @@ export interface DireccionConColas {
   nombre: string
   colaIds: string[]
   colas: Cola[]
+  /** IDs duplicados del mismo nombre (árbol legacy vs LIST_DIREC). */
+  aliasUnidadIds?: string[]
 }
 
 /**
@@ -150,6 +167,7 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
   const [colas, setColas] = useState<Cola[]>([])
   const [loading, setLoading] = useState(Boolean(sedeId))
   const [error, setError] = useState<string | null>(null)
+  const epoch = useCatalogEpoch()
 
   useEffect(() => {
     if (!sedeId) {
@@ -162,11 +180,11 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
     setLoading(true)
     setError(null)
     Promise.all([
-      fetchOrgUnidades(),
+      fetchOrgUnidades(FRESH),
       fetchSedeUnidades(sedeId),
-      fetchServicios(),
-      fetchSedeServicios(sedeId),
-      fetchColasBySede(sedeId),
+      fetchServicios(FRESH),
+      fetchSedeServicios(sedeId, FRESH),
+      fetchColasBySede(sedeId, FRESH),
     ])
       .then(([org, sedeUnidades, servicios, disposicion, colasSede]) => {
         if (cancelled) return
@@ -177,12 +195,26 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
         const orgActivas = org.filter((u) => u.activo)
         const porId = new Map(orgActivas.map((u) => [u.unidadId, u]))
 
-        // Unidades presentes en la sede (o todo el árbol si la sede no tiene sedeUnidades aún).
         const enSede = new Set(
           sedeUnidades.filter((su) => su.activo).map((su) => su.unidadId)
         )
+        const porDisposicion = new Set<string>()
+        for (const d of disposicion) {
+          if (!d.activo || !colaPorId.has(d.colaId)) continue
+          const srv = servicios.find((s) => s.servicioId === d.servicioId && s.activo)
+          if (!srv) continue
+          let cur: OrgUnidad | undefined = porId.get(srv.unidadId)
+          const seen = new Set<string>()
+          while (cur && !seen.has(cur.unidadId)) {
+            seen.add(cur.unidadId)
+            porDisposicion.add(cur.unidadId)
+            cur = cur.parentId ? porId.get(cur.parentId) : undefined
+          }
+        }
         const unidadesSede =
-          enSede.size > 0 ? orgActivas.filter((u) => enSede.has(u.unidadId)) : orgActivas
+          enSede.size > 0
+            ? orgActivas.filter((u) => enSede.has(u.unidadId))
+            : orgActivas.filter((u) => porDisposicion.has(u.unidadId))
 
         function raizDireccion(unidadId: string): OrgUnidad | null {
           let actual: OrgUnidad | undefined = porId.get(unidadId)
@@ -245,7 +277,32 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
           })
         }
         resultado.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-        setDirecciones(resultado)
+        const alias = aliasDirecciones(orgActivas)
+        const merged = new Map<string, DireccionConColas>()
+        for (const row of resultado) {
+          const canon = alias.canonPorId.get(row.unidadId)
+          const unidadId = canon?.unidadId || row.unidadId
+          const nombre = canon?.nombre || row.nombre
+          const prev = merged.get(unidadId)
+          if (!prev) {
+            merged.set(unidadId, {
+              ...row,
+              unidadId,
+              nombre,
+              aliasUnidadIds: [row.unidadId],
+            })
+            continue
+          }
+          const colaIds = [...new Set([...prev.colaIds, ...row.colaIds])]
+          merged.set(unidadId, {
+            unidadId,
+            nombre,
+            colaIds,
+            colas: colaIds.map((id) => colaPorId.get(id)!).filter(Boolean),
+            aliasUnidadIds: [...new Set([...(prev.aliasUnidadIds || [prev.unidadId]), row.unidadId])],
+          })
+        }
+        setDirecciones([...merged.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Error al cargar direcciones')
@@ -256,7 +313,7 @@ export function useDireccionesSede(sedeId: string): Estado & { direcciones: Dire
     return () => {
       cancelled = true
     }
-  }, [sedeId])
+  }, [sedeId, epoch])
 
   return { direcciones, colas, loading, error }
 }
@@ -278,7 +335,7 @@ export interface ZonaSede {
  * (doc 23 §9.4): no se vincula a una cola. En sedes regionales las colas no traen zona,
  * así que queda una sola zona con todas las colas de la sede.
  */
-export function useZonasSede(sedeId: string): Estado & { zonas: ZonaSede[] } {
+export function useZonasSede(sedeId: string): Estado & { zonas: ZonaSede[]; colas: Cola[] } {
   const { colas, loading, error } = useColasActivas(sedeId)
 
   const zonas = useMemo(() => {
@@ -305,7 +362,7 @@ export function useZonasSede(sedeId: string): Estado & { zonas: ZonaSede[] } {
     return [...porClave.values()].sort((a, b) => a.label.localeCompare(b.label, 'es'))
   }, [colas])
 
-  return { zonas, loading, error }
+  return { zonas, colas, loading, error }
 }
 
 /** Servicio ofrecido en una sede, ya resuelto a la cola que lo atiende (doc 23 §4). */
@@ -327,6 +384,7 @@ export function useOfertaSede(sedeId: string): Estado & { oferta: ServicioDispon
   const [oferta, setOferta] = useState<ServicioDisponible[]>([])
   const [loading, setLoading] = useState(Boolean(sedeId))
   const [error, setError] = useState<string | null>(null)
+  const epoch = useCatalogEpoch()
 
   useEffect(() => {
     if (!sedeId) {
@@ -338,7 +396,7 @@ export function useOfertaSede(sedeId: string): Estado & { oferta: ServicioDispon
     let cancelled = false
     setLoading(true)
     setError(null)
-    Promise.all([fetchColasBySede(sedeId), fetchSedeServicios(sedeId), fetchServicios()])
+    Promise.all([fetchColasBySede(sedeId, FRESH), fetchSedeServicios(sedeId, FRESH), fetchServicios(FRESH)])
       .then(([colasSede, disposicion, servicios]) => {
         if (cancelled) return
         const activas = colasSede.filter((c) => c.activo !== false)
@@ -371,7 +429,7 @@ export function useOfertaSede(sedeId: string): Estado & { oferta: ServicioDispon
     return () => {
       cancelled = true
     }
-  }, [sedeId])
+  }, [sedeId, epoch])
 
   return { oferta, colas, loading, error }
 }

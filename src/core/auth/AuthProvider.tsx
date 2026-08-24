@@ -239,7 +239,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         canAccessModule(roles, 'ATUS') ||
         canAccessModule(roles, 'SUPERVISION') ||
         canAccessModule(roles, 'CALLCENTER') ||
-        canAccessModule(roles, 'NORMATIVA'))
+        canAccessModule(roles, 'NORMATIVA') ||
+        canAccessModule(roles, 'CONOCIMIENTO'))
   )
 
   const value = useMemo<AuthContextValue>(

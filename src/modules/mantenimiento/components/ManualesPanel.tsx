@@ -1,0 +1,285 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/core'
+import {
+  MANUALES_ROUTE,
+  MANUALS_BY_ID,
+  MANUAL_SECTION_IDS,
+  MANUAL_SECTION_LABELS,
+  MANUAL_SECTION_SHORT,
+  canSeeManual,
+  defaultManualId,
+  filterManualsCatalog,
+  isManualSectionId,
+  manualsForRoles,
+  type ManualArticle,
+  type ManualSectionId,
+} from '../lib/manualesCatalog'
+import { renderManualHtml } from '../lib/manualesMarkdown'
+
+type ManualesPanelProps = {
+  /** Sincroniza `?seccion=` y `?doc=` (ruta `/manuales`). En el tab de Mantenimiento va apagado. */
+  syncUrl?: boolean
+}
+
+function ArticleButton({
+  article,
+  active,
+  onSelect,
+}: {
+  article: ManualArticle
+  active: boolean
+  onSelect: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`block w-full rounded px-2.5 py-1.5 text-left text-[13px] leading-snug ${
+        active
+          ? 'bg-mtps-navy/10 font-semibold text-mtps-navy'
+          : 'text-mtps-ink hover:bg-mtps-mist'
+      }`}
+    >
+      {article.title}
+    </button>
+  )
+}
+
+export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
+  const auth = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const [query, setQuery] = useState('')
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [localSection, setLocalSection] = useState<ManualSectionId>('usuario')
+  const [localDocId, setLocalDocId] = useState<string | null>(null)
+
+  const roles = auth.profile?.roles
+  const visible = useMemo(() => manualsForRoles(roles), [roles])
+
+  const seccionParam = params.get('seccion')
+  const urlSection: ManualSectionId | null = isManualSectionId(seccionParam) ? seccionParam : null
+  const urlDoc = params.get('doc')
+
+  const sections = useMemo(
+    () => MANUAL_SECTION_IDS.filter((id) => visible.some((a) => a.section === id)),
+    [visible],
+  )
+
+  const requestedId = syncUrl ? urlDoc : localDocId
+  const requested = requestedId ? MANUALS_BY_ID[requestedId] : undefined
+  const requestedOk = Boolean(requested && canSeeManual(roles, requested))
+
+  const section: ManualSectionId | null =
+    requestedOk && requested && sections.includes(requested.section)
+      ? requested.section
+      : syncUrl
+        ? urlSection && sections.includes(urlSection)
+          ? urlSection
+          : (sections[0] ?? null)
+        : sections.includes(localSection)
+          ? localSection
+          : (sections[0] ?? null)
+
+  const sectionArticles = useMemo(
+    () => (section ? visible.filter((a) => a.section === section) : []),
+    [visible, section],
+  )
+
+  const docId =
+    requestedOk && requested && section && requested.section === section
+      ? requested.id
+      : defaultManualId(sectionArticles, section ?? undefined)
+
+  const article = docId ? visible.find((a) => a.id === docId) : undefined
+  const html = useMemo(
+    () => (article ? renderManualHtml(article.source, article.id) : ''),
+    [article],
+  )
+
+  const filtered = useMemo(
+    () => filterManualsCatalog(query, sectionArticles),
+    [query, sectionArticles],
+  )
+
+  useEffect(() => {
+    if (!syncUrl || !section) return
+    if (urlSection === section && (!docId || urlDoc === docId)) return
+    const next = new URLSearchParams()
+    next.set('seccion', section)
+    if (docId) next.set('doc', docId)
+    setParams(next, { replace: true })
+  }, [syncUrl, section, docId, urlSection, urlDoc, setParams])
+
+  useEffect(() => {
+    if (syncUrl || !section) return
+    if (localSection !== section) setLocalSection(section)
+    if (docId && localDocId !== docId) setLocalDocId(docId)
+  }, [syncUrl, section, docId, localSection, localDocId])
+
+  useEffect(() => {
+    const hash = location.hash.replace(/^#/, '')
+    if (hash) {
+      const id = decodeURIComponent(hash)
+      const frame = window.requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView({ block: 'start' })
+      })
+      return () => window.cancelAnimationFrame(frame)
+    }
+    return undefined
+  }, [docId, html, location.hash])
+
+  function selectArticle(next: ManualArticle) {
+    setQuery('')
+    setMobileNavOpen(false)
+    if (syncUrl) {
+      navigate({
+        pathname: MANUALES_ROUTE,
+        search: `?seccion=${next.section}&doc=${encodeURIComponent(next.id)}`,
+      })
+      return
+    }
+    setLocalSection(next.section)
+    setLocalDocId(next.id)
+  }
+
+  function selectSection(next: ManualSectionId) {
+    const first = defaultManualId(visible.filter((a) => a.section === next), next)
+    const target = first ? visible.find((a) => a.id === first) : undefined
+    if (target) selectArticle(target)
+  }
+
+  function handleArticleClick(event: React.MouseEvent<HTMLElement>) {
+    const anchor = (event.target as HTMLElement).closest('a')
+    if (!anchor) return
+    const href = anchor.getAttribute('href')
+    if (!href) return
+    if (/^(https?:|mailto:|tel:)/i.test(href)) return
+
+    if (href.startsWith('#')) {
+      event.preventDefault()
+      document.getElementById(decodeURIComponent(href.slice(1)))?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+      return
+    }
+
+    let url: URL
+    try {
+      url = new URL(href, window.location.origin)
+    } catch {
+      return
+    }
+    if (url.pathname !== MANUALES_ROUTE && !href.startsWith('?doc=') && !href.startsWith('?seccion=')) {
+      return
+    }
+    event.preventDefault()
+    const docParam = url.searchParams.get('doc')
+    const target = docParam ? visible.find((a) => a.id === docParam) : undefined
+    if (target) {
+      selectArticle(target)
+      if (url.hash) {
+        window.requestAnimationFrame(() => {
+          document.getElementById(decodeURIComponent(url.hash.slice(1)))?.scrollIntoView({
+            block: 'start',
+          })
+        })
+      }
+    }
+  }
+
+  if (sections.length === 0) {
+    return (
+      <div className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        No hay manuales disponibles.
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col border border-mtps-line bg-white lg:flex-row lg:items-start">
+      <aside className="shrink-0 border-b border-mtps-line lg:w-72 lg:border-b-0 lg:border-r xl:w-80">
+        <div className="space-y-3 px-3 pt-3 pb-2">
+          {sections.length > 1 ? (
+            <div className="flex flex-wrap gap-1">
+              {sections.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => selectSection(id)}
+                  className={`px-2.5 py-1.5 text-sm ${
+                    section === id
+                      ? 'border-b-2 border-mtps-navy font-bold text-mtps-navy'
+                      : 'text-slate-600 hover:text-mtps-navy'
+                  }`}
+                >
+                  {MANUAL_SECTION_SHORT[id]}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <label className="siac-field-label" htmlFor="manuales-buscar">
+            Buscar
+          </label>
+          <input
+            id="manuales-buscar"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Título o texto…"
+            className="w-full border border-mtps-line bg-white px-3 py-2 text-sm outline-none focus:border-mtps-navy"
+          />
+          <button
+            type="button"
+            className="text-xs font-semibold text-mtps-navy underline lg:hidden"
+            onClick={() => setMobileNavOpen((open) => !open)}
+          >
+            {mobileNavOpen ? 'Ocultar índice' : 'Mostrar índice'}
+          </button>
+        </div>
+        <nav
+          className={`space-y-1 px-2 pb-4 ${mobileNavOpen ? 'block' : 'hidden lg:block'}`}
+          aria-label="Índice de manuales"
+        >
+          {filtered.map((item) => (
+            <ArticleButton
+              key={item.id}
+              article={item}
+              active={item.id === docId}
+              onSelect={() => selectArticle(item)}
+            />
+          ))}
+          {filtered.length === 0 ? (
+            <p className="px-2.5 text-xs text-slate-500">Ningún documento coincide con «{query}».</p>
+          ) : null}
+          <p className="px-2.5 pt-2 text-[10px] text-slate-400">
+            {sectionArticles.length} documentos
+          </p>
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1 px-4 py-4 sm:px-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-mtps-navy/70">
+          {section ? MANUAL_SECTION_LABELS[section] : 'Manuales'}
+        </p>
+        {!article ? (
+          <div className="mt-4 rounded border border-mtps-line bg-mtps-mist/40 p-4 text-sm text-slate-700">
+            Documento no disponible.
+          </div>
+        ) : (
+          <article className="mt-3">
+            <p className="mb-3 break-all font-mono text-[11px] text-slate-400">docs/{article.id}</p>
+            <div
+              className="docs-prose"
+              onClick={handleArticleClick}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          </article>
+        )}
+      </div>
+    </div>
+  )
+}

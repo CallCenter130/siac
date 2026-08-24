@@ -2,7 +2,7 @@
 
 **Objetivo:** cada usuario accede solo a los módulos y sedes que le corresponden.
 **Estado:** implementado en React + Firestore rules (ya no en Apps Script).
-**Última actualización:** 2026-08-12
+**Última actualización:** 2026-08-18
 
 > **Este documento es el contrato que implementan `src/core/auth/roles.ts` y `firestore.rules`.**
 > Antes de modificar reglas o permisos hay que actualizar acá y luego alinear el código,
@@ -23,9 +23,12 @@ Códigos en Firestore (`users/{uid}.roles`) y etiqueta que ve el usuario:
 | `VENTANILLA` | AGENTE SIAC | Atiende su(s) cola(s); registro ATUS de sala |
 | `AUDITOR` | AUDITOR | Solo lectura + hallazgos |
 | `ADMIN_COMUNICACION` | COMUNICACIONES | Identidad institucional / medios |
-| `AGENTE_CC` | AGENTE CC | CallCenter canal 130 (F2.1+) |
+| `AGENTE_CC` | AGENTE CC | CallCenter canal 130 — voz (F2.1+) |
 | `SUPERVISOR_CC` | SUPERVISOR CC | Supervisión CallCenter (F2.1+) |
+| `CORREO_CC` | CORREO CC | CallCenter — pestaña Buzones Gmail (`asesorialaboral@`) |
 | `NORMATIVA` | NORMATIVA | Solo Calculadora Laboral (`/normativa`, `/calculadora`) |
+| `EDITOR_DG` | EDITOR DIRECCIÓN | Fichas de su Dirección (`unidadIds`); módulo CONOCIMIENTO |
+| `REVISOR_DG` | REVISOR DIRECCIÓN | Lectura de fichas de su Dirección; publicar es F8.7 |
 | `COLABORADOR` | CONTACTO | Reservado (alta asistida, fase futura) |
 | `ETICA` | ETICA | Reservado (canal ético, fase futura) |
 
@@ -39,42 +42,61 @@ Los roles aún reservados (`COLABORADOR`, `ETICA` en `SIAC_ROLES_RESERVED`) no a
 
 | ID módulo | Ruta | Descripción |
 |-----------|------|-------------|
-| `MANTENIMIENTO` | `/mantenimiento` | Sedes, org, colas, servicios, usuarios, dispositivos, listas, identidad |
+| `MANTENIMIENTO` | `/mantenimiento` | Sedes, org, colas, servicios, usuarios, dispositivos, listas, identidad, **pestaña Manuales** |
 | `VENTANILLA` | `/ventanilla` | Llamar / iniciar / finalizar / reencolar + formulario ATUS-SIAC embebido |
 | `ATUS` | *(sin menú)* | Padrón ciudadano y bitácora. Se opera dentro de Ventanilla |
 | `SUPERVISION` | `/supervision` | Métricas del día, agentes en línea, asignación de ventanillas |
 | `CALLCENTER` | `/callcenter` | Canal 130 — bridge CRM GAS (F2.1); gestiones nativas F2.2 |
 | `NORMATIVA` | `/normativa` | Calculadora laboral (asesoría) — AFP/ISSS/ISR, extras, vacaciones, aguinaldo, Quincena 25 |
+| `CONOCIMIENTO` | `/conocimiento` | Fichas institucionales DG (F8). Identidad CRUD; consulta 130 en F8.8 |
 | `STT_PUBLIC` | `/kiosco` `/tv` `/consulta` | Público sin sesión (dispositivo o ciudadano) |
 
-Módulos aún no construidos (Satisfacción, NC/AC, Canal Ético, Capacitación,
-Riesgos, Reportes, Documental) quedan fuera de esta matriz hasta que existan.
+Módulos aún no construidos (Satisfacción, NC/AC, Canal Ético, Capacitación ISO, Riesgos, Reportes, Documental) quedan fuera de esta matriz hasta que existan. `ADMIN_SEDE` **no** entra a CONOCIMIENTO: la oferta local y el enlace por Dirección están en Mantenimiento → Organización → **Oferta / enlace** (F8.6).
 
 ---
 
 ## 3. Matriz módulo × rol (acceso a pantalla)
 
-| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC | NORMATIVA |
-|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|:---------:|
-| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — | — |
-| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
-| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — |
-| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — |
-| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ | — |
-| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ |
-| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC | CORREO_CC | NORMATIVA |
+|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|:---------:|:---------:|
+| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — | — | — |
+| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — |
+| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — |
+| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — | — |
+| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ | — |
+| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
+| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 `R` = solo lectura. Escritura de catálogo la controla `isWriteAdmin` (`ROOT`, `ADMIN`, `ADMIN_SEDE`).
 Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
+
+Pestaña **Buzones** (Gmail): solo `CORREO_CC`, `SUPERVISOR_CC`, `ROOT`, `ADMIN` (`canAccessBuzonesCc`). Cuenta buzón: `asesorialaboral@mtps.gob.sv` (también `buzon.sugerencias@` vía etiquetas). Bridge: `VITE_CALLCENTER_CRM_URL`.
+
+### 3.1 Módulo CONOCIMIENTO (F8)
+
+Pantalla `/conocimiento`: `ROOT`, `ADMIN`, `EDITOR_DG`, `REVISOR_DG`, `AUDITOR` (lectura).
+
+Escritura de `kbFichas`: `ROOT` / `ADMIN` (nacional). `EDITOR_DG` crea/edita **BORRADOR** y **OBSERVADO** de su Dirección y envía a `EN_REVISION`. `REVISOR_DG` observa, aprueba y publica (`VIGENTE` → `kbPublicado`). `ADMIN_SEDE` no escribe la ficha. El agente 130 lee `kbPublicado` (F8.8), no borradores.
+
+### 3.2 Biblioteca de manuales (`/manuales`)
+
+No es un `SiacModuleId`. Cualquier personal autenticado abre **Manuales** (menú, Inicio y pestaña Mantenimiento → Manuales).
+
+| Quién | Qué ve |
+|-------|--------|
+| `ROOT` | Tres pestañas: **Documentación** (`docs/*.md`, TRACKING, índices), **Usuario** y **Técnico** |
+| Cualquier otro rol | Solo **Manual de usuario**, filtrado por `canAccessModule` / rol extra. Sin técnicos ni docs de análisis. |
+
+La tabla de SOP de usuario vive en `src/modules/mantenimiento/lib/manualesCatalog.ts`. La UI no menciona ROOT ni el recorte de catálogo.
 
 ---
 
 ## 4. Matriz colección × operación (Firestore rules)
 
 Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
-(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC` / `NORMATIVA`).
+(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC` / `CORREO_CC` / `NORMATIVA` / `EDITOR_DG` / `REVISOR_DG`).
 `operador` = `canOperar()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
-`operadorCC` = `canOperarCC()` (admin + `AGENTE_CC` / `SUPERVISOR_CC`) — gestiones con `origen: CALLCENTER`.
+`operadorCC` = `canOperarCC()` (admin + `AGENTE_CC` / `SUPERVISOR_CC` / `CORREO_CC`) — gestiones con `origen: CALLCENTER`.
 
 | Colección | Leer | Crear | Actualizar | Borrar |
 |-----------|------|-------|------------|--------|
@@ -92,7 +114,11 @@ Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
 | `ciudadanosLegacy` | staff | — | — | — |
 | `gestiones` | staff | operador (ATUS) · operadorCC (`origen:CALLCENTER`, email propio) | operador (ATUS) · operadorCC (CC) | ROOT |
 | `atusEspejo` | público (`get`, no `list`) | operador | operador | ROOT |
-| `auditLog` | staff | staff (actor propio) | — | — |
+| `auditLog` | ROOT · AUDITOR | staff (actor propio) | — | — |
+| `kbFichas` | ROOT/ADMIN/AUDITOR · EDITOR/REVISOR de su Dirección | ROOT/ADMIN · EDITOR_DG (borrador de su DG) | EDITOR (borrador/observado + enviar revisión) · REVISOR (transiciones) · ROOT/ADMIN | ROOT |
+| `kbPublicado` | staff | ROOT/ADMIN · REVISOR_DG (su Dirección) | idem | ROOT · ADMIN · REVISOR (su Dirección) |
+| `kbVersiones` `kbAprobaciones` | ROOT/ADMIN/AUDITOR · EDITOR/REVISOR | REVISOR/ADMIN (publicar) · EDITOR/REVISOR (bitácora) | ROOT | ROOT |
+| `ofertaSede` `enlaceSedeDir` | staff | ROOT/ADMIN · ADMIN_SEDE (su `sedeId`) | idem | idem |
 | resto | — | — | — | — |
 
 Reglas transversales:
@@ -117,6 +143,7 @@ Reglas transversales:
 3. Al crear/editar esos roles, Mantenimiento → Usuarios exige ≥ 1 sede.
 4. `ROOT` y `ADMIN` ven nacional.
 5. Dispositivos kiosco/TV quedan fijados a sede/cola por `deviceCode`.
+6. `EDITOR_DG` / `REVISOR_DG` recortan el catálogo F8 por `users.unidadIds` (Dirección dueña). Usuarios exige ≥ 1 Dirección al asignar esos roles.
 
 > Pendiente conocido: el filtro por sede es de UI. Las rules aún no validan
 > `sedeId ∈ users.sedeIds` en `turnos`/`colaState`. Está en la reserva técnica.
@@ -160,3 +187,6 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 | 2026-08-12 | Módulo `NORMATIVA` (`/normativa`): calculadora laboral; acceso CC + ventanilla + supervisión + admin |
 | 2026-08-12 | Rol dedicado `NORMATIVA`: solo Calculadora Laboral (sin Call Center / Ventanilla / etc.) |
 | 2026-08-12 | Alta lote + correo acceso SIAC; ficha personal primer ingreso (omitida si solo rol NORMATIVA) |
+| 2026-08-12 | Rol `CORREO_CC`: pestaña Buzones Gmail (`asesorialaboral@`); AGENTE_CC ya no ve buzones por defecto |
+| 2026-08-18 | F8 Catálogo de conocimiento: módulo CONOCIMIENTO, roles EDITOR_DG / REVISOR_DG, rules `kbFichas` por Dirección |
+| 2026-08-18 | Biblioteca in-app: ROOT ve Documentación + Usuario + Técnico; el resto solo Usuario por módulo |

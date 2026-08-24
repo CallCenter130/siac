@@ -4,6 +4,7 @@ import { MtpsLogo } from '@/modules/shared-ui'
 
 const RUTAS = [
   { to: '/', label: 'Inicio (personal)' },
+  { to: '/manuales', label: 'Manuales' },
   { to: '/kiosco', label: 'Kiosco — toma de turno' },
   { to: '/tv', label: 'TV — pantalla de sala' },
   { to: '/calculadora', label: 'Calculadora Laboral (correo autorizado)' },

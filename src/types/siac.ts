@@ -33,8 +33,8 @@ export interface Sede {
 
 export interface OrgUnidad {
   unidadId: string
-  /** DIRECCION → DEPARTAMENTO → JEFATURA (depto y jefatura opcionales) */
-  tipo: 'DIRECCION' | 'DEPARTAMENTO' | 'JEFATURA'
+  /** DIRECCION (Org) → DEPARTAMENTO / JEFATURA / OFICINA (catálogo DG) */
+  tipo: 'DIRECCION' | 'DEPARTAMENTO' | 'JEFATURA' | 'OFICINA'
   parentId: string | null
   nombre: string
   activo: boolean
@@ -171,8 +171,16 @@ export type SiacDirectoryUser =
 
 export type DeviceTipo = 'TV' | 'KIOSCO'
 
-/** Alcance del menú de un kiosco (Central campus). TV ignora este campo. */
+/** Alcance del menú de un kiosco (Central campus). */
 export type AlcanceKiosco = 'SEDE' | 'ZONA' | 'COLA'
+
+/**
+ * Alcance de anuncio de una TV.
+ * - `RECEPCION`: lobby / hall — escucha **todas** las colas de la sede y locuta con destino
+ *   (edificio·nivel). Sirve para usuarios desorientados.
+ * - `ZONA`: sala de un edificio+nivel — solo esas colas; locución corta (puesto).
+ */
+export type AlcanceTv = 'RECEPCION' | 'ZONA'
 
 /** Dispositivo de sala (TV / Kiosco) — sin login Google */
 export interface SiacDevice {
@@ -200,6 +208,8 @@ export interface SiacDevice {
   zonaLabel?: string
   /** Solo KIOSCO. Default efectivo: SEDE */
   alcanceKiosco?: AlcanceKiosco
+  /** Solo TV. Default efectivo: ZONA si tiene edificio+nivel; si no, RECEPCION. */
+  alcanceTv?: AlcanceTv
 }
 
 /** Resultado lookup Sheet (no es colección FS de citas) */

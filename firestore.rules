@@ -6,6 +6,7 @@ rules_version = '2';
  *
  * Catálogo / CMS: lectura amplia (kiosco/TV sin PII).
  * Escritura: dominio @mtps.gob.sv + rol ROOT/ADMIN en users/{uid}.
+ * kbFichas (F8): ROOT/ADMIN o EDITOR_DG de la Dirección; ADMIN_SEDE no edita la ficha.
  * turnos / colaState (F05): emisión desde kiosco sin sesión pero con forma validada;
  * llamar/atender/reencolar exige personal autenticado. Sin Cloud Functions (Spark, doc 10).
  */
@@ -64,7 +65,10 @@ service cloud.firestore {
           || hasRole('ADMIN_COMUNICACION')
           || hasRole('AGENTE_CC')
           || hasRole('SUPERVISOR_CC')
+          || hasRole('CORREO_CC')
           || hasRole('NORMATIVA')
+          || hasRole('EDITOR_DG')
+          || hasRole('REVISOR_DG')
         );
     }
 
@@ -88,7 +92,7 @@ service cloud.firestore {
     }
 
     // CallCenter (F2): lectura staff vía hasStaffRole; escritura gestiones CC en F2.2.
-    // Hoy AGENTE_CC/SUPERVISOR_CC no escriben turnos ni gestiones ATUS (canOperar).
+    // Hoy AGENTE_CC/SUPERVISOR_CC/CORREO_CC no escriben turnos ni gestiones ATUS (canOperar).
     function canOperarCC() {
       return isMtps()
         && hasUserDoc()
@@ -97,12 +101,50 @@ service cloud.firestore {
           isAdmin()
           || hasRole('AGENTE_CC')
           || hasRole('SUPERVISOR_CC')
+          || hasRole('CORREO_CC')
         );
     }
     // ── Catálogo sedes / org / servicios / colas ───────────────
     match /sedes/{sedeId} {
       allow read: if true;
       allow write: if isMtps() && isAdmin();
+    }
+
+    function editorDgCreaArea() {
+      let d = request.resource.data;
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && hasRole('EDITOR_DG')
+        && userDoc().unidadIds is list
+        && d.tipo in ['DEPARTAMENTO', 'JEFATURA', 'OFICINA']
+        && d.parentId is string
+        && d.nombre is string
+        && d.nombre.size() > 0
+        && d.nombre.size() <= 120
+        && exists(/databases/$(database)/documents/orgUnidades/$(d.parentId))
+        && (
+          (
+            d.tipo == 'DEPARTAMENTO'
+            && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo == 'DIRECCION'
+            && d.parentId in userDoc().unidadIds
+          )
+          || (
+            d.tipo in ['JEFATURA', 'OFICINA']
+            && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO']
+            && (
+              (
+                get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo == 'DIRECCION'
+                && d.parentId in userDoc().unidadIds
+              )
+              || (
+                get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo == 'DEPARTAMENTO'
+                && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.parentId is string
+                && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.parentId in userDoc().unidadIds
+              )
+            )
+          )
+        );
     }
 
     match /orgUnidades/{unidadId} {
@@ -117,11 +159,22 @@ service cloud.firestore {
         && request.resource.data.nombre.size() <= 120
         && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId))
         && get(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO'];
+      // F8: el enlace de la DG da de alta depto / jefatura / oficina bajo su Dirección.
+      allow create, update: if editorDgCreaArea();
     }
 
     match /servicios/{servicioId} {
       allow read: if true;
       allow write: if isMtps() && isAdmin();
+      // Stub STT al publicar identidad de ficha (mismo servicioId).
+      allow create, update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && hasRole('EDITOR_DG')
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.unidadId is string
+        && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.unidadId));
     }
 
     match /sedeUnidades/{id} {
@@ -690,6 +743,236 @@ service cloud.firestore {
         && request.resource.data.telefono == telNorm
         && request.resource.data.candidatos is list;
       allow delete: if isMtps() && isRoot();
+    }
+
+    // ── Catálogo de conocimiento F8 (docs/35) ──────────────────
+    // ADMIN_SEDE no edita la ficha nacional (`isAdmin` lo incluye: no usarlo aquí).
+    function isKbNacional() {
+      return isRoot() || hasRole('ADMIN');
+    }
+
+    function dirEnAlcanceDg(direccionId) {
+      return direccionId is string
+        && hasUserDoc()
+        && userDoc().unidadIds is list
+        && direccionId in userDoc().unidadIds;
+    }
+
+    function canReadKbFichaData(d) {
+      return isStaff() && (
+        isKbNacional()
+        || hasRole('AUDITOR')
+        || (
+          (hasRole('EDITOR_DG') || hasRole('REVISOR_DG'))
+          && dirEnAlcanceDg(d.direccionId)
+        )
+      );
+    }
+
+    function kbIdentidadKeysOk() {
+      return request.resource.data.keys().hasOnly([
+        'servicioId', 'codigo', 'nombre', 'nombreCorto',
+        'descripcion', 'descripcionCiudadano',
+        'direccionId', 'unidadResponsableId', 'sedeCasaId',
+        'enlaceCentralNombre', 'enlaceCentralTelefono', 'enlaceCentralCelular',
+        'enlaceCentralCorreo', 'enlaceCentralExtension',
+        'publicoObjetivo', 'canales', 'tipoContactoCc', 'taxonomiaInspeccion',
+        'estado', 'visibilidadDefault', 'servicioSttId', 'tramiteCod',
+        'calculadoraKey', 'keywords',
+        'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
+        'version', 'pendienteValidacion', 'notasInternas',
+        'requisitos', 'legal', 'tiempoRespuesta', 'plazoLegal',
+        'documentos', 'procesoTexto', 'sistemas', 'faq', 'escalamiento'
+      ]);
+    }
+
+    function kbIdentidadValida(servicioId) {
+      let d = request.resource.data;
+      return kbIdentidadKeysOk()
+        && d.keys().hasAll(['servicioId', 'nombre', 'direccionId', 'sedeCasaId', 'estado', 'visibilidadDefault'])
+        && d.servicioId == servicioId
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 180
+        && d.direccionId is string && d.direccionId.size() > 0 && d.direccionId.size() <= 60
+        && d.sedeCasaId is string && d.sedeCasaId.size() > 0 && d.sedeCasaId.size() <= 60
+        && d.estado in ['BORRADOR', 'EN_REVISION', 'OBSERVADO', 'APROBADO', 'VIGENTE', 'OBSOLETO']
+        && d.visibilidadDefault in ['INTERNO', 'PUBLICO']
+        && (!('canales' in d) || d.canales is list)
+        && (!('keywords' in d) || d.keywords is list)
+        && (!('requisitos' in d) || (d.requisitos is list && d.requisitos.size() <= 40))
+        && (!('legal' in d) || (d.legal is list && d.legal.size() <= 20))
+        && (!('documentos' in d) || (d.documentos is list && d.documentos.size() <= 40))
+        && (!('sistemas' in d) || (d.sistemas is list && d.sistemas.size() <= 20))
+        && (!('faq' in d) || (d.faq is list && d.faq.size() <= 40))
+        && (!('escalamiento' in d) || (d.escalamiento is list && d.escalamiento.size() <= 20))
+        && (!('version' in d) || ((d.version is int || d.version is float) && d.version >= 1));
+    }
+
+    function canWriteKbFichaData(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (
+          isKbNacional()
+          || (hasRole('EDITOR_DG') && dirEnAlcanceDg(d.direccionId) && d.estado in ['BORRADOR', 'OBSERVADO', 'EN_REVISION'])
+          || (hasRole('REVISOR_DG') && dirEnAlcanceDg(d.direccionId) && d.estado in ['EN_REVISION', 'OBSERVADO', 'APROBADO', 'VIGENTE', 'OBSOLETO', 'BORRADOR'])
+        );
+    }
+
+    function kbEditorGuardaCuerpo() {
+      return hasRole('EDITOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && resource.data.estado in ['BORRADOR', 'OBSERVADO']
+        && request.resource.data.estado == resource.data.estado;
+    }
+
+    function kbEditorEnviaRevision() {
+      return hasRole('EDITOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && resource.data.estado in ['BORRADOR', 'OBSERVADO']
+        && request.resource.data.estado == 'EN_REVISION';
+    }
+
+    function kbEditorNuevaVersion() {
+      return hasRole('EDITOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && resource.data.estado == 'VIGENTE'
+        && request.resource.data.estado == 'BORRADOR'
+        && request.resource.data.version == resource.data.version + 1;
+    }
+
+    function kbRevisorCambiaEstado() {
+      return hasRole('REVISOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && (
+          (resource.data.estado == 'EN_REVISION' && request.resource.data.estado in ['OBSERVADO', 'APROBADO'])
+          || (resource.data.estado == 'APROBADO' && request.resource.data.estado == 'VIGENTE')
+          || (resource.data.estado == 'VIGENTE' && request.resource.data.estado == 'OBSOLETO')
+        );
+    }
+
+    match /kbFichas/{servicioId} {
+      // get de doc inexistente: resource == null (el SDK web no pasa `is int` en numbers).
+      allow get: if isStaff() && (
+        resource == null
+        || canReadKbFichaData(resource.data)
+      );
+      // list nacional sin tocar resource.data — si no, un OR con direccionId tumba el query de ROOT/ADMIN.
+      allow list: if isStaff() && (isKbNacional() || hasRole('AUDITOR'));
+      allow list: if isStaff()
+        && (hasRole('EDITOR_DG') || hasRole('REVISOR_DG'))
+        && dirEnAlcanceDg(resource.data.direccionId);
+      allow create: if kbIdentidadValida(servicioId)
+        && (
+          isKbNacional()
+          || (hasRole('EDITOR_DG') && dirEnAlcanceDg(request.resource.data.direccionId) && request.resource.data.estado == 'BORRADOR')
+        );
+      allow update: if kbIdentidadValida(servicioId)
+        && (
+          isKbNacional()
+          || kbEditorGuardaCuerpo()
+          || kbEditorEnviaRevision()
+          || kbEditorNuevaVersion()
+          || kbRevisorCambiaEstado()
+        );
+      allow delete: if isMtps() && isRoot();
+
+      match /{subcol}/{itemId} {
+        allow read: if exists(/databases/$(database)/documents/kbFichas/$(servicioId))
+          && canReadKbFichaData(get(/databases/$(database)/documents/kbFichas/$(servicioId)).data);
+        allow create, update: if exists(/databases/$(database)/documents/kbFichas/$(servicioId))
+          && canWriteKbFichaData(get(/databases/$(database)/documents/kbFichas/$(servicioId)).data);
+        allow delete: if isMtps() && isRoot();
+      }
+    }
+
+    function canWriteKbProyeccion(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && d.servicioId is string
+        && d.direccionId is string
+        && (
+          isKbNacional()
+          || (hasRole('REVISOR_DG') && dirEnAlcanceDg(d.direccionId))
+        );
+    }
+
+    match /kbPublicado/{servicioId} {
+      allow read: if isStaff();
+      allow create, update: if canWriteKbProyeccion(request.resource.data);
+      allow delete: if isMtps() && (
+        isRoot()
+        || isKbNacional()
+        || (hasRole('REVISOR_DG') && resource.data.direccionId is string && dirEnAlcanceDg(resource.data.direccionId))
+      );
+    }
+
+    match /kbVersiones/{docId} {
+      allow read: if isStaff() && (
+        isKbNacional()
+        || hasRole('AUDITOR')
+        || hasRole('EDITOR_DG')
+        || hasRole('REVISOR_DG')
+      );
+      allow create: if canWriteKbProyeccion(request.resource.data)
+        && (request.resource.data.version is int || request.resource.data.version is float);
+      allow update, delete: if isMtps() && isRoot();
+    }
+
+    match /kbAprobaciones/{docId} {
+      allow read: if isStaff() && (
+        isKbNacional()
+        || hasRole('AUDITOR')
+        || hasRole('EDITOR_DG')
+        || hasRole('REVISOR_DG')
+      );
+      allow create: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && request.resource.data.servicioId is string
+        && request.resource.data.direccionId is string
+        && request.resource.data.actorEmail == request.auth.token.email
+        && (
+          isKbNacional()
+          || (hasRole('EDITOR_DG') && dirEnAlcanceDg(request.resource.data.direccionId))
+          || (hasRole('REVISOR_DG') && dirEnAlcanceDg(request.resource.data.direccionId))
+        );
+      allow update, delete: if false;
+    }
+
+    function canWriteOfertaLocalData(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && d.sedeId is string
+        && d.sedeId.size() > 0
+        && d.sedeId.size() <= 60
+        && (
+          isKbNacional()
+          || (
+            hasRole('ADMIN_SEDE')
+            && userDoc().sedeIds is list
+            && d.sedeId in userDoc().sedeIds
+          )
+        );
+    }
+
+    match /ofertaSede/{docId} {
+      allow read: if isStaff();
+      allow create, update: if canWriteOfertaLocalData(request.resource.data)
+        && request.resource.data.servicioId is string;
+      allow delete: if canWriteOfertaLocalData(resource.data);
+    }
+
+    match /enlaceSedeDir/{docId} {
+      allow read: if isStaff();
+      allow create, update: if canWriteOfertaLocalData(request.resource.data)
+        && request.resource.data.direccionId is string;
+      allow delete: if canWriteOfertaLocalData(resource.data);
     }
 
     // Deny-by-default for anything else

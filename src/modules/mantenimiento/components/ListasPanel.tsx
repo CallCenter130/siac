@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '@/modules/shared-ui'
 import type { ListaMaestraDoc, ListasMeta, OrgUnidad, Sede } from '@/types/siac'
 import { deleteListaMaestra, fetchOrgUnidades, upsertListaMaestra, cargarListasCallCenterInspeccion, cargarGeografiaSv, cargarListasPaisesIso } from '../api/catalog'
+import { direccionesUnicas } from '@/modules/conocimiento/lib/orgKb'
+import { tituloNombreUnidad } from '../lib/ids'
 import { CC_LISTAS_CATEGORIAS } from '../lib/seedListasCallCenter'
 import { CC_CAT_PAIS } from '../lib/seedPaisesIso'
 import { GEO_LISTAS_CATEGORIAS, parseGeoValorExtra } from '../lib/seedGeografiaSv'
@@ -71,10 +73,7 @@ export function ListasPanel({
     [listas]
   )
 
-  const direccionesOrg = useMemo(
-    () => unidades.filter((u) => u.tipo === 'DIRECCION' && u.activo !== false),
-    [unidades]
-  )
+  const direccionesOrg = useMemo(() => direccionesUnicas(unidades), [unidades])
 
   const sorted = useMemo(
     () =>
@@ -622,7 +621,7 @@ export function ListasPanel({
                 </td>
                 <td className="px-3 py-2 font-mono text-xs">{row.codLista}</td>
                 <td className="px-3 py-2">
-                  {row.lista}
+                  {row.codCategoria === 'LIST_DIREC' ? tituloNombreUnidad(row.lista) : row.lista}
                   {row.descripcion ? (
                     <div className="text-xs text-slate-500">{row.descripcion}</div>
                   ) : null}

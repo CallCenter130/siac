@@ -172,6 +172,28 @@ Nada de negocio en strings de código; operadores editan Sheets + panel Mantenim
 
 ---
 
+## FASE 8 — Catálogo de conocimiento (punto 18 capacitación CC)
+
+**Doc:** [35-catalogo-conocimiento-callcenter.md](35-catalogo-conocimiento-callcenter.md).  
+**No** es F5.1 (registro ISO de cursos). Runtime Firestore; Sheet = import; GAS = satélite.
+
+| ID | Tarea |
+|----|-------|
+| F8.0 | Plan + manuales (hecho 2026-08-18) |
+| F8.1 | Diccionario Firestore (hecho 2026-08-18) |
+| F8.2 | Roles EDITOR_DG / REVISOR_DG + rules (hecho 2026-08-18) |
+| F8.3 | CRUD identidad ficha `/conocimiento` (hecho 2026-08-18) |
+| F8.4–F8.5 | Requisitos/ley/proceso + FAQ/sistemas (hecho 2026-08-18) |
+| F8.6 | Oferta sede + enlace por Dirección (hecho 2026-08-18) |
+| F8.7 | Workflow y completitud (hecho 2026-08-18) |
+| F8.8 / F2.8 | Consulta en escritorio 130 |
+| F8.9 | Import Sheet DG |
+| F8.10–F8.12 | Público/interno, puente STT, UAT |
+
+**Paralelo:** F05.15 cumplir `modoAtencion` en Ventanilla — **hecho 2026-08-18**.
+
+---
+
 ## Hilo continuo — Manuales (M)
 
 Desde el día 1 de cada módulo:

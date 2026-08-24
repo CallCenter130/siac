@@ -187,6 +187,8 @@ export const DEFAULT_UI_COPY: Record<string, string> = {
   'tv.filaVacia': 'No hay turnos en espera',
   'tv.locucion': 'Turno {codigo}, favor pasar a {puesto}',
   'tv.locucionSinPuesto': 'Turno {codigo}, favor acercarse',
+  'tv.locucionRecepcion': 'Turno {codigo}. Diríjase a {destino}, {puesto}.',
+  'tv.locucionRecepcionSinPuesto': 'Turno {codigo}. Diríjase a {destino} y espere su llamado.',
   'tv.audioBloqueado': 'Toca la pantalla para activar el aviso de voz',
   'ventanilla.llamarSiguiente': 'Llamar siguiente',
   'ventanilla.rellamar': 'Rellamar',
@@ -243,11 +245,19 @@ export const DEFAULT_UI_COPY_META: Record<string, { modulo: string; descripcion:
   'tv.filaVacia': { modulo: 'tv', descripcion: 'Mensaje cuando la fila está vacía' },
   'tv.locucion': {
     modulo: 'tv',
-    descripcion: 'Locución al llamar un turno · admite {codigo} y {puesto}',
+    descripcion: 'Locución en TV de zona · admite {codigo} y {puesto}',
   },
   'tv.locucionSinPuesto': {
     modulo: 'tv',
-    descripcion: 'Locución cuando el turno no trae puesto · admite {codigo}',
+    descripcion: 'Locución zona sin puesto · admite {codigo}',
+  },
+  'tv.locucionRecepcion': {
+    modulo: 'tv',
+    descripcion: 'Locución TV recepción · admite {codigo}, {destino} y {puesto}',
+  },
+  'tv.locucionRecepcionSinPuesto': {
+    modulo: 'tv',
+    descripcion: 'Locución recepción sin puesto · admite {codigo} y {destino}',
   },
   'tv.audioBloqueado': {
     modulo: 'tv',

@@ -8,6 +8,7 @@ import {
 } from '@/modules/alertas/api/alertasSiac'
 import { ALERTA_SECCIONES, type SiacAlertaEvento, type SiacAlertaManual } from '@/modules/alertas/types'
 import { fetchOrgUnidades, fetchSedes } from '../api/catalog'
+import { aliasDirecciones, direccionesUnicas, idsEquivalentesDireccion } from '@/modules/conocimiento/lib/orgKb'
 import type { OrgUnidad, Sede } from '@/types/siac'
 
 type Props = {
@@ -45,18 +46,15 @@ export function AlertasPanel({ canWrite, currentEmail }: Props) {
   const [form, setForm] = useState({ ...emptyForm })
   const [histFilter, setHistFilter] = useState('')
 
-  const direcciones = useMemo(
-    () =>
-      org
-        .filter((u) => u.tipo === 'DIRECCION')
-        .sort((a, b) => a.nombre.localeCompare(b.nombre)),
-    [org]
-  )
+  const aliasDir = useMemo(() => aliasDirecciones(org), [org])
+  const direcciones = useMemo(() => direccionesUnicas(org), [org])
 
   const jefaturas = useMemo(() => {
-    const dirs = form.direccionIds.length
-      ? new Set(form.direccionIds)
-      : new Set(direcciones.map((d) => d.unidadId))
+    const dirs = new Set(
+      (form.direccionIds.length ? form.direccionIds : direcciones.map((d) => d.unidadId)).flatMap(
+        (id) => idsEquivalentesDireccion(aliasDir, id)
+      )
+    )
     const deptoIds = new Set(
       org
         .filter((u) => u.tipo === 'DEPARTAMENTO' && u.parentId && dirs.has(u.parentId))
@@ -65,12 +63,12 @@ export function AlertasPanel({ canWrite, currentEmail }: Props) {
     return org
       .filter(
         (u) =>
-          u.tipo === 'JEFATURA' &&
+          (u.tipo === 'JEFATURA' || u.tipo === 'OFICINA') &&
           u.parentId &&
           (dirs.has(u.parentId) || deptoIds.has(u.parentId))
       )
       .sort((a, b) => a.nombre.localeCompare(b.nombre))
-  }, [org, form.direccionIds, direcciones])
+  }, [org, form.direccionIds, direcciones, aliasDir])
 
   async function reload() {
     setLoading(true)
@@ -319,7 +317,7 @@ export function AlertasPanel({ canWrite, currentEmail }: Props) {
 
             <fieldset className="sm:col-span-2 border border-mtps-line/80 p-3">
               <legend className="px-1 text-xs font-semibold uppercase text-mtps-navy/70">
-                Alcance · Jefaturas (vacío = todas)
+                Alcance · Jefaturas / oficinas (vacío = todas)
               </legend>
               <div className="mt-1 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
                 {jefaturas.length === 0 ? (

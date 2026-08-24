@@ -25,7 +25,7 @@ export interface RoadmapFase {
   tareas: RoadmapTarea[]
 }
 
-export const ROADMAP_ACTUALIZADO = '2026-08-07'
+export const ROADMAP_ACTUALIZADO = '2026-08-18'
 
 export const ROADMAP: RoadmapFase[] = [
   {
@@ -69,9 +69,10 @@ export const ROADMAP: RoadmapFase[] = [
       },
       {
         id: 'F0.13',
-        tarea: 'Manuales de usuario/técnico de Mantenimiento',
-        estado: 'pendiente',
-        detalle: 'Hilo continuo (M) — se arma en paralelo con capturas reales de cada módulo',
+        tarea: 'Biblioteca de manuales en la app (Mantenimiento + /manuales)',
+        estado: 'hecho',
+        detalle:
+          'Documentación + usuario + técnico (ROOT) · usuario por módulo (resto) · capturas siguen en F05.13',
       },
     ],
   },
@@ -172,6 +173,13 @@ export const ROADMAP: RoadmapFase[] = [
         detalle:
           'Usuarios: modo Integral/Dirección/Cola · Ventanilla filtra dirs/colas + mixto sede. Mismo VENTANILLA (2026-07-31)',
       },
+      {
+        id: 'F05.15',
+        tarea: 'Cruzar modo de cola (directo / integral / mixto) con alcance del agente',
+        estado: 'hecho',
+        detalle:
+          'Ventanilla: integral de sede no llama VENTANILLA. Mant. Colas: etiquetas humanas. alcance.ts F05.15 (2026-08-18)',
+      },
     ],
   },
   {
@@ -227,7 +235,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Catálogo de servicios unificado (Sheet)',
         estado: 'hecho',
         detalle:
-          'servicios.tramiteCod ↔ LIST_TRAM · GAS publicarServicios · Mant. puente · ATUS preselecciona trámite (2026-07-31)',
+          'Puente operativo STT↔ATUS: servicios.tramiteCod ↔ LIST_TRAM. No es la ficha §18 (eso es F8). GAS publicarServicios · Mant. (2026-07-31)',
       },
       {
         id: 'F1.3',
@@ -321,6 +329,13 @@ export const ROADMAP: RoadmapFase[] = [
         detalle:
           'commit 0cdaafb · rules/indexes siac · clasp · doc 34 (2026-08-07)',
       },
+      {
+        id: 'F2.8',
+        tarea: 'Consulta de ficha de conocimiento en el escritorio 130 y buzones',
+        estado: 'pendiente',
+        detalle:
+          'Depende F8.8. El agente/correo busca el servicio publicado y ve la ficha completa (no el kiosco). Doc 35',
+      },
     ],
   },
   {
@@ -356,6 +371,94 @@ export const ROADMAP: RoadmapFase[] = [
       { id: 'F5.1', tarea: 'Registro de capacitaciones', estado: 'pendiente' },
       { id: 'F5.2', tarea: 'Índice documental', estado: 'pendiente' },
       { id: 'F5.3', tarea: 'Auditoría interna liviana + PDF', estado: 'pendiente' },
+    ],
+  },
+  {
+    id: 'F8',
+    nombre: 'Fase 8 — Catálogo de conocimiento (punto 18 capacitación CC)',
+    resumen:
+      'Ficha institucional por Dirección dueña: requisitos, ley, proceso, tiempos, FAQ, sistemas, contactos. 130/correo ven todo; kiosco solo el nombre. No es un sistema GAS+Sheets aparte.',
+    tareas: [
+      {
+        id: 'F8.0',
+        tarea: 'Plan, prompt SIAC, manuales usuario/técnico',
+        estado: 'hecho',
+        detalle:
+          'docs/35 · usuarios/16 · tecnicos/10 · PDF capacitación 2026-08-17 §18 (2026-08-18)',
+      },
+      {
+        id: 'F8.1',
+        tarea: 'Diccionario Firestore (ficha, hijos, ofertaSede, enlaceSedeDir, kbPublicado)',
+        estado: 'hecho',
+        detalle: 'src/types/conocimiento.ts · colecciones en rules (2026-08-18)',
+      },
+      {
+        id: 'F8.2',
+        tarea: 'Roles EDITOR_DG / REVISOR_DG + rules por Dirección',
+        estado: 'hecho',
+        detalle: 'ADMIN_SEDE no edita la ficha nacional; oferta local sí (rules)',
+      },
+      {
+        id: 'F8.3',
+        tarea: 'CRUD ficha: identidad, dueña, unidad y enlace en Sede Central',
+        estado: 'hecho',
+        detalle: '/conocimiento · borrador; cuerpo §18 en la misma ficha',
+      },
+      {
+        id: 'F8.4',
+        tarea: 'Requisitos, base legal, proceso, tiempos, documentos',
+        estado: 'hecho',
+        detalle: 'Arrays en kbFichas; tiempo estimado ≠ plazo legal. Alta de área desde la ficha (2026-08-18)',
+      },
+      {
+        id: 'F8.5',
+        tarea: 'FAQ dual, sistemas can/cannot, escalamiento',
+        estado: 'hecho',
+        detalle: 'Misma pantalla /conocimiento. Restricciones telefónicas quedan en F8.10',
+      },
+      {
+        id: 'F8.6',
+        tarea: 'Oferta regional + enlace por Dirección; kiosco sigue sedeServicios',
+        estado: 'hecho',
+        detalle:
+          'Org → Oferta / enlace: ADMIN_SEDE marca servicios de su sede y un contacto por Dirección. No crea colas (2026-08-18)',
+      },
+      {
+        id: 'F8.7',
+        tarea: 'Workflow BORRADOR→VIGENTE, versiones y matriz de completitud §19',
+        estado: 'hecho',
+        detalle:
+          'EDITOR envía a revisión; REVISOR observa/aprueba/publica kbPublicado + kbVersiones. Completitud en /conocimiento (2026-08-18)',
+      },
+      {
+        id: 'F8.8',
+        tarea: 'Búsqueda y ficha vigente en Call Center y correos',
+        estado: 'pendiente',
+        detalle: 'Misma pantalla que F2.8',
+      },
+      {
+        id: 'F8.9',
+        tarea: 'Import plantilla Sheet de las 4 DG + Drive legal + notify GAS',
+        estado: 'pendiente',
+        detalle: 'Sheet no es la BD; validar y confirmar antes de publicar',
+      },
+      {
+        id: 'F8.10',
+        tarea: 'Marca de campos público vs interno (sin portal)',
+        estado: 'pendiente',
+      },
+      {
+        id: 'F8.11',
+        tarea: 'Puente servicioId ficha ↔ STT ↔ LIST_TRAM',
+        estado: 'pendiente',
+        detalle: 'Unifica F1.2: el catálogo DG es el padre',
+      },
+      {
+        id: 'F8.12',
+        tarea: 'UAT ficha piloto + capturas en manuales 16 y 10',
+        estado: 'pendiente',
+        detalle: 'Candidata: aguinaldo (DGT) + vínculo a Calculadora',
+      },
     ],
   },
   {

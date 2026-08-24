@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { canAccessBuzonesCc, useAuth } from '@/core'
 import { fetchGestionesCcAgente, type GestionCcDoc } from '../api/gestionesCc'
 import {
   fechaSvHoy,
@@ -6,6 +7,7 @@ import {
   resumirLlamadasDia,
   type ResumenLlamadasDiaCc,
 } from '../api/llamadasDiaCc'
+import { resumirCorreosDia, type ResumenCorreosDiaCc } from '../lib/resumenCorreosDiaCc'
 
 type Props = {
   agenteEmail: string
@@ -26,41 +28,79 @@ function fechaDeRegistro(iso: string): string {
   }
 }
 
-function StatCard({
+type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral'
+
+function Tile({
   label,
   value,
-  tone,
+  tone = 'neutral',
 }: {
   label: string
   value: number
-  tone: 'ok' | 'warn' | 'bad' | 'neutral'
+  tone?: Tone
 }) {
-  const tones = {
-    ok: 'border-emerald-200 bg-emerald-50 text-emerald-950',
-    warn: 'border-amber-200 bg-amber-50 text-amber-950',
-    bad: 'border-red-200 bg-red-50 text-red-950',
-    neutral: 'border-slate-200 bg-slate-50 text-slate-800',
+  const tones: Record<Tone, string> = {
+    ok: 'border-emerald-200/80 bg-emerald-50/90 text-emerald-950',
+    warn: 'border-amber-200/80 bg-amber-50/90 text-amber-950',
+    bad: 'border-rose-200/80 bg-rose-50/90 text-rose-950',
+    info: 'border-sky-200/80 bg-sky-50/90 text-sky-950',
+    neutral: 'border-mtps-line bg-mtps-mist/40 text-mtps-ink',
   }
   return (
-    <div className={`rounded-md border px-2 py-1.5 text-center ${tones[tone]}`}>
-      <p className="text-lg font-bold tabular-nums leading-none">{value}</p>
-      <p className="mt-0.5 text-[9px] font-semibold uppercase leading-tight tracking-wide opacity-80">
+    <div
+      className={`flex min-w-0 flex-col items-center justify-center rounded border px-1 py-1 ${tones[tone]}`}
+    >
+      <span className="text-sm font-bold tabular-nums leading-none sm:text-base">{value}</span>
+      <span className="mt-0.5 max-w-full truncate text-center text-[8px] font-semibold uppercase leading-tight tracking-wide opacity-75">
         {label}
+      </span>
+    </div>
+  )
+}
+
+function Section({
+  title,
+  children,
+  cols,
+}: {
+  title: string
+  children: ReactNode
+  cols: 3 | 6
+}) {
+  return (
+    <div className="border-b border-mtps-line px-2 py-1.5">
+      <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+        {title}
       </p>
+      <div
+        className={`grid gap-1 ${cols === 6 ? 'grid-cols-3 sm:grid-cols-6' : 'grid-cols-3'}`}
+      >
+        {children}
+      </div>
     </div>
   )
 }
 
 /**
- * Columna derecha — mini dashboard de llamadas + gestiones del día (SV).
+ * Columna derecha — métricas del día (llamadas + correos si CORREO_CC) y lista.
  */
 export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props) {
+  const auth = useAuth()
+  const showCorreos = canAccessBuzonesCc(auth.profile?.roles)
   const [items, setItems] = useState<GestionCcDoc[]>([])
-  const [resumen, setResumen] = useState<ResumenLlamadasDiaCc>({
+  const [resumenLlamadas, setResumenLlamadas] = useState<ResumenLlamadasDiaCc>({
     contestadas: 0,
     noContestadas: 0,
     perdidas: 0,
     total: 0,
+  })
+  const [resumenCorreos, setResumenCorreos] = useState<ResumenCorreosDiaCc>({
+    total: 0,
+    asesoria: 0,
+    buzon: 0,
+    respondidos: 0,
+    respondidosAsesoria: 0,
+    respondidosBuzon: 0,
   })
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -69,18 +109,28 @@ export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props)
   const load = useCallback(async () => {
     if (!agenteEmail.trim()) {
       setItems([])
-      setResumen({ contestadas: 0, noContestadas: 0, perdidas: 0, total: 0 })
+      setResumenLlamadas({ contestadas: 0, noContestadas: 0, perdidas: 0, total: 0 })
+      setResumenCorreos({
+        total: 0,
+        asesoria: 0,
+        buzon: 0,
+        respondidos: 0,
+        respondidosAsesoria: 0,
+        respondidosBuzon: 0,
+      })
       return
     }
     setLoading(true)
     setErr(null)
     try {
       const [all, llamadas] = await Promise.all([
-        fetchGestionesCcAgente(agenteEmail, 60),
+        fetchGestionesCcAgente(agenteEmail, 80),
         fetchLlamadasDiaAgente(agenteEmail, hoy, 100).catch(() => []),
       ])
-      setItems(all.filter((g) => fechaDeRegistro(g.registradoEn) === hoy))
-      setResumen(resumirLlamadasDia(llamadas))
+      const delDia = all.filter((g) => fechaDeRegistro(g.registradoEn) === hoy)
+      setItems(delDia)
+      setResumenLlamadas(resumirLlamadasDia(llamadas))
+      setResumenCorreos(resumirCorreosDia(delDia))
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -101,66 +151,62 @@ export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props)
   )
 
   return (
-    <div className="flex h-full flex-col border border-mtps-line bg-white">
-      <div className="border-b border-mtps-line px-3 py-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
-          Mis registros (hoy)
+    <div className="flex h-full min-h-0 flex-col border border-mtps-line bg-white">
+      <div className="border-b border-mtps-line px-2.5 py-1.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/70">
+          Hoy
         </p>
-        <p className="truncate font-mono text-[11px] text-slate-500">
+        <p className="truncate font-mono text-[10px] text-slate-500">
           {agenteEmail || '—'} · {hoy}
         </p>
       </div>
 
-      <div className="border-b border-mtps-line px-2 py-2">
-        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/70">
-          Llamadas de hoy
-        </p>
-        <div className="grid grid-cols-3 gap-1.5">
-          <StatCard label="Contestó" value={resumen.contestadas} tone="ok" />
-          <StatCard label="No contestó" value={resumen.noContestadas} tone="warn" />
-          <StatCard label="Perdidas" value={resumen.perdidas} tone="bad" />
-        </div>
-        <p className="mt-1.5 text-[9px] leading-snug text-slate-500">
-          Según duración y si marcó «Atendiendo» / finalizó gestión. Total cerradas:{' '}
-          {resumen.total} · Gestiones: {ordenados.length}
-        </p>
-      </div>
+      {showCorreos ? (
+        <Section title="Correos" cols={6}>
+          <Tile label="Total" value={resumenCorreos.total} tone="info" />
+          <Tile label="Asesoría" value={resumenCorreos.asesoria} tone="neutral" />
+          <Tile label="Buzón" value={resumenCorreos.buzon} tone="neutral" />
+          <Tile label="Cerrados" value={resumenCorreos.respondidos} tone="ok" />
+          <Tile label="Cerr. ases." value={resumenCorreos.respondidosAsesoria} tone="ok" />
+          <Tile label="Cerr. buzón" value={resumenCorreos.respondidosBuzon} tone="ok" />
+        </Section>
+      ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <Section title="Llamadas" cols={3}>
+        <Tile label="Contestó" value={resumenLlamadas.contestadas} tone="ok" />
+        <Tile label="No cont." value={resumenLlamadas.noContestadas} tone="warn" />
+        <Tile label="Perdidas" value={resumenLlamadas.perdidas} tone="bad" />
+      </Section>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {loading ? (
-          <p className="text-xs text-slate-500">Cargando…</p>
+          <p className="px-1 text-[11px] text-slate-500">Cargando…</p>
         ) : err ? (
-          <p className="border border-red-200 bg-red-50 px-2 py-2 text-xs text-red-900">{err}</p>
+          <p className="border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] text-red-900">
+            {err}
+          </p>
         ) : ordenados.length === 0 ? (
-          <div className="space-y-2 px-1 py-3 text-xs text-slate-600">
-            <p className="font-medium text-slate-700">
-              Aún no hay gestiones registradas por usted hoy.
-            </p>
-            <p className="leading-relaxed text-slate-500">
-              El mini dashboard de llamadas se actualiza al colgar (bridge o Fin llamada). Las
-              gestiones aparecen al pulsar <strong>Finalizar gestión</strong>.
-            </p>
-          </div>
+          <p className="px-1 py-2 text-[11px] leading-snug text-slate-500">
+            Sin gestiones hoy. Aparecen al finalizar captura.
+          </p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-1.5">
             {ordenados.map((g) => (
               <li
                 key={g.gestionId}
-                className="rounded border border-mtps-line bg-mtps-mist/20 px-2 py-2 text-xs"
+                className="rounded border border-mtps-line/80 bg-mtps-mist/15 px-2 py-1.5 text-[11px]"
               >
-                <p className="font-semibold text-mtps-navy">
+                <p className="font-semibold leading-snug text-mtps-navy">
                   {g.tipoServicio}
-                  {g.prioridad === 'URGENTE' ? ' · URGENTE' : ''}
+                  {g.prioridad === 'URGENTE' ? ' · Urgente' : ''}
                 </p>
-                <p className="text-slate-500">
-                  {g.estado} · {g.canal}
-                  {g.subcanal ? ` · ${g.subcanal}` : ''}
+                <p className="text-[10px] text-slate-500">
+                  {g.estado}
+                  {g.subcanal ? ` · ${g.subcanal}` : g.canal ? ` · ${g.canal}` : ''}
                 </p>
-                <p className="font-mono text-[10px] text-slate-500">{g.keyAtus}</p>
-                <p className="text-slate-500">
-                  {g.registradoEn.slice(0, 16).replace('T', ' ')}
+                <p className="mt-0.5 line-clamp-2 text-[10px] text-mtps-ink/85">
+                  {g.comentarioUsuario}
                 </p>
-                <p className="mt-1 line-clamp-2 text-mtps-ink/90">{g.comentarioUsuario}</p>
               </li>
             ))}
           </ul>

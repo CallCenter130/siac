@@ -48,8 +48,10 @@
 | F05.10 | Device binding `?d=` + DEVICE_GATE | `useDeviceGate` + Dispositivos | **Hecho** | Bind con `?d=` aunque gate off · código en localStorage · `?unbind=1` · Copiar link · gate ON exige device (2026-07-31) |
 | F05.11 | Prueba cuota Firestore (piloto) | Firebase Usage + infra/billing §7 | **Hecho (guía)** | Checklist en Mantenimiento → CONFIG; medir Usage en consola (2026-07-31) |
 | F05.12 | Fin de día → HIST Sheet/Drive | `gas/siac/FinDeDia.js` | **Hecho (prod)** | Menú SIAC · trigger 23:20 · CSV + SIAC_HIST_TURNOS · purga opcional · **clasp push 2026-08-07** (12 archivos) |
+| F0.13 | Biblioteca de manuales en app | `/manuales` + tab Mantenimiento | **Hecho** | Glob `docs/**/*.md` · ROOT: Documentación+Usuario+Técnico · resto: solo Usuario por módulo (2026-08-18) |
 | F05.13 | Manuales STT + capturas | `manuales/usuarios` | **Diferido** | Al final del ciclo (posible cambio de pantallas) |
 | F05.14 | Alcance agente cola/unidad/integral | Usuarios + Ventanilla + `auth/alcance.ts` | **Hecho** | Modo en Usuarios · filtro dirs/colas · mixto sede integral (2026-07-31) |
+| F05.15 | Modo cola × alcance agente | `alcance.ts` + Ventanilla + OrgColasPanel | **Hecho** | Integral no llama personal directo · etiquetas humanas (2026-08-18) |
 | F06.4–6 | DUI kiosco (código) | `duiPdf417` + Kiosco | **Hecho (código)** | PDF417 + normalización + digitación; UAT físico = F06.9; térmica = F06.1–3 |
 | F1.1 | Entidad `casos` | `modules/casos` + turnos/gestiones | **Hecho** | `casos/{STT_turnoId}` al emitir · vínculo gestiones · rules (2026-07-31) |
 | F1.2 | Catálogo servicios unificado | `tramiteCod` + GAS `ServiciosSync` | **Hecho** | Sheet SERVICIOS → FS · puente LIST_TRAM · Mant/ATUS (2026-07-31) |
@@ -64,6 +66,12 @@
 | F2.3a | Bridge DMS → SIAC (ANI) | `useDmsBridge` + Bridge v1.2 | **Hecho (prod)** · **UAT planta en hold** | Código/Hosting OK · UAT ANI real diferido: IP LAN `172.16.0.1` requiere estar en planta (hold 2026-08-07) |
 | F2.3b | Buzones Gmail en SIAC | `PanelBuzonesCc` + postMessage | **Hecho (bridge)** | Iframe CRM + `MTPS_CC_ATTEND_EMAIL` → captura; requiere `VITE_CALLCENTER_CRM_URL`; reply sigue en GAS |
 | F2.7 | Go-live piloto CC + rules + GAS | doc 34 · commit `0cdaafb` | **Hecho** | Hosting `siac-mtps` · Firestore `siac` · clasp 12 files · cuentas CallCenter130 / callcenter@ (2026-08-07) |
+| F8.0 | Plan catálogo conocimiento (punto 18 capacitación CC) | docs/35 + F8 roadmap | **Hecho (plan)** | Manuales 16/10 (2026-08-18) |
+| F8.1 | Diccionario Firestore | `src/types/conocimiento.ts` | **Hecho** | kbFichas / kbPublicado / ofertaSede / enlaceSedeDir (2026-08-18) |
+| F8.2 | Roles EDITOR_DG / REVISOR_DG + rules | `roles.ts` + firestore.rules | **Hecho** | ADMIN_SEDE no escribe ficha; prueba `testKbFichasAlcanceDireccion` |
+| F8.3 | CRUD identidad ficha | `/conocimiento` | **Hecho** | Dueña + casa Central + enlace; no publica al 130 |
+| F8.6 | Oferta regional + enlace por Dirección | Org → Oferta / enlace | **Hecho** | `ofertaSede` + `enlaceSedeDir`; ADMIN_SEDE solo su `sedeIds`; kiosco = Disposición (2026-08-18) |
+| F8.7 | Workflow + completitud §19 | `/conocimiento` | **Hecho** | BORRADOR→VIGENTE · kbPublicado · kbVersiones · pestaña Completitud (2026-08-18) |
 | Al crear `SIAC_CITAS_DIA` | Pegar ID en CONFIG `ID_FILE_CITAS_DIA` + `syncConfigFromSheet` | — |
 
 **Claves CONFIG exactas** (deben coincidir con GAS; no truncar):

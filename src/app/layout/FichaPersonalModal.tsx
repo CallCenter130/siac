@@ -8,6 +8,7 @@ import {
   upsertOrgUnidad,
 } from '@/modules/mantenimiento/api/catalog'
 import { nextUnidadId } from '@/modules/mantenimiento/lib/ids'
+import { aliasDirecciones, direccionesUnicas, idsEquivalentesDireccion } from '@/modules/conocimiento/lib/orgKb'
 import { invalidateCatalogCache } from '@/core/catalogCache'
 import type { OrgUnidad, Sede } from '@/types/siac'
 import { MtpsLogo } from '@/modules/shared-ui'
@@ -62,28 +63,26 @@ export function FichaPersonalModal({ onCompleted }: Props) {
     }
   }, [])
 
-  const direcciones = useMemo(
-    () =>
-      orgAll
-        .filter((u) => u.tipo === 'DIRECCION')
-        .sort((a, b) => a.nombre.localeCompare(b.nombre)),
-    [orgAll]
-  )
+  const aliasDir = useMemo(() => aliasDirecciones(orgAll), [orgAll])
+  const direcciones = useMemo(() => direccionesUnicas(orgAll), [orgAll])
 
   const jefaturas = useMemo(() => {
     if (!direccionId) return []
-    // JEFATURA cuyo padre es la dirección, o cuyo padre es un depto hijo de la dirección
+    const grupo = new Set(idsEquivalentesDireccion(aliasDir, direccionId))
     const deptoIds = new Set(
-      orgAll.filter((u) => u.tipo === 'DEPARTAMENTO' && u.parentId === direccionId).map((u) => u.unidadId)
+      orgAll
+        .filter((u) => u.tipo === 'DEPARTAMENTO' && u.parentId && grupo.has(u.parentId))
+        .map((u) => u.unidadId)
     )
     return orgAll
       .filter(
         (u) =>
-          u.tipo === 'JEFATURA' &&
-          (u.parentId === direccionId || (u.parentId && deptoIds.has(u.parentId)))
+          (u.tipo === 'JEFATURA' || u.tipo === 'OFICINA') &&
+          u.parentId &&
+          (grupo.has(u.parentId) || deptoIds.has(u.parentId))
       )
       .sort((a, b) => a.nombre.localeCompare(b.nombre))
-  }, [orgAll, direccionId])
+  }, [orgAll, direccionId, aliasDir])
 
   useEffect(() => {
     if (jefaturaId && jefaturaId !== NUEVA_JEF && !jefaturas.some((j) => j.unidadId === jefaturaId)) {
@@ -238,7 +237,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
             </select>
           </label>
           <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
-            Jefatura *
+            Jefatura / oficina *
             <select
               className={field}
               value={jefaturaId}
@@ -246,10 +245,10 @@ export function FichaPersonalModal({ onCompleted }: Props) {
               required
               disabled={!direccionId}
             >
-              <option value="">Seleccione jefatura…</option>
+              <option value="">Seleccione jefatura u oficina…</option>
               {jefaturas.map((j) => (
                 <option key={j.unidadId} value={j.unidadId}>
-                  {j.nombre}
+                  {j.tipo === 'OFICINA' ? 'Oficina' : 'Jefatura'} · {j.nombre}
                 </option>
               ))}
               <option value={NUEVA_JEF}>+ Agregar jefatura…</option>
