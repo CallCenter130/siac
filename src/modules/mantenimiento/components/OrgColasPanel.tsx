@@ -47,7 +47,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
   const [colaModo, setColaModo] = useState<Cola['modoAtencion']>('MIXTO')
   const [colaEdificio, setColaEdificio] = useState('')
   const [colaNivel, setColaNivel] = useState('')
-  /** null = aún no responde; true = hay TV en zona; false = usar TV vinculada */
+  /** null = más tarde / sin TV; true = hay TV en zona; false = usar TV vinculada */
   const [hayTvZona, setHayTvZona] = useState<boolean | null>(null)
   const [tvAnuncioId, setTvAnuncioId] = useState('')
   const [lastColaId, setLastColaId] = useState<string | null>(null)
@@ -506,18 +506,10 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                 setMsg('Indica edificio y nivel juntos, o déjalos vacíos')
                 return
               }
-              if (ed && nv && hayTvZona === null) {
-                setMsg('Indica si existe TV en ese edificio y nivel')
-                return
-              }
-              if (hayTvZona === true && tvsZona.length === 0 && !tvAnuncioId) {
-                setMsg(
-                  'No hay TV registrada en esa zona. Regístrala en Dispositivos o elige «No» y una TV vinculada de respaldo'
-                )
-                return
-              }
-              if (hayTvZona === false && !tvAnuncioId) {
-                setMsg('Elige la TV existente vinculada donde se anunciará')
+              // TV es opcional: la cola se puede guardar sin dispositivos (web / preprod).
+              // Solo exige elegir TV de respaldo si marcó «No» y ya hay TVs en la sede.
+              if (hayTvZona === false && tvsSede.length > 0 && !tvAnuncioId) {
+                setMsg('Elige la TV vinculada de respaldo, o «Más tarde» si aún no hay anuncio')
                 return
               }
               void run(async () => {
@@ -536,7 +528,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                   hayTvZona === true
                     ? tvAnuncioId || tvsZona[0]?.deviceId || ''
                     : hayTvZona === false
-                      ? tvAnuncioId
+                      ? tvAnuncioId || ''
                       : ''
                 await upsertCola(
                   {
@@ -690,6 +682,19 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                       />
                       No — anunciar en TV ya vinculada
                     </label>
+                    <label className="inline-flex items-center gap-1.5">
+                      <input
+                        type="radio"
+                        name="hayTvZona"
+                        checked={hayTvZona === null}
+                        onChange={() => {
+                          setHayTvZona(null)
+                          setTvAnuncioId('')
+                        }}
+                        disabled={busy}
+                      />
+                      Más tarde — sin TV aún
+                    </label>
                   </div>
 
                   {hayTvZona === true ? (
@@ -712,9 +717,9 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                         </label>
                       ) : (
                         <p className="text-xs text-amber-800">
-                          No hay TV registrada en esa zona. Ve a <strong>Dispositivos</strong>,
-                          crea la TV con el mismo edificio/nivel y vuelve; o elige «No» y una TV
-                          de respaldo.
+                          Aún no hay TV en esa zona. Puedes <strong>guardar la cola</strong> igual;
+                          cuando registres la TV en <strong>Dispositivos</strong> (mismo
+                          edificio/nivel), el anuncio quedará listo.
                         </p>
                       )}
                     </div>
@@ -741,7 +746,8 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                       </select>
                       {tvsSede.length === 0 ? (
                         <p className="mt-1 text-xs text-amber-800">
-                          No hay TVs en la sede. Registra una en Dispositivos primero.
+                          No hay TVs en la sede. Guarda la cola igual; el anuncio se configura
+                          después en Dispositivos.
                         </p>
                       ) : (
                         <p className="mt-1 text-xs text-slate-500">

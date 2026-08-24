@@ -87,18 +87,9 @@ export function AltaKioscoFromArbol({
       return
     }
     if (ed && nv) {
-      if (hayTvZona === null && (tvsZona.length > 0 || tvsSede.length > 0)) {
-        onError('Indica si existe TV en ese edificio y nivel, o vinculá una TV de respaldo.')
-        return
-      }
-      if (hayTvZona === true && tvsZona.length === 0 && !tvAnuncioId) {
-        onError(
-          'No hay TV registrada en esa zona. Regístrala en Dispositivos o elegí «No» y una TV vinculada.'
-        )
-        return
-      }
-      if (hayTvZona === false && !tvAnuncioId) {
-        onError('Elegí la TV existente vinculada donde se anunciará.')
+      // TV opcional: solo exige respaldo si marcó «No» y ya hay TVs en la sede.
+      if (hayTvZona === false && tvsSede.length > 0 && !tvAnuncioId) {
+        onError('Elegí la TV vinculada de respaldo, o dejá «Más tarde» si aún no hay anuncio.')
         return
       }
     }
@@ -250,7 +241,7 @@ export function AltaKioscoFromArbol({
               />
               Sí — anunciar en el lugar
             </label>
-            <label className="inline-flex items-center gap-1.5">
+            <label className="mr-3 inline-flex items-center gap-1.5">
               <input
                 type="radio"
                 checked={hayTvZona === false}
@@ -262,25 +253,49 @@ export function AltaKioscoFromArbol({
               />
               No — TV vinculada de respaldo
             </label>
+            <label className="inline-flex items-center gap-1.5">
+              <input
+                type="radio"
+                checked={hayTvZona === null}
+                onChange={() => {
+                  setHayTvZona(null)
+                  setTvAnuncioId('')
+                }}
+                disabled={busy}
+              />
+              Más tarde — sin TV aún
+            </label>
             {hayTvZona === true && tvsZona.length > 0 ? (
               <p className="text-emerald-800">
                 TV de zona: {tvsZona.map((t) => t.etiqueta || t.deviceCode).join(', ')}
               </p>
             ) : null}
+            {hayTvZona === true && tvsZona.length === 0 ? (
+              <p className="text-amber-800">
+                Sin TV en la zona aún: puedes guardar la cola; el anuncio se configura después en
+                Dispositivos.
+              </p>
+            ) : null}
             {hayTvZona === false ? (
-              <select
-                className="max-w-md rounded border border-slate-300 bg-white px-2 py-1.5"
-                value={tvAnuncioId}
-                onChange={(e) => setTvAnuncioId(e.target.value)}
-                disabled={busy}
-              >
-                <option value="">Selecciona TV…</option>
-                {tvsSede.map((t) => (
-                  <option key={t.deviceId} value={t.deviceId}>
-                    {t.etiqueta} ({t.deviceCode})
-                  </option>
-                ))}
-              </select>
+              tvsSede.length > 0 ? (
+                <select
+                  className="max-w-md rounded border border-slate-300 bg-white px-2 py-1.5"
+                  value={tvAnuncioId}
+                  onChange={(e) => setTvAnuncioId(e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="">Selecciona TV…</option>
+                  {tvsSede.map((t) => (
+                    <option key={t.deviceId} value={t.deviceId}>
+                      {t.etiqueta} ({t.deviceCode})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-amber-800">
+                  No hay TVs en la sede. Guarda la cola igual; configura el anuncio después.
+                </p>
+              )
             ) : null}
           </fieldset>
         ) : null}
