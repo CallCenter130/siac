@@ -7,21 +7,37 @@ import {
   useSeleccionRecordada,
 } from '@/modules/presencial/hooks/useCatalogoPresencial'
 import { useColasState, useFechaOperativa } from '@/modules/presencial/hooks/useColaState'
+import {
+  formatDuracionMs,
+  promedioMs,
+  tiemposEnVivo,
+} from '@/modules/presencial/lib/tiemposTurno'
 import { pdfProductividadVentanilla } from '@/modules/presencial/lib/pdfInformes'
-import type { AgentPresence, MetricsDaily } from '@/types/turnos'
+import type { AgentPresence, ColaState, MetricsDaily, Turno, TurnoEstado } from '@/types/turnos'
 import { subscribeMetricsDaily } from '../api/metrics'
 import {
   asignarPuestoAgente,
   estaEnLinea,
   liberarPuestoAgente,
+  setDisponibilidadAgente,
+  subscribeAssignmentsSede,
   subscribePresenceSede,
 } from '../api/presence'
+import { fetchTurnosDelDia, finalizarAtencion } from '@/modules/presencial/api/turnos'
+import { ProductividadPanel } from '../components/ProductividadPanel'
+import {
+  DEMANDA_UMBRAL_AWT_MS,
+  DEMANDA_UMBRAL_ESPERA,
+  evaluarDemandaCola,
+  resumenDemandaAlta,
+} from '../lib/demandaAlta'
 
-type TabId = 'dashboard' | 'agentes'
+type TabId = 'dashboard' | 'agentes' | 'productividad'
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'agentes', label: 'Agentes activos' },
+  { id: 'productividad', label: 'Productividad' },
 ]
 
 function mensajePermiso(err: Error): string {
@@ -30,6 +46,45 @@ function mensajePermiso(err: Error): string {
     return 'Firestore rechazó la lectura. Desplegá las reglas actuales (workflow «Deploy SIAC — Firestore rules/indexes») e iniciá sesión de nuevo.'
   }
   return m
+}
+
+/** Reloj local 1 s — solo UI; no escribe a Firestore. */
+function useTickMs(activo: boolean): number {
+  const [ahora, setAhora] = useState(() => Date.now())
+  useEffect(() => {
+    if (!activo) return
+    const id = window.setInterval(() => setAhora(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [activo])
+  return ahora
+}
+
+function filaEnVivo(estados: ColaState[], nombreCola: (id: string) => string, ahoraMs: number) {
+  return estados
+    .filter((e) => e.llamando)
+    .map((e) => {
+      const L = e.llamando!
+      const t = tiemposEnVivo(
+        {
+          llamadoAt: L.primerLlamadoAt || L.ts,
+          inicioAtencionAt: L.inicioAtencionAt,
+        },
+        ahoraMs,
+        L.atendiendo === true
+      )
+      return {
+        colaId: e.colaId,
+        colaNombre: nombreCola(e.colaId),
+        codigo: L.codigo,
+        puesto: L.puestoEtiqueta || '—',
+        agente: L.agenteEmail || L.agenteUid || '—',
+        fase: L.atendiendo ? 'Atendiendo' : 'Llamado',
+        esperaMs: t.esperaTrasLlamadoMs,
+        atencionMs: t.atencionMs,
+        turnoId: L.turnoId,
+      }
+    })
+    .sort((a, b) => a.colaNombre.localeCompare(b.colaNombre, 'es'))
 }
 
 export function SupervisionPage() {
@@ -62,7 +117,7 @@ export function SupervisionPage() {
               Supervisión SIAC
             </h1>
             <p className="text-sm text-slate-500">
-              Métricas del día, agentes en línea y asignación de ventanillas
+              En vivo, AWT/AST del día, agentes en línea y asignación de ventanillas
             </p>
           </div>
           <label className="min-w-[16rem] text-sm">
@@ -113,6 +168,29 @@ export function SupervisionPage() {
           <DashboardTab
             sedeId={sedeId}
             sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
+            lugar={
+              sedesVisibles.find((s) => s.sedeId === sedeId)?.departamentoGeo?.trim() ||
+              'San Salvador'
+            }
+            emisorNombre={[auth.profile?.nombres, auth.profile?.apellidos]
+              .filter(Boolean)
+              .join(' ')
+              .trim() || auth.user?.email || '—'}
+            emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
+          />
+        ) : tab === 'productividad' ? (
+          <ProductividadPanel
+            sedeId={sedeId}
+            sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
+            lugar={
+              sedesVisibles.find((s) => s.sedeId === sedeId)?.departamentoGeo?.trim() ||
+              'San Salvador'
+            }
+            emisorNombre={[auth.profile?.nombres, auth.profile?.apellidos]
+              .filter(Boolean)
+              .join(' ')
+              .trim() || auth.user?.email || '—'}
+            emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
           />
         ) : (
           <AgentesTab
@@ -126,8 +204,20 @@ export function SupervisionPage() {
   )
 }
 
-function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: string }) {
-  const { colas } = useDireccionesSede(sedeId)
+function DashboardTab({
+  sedeId,
+  sedeNombre,
+  lugar,
+  emisorNombre,
+  emisorDireccionId,
+}: {
+  sedeId: string
+  sedeNombre: string
+  lugar: string
+  emisorNombre: string
+  emisorDireccionId?: string
+}) {
+  const { colas, direcciones } = useDireccionesSede(sedeId)
   const colaIds = useMemo(() => colas.map((c) => c.colaId), [colas])
   // Emitidos: fuente de verdad = colaState (incluye emisión anónima del kiosco).
   const { estados } = useColasState(sedeId, colaIds)
@@ -135,8 +225,21 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
   const [error, setError] = useState<string | null>(null)
   const [reencoladosAbiertos, setReencoladosAbiertos] = useState<'cola' | 'agente' | null>(null)
   const [detalleClave, setDetalleClave] = useState<string | null>(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
   // Un tablero abierto toda la noche debe pasar al día nuevo sin recargar.
   const fechaHoy = useFechaOperativa()
+
+  const direccionNombre = useMemo(() => {
+    if (!emisorDireccionId) {
+      return direcciones[0]?.nombre || '—'
+    }
+    const hit = direcciones.find(
+      (d) =>
+        d.unidadId === emisorDireccionId ||
+        (d.aliasUnidadIds || []).includes(emisorDireccionId)
+    )
+    return hit?.nombre || direcciones[0]?.nombre || '—'
+  }, [direcciones, emisorDireccionId])
 
   useEffect(() => {
     setError(null)
@@ -165,9 +268,18 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
       ...Object.keys(metrics?.porCola || {}),
       ...estados.map((e) => e.colaId),
     ])
+    const esperaPorCola = new Map(estados.map((e) => [e.colaId, e.espera.length]))
     return Array.from(ids)
       .map((colaId) => {
         const m = metrics?.porCola[colaId]
+        const awt = promedioMs(m?.esperaMsSuma, m?.esperaMsN)
+        const enEspera = esperaPorCola.get(colaId) || 0
+        const alerta = evaluarDemandaCola({
+          colaId,
+          enEspera,
+          awtMs: awt,
+          awtMuestras: m?.esperaMsN || 0,
+        })
         return {
           colaId,
           emitidos: emitidosPorCola.get(colaId) ?? m?.emitidos ?? 0,
@@ -175,21 +287,161 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
           finalizados: m?.finalizados || 0,
           reencolados: m?.reencolados || 0,
           noPresentados: m?.noPresentados || 0,
+          awt,
+          ast: promedioMs(m?.atencionMsSuma, m?.atencionMsN),
+          esperaMsN: m?.esperaMsN || 0,
+          atencionMsN: m?.atencionMsN || 0,
+          enEspera,
+          demandaAlta: alerta.porEspera || alerta.porAwt,
+          alerta,
         }
       })
       .filter(
         (r) =>
-          r.emitidos || r.iniciados || r.finalizados || r.reencolados || r.noPresentados
+          r.emitidos ||
+          r.iniciados ||
+          r.finalizados ||
+          r.reencolados ||
+          r.noPresentados ||
+          r.enEspera > 0
       )
       .sort((a, b) => nombreCola(a.colaId).localeCompare(nombreCola(b.colaId), 'es'))
   }, [colas, metrics, estados, emitidosPorCola, nombreCola])
 
+  const demanda = useMemo(
+    () => resumenDemandaAlta(filasCola.map((r) => r.alerta)),
+    [filasCola]
+  )
+
   const filasAgente = useMemo(() => {
     if (!metrics) return []
     return Object.entries(metrics.porAgente)
-      .map(([uid, m]) => ({ uid, ...m }))
+      .map(([uid, m]) => ({
+        uid,
+        ...m,
+        awt: promedioMs(m.esperaMsSuma, m.esperaMsN),
+        ast: promedioMs(m.atencionMsSuma, m.atencionMsN),
+        esperaMsN: m.esperaMsN || 0,
+        atencionMsN: m.atencionMsN || 0,
+      }))
       .sort((a, b) => (a.email || a.uid).localeCompare(b.email || b.uid, 'es'))
   }, [metrics])
+
+  const tickMs = useTickMs(true)
+  const enVivo = useMemo(
+    () => filaEnVivo(estados, nombreCola, tickMs),
+    [estados, nombreCola, tickMs]
+  )
+
+  const awtGlobal = useMemo(() => {
+    if (!metrics) return null
+    let suma = 0
+    let n = 0
+    for (const m of Object.values(metrics.porCola)) {
+      suma += m.esperaMsSuma || 0
+      n += m.esperaMsN || 0
+    }
+    return promedioMs(suma, n)
+  }, [metrics])
+
+  const astGlobal = useMemo(() => {
+    if (!metrics) return null
+    let suma = 0
+    let n = 0
+    for (const m of Object.values(metrics.porCola)) {
+      suma += m.atencionMsSuma || 0
+      n += m.atencionMsN || 0
+    }
+    return promedioMs(suma, n)
+  }, [metrics])
+
+  async function generarPdfProductividad() {
+    setPdfBusy(true)
+    setError(null)
+    try {
+      const colasConsulta = Array.from(
+        new Set([
+          ...colaIds,
+          ...Object.keys(metrics?.porCola || {}),
+        ])
+      )
+      const listas = await Promise.all(
+        colasConsulta.map((colaId) => fetchTurnosDelDia(sedeId, colaId, fechaHoy))
+      )
+
+      const atenciones = listas
+        .flat()
+        .map((t: Turno) => {
+          const agente =
+            (t.atendidoPorEmail || '').trim() ||
+            (t.atendidoPorUid || '').trim() ||
+            [...(t.eventos || [])]
+              .reverse()
+              .find((e) => e.email || e.uid)?.email ||
+            [...(t.eventos || [])].reverse().find((e) => e.email || e.uid)?.uid ||
+            ''
+          const fueLlamado =
+            Boolean(t.llamadoAt) ||
+            (t.vecesLlamado || 0) > 0 ||
+            (t.eventos || []).some((e) =>
+              ['LLAMADO', 'INICIADO', 'FINALIZADO', 'NO_PRESENTADO', 'REENCOLADO'].includes(e.tipo)
+            )
+          if (!agente || !fueLlamado) return null
+
+          let estado: TurnoEstado | 'REENCOLADO' = t.estado
+          if (estado === 'ESPERA') {
+            const reenc = [...(t.eventos || [])].reverse().find((e) => e.tipo === 'REENCOLADO')
+            if (reenc) estado = 'REENCOLADO'
+          }
+
+          const ultimoTs =
+            t.finAtencionAt ||
+            [...(t.eventos || [])].reverse().find((e) => e.ts)?.ts ||
+            t.llamadoAt
+
+          return {
+            agenteEmail: agente,
+            codigo: t.codigo,
+            colaNombre: nombreCola(t.colaId),
+            estado,
+            puestoEtiqueta: t.puestoEtiqueta,
+            awtMs: t.esperaTrasLlamadoMs ?? null,
+            astMs: t.atencionMs ?? null,
+            finAtencionAt: t.finAtencionAt || ultimoTs,
+            llamadoAt: t.llamadoAt,
+          }
+        })
+        .filter((row): row is NonNullable<typeof row> => row !== null)
+
+      await pdfProductividadVentanilla({
+        fecha: fechaHoy,
+        sedeNombre: sedeNombre || sedeId,
+        lugar,
+        emisor: {
+          agenteNombre: emisorNombre,
+          sedeNombre: sedeNombre || sedeId,
+          direccionNombre,
+        },
+        filas: filasAgente.map((r) => ({
+          agenteEmail: r.email || r.uid,
+          llamados: r.llamados,
+          finalizados: r.finalizados,
+          iniciados: r.iniciados,
+          reencolados: r.reencolados,
+          noPresentados: r.noPresentados,
+          awtMs: r.awt,
+          astMs: r.ast,
+          awtN: r.esperaMsN,
+          astN: r.atencionMsN,
+        })),
+        atenciones,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? mensajePermiso(e) : 'No se pudo generar el PDF')
+    } finally {
+      setPdfBusy(false)
+    }
+  }
 
   const destinos = useMemo(() => {
     if (!metrics) return []
@@ -206,7 +458,27 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {demanda.activas.length > 0 ? (
+        <div className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <p className="font-bold text-amber-900">Demanda alta</p>
+          <p className="mt-0.5 text-xs">
+            Umbral: ≥{DEMANDA_UMBRAL_ESPERA} en espera o AWT ≥{' '}
+            {formatDuracionMs(DEMANDA_UMBRAL_AWT_MS)}. {demanda.activas.length} cola(s) ·{' '}
+            {demanda.totalEspera} persona(s) en fila alerta.
+          </p>
+          <ul className="mt-1 list-inside list-disc text-xs">
+            {demanda.activas.map((a) => (
+              <li key={a.colaId}>
+                <strong>{nombreCola(a.colaId)}</strong>
+                {a.porEspera ? ` · espera ${a.enEspera}` : ''}
+                {a.porAwt && a.awtMs != null ? ` · AWT ${formatDuracionMs(a.awtMs)}` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
         <Kpi
           label="Emitidos"
           value={filasCola.reduce((n, r) => n + r.emitidos, 0)}
@@ -237,27 +509,75 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
           label="No presentados"
           value={filasCola.reduce((n, r) => n + r.noPresentados, 0)}
         />
+        <KpiTexto label="AWT promedio" value={formatDuracionMs(awtGlobal)} />
+        <KpiTexto label="AST promedio" value={formatDuracionMs(astGlobal)} />
+      </section>
+
+      <section className="overflow-x-auto rounded border border-mtps-line bg-white">
+        <h2 className="border-b border-mtps-line px-3 py-2 text-sm font-bold text-mtps-navy">
+          En vivo — llamados / atención
+        </h2>
+        <p className="border-b border-mtps-line px-3 py-1.5 text-xs text-slate-500">
+          Timers calculados en pantalla desde <code>colaState</code> (sin escrituras extra).
+        </p>
+        <table className="min-w-full text-left text-sm">
+          <thead className="bg-mtps-mist/60 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-3 py-2">Cola</th>
+              <th className="px-3 py-2">Turno</th>
+              <th className="px-3 py-2">Fase</th>
+              <th className="px-3 py-2">Puesto</th>
+              <th className="px-3 py-2">Agente</th>
+              <th className="px-3 py-2">Espera tras llamado</th>
+              <th className="px-3 py-2">Atención</th>
+            </tr>
+          </thead>
+          <tbody>
+            {enVivo.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-3 py-4 text-slate-500">
+                  Ningún turno en anuncio o atención en esta sede.
+                </td>
+              </tr>
+            ) : (
+              enVivo.map((r) => (
+                <tr key={r.turnoId} className="border-t border-mtps-line/70">
+                  <td className="px-3 py-2 font-medium text-mtps-navy">{r.colaNombre}</td>
+                  <td className="px-3 py-2 font-mono font-semibold">{r.codigo}</td>
+                  <td className="px-3 py-2">
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                        r.fase === 'Atendiendo'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-900'
+                      }`}
+                    >
+                      {r.fase}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2">{r.puesto}</td>
+                  <td className="px-3 py-2 text-xs">{r.agente}</td>
+                  <td className="px-3 py-2 font-mono tabular-nums">
+                    {formatDuracionMs(r.esperaMs)}
+                  </td>
+                  <td className="px-3 py-2 font-mono tabular-nums">
+                    {formatDuracionMs(r.atencionMs)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </section>
 
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
-          className="rounded border border-mtps-line bg-white px-3 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
-          onClick={() =>
-            pdfProductividadVentanilla({
-              fecha: fechaHoy,
-              sedeNombre: sedeNombre || sedeId,
-              filas: filasAgente.map((r) => ({
-                agenteEmail: r.email || r.uid,
-                finalizados: r.finalizados,
-                iniciados: r.iniciados,
-                reencolados: r.reencolados,
-                noPresentados: r.noPresentados,
-              })),
-            })
-          }
+          disabled={pdfBusy}
+          className="rounded border border-mtps-line bg-white px-3 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist disabled:opacity-50"
+          onClick={() => void generarPdfProductividad()}
         >
-          PDF productividad
+          {pdfBusy ? 'Generando PDF…' : 'PDF productividad'}
         </button>
       </div>
 
@@ -296,24 +616,44 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
           <thead className="bg-mtps-mist/60 text-xs uppercase text-slate-500">
             <tr>
               <th className="px-3 py-2">Cola</th>
+              <th className="px-3 py-2">En espera</th>
               <th className="px-3 py-2">Emitidos</th>
               <th className="px-3 py-2">Iniciados</th>
               <th className="px-3 py-2">Finalizados</th>
               <th className="px-3 py-2">Reencolados</th>
               <th className="px-3 py-2">No presentados</th>
+              <th className="px-3 py-2">AWT</th>
+              <th className="px-3 py-2">AST</th>
             </tr>
           </thead>
           <tbody>
             {filasCola.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-4 text-slate-500">
+                <td colSpan={9} className="px-3 py-4 text-slate-500">
                   Sin actividad registrada hoy en esta sede.
                 </td>
               </tr>
             ) : (
               filasCola.map((r) => (
-                <tr key={r.colaId} className="border-t border-mtps-line/70">
-                  <td className="px-3 py-2 font-medium text-mtps-navy">{nombreCola(r.colaId)}</td>
+                <tr
+                  key={r.colaId}
+                  className={`border-t border-mtps-line/70 ${r.demandaAlta ? 'bg-amber-50' : ''}`}
+                >
+                  <td className="px-3 py-2 font-medium text-mtps-navy">
+                    {nombreCola(r.colaId)}
+                    {r.demandaAlta ? (
+                      <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-950">
+                        Demanda
+                      </span>
+                    ) : null}
+                  </td>
+                  <td
+                    className={`px-3 py-2 font-mono tabular-nums ${
+                      r.alerta.porEspera ? 'font-bold text-amber-900' : ''
+                    }`}
+                  >
+                    {r.enEspera}
+                  </td>
                   <td className="px-3 py-2">{r.emitidos}</td>
                   <td className="px-3 py-2">{r.iniciados}</td>
                   <td className="px-3 py-2">{r.finalizados}</td>
@@ -331,6 +671,16 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
                     </button>
                   </td>
                   <td className="px-3 py-2">{r.noPresentados}</td>
+                  <td
+                    className={`px-3 py-2 font-mono text-xs tabular-nums ${
+                      r.alerta.porAwt ? 'font-bold text-amber-900' : ''
+                    }`}
+                  >
+                    {formatDuracionMs(r.awt)}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs tabular-nums">
+                    {formatDuracionMs(r.ast)}
+                  </td>
                 </tr>
               ))
             )}
@@ -360,12 +710,14 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
               <th className="px-3 py-2">Finalizados</th>
               <th className="px-3 py-2">Reencolados</th>
               <th className="px-3 py-2">No presentados</th>
+              <th className="px-3 py-2">AWT</th>
+              <th className="px-3 py-2">AST</th>
             </tr>
           </thead>
           <tbody>
             {filasAgente.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-4 text-slate-500">
+                <td colSpan={8} className="px-3 py-4 text-slate-500">
                   Ningún agente ha operado turnos hoy.
                 </td>
               </tr>
@@ -389,6 +741,12 @@ function DashboardTab({ sedeId, sedeNombre }: { sedeId: string; sedeNombre: stri
                     </button>
                   </td>
                   <td className="px-3 py-2">{r.noPresentados}</td>
+                  <td className="px-3 py-2 font-mono text-xs tabular-nums">
+                    {formatDuracionMs(r.awt)}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs tabular-nums">
+                    {formatDuracionMs(r.ast)}
+                  </td>
                 </tr>
               ))
             )}
@@ -422,6 +780,15 @@ function Kpi({
   )
 }
 
+function KpiTexto({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded border border-mtps-line bg-white px-3 py-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 font-display text-xl font-bold tabular-nums text-mtps-navy">{value}</p>
+    </div>
+  )
+}
+
 function AgentesTab({
   sedeId,
   actorUid,
@@ -432,7 +799,13 @@ function AgentesTab({
   actorEmail?: string
 }) {
   const { direcciones, colas } = useDireccionesSede(sedeId)
+  const colaIds = useMemo(() => colas.map((c) => c.colaId), [colas])
+  const { estados } = useColasState(sedeId, colaIds)
+  const tickMs = useTickMs(true)
   const [presencias, setPresencias] = useState<AgentPresence[]>([])
+  const [asignaciones, setAsignaciones] = useState<Map<string, { disponibilidad?: string; revision: number }>>(
+    () => new Map()
+  )
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
   const [seleccionado, setSeleccionado] = useState<string | null>(null)
@@ -453,6 +826,20 @@ function AgentesTab({
   }, [sedeId])
 
   useEffect(() => {
+    return subscribeAssignmentsSede(
+      sedeId,
+      (rows) => {
+        const map = new Map<string, { disponibilidad?: string; revision: number }>()
+        for (const a of rows) {
+          map.set(a.uid, { disponibilidad: a.disponibilidad, revision: a.revision })
+        }
+        setAsignaciones(map)
+      },
+      () => undefined
+    )
+  }, [sedeId])
+
+  useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), 30_000)
     return () => window.clearInterval(id)
   }, [])
@@ -467,9 +854,52 @@ function AgentesTab({
   const online = useMemo(() => {
     void tick
     return presencias
-      .map((p) => ({ ...p, online: estaEnLinea(p) }))
+      .map((p) => {
+        const enLinea = estaEnLinea(p)
+        const asig = asignaciones.get(p.uid)
+        const pausado = asig?.disponibilidad === 'PAUSADO'
+        const matchEstado = estados.find((e) => {
+          const L = e.llamando
+          if (!L) return false
+          if (L.agenteUid && L.agenteUid === p.uid) return true
+          if (L.agenteEmail && p.email && L.agenteEmail.toLowerCase() === p.email.toLowerCase()) {
+            return true
+          }
+          if (
+            L.puestoEtiqueta &&
+            p.puestoEtiqueta &&
+            L.puestoEtiqueta.trim().toLowerCase() === p.puestoEtiqueta.trim().toLowerCase()
+          ) {
+            return true
+          }
+          return false
+        })
+        const llamando = matchEstado?.llamando
+        const tiempos = llamando
+          ? tiemposEnVivo(
+              {
+                llamadoAt: llamando.primerLlamadoAt || llamando.ts,
+                inicioAtencionAt: llamando.inicioAtencionAt,
+              },
+              tickMs,
+              llamando.atendiendo === true
+            )
+          : null
+        return {
+          ...p,
+          online: enLinea,
+          pausado,
+          turnoId: llamando?.turnoId,
+          turnoCodigo: llamando?.codigo,
+          fase: llamando ? (llamando.atendiendo ? 'Atendiendo' : 'Llamado') : null,
+          esperaMs: tiempos?.esperaTrasLlamadoMs ?? null,
+          atencionMs: tiempos?.atencionMs ?? null,
+        }
+      })
       .sort((a, b) => Number(b.online) - Number(a.online) || a.email.localeCompare(b.email))
-  }, [presencias, tick])
+  }, [presencias, tick, estados, tickMs, asignaciones])
+
+  const seleccionadoFila = online.find((p) => p.uid === seleccionado) || null
 
   async function guardarAsignacion() {
     if (!agente || !editPuesto.trim()) {
@@ -487,6 +917,7 @@ function AgentesTab({
         puestoEtiqueta: editPuesto.trim(),
         assignedByUid: actorUid,
         assignedByEmail: actorEmail,
+        revisionPrev: asignaciones.get(agente.uid)?.revision,
       })
       setMsg('Ventanilla asignada. El agente la verá al instante.')
     } catch (err: unknown) {
@@ -510,6 +941,58 @@ function AgentesTab({
     }
   }
 
+  async function setDisponibilidad(disponibilidad: 'ACTIVO' | 'PAUSADO') {
+    if (!agente) {
+      setMsg('Selecciona un agente')
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      await setDisponibilidadAgente({
+        uid: agente.uid,
+        sedeId,
+        disponibilidad,
+        assignedByUid: actorUid,
+        assignedByEmail: actorEmail,
+        colaId: editCola || agente.colaIds[0] || '',
+        puestoEtiqueta: editPuesto || agente.puestoEtiqueta || 'Sin puesto',
+        direccionId: editDir || agente.direccionId,
+        revisionPrev: asignaciones.get(agente.uid)?.revision,
+      })
+      setMsg(
+        disponibilidad === 'PAUSADO'
+          ? 'Agente pausado: no podrá llamar siguientes hasta reactivarlo.'
+          : 'Agente reactivado: puede recibir usuarios.'
+      )
+    } catch (err: unknown) {
+      setMsg(err instanceof Error ? err.message : 'No se pudo cambiar disponibilidad')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function terminarAtencionRemota() {
+    if (!seleccionadoFila?.turnoId) {
+      setMsg('El agente no tiene turno en atención para cerrar.')
+      return
+    }
+    setBusy(true)
+    setMsg(null)
+    try {
+      await finalizarAtencion(seleccionadoFila.turnoId, {
+        uid: actorUid,
+        email: actorEmail,
+        puestoEtiqueta: seleccionadoFila.puestoEtiqueta,
+      })
+      setMsg(`Turno ${seleccionadoFila.turnoCodigo || ''} finalizado por supervisión.`)
+    } catch (err: unknown) {
+      setMsg(err instanceof Error ? err.message : 'No se pudo terminar la atención')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (error) {
     return (
       <p className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>
@@ -517,16 +1000,135 @@ function AgentesTab({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+    <div className="space-y-4">
+      <section className="rounded border border-mtps-line bg-mtps-paper p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-mtps-navy">Asignar ventanilla / control de atención</h2>
+          {agente ? (
+            <p className="truncate text-xs text-slate-600">{agente.email}</p>
+          ) : (
+            <p className="text-xs text-slate-500">Selecciona un agente en la tabla</p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-[10rem] flex-1 text-xs">
+            <span className="siac-field-label">Dirección</span>
+            <select
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              value={editDir}
+              disabled={!agente}
+              onChange={(e) => {
+                setEditDir(e.target.value)
+                setEditCola('')
+                setEditPuesto('')
+              }}
+            >
+              <option value="">—</option>
+              {direcciones.map((d) => (
+                <option key={d.unidadId} value={d.unidadId}>
+                  {d.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-[10rem] flex-1 text-xs">
+            <span className="siac-field-label">Cola</span>
+            <select
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              value={editCola}
+              disabled={!agente}
+              onChange={(e) => {
+                setEditCola(e.target.value)
+                setEditPuesto('')
+              }}
+            >
+              <option value="">—</option>
+              {(editDir
+                ? direcciones.find((d) => d.unidadId === editDir)?.colas || []
+                : colas
+              ).map((c) => (
+                <option key={c.colaId} value={c.colaId}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-[9rem] flex-1 text-xs">
+            <span className="siac-field-label">Puesto / ventanilla</span>
+            <input
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              value={editPuesto}
+              disabled={!agente}
+              placeholder="Ventanilla 2"
+              maxLength={80}
+              onChange={(e) => setEditPuesto(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy || !agente || !editPuesto.trim()}
+            onClick={() => void guardarAsignacion()}
+            className="rounded bg-mtps-navy px-3 py-2 text-xs font-semibold text-white disabled:opacity-40"
+          >
+            Guardar asignación
+          </button>
+          <button
+            type="button"
+            disabled={busy || !agente}
+            onClick={() => void liberar()}
+            className="rounded border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            Liberar
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-mtps-line/70 pt-3">
+          <button
+            type="button"
+            disabled={busy || !agente || !seleccionadoFila?.turnoId}
+            title="Cierra el turno en mano si el agente olvidó finalizar"
+            onClick={() => void terminarAtencionRemota()}
+            className="rounded bg-red-700 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-40"
+          >
+            Terminar atención
+          </button>
+          <button
+            type="button"
+            disabled={busy || !agente}
+            title="Reactiva al agente para recibir usuarios"
+            onClick={() => void setDisponibilidad('ACTIVO')}
+            className="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-40"
+          >
+            Iniciar atención
+          </button>
+          <button
+            type="button"
+            disabled={busy || !agente}
+            title="Pausa al agente: no podrá llamar siguientes"
+            onClick={() => void setDisponibilidad('PAUSADO')}
+            className="rounded bg-amber-600 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white disabled:opacity-40"
+          >
+            Pausar atención
+          </button>
+          {msg ? <p className="w-full text-xs text-mtps-navy">{msg}</p> : null}
+        </div>
+      </section>
+
       <section className="overflow-x-auto rounded border border-mtps-line bg-white">
         <h2 className="border-b border-mtps-line px-3 py-2 text-sm font-bold text-mtps-navy">
           Agentes con Ventanilla abierta
         </h2>
+        <p className="border-b border-mtps-line px-3 py-1.5 text-xs text-slate-500">
+          Estado y tiempos en vivo desde la cola (sin writes por segundo).
+        </p>
         <table className="min-w-full text-left text-sm">
           <thead className="bg-mtps-mist/60 text-xs uppercase text-slate-500">
             <tr>
               <th className="px-3 py-2">Estado</th>
               <th className="px-3 py-2">Agente</th>
+              <th className="px-3 py-2">Turno</th>
+              <th className="px-3 py-2">Fase</th>
+              <th className="px-3 py-2">Espera</th>
+              <th className="px-3 py-2">Atención</th>
               <th className="px-3 py-2">Cola(s)</th>
               <th className="px-3 py-2">Puesto</th>
               <th className="px-3 py-2">Última señal</th>
@@ -535,7 +1137,7 @@ function AgentesTab({
           <tbody>
             {online.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-3 py-4 text-slate-500">
+                <td colSpan={9} className="px-3 py-4 text-slate-500">
                   Nadie tiene Ventanilla abierta en esta sede.
                 </td>
               </tr>
@@ -551,15 +1153,25 @@ function AgentesTab({
                   <td className="px-3 py-2">
                     <span
                       className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                        p.online
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-100 text-slate-500'
+                        p.pausado
+                          ? 'bg-amber-100 text-amber-900'
+                          : p.online
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {p.online ? 'En línea' : 'Ausente'}
+                      {p.pausado ? 'Pausado' : p.online ? 'En línea' : 'Ausente'}
                     </span>
                   </td>
                   <td className="px-3 py-2 font-medium text-mtps-navy">{p.email || p.uid}</td>
+                  <td className="px-3 py-2 font-mono font-semibold">{p.turnoCodigo || '—'}</td>
+                  <td className="px-3 py-2 text-xs">{p.fase || '—'}</td>
+                  <td className="px-3 py-2 font-mono text-xs tabular-nums">
+                    {formatDuracionMs(p.esperaMs)}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-xs tabular-nums">
+                    {formatDuracionMs(p.atencionMs)}
+                  </td>
                   <td className="px-3 py-2 text-xs">
                     {p.colaIds.length
                       ? p.colaIds
@@ -582,88 +1194,8 @@ function AgentesTab({
           </tbody>
         </table>
       </section>
-
-      <aside className="space-y-3 rounded border border-mtps-line bg-mtps-paper p-3">
-        <h2 className="text-sm font-bold text-mtps-navy">Asignar ventanilla</h2>
-        {!agente ? (
-          <p className="text-xs text-slate-500">Selecciona un agente de la lista.</p>
-        ) : (
-          <>
-            <p className="truncate text-xs text-slate-600">{agente.email}</p>
-            <label className="block text-xs">
-              <span className="siac-field-label">Dirección</span>
-              <select
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                value={editDir}
-                onChange={(e) => {
-                  setEditDir(e.target.value)
-                  setEditCola('')
-                  setEditPuesto('')
-                }}
-              >
-                <option value="">—</option>
-                {direcciones.map((d) => (
-                  <option key={d.unidadId} value={d.unidadId}>
-                    {d.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-xs">
-              <span className="siac-field-label">Cola</span>
-              <select
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                value={editCola}
-                onChange={(e) => {
-                  setEditCola(e.target.value)
-                  setEditPuesto('')
-                }}
-              >
-                <option value="">—</option>
-                {(editDir
-                  ? direcciones.find((d) => d.unidadId === editDir)?.colas || []
-                  : colas
-                ).map((c) => (
-                  <option key={c.colaId} value={c.colaId}>
-                    {c.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-xs">
-              <span className="siac-field-label">Puesto / ventanilla</span>
-              {/* Texto libre: la etiqueta la ve el ciudadano en la TV y no todas las sedes
-                  tienen el catálogo de puestos cargado. */}
-              <input
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
-                value={editPuesto}
-                placeholder="Ventanilla 2"
-                maxLength={80}
-                onChange={(e) => setEditPuesto(e.target.value)}
-              />
-            </label>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                disabled={busy || !editPuesto.trim()}
-                onClick={() => void guardarAsignacion()}
-                className="rounded bg-mtps-navy px-3 py-2 text-sm font-semibold text-white disabled:opacity-40"
-              >
-                Guardar asignación
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void liberar()}
-                className="rounded border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-white"
-              >
-                Liberar (modo temporal)
-              </button>
-            </div>
-            {msg ? <p className="text-xs text-mtps-navy">{msg}</p> : null}
-          </>
-        )}
-      </aside>
     </div>
   )
 }
+
+

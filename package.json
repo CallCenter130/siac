@@ -14,17 +14,20 @@
     "seed:f05b": "node scripts/seed-f05b.mjs",
     "seed:root": "node scripts/seed-root.mjs",
     "seed:atus-listas": "node scripts/seed-atus-listas.mjs",
+    "hist:inyectar": "node scripts/inyectar-hist-turnos.mjs",
     "export:identity": "node scripts/export-identity-json.mjs",
     "test:rules": "firebase emulators:exec --only firestore \"node tests/firestore.rules.test.mjs\"",
-    "test:unit": "tsx --test tests/tvAnuncio.test.mjs tests/zonaConocimiento.test.mjs tests/macInventario.test.mjs tests/geoSede.test.mjs"
+    "test:unit": "tsx --test tests/tvAnuncio.test.mjs tests/zonaConocimiento.test.mjs tests/macInventario.test.mjs tests/geoSede.test.mjs tests/tiemposTurno.test.mjs"
   },
   "dependencies": {
+    "docx": "^9.7.1",
     "firebase": "^11.6.0",
     "jspdf": "^4.2.1",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^7.4.0"
+    "react-router-dom": "^7.4.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",

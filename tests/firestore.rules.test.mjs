@@ -257,6 +257,32 @@ async function testTurnoEmisionAnonima() {
 
 }
 
+async function testTurnoGrupoColectivoPermitido() {
+  const anon = testEnv.unauthenticatedContext()
+  await assertSucceeds(
+    setDoc(doc(db(anon), 'turnos/T-GRP'), {
+      ...TURNO_BASE,
+      turnoId: 'T-GRP',
+      ciudadanoNombre: 'REP EMPRESA',
+      ciudadanoDui: '000000012',
+      ciudadanoTipoDoc: 'DUI-',
+      ciudadanoDocNorm: '000000012',
+      ciudadanoKeyAtus: 'DUI-000000012',
+      grupoId: 'GRP_2026-08-26_abc123',
+      grupoEtiqueta: 'EMPRESA X',
+      grupoEsRepresentante: true,
+    })
+  )
+  await assertFails(
+    setDoc(doc(db(anon), 'turnos/T-GRP-BAD'), {
+      ...TURNO_BASE,
+      turnoId: 'T-GRP-BAD',
+      grupoId: 'GRP_2026-08-26_abc123',
+      campoProhibido: true,
+    })
+  )
+}
+
 
 
 async function testTurnoUpdateRequiereStaff() {
@@ -1136,6 +1162,8 @@ async function run() {
 
     await testTurnoEmisionAnonima()
 
+    await testTurnoGrupoColectivoPermitido()
+
     await testTurnoUpdateRequiereStaff()
 
     await testTurnoUpdateStaffReencolado()
@@ -1178,7 +1206,7 @@ async function run() {
 
     await testKbFichasAlcanceDireccion()
 
-    console.log('firestore rules: OK (24 pruebas)')
+    console.log('firestore rules: OK (25 pruebas)')
 
   } finally {
 

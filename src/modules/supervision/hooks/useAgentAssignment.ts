@@ -17,7 +17,7 @@ export function useAgentAssignment(uid?: string) {
     return subscribeAssignment(
       uid,
       (next) => {
-        setAssignment(assignmentActiva(next) ? next : null)
+        setAssignment(next)
         setLoading(false)
         setError(null)
       },
@@ -28,5 +28,11 @@ export function useAgentAssignment(uid?: string) {
     )
   }, [uid])
 
-  return { assignment, loading, error, remota: Boolean(assignment) }
+  return {
+    assignment,
+    loading,
+    error,
+    remota: assignmentActiva(assignment),
+    pausado: assignment?.disponibilidad === 'PAUSADO',
+  }
 }

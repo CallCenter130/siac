@@ -16,6 +16,8 @@
 
 import type { OrigenLlegada } from './siac'
 
+export type { OrigenLlegada }
+
 export type TurnoEstado =
   /** Emitido, esperando ser llamado. */
   | 'ESPERA'
@@ -85,11 +87,36 @@ export interface Turno {
   llamadoAt?: string
   inicioAtencionAt?: string
   finAtencionAt?: string
+  /**
+   * Duraciones cerradas (ms) — se escriben una sola vez al finalizar / no presentado.
+   * Supervisión agrega AWT/AST sin escanear turnos.
+   */
+  esperaTrasLlamadoMs?: number
+  atencionMs?: number
 
   atendidoPorUid?: string
   atendidoPorEmail?: string
   puestoId?: string
   puestoEtiqueta?: string
+
+  /**
+   * Preferencia suave de agente al llamar (corrección / vuelta por error).
+   * `llamarSiguiente` prioriza este turno si el agente que llama coincide.
+   */
+  agentePreferidoUid?: string
+  agentePreferidoEmail?: string
+  /** Motivo del último reencolado operativo. */
+  motivoReencolado?: 'CORRECCION' | 'OTRO_TRAMITE' | 'GRUPO'
+
+  /**
+   * Grupo empresa / lote (N turnos, 1 código de grupo).
+   * Cada turno sigue siendo 1 ciudadano; el grupo sirve para reencolar juntos.
+   */
+  grupoId?: string
+  /** Etiqueta legible: nombre de empresa o lote. */
+  grupoEtiqueta?: string
+  /** True si este turno es el representante del grupo (atención colectiva). */
+  grupoEsRepresentante?: boolean
 
   /** Cola donde se emitió originalmente (no cambia al reencolar). */
   colaEmisionId?: string
@@ -143,6 +170,12 @@ export interface MetricasColaDia {
   finalizados: number
   reencolados: number
   noPresentados: number
+  /** Suma AWT (espera tras llamado) de turnos cerrados — ms. */
+  esperaMsSuma?: number
+  esperaMsN?: number
+  /** Suma AST (atención) de turnos finalizados — ms. */
+  atencionMsSuma?: number
+  atencionMsN?: number
 }
 
 /** Contadores diarios de un agente (`metricsDaily`). */
@@ -153,6 +186,10 @@ export interface MetricasAgenteDia {
   reencolados: number
   noPresentados: number
   email?: string
+  esperaMsSuma?: number
+  esperaMsN?: number
+  atencionMsSuma?: number
+  atencionMsN?: number
 }
 
 /**
@@ -183,6 +220,9 @@ export interface AgentPresence {
   lastSeenAt: string
 }
 
+/** Disponibilidad operativa controlada por Supervisión (no confundir con online/offline). */
+export type AgenteDisponibilidad = 'ACTIVO' | 'PAUSADO'
+
 /** Asignación autoritativa de ventanilla hecha por Supervisión. */
 export interface AgentAssignment {
   uid: string
@@ -195,6 +235,11 @@ export interface AgentAssignment {
   assignedByEmail?: string
   assignedAt: string
   revision: number
+  /** PAUSADO: el agente no debe llamar siguientes hasta que Supervisión reactive. */
+  disponibilidad?: AgenteDisponibilidad
+  disponibilidadAt?: string
+  disponibilidadPorUid?: string
+  disponibilidadPorEmail?: string
 }
 
 /** Turno en anuncio / recién atendido, tal como lo muestra la TV. */
@@ -202,8 +247,18 @@ export interface ColaStateLlamado {
   turnoId: string
   codigo: string
   puestoEtiqueta?: string
-  /** Marca de tiempo del llamado (ISO) — la TV la usa para resaltar el más reciente. */
+  /** Marca de tiempo del anuncio vigente (ISO) — la TV la usa para resaltar / re-locutar. */
   ts: string
+  /**
+   * Primer llamado del turno (no se pisa en rellamada). Cronómetro de espera en
+   * Ventanilla / Supervisión.
+   */
+  primerLlamadoAt?: string
+  /** Cuando el agente inició atención — cronómetro AST en vivo. */
+  inicioAtencionAt?: string
+  /** Agente que opera el llamado (match Supervisión ↔ presencia). */
+  agenteUid?: string
+  agenteEmail?: string
   /**
    * El agente confirmó que el ciudadano llegó (`iniciarAtencion`). Mientras sea falso la TV
    * repite la locución: es la única señal que tiene para saber si el llamado surtió efecto.
@@ -225,6 +280,10 @@ export interface ColaStateEnEspera {
    * pero un agente que atiende varias colas necesita saber quién lleva más tiempo esperando.
    */
   desdeTs?: string
+  /** Si el turno pertenece a un lote empresa. */
+  grupoId?: string
+  /** Representante del lote (atención colectiva). */
+  grupoEsRepresentante?: boolean
 }
 
 /**
@@ -313,6 +372,16 @@ export interface CrearTurnoInput {
   citaEnVentana?: boolean
   citaDependencia?: string
   origenDeviceCode?: string
+  /** Preferencia suave de agente (corrección / vuelta por error). */
+  agentePreferidoUid?: string
+  agentePreferidoEmail?: string
+  /** Insertar al frente de la fila (además de prioridad). */
+  alFrente?: boolean
+  /** Lote empresa: mismo grupoId en N turnos. */
+  grupoId?: string
+  grupoEtiqueta?: string
+  /** Representante del lote (atención colectiva). */
+  grupoEsRepresentante?: boolean
 }
 
 /** Identidad del agente que ejecuta una transición desde ventanilla. */

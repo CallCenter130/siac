@@ -54,6 +54,9 @@ export {
   DEFAULT_IDENTITY,
   DEFAULT_UI_COPY,
   DEFAULT_TICKET_TEMPLATE,
+  DEFAULT_DOCUMENTO_CMS,
+  DEFAULT_DOCUMENTO_PLANTILLA_MTPS,
+  DEFAULT_DOCUMENTO_ESPECIFICACIONES,
   buildDefaultUiCopyDocs,
 } from './cms/defaults'
 export {
@@ -65,6 +68,12 @@ export {
 } from './cms/identity'
 export { fetchUiCopyMap, invalidateUiCopyCache } from './cms/uiCopy'
 export { fetchTicketTemplate, invalidateTicketCache, mergeTicketWithDefaults } from './cms/ticket'
+export {
+  fetchDocumentoCms,
+  invalidateDocumentoCache,
+  mergeDocumentoWithDefaults,
+  resolverPlantillaInforme,
+} from './cms/documento'
 export { applyIdentityTheme, hexToRgbTriplet } from './cms/theme'
 export { useIdentity } from './cms/useIdentity'
 export { useUiCopy, type TFunction } from './cms/useUiCopy'

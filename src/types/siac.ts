@@ -71,6 +71,11 @@ export interface Servicio {
    * Vacío = solo STT (kiosco); con valor = mismo trámite en turno y gestión.
    */
   tramiteCod?: string
+  /**
+   * Campos de visitante exigidos antes de emitir/reencolar a este servicio.
+   * Vacío/ausente = documento + nombres + apellidos + sexo (histórico).
+   */
+  camposRequeridos?: Array<'documento' | 'nombres' | 'apellidos' | 'sexo'>
 }
 
 /** Disposición: servicio disponible en sede → cola */

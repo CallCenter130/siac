@@ -2,18 +2,33 @@
  * SIAC — Fin de día: archiva turnos Firestore → Sheet SIAC_HIST_TURNOS (+ CSV en Drive).
  * F05.12 · F1.4 · docs/18 §4.3
  *
+ * Homologación con Supervisión → Productividad (columnas UI):
+ *   Fecha            → fecha
+ *   Registro         → tomado_at
+ *   Documento        → documento (= ciudadano_key_atus o tipo+doc_norm)
+ *   Nombre           → ciudadano_nombre
+ *   Turno            → codigo
+ *   Agente           → atendido_por_email (uid estricto en atendido_por_uid)
+ *   Cola             → cola_nombre (+ cola_id estricto)
+ *   Estado           → estado
+ *   Atención         → inicio_atencion_at / fin_atencion_at
+ *   AWT              → awt_ms (= espera_tras_llamado_ms)
+ *   AST              → ast_ms (= atencion_ms)
+ *   ESTADOS          → estados_legibles (+ estados_eventos máquina)
+ *
+ * Condiciones mínimas/estrictas se conservan: IDs (sede_id, cola_id, uid),
+ * key_atus, tipo/doc_norm, timestamps ISO, ms crudos, eventos máquina.
+ *
+ * Filtros Productividad ↔ columnas HIST:
+ *   desde/hasta → fecha | cola → cola_id | agente → atendido_por_* |
+ *   tipo+doc → ciudadano_tipo_doc + ciudadano_doc_norm / ciudadano_key_atus
+ *
  * Flujo:
  *  1. Lee turnos de la fecha (America/El_Salvador)
  *  2. Append a hoja DATOS de ID_FILE_HIST_TURNOS
  *  3. Copia CSV en ID_FOLDER_HISTORICOS
- *  4. Si FIN_DIA_PURGE_FS=S: borra turnos + turnosPublicos de esa fecha y limpia colaState
+ *  4. Si FIN_DIA_PURGE_FS=S: borra turnos + turnosPublicos de esa fecha
  *  5. logAction INFO
- *
- * Uso:
- *   archivarTurnosFinDeDia()           → ayer (recomendado en trigger nocturno)
- *   archivarTurnosFinDeDia('2026-07-30')
- *   archivarHistoricoFinDeDia()        → turnos + gestiones + casos (F1.4)
- *   instalarTriggerFinDeDia()          → 23:20 SV, archiva el día en curso casi cerrado
  */
 
 var FIN_DIA_HIST_HEADERS = [
@@ -44,9 +59,93 @@ var FIN_DIA_HIST_HEADERS = [
   'reencolados',
   'origen_device_code',
   'caso_id',
+  'atendido_por_uid',
+  'atendido_por_email',
+  'puesto_etiqueta',
+  'espera_tras_llamado_ms',
+  'atencion_ms',
+  'estados_eventos',
   'archivado_en',
+  // Homologación Productividad (append-only: no mueve columnas históricas)
+  'sede_nombre',
+  'cola_nombre',
+  'documento',
+  'awt_ms',
+  'ast_ms',
+  'estados_legibles',
 ];
 
+/** Documento homologado UI: KEY_ATUS o tipo+número. */
+function _siacHistDocumento_(t) {
+  var key = String(t.ciudadanoKeyAtus || '').trim();
+  if (key) return key;
+  var tipo = String(t.ciudadanoTipoDoc || '').trim();
+  var norm = String(t.ciudadanoDocNorm || t.ciudadanoDui || '').trim();
+  if (tipo && norm) return tipo + norm;
+  return norm;
+}
+
+/** Eventos máquina: TIPO|iso;… */
+function _siacHistEstadosEventos_(eventos) {
+  if (!eventos || !eventos.length) return '';
+  var parts = [];
+  for (var i = 0; i < eventos.length; i++) {
+    var e = eventos[i] || {};
+    parts.push(String(e.tipo || '') + '|' + String(e.ts || ''));
+  }
+  return parts.join(';');
+}
+
+/** Eventos legibles UI: TIPO@HH:MM → … */
+function _siacHistEstadosLegibles_(eventos) {
+  if (!eventos || !eventos.length) return '';
+  var parts = [];
+  for (var i = 0; i < eventos.length; i++) {
+    var e = eventos[i] || {};
+    var tipo = String(e.tipo || '');
+    var ts = String(e.ts || '');
+    var hora = '';
+    if (ts) {
+      try {
+        hora = Utilities.formatDate(new Date(ts), 'America/El_Salvador', 'HH:mm');
+      } catch (errH) {
+        hora = '';
+      }
+    }
+    parts.push(hora ? tipo + '@' + hora : tipo);
+  }
+  return parts.join(' → ');
+}
+
+/** Cache nombre sede/cola para el lote del día (IDs estrictos se conservan). */
+function _siacHistResolverNombres_(docs) {
+  var sedeCache = {};
+  var colaCache = {};
+  for (var i = 0; i < docs.length; i++) {
+    var t = docs[i];
+    var sid = String(t.sedeId || '').trim();
+    var cid = String(t.colaId || '').trim();
+    if (sid && sedeCache[sid] === undefined) {
+      try {
+        var s = siacFsGetDocument('sedes', sid);
+        sedeCache[sid] =
+          s && s.success && s.data && s.data.nombre ? String(s.data.nombre) : '';
+      } catch (eS) {
+        sedeCache[sid] = '';
+      }
+    }
+    if (cid && colaCache[cid] === undefined) {
+      try {
+        var c = siacFsGetDocument('colas', cid);
+        colaCache[cid] =
+          c && c.success && c.data && c.data.nombre ? String(c.data.nombre) : '';
+      } catch (eC) {
+        colaCache[cid] = '';
+      }
+    }
+  }
+  return { sedes: sedeCache, colas: colaCache };
+}
 /**
  * @param {string=} fechaYmd  YYYY-MM-DD; default = ayer (SV)
  * @param {{ purgarFs?: boolean, ui?: boolean }=} opts
@@ -104,15 +203,20 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
   }
 
   var archivadoEn = new Date().toISOString();
+  var nombres = _siacHistResolverNombres_(docs);
   var sheetRows = [];
   for (var i = 0; i < docs.length; i++) {
     var t = docs[i];
+    var awt = t.esperaTrasLlamadoMs != null ? String(t.esperaTrasLlamadoMs) : '';
+    var ast = t.atencionMs != null ? String(t.atencionMs) : '';
+    var sedeId = t.sedeId || '';
+    var colaId = t.colaId || '';
     sheetRows.push([
       fecha,
       t.turnoId || '',
       t.fecha || fecha,
-      t.sedeId || '',
-      t.colaId || '',
+      sedeId,
+      colaId,
       t.servicioId || '',
       t.codigo || '',
       t.estado || '',
@@ -135,7 +239,19 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
       t.reencolados != null ? String(t.reencolados) : '0',
       t.origenDeviceCode || '',
       t.casoId || '',
+      t.atendidoPorUid || '',
+      t.atendidoPorEmail || '',
+      t.puestoEtiqueta || '',
+      awt,
+      ast,
+      _siacHistEstadosEventos_(t.eventos),
       archivadoEn,
+      nombres.sedes[sedeId] || '',
+      nombres.colas[colaId] || '',
+      _siacHistDocumento_(t),
+      awt,
+      ast,
+      _siacHistEstadosLegibles_(t.eventos),
     ]);
   }
 
@@ -200,14 +316,21 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
 }
 
 function _siacHistEnsureHeader_(sh) {
+  var need = FIN_DIA_HIST_HEADERS.length;
   if (sh.getLastRow() < 1) {
-    sh.getRange(1, 1, 1, FIN_DIA_HIST_HEADERS.length).setValues([FIN_DIA_HIST_HEADERS]);
+    sh.getRange(1, 1, 1, need).setValues([FIN_DIA_HIST_HEADERS]);
     return;
   }
   var first = String(sh.getRange(1, 1).getValue() || '');
+  var lastCol = sh.getLastColumn();
   if (first !== 'fechaArchivo') {
     sh.insertRowBefore(1);
-    sh.getRange(1, 1, 1, FIN_DIA_HIST_HEADERS.length).setValues([FIN_DIA_HIST_HEADERS]);
+    sh.getRange(1, 1, 1, need).setValues([FIN_DIA_HIST_HEADERS]);
+    return;
+  }
+  // Amplía encabezado si faltan columnas nuevas (AWT/AST/agente/estados).
+  if (lastCol < need) {
+    sh.getRange(1, 1, 1, need).setValues([FIN_DIA_HIST_HEADERS]);
   }
 }
 
@@ -301,6 +424,86 @@ function archivarTurnosFinDeDiaUi() {
   var fecha = String(r.getResponseText() || '').trim() || def;
   var out = archivarTurnosFinDeDia(fecha, { ui: true });
   if (!out.ok) ui.alert(out.message);
+}
+
+/**
+ * Inyecta turnos FS → HIST sin purgar (demo / backfill).
+ * @param {string=} fechaDesde YYYY-MM-DD (default: hoy-6)
+ * @param {string=} fechaHasta YYYY-MM-DD (default: hoy)
+ * @returns {{ ok: boolean, message: string, detalle?: Object[] }}
+ */
+function inyectarHistTurnosExistentes(fechaDesde, fechaHasta) {
+  var hasta = String(fechaHasta || '').trim() || _siacFechaHoySv_();
+  var desde = String(fechaDesde || '').trim();
+  if (!desde) {
+    var d = new Date(hasta + 'T12:00:00-06:00');
+    d.setDate(d.getDate() - 6);
+    desde = Utilities.formatDate(d, 'America/El_Salvador', 'yyyy-MM-dd');
+  }
+  var cur = new Date(desde + 'T12:00:00-06:00');
+  var end = new Date(hasta + 'T12:00:00-06:00');
+  if (isNaN(cur.getTime()) || isNaN(end.getTime()) || cur > end) {
+    return { ok: false, message: 'Rango inválido: ' + desde + ' … ' + hasta };
+  }
+  var detalle = [];
+  var total = 0;
+  var okAll = true;
+  while (cur <= end) {
+    var ymd = Utilities.formatDate(cur, 'America/El_Salvador', 'yyyy-MM-dd');
+    var out = _archivarTurnosFinDeDiaCore_(ymd, { purgarFs: false, ui: false });
+    detalle.push({ fecha: ymd, ok: out.ok, rows: out.rows || 0, message: out.message });
+    if (!out.ok) okAll = false;
+    else total += out.rows || 0;
+    cur.setDate(cur.getDate() + 1);
+  }
+  var msg =
+    'Inyección HIST ' +
+    desde +
+    '…' +
+    hasta +
+    ': ' +
+    total +
+    ' filas (sin purge FS)' +
+    (okAll ? '' : ' · con errores');
+  logAction(okAll ? 'INFO' : 'WARN', 'inyectarHistTurnosExistentes', msg);
+  return { ok: okAll, message: msg, detalle: detalle, rows: total };
+}
+
+function inyectarHistTurnosExistentesUi() {
+  var hoy = _siacFechaHoySv_();
+  var ui = null;
+  try {
+    ui = SpreadsheetApp.getUi();
+  } catch (eNoUi) {
+    ui = null;
+  }
+  if (!ui) {
+    // Editor GAS / clasp: sin UI de spreadsheet → últimos 7 días.
+    var outHeadless = inyectarHistTurnosExistentes('', hoy);
+    Logger.log(outHeadless.message);
+    return outHeadless;
+  }
+  var r = ui.prompt(
+    'Inyectar turnos FS → HIST (sin purgar)',
+    'Rango YYYY-MM-DD…YYYY-MM-DD (default últimos 7 días hasta ' + hoy + ')',
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var raw = String(r.getResponseText() || '').trim();
+  var desde = '';
+  var hasta = hoy;
+  if (raw) {
+    var parts = raw.split(/[.…\s]+/);
+    desde = parts[0] || '';
+    if (parts[1]) hasta = parts[1];
+  }
+  var out = inyectarHistTurnosExistentes(desde, hasta);
+  ui.alert(out.message);
+  return out;
+}
+
+function _siacFechaHoySv_() {
+  return Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
 }
 
 function instalarTriggerFinDeDia() {

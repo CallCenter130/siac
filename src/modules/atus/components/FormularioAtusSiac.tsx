@@ -18,6 +18,10 @@ import {
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
 import {
+  etiquetaCamposFaltantes,
+  faltantesVisitante,
+} from '@/modules/presencial/lib/camposVisitante'
+import {
   crearTurno,
   fechaOperativa,
   fetchTurnosDelDia,
@@ -28,6 +32,7 @@ import { buscarCiudadano, upsertCiudadano } from '../api/ciudadanos'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
 import { resolverTramiteParaServicio } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import { TimelineCiudadano } from '@/modules/casos'
+import { AtencionColectivaPanel, type MiembroPoolColectivo } from './AtencionColectivaPanel'
 
 /** Comprobante que el agente muestra al visitante (mismo patrón del kiosco). */
 type ComprobanteAtus = {
@@ -96,6 +101,10 @@ export function FormularioAtusSiac({
 
   const [pestana, setPestana] = useState<Pestana>('atencion')
   const [prioridad, setPrioridad] = useState(false)
+  /** Ticket colectivo: reutiliza el formulario ATUS + pool. */
+  const [colectivo, setColectivo] = useState(false)
+  const [colectivoModal, setColectivoModal] = useState(false)
+  const [poolColectivo, setPoolColectivo] = useState<MiembroPoolColectivo[]>([])
 
   const [listas, setListas] = useState<ListaMaestraDoc[]>([])
   const [tramiteCod, setTramiteCod] = useState('')
@@ -308,6 +317,23 @@ export function FormularioAtusSiac({
     setPestana('atencion')
   }
 
+  function solicitarColectivo(activar: boolean) {
+    if (activar) {
+      setColectivoModal(true)
+      return
+    }
+    setColectivo(false)
+    setPoolColectivo([])
+  }
+
+  function confirmarColectivo() {
+    setColectivo(true)
+    setColectivoModal(false)
+    avisoOk(
+      'Ticket colectivo activo. El primer DUI que agregue será el representante (máx. 40).'
+    )
+  }
+
   async function buscar() {
     setBusy(true)
     setMsg(null)
@@ -359,7 +385,6 @@ export function FormularioAtusSiac({
 
   async function asegurarCiudadano(): Promise<CiudadanoDoc> {
     if (!canWrite) throw new Error('Sin permiso de escritura')
-    if (!sexo) throw new Error('Seleccione sexo')
     return upsertCiudadano(
       {
         tipoDoc,
@@ -375,12 +400,72 @@ export function FormularioAtusSiac({
     )
   }
 
-  const datosVisitanteCompletos = Boolean(
-    numero.trim() && nombres.trim() && apellidos.trim() && sexo
+  /** Mínimo para guardar ficha: documento + nombres + apellidos (sexo según servicio). */
+  const datosVisitanteMinimos = Boolean(
+    numero.trim() && nombres.trim() && apellidos.trim()
   )
-  /** Para asignar turno, la ficha debe existir ya en `ciudadanos`. */
+  /** Ficha en padrón + documento; campos restantes se validan por servicio. */
   const visitanteListo = Boolean(
-    ciudadano && origenBusqueda === 'padron' && datosVisitanteCompletos
+    ciudadano && origenBusqueda === 'padron' && numero.trim() && nombres.trim()
+  )
+
+  const puedeGestionColectiva = Boolean(
+    colectivo &&
+      visitanteListo &&
+      ciudadano &&
+      tipoDoc === 'DUI-' &&
+      poolColectivo.length < 40 &&
+      !poolColectivo.some((p) => p.keyAtus === ciudadano.keyAtus)
+  )
+
+  function agregarGestionColectiva() {
+    if (!colectivo) {
+      avisoWarn('Active primero el switch «Ticket colectivo»')
+      return
+    }
+    if (!visitanteListo || !ciudadano) {
+      avisoWarn('Identifique y guarde el visitante en ATUS antes de agregarlo al pool')
+      return
+    }
+    if (tipoDoc !== 'DUI-') {
+      avisoWarn('La atención colectiva solo admite DUI')
+      return
+    }
+    if (poolColectivo.length >= 40) {
+      avisoWarn('Máximo 40 DUIs por grupo')
+      return
+    }
+    if (poolColectivo.some((p) => p.keyAtus === ciudadano.keyAtus)) {
+      avisoWarn(`${ciudadano.nombreCompleto} ya está en el pool`)
+      return
+    }
+    const esRep = poolColectivo.length === 0
+    setPoolColectivo((prev) => [
+      ...prev,
+      {
+        keyAtus: ciudadano.keyAtus,
+        docNorm: ciudadano.docNorm,
+        nombreCompleto: ciudadano.nombreCompleto,
+        fuente: 'padron',
+        esRepresentante: esRep,
+      },
+    ])
+    avisoOk(
+      esRep
+        ? `Representante agregado: ${ciudadano.nombreCompleto}. Continúe con los demás DUIs.`
+        : `Agregado al pool: ${ciudadano.nombreCompleto} (${poolColectivo.length + 1}/40)`
+    )
+    limpiarVisitante()
+  }
+
+  const datosFormVisitante = useMemo(
+    () => ({
+      documento: numero,
+      nombres,
+      apellidos,
+      sexo,
+    }),
+    [numero, nombres, apellidos, sexo]
   )
 
   /** Qué le falta al agente para poder usar la botonera. */
@@ -390,12 +475,11 @@ export function FormularioAtusSiac({
     if (!numero.trim()) faltan.push('documento')
     if (!nombres.trim()) faltan.push('nombres')
     if (!apellidos.trim()) faltan.push('apellidos')
-    if (!sexo) faltan.push('sexo')
     if (faltan.length) {
       return `Complete ${faltan.join(', ')} y pulse «Guardar datos del visitante» para habilitar los servicios.`
     }
     return 'Pulse «Guardar datos del visitante» para habilitar los servicios.'
-  }, [visitanteListo, numero, nombres, apellidos, sexo])
+  }, [visitanteListo, numero, nombres, apellidos])
 
   /** Qué le falta para poder emitir el turno / registrar la gestión. */
   const pendienteGestion = useMemo(() => {
@@ -423,8 +507,8 @@ export function FormularioAtusSiac({
     setBusy(true)
     setMsg(null)
     try {
-      if (!datosVisitanteCompletos) {
-        throw new Error('Complete documento, nombres, apellidos y sexo')
+      if (!datosVisitanteMinimos) {
+        throw new Error('Complete documento, nombres y apellidos')
       }
       const docNorm = normalizarNumeroDocumento(tipoDoc, numero)
       if (!numeroDocumentoValido(tipoDoc, docNorm)) {
@@ -435,10 +519,16 @@ export function FormularioAtusSiac({
       const civ = await asegurarCiudadano()
       setCiudadano(civ)
       setOrigenBusqueda('padron')
-      avisoOk(
-        `Visitante guardado: ${civ.nombreCompleto} (${civ.keyAtus}). Ya puede elegir el servicio en la pestaña Atención.`
-      )
-      setPestana('atencion')
+      if (colectivo) {
+        avisoOk(
+          `Visitante guardado: ${civ.nombreCompleto}. Pulse «Gestión colectiva» para agregarlo al pool.`
+        )
+      } else {
+        avisoOk(
+          `Visitante guardado: ${civ.nombreCompleto} (${civ.keyAtus}). Ya puede elegir el servicio en la pestaña Atención.`
+        )
+        setPestana('atencion')
+      }
     } catch (err: unknown) {
       avisoWarn(mensajeErrorFirestore(err))
     } finally {
@@ -558,11 +648,20 @@ export function FormularioAtusSiac({
       avisoWarn('Guarde primero los datos del visitante')
       return
     }
+    const faltan = faltantesVisitante(datosFormVisitante, servicio.camposRequeridos)
+    if (faltan.length) {
+      avisoWarn(
+        `${etiquetaCamposFaltantes(faltan)} para el servicio «${servicio.nombre}».`
+      )
+      return
+    }
 
     setBusy(true)
     setMsg(null)
     try {
-      const comp = await resolverTurno(ciudadano, servicio)
+      const civ = await asegurarCiudadano()
+      setCiudadano(civ)
+      const comp = await resolverTurno(civ, servicio)
       setComprobante(comp)
       setUltimoTurnoId(comp.turnoId)
       const puente = resolverTramiteParaServicio(servicio, listas)
@@ -855,7 +954,7 @@ export function FormularioAtusSiac({
           <p className="mt-2 font-mono text-xs text-slate-500">KEY_ATUS · {keyPreview}</p>
         ) : null}
 
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
             className="rounded-lg border border-mtps-navy px-4 py-2 text-sm font-semibold text-mtps-navy hover:bg-mtps-mist disabled:opacity-50"
@@ -875,13 +974,43 @@ export function FormularioAtusSiac({
           <button
             type="button"
             className="rounded-lg bg-mtps-navy px-4 py-2 text-sm font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-50"
-            disabled={busy || !canWrite || !datosVisitanteCompletos}
+            disabled={busy || !canWrite || !datosVisitanteMinimos}
             onClick={() => void guardarDatosVisitante()}
           >
             {ciudadano && origenBusqueda === 'padron'
               ? 'Actualizar datos del visitante'
               : 'Guardar datos del visitante'}
           </button>
+          <button
+            type="button"
+            className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-900 disabled:opacity-40"
+            disabled={busy || !canWrite || !puedeGestionColectiva}
+            title={
+              !colectivo
+                ? 'Active Ticket colectivo'
+                : !visitanteListo
+                  ? 'Identifique/guarde el visitante primero'
+                  : poolColectivo.some((p) => p.keyAtus === ciudadano?.keyAtus)
+                    ? 'Ya está en el pool'
+                    : 'Agregar al pool colectivo'
+            }
+            onClick={agregarGestionColectiva}
+          >
+            Gestión colectiva
+          </button>
+          <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-950">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-sky-800"
+              checked={colectivo}
+              onChange={(e) => solicitarColectivo(e.target.checked)}
+              disabled={busy || !canWrite}
+            />
+            Ticket colectivo
+            {colectivo && poolColectivo.length > 0 ? (
+              <span className="text-[10px] font-normal text-sky-700">({poolColectivo.length}/40)</span>
+            ) : null}
+          </label>
         </div>
 
         {buscado && ciudadano && origenBusqueda === 'padron' ? (
@@ -929,7 +1058,26 @@ export function FormularioAtusSiac({
       {pestana === 'atencion' ? (
         <section className="rounded-2xl border border-mtps-line bg-white p-4 shadow-sm">
           <h3 className="mb-3 font-display text-base font-bold text-mtps-navy">Servicios de la sede</h3>
-          {!visitanteListo ? (
+          {colectivo ? (
+            <>
+              <p className="mb-2 rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
+                Modo colectivo activo: identifique cada DUI arriba, pulse «Gestión colectiva» para el pool,
+                indique empresa y servicio, y emita el grupo.
+              </p>
+              <AtencionColectivaPanel
+                sedeId={sedeId}
+                servicios={servicios}
+                pool={poolColectivo}
+                onPoolChange={setPoolColectivo}
+                canWrite={canWrite}
+                busy={busy}
+                onBusy={setBusy}
+                onOk={avisoOk}
+                onWarn={avisoWarn}
+                onEmitido={() => setPoolColectivo([])}
+              />
+            </>
+          ) : !visitanteListo ? (
             <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
               {pendienteVisitante}
             </p>
@@ -960,6 +1108,51 @@ export function FormularioAtusSiac({
             </>
           )}
         </section>
+      ) : null}
+
+      {colectivoModal ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="colectivo-modal-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-mtps-line bg-white p-5 shadow-xl">
+            <h3 id="colectivo-modal-title" className="font-display text-lg font-bold text-mtps-navy">
+              Ticket colectivo
+            </h3>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
+              <li>
+                El <strong>primer DUI</strong> que agregue con «Gestión colectiva» será el{' '}
+                <strong>representante</strong> del grupo (puede cambiarlo después en el pool).
+              </li>
+              <li>
+                Puede registrar hasta <strong>40 DUIs</strong> por lote.
+              </li>
+              <li>
+                Use el formulario ATUS de arriba para buscar o registrar cada persona; no hay campos
+                duplicados.
+              </li>
+              <li>Al final indique empresa, elija el servicio y emita el grupo.</li>
+            </ul>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                onClick={() => setColectivoModal(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-semibold text-white"
+                onClick={confirmarColectivo}
+              >
+                Entendido, activar
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {pestana === 'visitante' ? (

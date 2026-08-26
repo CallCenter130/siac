@@ -93,10 +93,30 @@ function doGet(e) {
     }
   }
 
+  if (page === 'api' && action === 'productividadHist') {
+    try {
+      const out = siacProductividadHist_({
+        sedeId: (e.parameter && e.parameter.sedeId) || '',
+        desde: (e.parameter && e.parameter.desde) || '',
+        hasta: (e.parameter && e.parameter.hasta) || '',
+        colaId: (e.parameter && e.parameter.colaId) || '',
+        agente: (e.parameter && e.parameter.agente) || '',
+        tipoDoc: (e.parameter && e.parameter.tipoDoc) || '',
+        documento: (e.parameter && e.parameter.documento) || '',
+      });
+      return jsonpOrJson_(e, out);
+    } catch (err) {
+      return jsonpOrJson_(e, {
+        success: false,
+        message: String(err && err.message ? err.message : err),
+      });
+    }
+  }
+
   return jsonpOrJson_(e, {
     success: false,
     message:
-      'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso|listCorreos|syncCorreos|detalleCorreo|pingBuzones'
+      'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones'
   });
 }
 

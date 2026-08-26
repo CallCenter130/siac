@@ -53,6 +53,7 @@ import {
   serializarMetricsDaily,
   type MetricsDelta,
 } from './metricsDaily'
+import { tiemposAlCerrar } from '../lib/tiemposTurno'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -129,6 +130,10 @@ function mapLlamado(raw: unknown): ColaStateLlamado | null {
     codigo: String(data.codigo),
     puestoEtiqueta: data.puestoEtiqueta ? String(data.puestoEtiqueta) : undefined,
     ts: String(data.ts || ''),
+    primerLlamadoAt: data.primerLlamadoAt ? String(data.primerLlamadoAt) : undefined,
+    inicioAtencionAt: data.inicioAtencionAt ? String(data.inicioAtencionAt) : undefined,
+    agenteUid: data.agenteUid ? String(data.agenteUid) : undefined,
+    agenteEmail: data.agenteEmail ? String(data.agenteEmail) : undefined,
     atendiendo: data.atendiendo === true,
     zonaLabel: data.zonaLabel ? String(data.zonaLabel) : undefined,
     edificio: data.edificio ? String(data.edificio) : undefined,
@@ -138,14 +143,32 @@ function mapLlamado(raw: unknown): ColaStateLlamado | null {
 
 /** Snapshot de zona del turno en `colaState.llamando` (TV recepción). */
 function llamadoDesdeTurno(
-  turno: Pick<Turno, 'turnoId' | 'codigo' | 'zonaLabel' | 'edificio' | 'nivel'>,
-  extra: Pick<ColaStateLlamado, 'puestoEtiqueta' | 'ts' | 'atendiendo'>
+  turno: Pick<
+    Turno,
+    'turnoId' | 'codigo' | 'zonaLabel' | 'edificio' | 'nivel' | 'llamadoAt' | 'inicioAtencionAt'
+  >,
+  extra: Pick<
+    ColaStateLlamado,
+    | 'puestoEtiqueta'
+    | 'ts'
+    | 'atendiendo'
+    | 'primerLlamadoAt'
+    | 'inicioAtencionAt'
+    | 'agenteUid'
+    | 'agenteEmail'
+  >
 ): ColaStateLlamado {
+  const primer = extra.primerLlamadoAt || turno.llamadoAt || extra.ts
+  const inicio = extra.inicioAtencionAt || turno.inicioAtencionAt
   return {
     turnoId: turno.turnoId,
     codigo: turno.codigo,
     puestoEtiqueta: extra.puestoEtiqueta,
     ts: extra.ts,
+    ...(primer ? { primerLlamadoAt: primer } : {}),
+    ...(inicio ? { inicioAtencionAt: inicio } : {}),
+    ...(extra.agenteUid ? { agenteUid: extra.agenteUid } : {}),
+    ...(extra.agenteEmail ? { agenteEmail: extra.agenteEmail } : {}),
     ...(extra.atendiendo ? { atendiendo: true } : {}),
     ...(turno.zonaLabel ? { zonaLabel: turno.zonaLabel } : {}),
     ...(turno.edificio ? { edificio: turno.edificio } : {}),
@@ -171,6 +194,8 @@ export function mapColaState(data: Record<string, unknown>): ColaState {
           codigo: String(item?.codigo || ''),
           prioridad: Boolean(item?.prioridad),
           desdeTs: item?.desdeTs ? String(item.desdeTs) : undefined,
+          grupoId: item?.grupoId ? String(item.grupoId) : undefined,
+          grupoEsRepresentante: item?.grupoEsRepresentante === true ? true : undefined,
         } satisfies ColaStateEnEspera
       })
       .filter((e) => e.turnoId),
@@ -218,10 +243,24 @@ export function mapTurno(id: string, data: Record<string, unknown>): Turno {
     llamadoAt: opt('llamadoAt'),
     inicioAtencionAt: opt('inicioAtencionAt'),
     finAtencionAt: opt('finAtencionAt'),
+    esperaTrasLlamadoMs:
+      typeof data.esperaTrasLlamadoMs === 'number' ? data.esperaTrasLlamadoMs : undefined,
+    atencionMs: typeof data.atencionMs === 'number' ? data.atencionMs : undefined,
     atendidoPorUid: opt('atendidoPorUid'),
     atendidoPorEmail: opt('atendidoPorEmail'),
     puestoId: opt('puestoId'),
     puestoEtiqueta: opt('puestoEtiqueta'),
+    agentePreferidoUid: opt('agentePreferidoUid'),
+    agentePreferidoEmail: opt('agentePreferidoEmail'),
+    motivoReencolado:
+      data.motivoReencolado === 'CORRECCION' ||
+      data.motivoReencolado === 'OTRO_TRAMITE' ||
+      data.motivoReencolado === 'GRUPO'
+        ? data.motivoReencolado
+        : undefined,
+    grupoId: opt('grupoId'),
+    grupoEtiqueta: opt('grupoEtiqueta'),
+    grupoEsRepresentante: data.grupoEsRepresentante === true ? true : undefined,
     colaEmisionId: opt('colaEmisionId'),
     ultimoReencoladoA: mapUltimoReencolado(data.ultimoReencoladoA),
     eventos: mapEventos(data.eventos),
@@ -492,16 +531,28 @@ export async function crearTurno(input: CrearTurnoInput): Promise<TurnoEmitido> 
       vecesLlamado: 0,
       reencolados: 0,
       origenDeviceCode: input.origenDeviceCode,
+      agentePreferidoUid: input.agentePreferidoUid?.trim() || undefined,
+      agentePreferidoEmail: input.agentePreferidoEmail?.trim() || undefined,
+      grupoId: input.grupoId?.trim() || undefined,
+      grupoEtiqueta: input.grupoEtiqueta?.trim() || undefined,
+      grupoEsRepresentante: input.grupoEsRepresentante === true ? true : undefined,
       casoId,
     }
 
+    const entryEspera = {
+      turnoId: id,
+      codigo,
+      prioridad: turno.prioridad,
+      desdeTs: turno.tomadoAt,
+      ...(turno.grupoId ? { grupoId: turno.grupoId } : {}),
+      ...(turno.grupoEsRepresentante ? { grupoEsRepresentante: true } : {}),
+    }
     const nuevoEstado = sellar({
       ...base,
       secuencia,
-      espera: [
-        ...base.espera,
-        { turnoId: id, codigo, prioridad: turno.prioridad, desdeTs: turno.tomadoAt },
-      ],
+      espera: input.alFrente
+        ? [entryEspera, ...base.espera]
+        : [...base.espera, entryEspera],
       totalEmitidos: base.totalEmitidos + 1,
     })
 
@@ -542,6 +593,117 @@ async function incrementarEmitidosMetrics(
   } catch {
     // Supervisión puede quedar un emitido corto si falla; la colaState sí cuenta.
   }
+}
+
+export type MiembroGrupoEmpresa = {
+  /** Número ya normalizado o crudo (se normaliza como DUI-). */
+  documento: string
+  /** Nombre completo (desde padrón ATUS). */
+  nombre: string
+  keyAtus: string
+  tipoDoc?: string
+  /** Representante del lote (atención colectiva). */
+  esRepresentante?: boolean
+}
+
+/**
+ * Emite N turnos (1 por ciudadano registrado) con el mismo `grupoId` y prioridad.
+ * Requiere identidad ATUS (keyAtus + nombre); no emite anónimos.
+ */
+export async function emitirGrupoEmpresa(input: {
+  sedeId: string
+  colaId: string
+  servicioId: string
+  prefijo: string
+  empresa: string
+  miembros: MiembroGrupoEmpresa[]
+  edificio?: string
+  nivel?: string
+  zonaLabel?: string
+  /** Preferencial en fila (default true). */
+  prioridad?: boolean
+}): Promise<{
+  grupoId: string
+  grupoEtiqueta: string
+  emitidos: TurnoEmitido[]
+  errores: { documento: string; message: string }[]
+}> {
+  const empresa = input.empresa.trim()
+  if (!empresa) throw new Error('Indique el nombre de la empresa / lote')
+  const miembros = input.miembros
+    .map((m) => {
+      const documento = String(m.documento || '').replace(/\D/g, '')
+      const docNorm = documento.padStart(9, '0').slice(-9)
+      const keyAtus = (m.keyAtus || `DUI-${docNorm}`).trim().toUpperCase()
+      const nombre = (m.nombre || '').trim()
+      return {
+        documento: docNorm,
+        nombre,
+        keyAtus,
+        tipoDoc: (m.tipoDoc || 'DUI-').trim() || 'DUI-',
+        esRepresentante: Boolean(m.esRepresentante),
+      }
+    })
+    .filter((m) => m.documento.length >= 8 && m.nombre && m.keyAtus)
+  if (!miembros.length) {
+    throw new Error('Agregue al menos un trabajador identificado en ATUS (DUI + nombre)')
+  }
+  if (miembros.length > 40) throw new Error('Máximo 40 personas por lote')
+  if (!miembros.some((m) => m.esRepresentante)) {
+    throw new Error('Marque el DUI del representante del grupo')
+  }
+
+  const fecha = fechaOperativa()
+  const grupoId = `GRP_${fecha}_${Date.now().toString(36).slice(-6)}`
+  const grupoEtiqueta = empresa.slice(0, 80)
+  const emitidos: TurnoEmitido[] = []
+  const errores: { documento: string; message: string }[] = []
+  const prioridad = input.prioridad !== false
+
+  // Representante primero en la fila del lote (misma prioridad; orden de espera).
+  const ordenados = [
+    ...miembros.filter((m) => m.esRepresentante),
+    ...miembros.filter((m) => !m.esRepresentante),
+  ]
+
+  for (const m of ordenados) {
+    try {
+      const out = await crearTurno({
+        sedeId: input.sedeId,
+        colaId: input.colaId,
+        servicioId: input.servicioId,
+        prefijo: input.prefijo,
+        prioridad,
+        alFrente: false,
+        edificio: input.edificio,
+        nivel: input.nivel,
+        zonaLabel: input.zonaLabel,
+        ciudadanoNombre: m.nombre,
+        ciudadanoDui: m.documento,
+        ciudadanoTipoDoc: m.tipoDoc,
+        ciudadanoDocNorm: m.documento,
+        ciudadanoKeyAtus: m.keyAtus,
+        origenLlegada: 'ESPONTANEO',
+        grupoId,
+        grupoEtiqueta,
+        grupoEsRepresentante: m.esRepresentante || undefined,
+      })
+      emitidos.push(out)
+    } catch (e) {
+      errores.push({
+        documento: m.documento,
+        message: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
+
+  if (!emitidos.length) {
+    throw new Error(
+      errores[0]?.message || 'No se pudo emitir ningún turno del grupo'
+    )
+  }
+
+  return { grupoId, grupoEtiqueta, emitidos, errores }
 }
 
 /** Cambios a aplicar sobre el turno y el estado de cola dentro de una transición. */
@@ -620,24 +782,38 @@ export async function llamarSiguiente(
     const base = estadoVigente(prev, sedeId, colaId, '', fecha)
     if (base.espera.length === 0) return null
 
-    // Prioritarios primero, conservando el orden de llegada dentro de cada grupo.
+    // Prioritarios primero; dentro de cada grupo, preferir soft-sticky del agente que llama.
     const candidatos = [
       ...base.espera.filter((e) => e.prioridad),
       ...base.espera.filter((e) => !e.prioridad),
     ]
     const huerfanos = new Set<string>()
     let turno: Turno | null = null
+    let turnoSticky: Turno | null = null
+    const agenteUid = (agente.uid || '').trim()
     for (const candidato of candidatos) {
       const snap = await tx.get(turnoRef(candidato.turnoId))
-      if (snap.exists()) {
-        const encontrado = mapTurno(snap.id, snap.data() as Record<string, unknown>)
-        if (encontrado.estado === 'ESPERA') {
-          turno = encontrado
-          break
-        }
+      if (!snap.exists()) {
+        huerfanos.add(candidato.turnoId)
+        continue
       }
-      huerfanos.add(candidato.turnoId)
+      const encontrado = mapTurno(snap.id, snap.data() as Record<string, unknown>)
+      if (encontrado.estado !== 'ESPERA') {
+        huerfanos.add(candidato.turnoId)
+        continue
+      }
+      if (
+        agenteUid &&
+        encontrado.agentePreferidoUid &&
+        encontrado.agentePreferidoUid === agenteUid
+      ) {
+        turnoSticky = encontrado
+        break
+      }
+      if (!turno) turno = encontrado
+      if (!agenteUid) break
     }
+    if (turnoSticky) turno = turnoSticky
 
     if (!turno) {
       // La fila solo contenía referencias borradas: se depuran en este mismo clic.
@@ -677,10 +853,16 @@ export async function llamarSiguiente(
       espera: base.espera.filter(
         (e) => e.turnoId !== turno.turnoId && !huerfanos.has(e.turnoId)
       ),
-      llamando: llamadoDesdeTurno(turno, {
-        puestoEtiqueta: agente.puestoEtiqueta,
-        ts: ahora,
-      }),
+      llamando: llamadoDesdeTurno(
+        { ...turno, llamadoAt: ahora },
+        {
+          puestoEtiqueta: agente.puestoEtiqueta,
+          ts: ahora,
+          primerLlamadoAt: ahora,
+          agenteUid: agente.uid,
+          agenteEmail: agente.email,
+        }
+      ),
     })
 
     const metrics = aplicarMetricsDelta(metricsPrev, {
@@ -760,8 +942,9 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
       turnoPatch: {
         // Si la atención ya arrancó no se degrada a LLAMADO: eso reabriría «Iniciar atención» y
         // el segundo clic pisaría `inicioAtencionAt`, falseando el tiempo de atención.
+        // `llamadoAt` del primer llamado se conserva: el cronómetro de espera en Ventanilla
+        // parte de ahí; solo sube `ts` en colaState para que la TV vuelva a anunciar.
         estado: yaAtendiendo ? 'ATENDIENDO' : 'LLAMADO',
-        llamadoAt: ahora,
         vecesLlamado: turno.vecesLlamado + 1,
       },
       estado: {
@@ -769,6 +952,15 @@ export async function rellamarTurno(turnoId: string): Promise<Turno> {
         llamando: llamadoDesdeTurno(turno, {
           puestoEtiqueta: turno.puestoEtiqueta,
           ts: ahora,
+          primerLlamadoAt:
+            estado.llamando?.turnoId === turno.turnoId
+              ? estado.llamando.primerLlamadoAt || turno.llamadoAt
+              : turno.llamadoAt,
+          inicioAtencionAt: yaAtendiendo
+            ? estado.llamando?.inicioAtencionAt || turno.inicioAtencionAt
+            : undefined,
+          agenteUid: turno.atendidoPorUid,
+          agenteEmail: turno.atendidoPorEmail,
           ...(yaAtendiendo ? { atendiendo: true } : {}),
         }),
         espera: quitarDeEspera(estado, turno.turnoId),
@@ -812,18 +1004,32 @@ export async function iniciarAtencion(turnoId: string, agente: AgenteAtencion = 
             }),
           }),
     }
+    const inicioAt = turno.inicioAtencionAt || ahora
     // Si otro llamado pisó `colaState.llamando`, se reclama para este turno: sin eso la TV
     // nunca recibe `atendiendo` y sigue anunciando.
-    const llamando: ColaStateLlamado = llamadoDesdeTurno(turno, {
-      puestoEtiqueta: puesto,
-      ts:
-        estado.llamando?.turnoId === turno.turnoId
-          ? estado.llamando.ts
-          : turno.llamadoAt || ahora,
-      atendiendo: true,
-    })
+    const llamando: ColaStateLlamado = llamadoDesdeTurno(
+      { ...turno, inicioAtencionAt: inicioAt },
+      {
+        puestoEtiqueta: puesto,
+        ts:
+          estado.llamando?.turnoId === turno.turnoId
+            ? estado.llamando.ts
+            : turno.llamadoAt || ahora,
+        primerLlamadoAt:
+          estado.llamando?.turnoId === turno.turnoId
+            ? estado.llamando.primerLlamadoAt || turno.llamadoAt
+            : turno.llamadoAt,
+        inicioAtencionAt: inicioAt,
+        atendiendo: true,
+        agenteUid: agente.uid || turno.atendidoPorUid,
+        agenteEmail: agente.email || turno.atendidoPorEmail,
+      }
+    )
     return {
-      turnoPatch: patch,
+      turnoPatch: {
+        ...patch,
+        inicioAtencionAt: inicioAt,
+      },
       estado: { ...estado, llamando },
       metricsDelta: yaIniciado
         ? undefined
@@ -853,6 +1059,15 @@ export async function finalizarAtencion(
     const puesto = agente.puestoEtiqueta || turno.puestoEtiqueta
     const uid = agente.uid || turno.atendidoPorUid
     const email = agente.email || turno.atendidoPorEmail
+    const inicioAt = turno.inicioAtencionAt || turno.llamadoAt || ahora
+    const tiempos = tiemposAlCerrar(
+      {
+        llamadoAt: turno.llamadoAt,
+        inicioAtencionAt: inicioAt,
+        finAtencionAt: ahora,
+      },
+      ahora
+    )
     const atendido: ColaStateLlamado = {
       turnoId: turno.turnoId,
       codigo: turno.codigo,
@@ -865,7 +1080,10 @@ export async function finalizarAtencion(
         estado: 'ATENDIDO',
         finAtencionAt: ahora,
         // Si se cerró sin pasar por "iniciar", se toma el llamado como inicio para no romper el AST.
-        inicioAtencionAt: turno.inicioAtencionAt || turno.llamadoAt || ahora,
+        inicioAtencionAt: inicioAt,
+        esperaTrasLlamadoMs:
+          typeof tiempos.esperaTrasLlamadoMs === 'number' ? tiempos.esperaTrasLlamadoMs : undefined,
+        atencionMs: typeof tiempos.atencionMs === 'number' ? tiempos.atencionMs : undefined,
         atendidoPorUid: uid,
         atendidoPorEmail: email,
         puestoId: agente.puestoId || turno.puestoId,
@@ -895,6 +1113,10 @@ export async function finalizarAtencion(
             agenteUid: uid,
             agenteEmail: email,
             finalizados: 1,
+            ...(typeof tiempos.esperaTrasLlamadoMs === 'number'
+              ? { esperaMs: tiempos.esperaTrasLlamadoMs }
+              : {}),
+            ...(typeof tiempos.atencionMs === 'number' ? { atencionMs: tiempos.atencionMs } : {}),
           },
     }
   })
@@ -910,7 +1132,7 @@ export async function finalizarAtencion(
   return actualizado
 }
 
-/** Devuelve el turno al final de la fila (u otra cola). Conserva el mismo código de ticket. */
+/** Devuelve el turno a la fila (u otra cola). Conserva el mismo código de ticket. */
 /** Identidad capturada durante el registro, para que la ventanilla destino la vea. */
 export type IdentidadReencolado = {
   ciudadanoNombre?: string
@@ -920,11 +1142,38 @@ export type IdentidadReencolado = {
   ciudadanoDui?: string
 }
 
+/**
+ * Opciones de reencolado operativo (indicaciones cliente):
+ * - CORRECCION: salta fila (prioridad + al frente) y prefiere el mismo agente.
+ * - OTRO_TRAMITE: fila normal (final).
+ * - GRUPO: reencolado masivo a otra área (prioridad opcional).
+ */
+export type ReencolarOpciones = {
+  motivo?: 'CORRECCION' | 'OTRO_TRAMITE' | 'GRUPO'
+  /** Insertar al frente de espera. Default true si motivo=CORRECCION. */
+  alFrente?: boolean
+  /** Marcar prioritario en fila. Default true si motivo=CORRECCION. */
+  prioridad?: boolean
+  /** Soft sticky; default = agente que atiende / atendidoPor del turno. */
+  preferirAgenteUid?: string
+  preferirAgenteEmail?: string
+}
+
+function encolarEnEspera(
+  espera: ColaStateEnEspera[],
+  entry: ColaStateEnEspera,
+  alFrente: boolean
+): ColaStateEnEspera[] {
+  const sin = espera.filter((e) => e.turnoId !== entry.turnoId)
+  return alFrente ? [entry, ...sin] : [...sin, entry]
+}
+
 export async function reencolarTurno(
   turnoId: string,
   colaDestinoId?: string,
   identidad?: IdentidadReencolado,
-  agente: AgenteAtencion = {}
+  agente: AgenteAtencion = {},
+  opciones: ReencolarOpciones = {}
 ): Promise<Turno> {
   const id = turnoId.trim()
   if (!id) throw new Error('turnoId requerido')
@@ -932,6 +1181,11 @@ export async function reencolarTurno(
   const identidadPatch: Partial<Turno> = identidad
     ? (sinUndefined({ ...identidad }) as Partial<Turno>)
     : {}
+  const motivo = opciones.motivo || 'OTRO_TRAMITE'
+  const esCorreccion = motivo === 'CORRECCION'
+  const esGrupo = motivo === 'GRUPO'
+  const alFrente = opciones.alFrente ?? esCorreccion
+  const forzarPrioridad = opciones.prioridad ?? (esCorreccion || esGrupo)
 
   const actualizado = await runTransaction(db(), async (tx) => {
     const turnoSnap = await tx.get(turnoRef(id))
@@ -942,17 +1196,39 @@ export async function reencolarTurno(
     const mismaCola = !destinoId || destinoId === turno.colaId
     const uid = agente.uid || turno.atendidoPorUid
     const email = agente.email || turno.atendidoPorEmail
+    const prioridadEfectiva = forzarPrioridad || turno.prioridad
+    const prefUid =
+      opciones.preferirAgenteUid?.trim() ||
+      (esCorreccion ? uid || turno.atendidoPorUid : undefined)
+    const prefEmail =
+      opciones.preferirAgenteEmail?.trim() ||
+      (esCorreccion ? email || turno.atendidoPorEmail : undefined)
 
     const prevOrigen = await leerColaState(tx, turno.sedeId, turno.colaId)
     const origen = estadoVigente(prevOrigen, turno.sedeId, turno.colaId, turno.prefijo, turno.fecha)
     const metricsPrev = await leerMetricsDaily(tx, turno.sedeId, turno.fecha)
 
+    const entryEspera = {
+      turnoId: turno.turnoId,
+      codigo: turno.codigo,
+      prioridad: prioridadEfectiva,
+      desdeTs: ahora,
+      ...(turno.grupoId || esGrupo
+        ? { grupoId: turno.grupoId || undefined }
+        : {}),
+      ...(turno.grupoEsRepresentante ? { grupoEsRepresentante: true } : {}),
+    }
+
     if (mismaCola) {
       const patch: Partial<Turno> = {
         estado: 'ESPERA',
+        prioridad: prioridadEfectiva,
         reencolados: turno.reencolados + 1,
         requiereRegistro: false,
         colaEmisionId: turno.colaEmisionId || turno.colaId,
+        motivoReencolado: motivo,
+        agentePreferidoUid: esCorreccion ? prefUid : undefined,
+        agentePreferidoEmail: esCorreccion ? prefEmail : undefined,
         eventos: appendTurnoEvento(turno, 'REENCOLADO', {
           ts: ahora,
           uid,
@@ -966,15 +1242,7 @@ export async function reencolarTurno(
       const nuevoOrigen = sellar({
         ...origen,
         llamando: limpiarLlamando(origen, turno.turnoId),
-        espera: [
-          ...quitarDeEspera(origen, turno.turnoId),
-          {
-            turnoId: turno.turnoId,
-            codigo: turno.codigo,
-            prioridad: turno.prioridad,
-            desdeTs: ahora,
-          },
-        ],
+        espera: encolarEnEspera(quitarDeEspera(origen, turno.turnoId), entryEspera, alFrente),
       })
       const metrics = aplicarMetricsDelta(metricsPrev, {
         colaId: turno.colaId,
@@ -987,9 +1255,11 @@ export async function reencolarTurno(
         turnoRef(id),
         {
           ...sinUndefined({ ...patch }),
-          // Misma limpieza que al cambiar de cola: el destino del trámite ya no aplica.
           colaDestinoId: null,
           servicioDestinoId: null,
+          ...(esCorreccion
+            ? {}
+            : { agentePreferidoUid: null, agentePreferidoEmail: null }),
         },
         { merge: true }
       )
@@ -1021,9 +1291,13 @@ export async function reencolarTurno(
       estado: 'ESPERA',
       colaId: destinoId,
       servicioId,
+      prioridad: prioridadEfectiva,
       reencolados: turno.reencolados + 1,
       requiereRegistro: false,
       colaEmisionId: turno.colaEmisionId || turno.colaId,
+      motivoReencolado: motivo,
+      agentePreferidoUid: esCorreccion ? prefUid : undefined,
+      agentePreferidoEmail: esCorreccion ? prefEmail : undefined,
       ultimoReencoladoA: sinUndefined({
         colaId: destinoId,
         ts: ahora,
@@ -1052,15 +1326,7 @@ export async function reencolarTurno(
     const nuevoDestino = sellar({
       ...destino,
       prefijo: destPrefijo || destino.prefijo,
-      espera: [
-        ...quitarDeEspera(destino, turno.turnoId),
-        {
-          turnoId: turno.turnoId,
-          codigo: turno.codigo,
-          prioridad: turno.prioridad,
-          desdeTs: ahora,
-        },
-      ],
+      espera: encolarEnEspera(quitarDeEspera(destino, turno.turnoId), entryEspera, alFrente),
     })
 
     const metrics = aplicarMetricsDelta(metricsPrev, {
@@ -1077,6 +1343,9 @@ export async function reencolarTurno(
         ...sinUndefined({ ...patch }),
         colaDestinoId: null,
         servicioDestinoId: null,
+        ...(esCorreccion
+          ? {}
+          : { agentePreferidoUid: null, agentePreferidoEmail: null }),
       },
       { merge: true }
     )
@@ -1094,6 +1363,31 @@ export async function reencolarTurno(
   return actualizado
 }
 
+/** Reencola varios turnos (grupo → otra área). Secuencial; mismo destino/opciones. */
+export async function reencolarTurnosLote(
+  turnoIds: string[],
+  colaDestinoId: string,
+  agente: AgenteAtencion = {},
+  opciones: ReencolarOpciones = { motivo: 'GRUPO', prioridad: true }
+): Promise<{ ok: Turno[]; errores: { turnoId: string; message: string }[] }> {
+  const dest = colaDestinoId.trim()
+  if (!dest) throw new Error('colaDestinoId requerido para reencolado de grupo')
+  const ids = [...new Set(turnoIds.map((t) => t.trim()).filter(Boolean))]
+  const ok: Turno[] = []
+  const errores: { turnoId: string; message: string }[] = []
+  for (const tid of ids) {
+    try {
+      ok.push(await reencolarTurno(tid, dest, undefined, agente, opciones))
+    } catch (e) {
+      errores.push({
+        turnoId: tid,
+        message: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
+  return { ok, errores }
+}
+
 /** Se llamó y nadie se presentó. */
 export async function marcarNoPresentado(
   turnoId: string,
@@ -1104,10 +1398,16 @@ export async function marcarNoPresentado(
     const ahora = new Date().toISOString()
     const uid = agente.uid || turno.atendidoPorUid
     const email = agente.email || turno.atendidoPorEmail
+    const tiempos = tiemposAlCerrar(
+      { llamadoAt: turno.llamadoAt, finAtencionAt: ahora },
+      ahora
+    )
     return {
       turnoPatch: {
         estado: 'NO_PRESENTADO',
         finAtencionAt: ahora,
+        esperaTrasLlamadoMs:
+          typeof tiempos.esperaTrasLlamadoMs === 'number' ? tiempos.esperaTrasLlamadoMs : undefined,
         atendidoPorUid: uid,
         atendidoPorEmail: email,
         puestoId: agente.puestoId || turno.puestoId,
@@ -1130,6 +1430,9 @@ export async function marcarNoPresentado(
         agenteUid: uid,
         agenteEmail: email,
         noPresentados: 1,
+        ...(typeof tiempos.esperaTrasLlamadoMs === 'number'
+          ? { esperaMs: tiempos.esperaTrasLlamadoMs }
+          : {}),
       },
     }
   })

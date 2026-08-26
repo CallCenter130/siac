@@ -30,9 +30,11 @@ import {
   llamarSiguienteEnColas,
   marcarNoPresentado,
   reencolarTurno,
+  reencolarTurnosLote,
   rellamarTurno,
   fetchTurnosDelDia,
   fechaOperativa,
+  type ReencolarOpciones,
 } from '../api/turnos'
 import { useColaState, useColasState, useFechaOperativa } from '../hooks/useColaState'
 import { esColaRegistro } from '../lib/colaRegistro'
@@ -82,10 +84,16 @@ export function VentanillaPage() {
     auth.user?.uid ? `ventanilla.puesto.${auth.user.uid}` : 'ventanilla.puesto'
   )
   const [editandoPuesto, setEditandoPuesto] = useState(false)
-  const { assignment: asignacionRemota } = useAgentAssignment(auth.user?.uid)
+  const { assignment: asignacionRemota, remota: tieneAsignacionRemota, pausado: pausadoPorSupervisor } =
+    useAgentAssignment(auth.user?.uid)
   const [reencolarAbierto, setReencolarAbierto] = useState(false)
   const [dirDestino, setDirDestino] = useState('')
   const [colaDestino, setColaDestino] = useState('')
+  const [motivoReencolado, setMotivoReencolado] =
+    useState<NonNullable<ReencolarOpciones['motivo']>>('OTRO_TRAMITE')
+  const [grupoIds, setGrupoIds] = useState<string[]>([])
+  const [grupoAbierto, setGrupoAbierto] = useState(false)
+  const [grupoColaDestino, setGrupoColaDestino] = useState('')
 
   const { sedes } = useSedesActivas()
   const geo = useVerificacionGeoSede(sedeId, sedes, {
@@ -203,6 +211,31 @@ export function VentanillaPage() {
         ? [colaSel]
         : []
 
+  /** RU/ATUS: ve la espera de toda la sede para reencolar individual o en grupo. */
+  const colaRuMeta = useMemo(() => {
+    if (mixto || !colaSel) return undefined
+    return colasSede.find((c) => c.colaId === colaSel)
+  }, [mixto, colaSel, colasSede])
+  const esRuOperando = Boolean(colaRuMeta && esColaRegistro(colaRuMeta))
+  const colaIdsSedeTodas = useMemo(
+    () =>
+      colasSede
+        .filter((c) => c.activo !== false)
+        .map((c) => c.colaId)
+        .filter(Boolean),
+    [colasSede]
+  )
+  /** Suscripción de filas para el panel «En espera» (RU = todas las colas de la sede). */
+  const colaIdsVistaEspera = esRuOperando
+    ? colaIdsSedeTodas
+    : mixto
+      ? colaIdsOperacion
+      : []
+  const nombreColaEspera = useMemo(() => {
+    const m = new Map(colasSede.map((c) => [c.colaId, c.nombre || c.colaId]))
+    return (colaId: string) => m.get(colaId) || colaId
+  }, [colasSede])
+
   /** Indica si alguna TV recibirá el llamado de la(s) cola(s) operativa(s). */
   const avisoTvAnuncio = useMemo(() => {
     if (!sedeId || !colaIdsOperacion.length) return null
@@ -240,7 +273,7 @@ export function VentanillaPage() {
   // ROOT/ADMIN operan a nivel nacional: Supervisión no les fija sede ni puesto.
   // La asignación remota solo aplica a agentes / supervisores de sede.
   const respetaAsignacionRemota =
-    Boolean(asignacionRemota) && !auth.hasRole('ROOT', 'ADMIN')
+    tieneAsignacionRemota && !auth.hasRole('ROOT', 'ADMIN')
 
   // Se aplica solo cuando Supervisión la crea/cambia (por revisión), no en cada
   // cambio local de sede — si no, el selector “rebota” a la sede asignada.
@@ -284,13 +317,13 @@ export function VentanillaPage() {
   )
 
   const una = useColaState(sedeId, colaIdUnica)
-  const varias = useColasState(sedeId, mixto ? colaIdsOperacion : [])
-  const estados = useMemo(
-    () => (mixto ? varias.estados : una.estado ? [una.estado] : []),
-    [mixto, varias.estados, una.estado]
-  )
-  const loading = mixto ? varias.loading : una.loading
-  const error = mixto ? varias.error : una.error
+  const varias = useColasState(sedeId, colaIdsVistaEspera)
+  const estados = useMemo(() => {
+    if (esRuOperando || mixto) return varias.estados
+    return una.estado ? [una.estado] : []
+  }, [esRuOperando, mixto, varias.estados, una.estado])
+  const loading = esRuOperando || mixto ? varias.loading : una.loading
+  const error = esRuOperando || mixto ? varias.error : una.error
 
   const enEspera = useMemo(() => {
     return estados
@@ -300,6 +333,8 @@ export function VentanillaPage() {
         return (a.desdeTs || '').localeCompare(b.desdeTs || '')
       })
   }, [estados])
+
+  const maxFilaVisible = esRuOperando ? 40 : MAX_FILA_VISIBLE
 
   const [turno, setTurno] = useState<Turno | null>(null)
   const [busy, setBusy] = useState(false)
@@ -500,6 +535,12 @@ export function VentanillaPage() {
   return (
     <MaintenanceGate bypassRoot>
       <div className="space-y-2">
+        {pausadoPorSupervisor ? (
+          <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Supervisión pausó su atención. No puede llamar siguientes hasta que lo reactiven
+            (Iniciar atención).
+          </p>
+        ) : null}
         <header className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="shrink-0 pb-0.5">
             <h1 className="font-display text-lg font-bold uppercase leading-tight tracking-wide text-mtps-navy">
@@ -769,11 +810,13 @@ export function VentanillaPage() {
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
-                  disabled={busy || turnoEnMano}
+                  disabled={busy || turnoEnMano || pausadoPorSupervisor}
                   title={
-                    turnoEnMano
-                      ? 'Finaliza, reencola o marca no presentado antes de llamar al siguiente'
-                      : undefined
+                    pausadoPorSupervisor
+                      ? 'Supervisión pausó su atención. Espere a que lo reactiven.'
+                      : turnoEnMano
+                        ? 'Finaliza, reencola o marca no presentado antes de llamar al siguiente'
+                        : undefined
                   }
                   onClick={() =>
                     void ejecutar(
@@ -952,6 +995,30 @@ export function VentanillaPage() {
                         ))}
                     </select>
                   </label>
+                  <label className="block text-xs">
+                    <span className="mb-0.5 block font-medium text-amber-900">Motivo</span>
+                    <select
+                      className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
+                      value={motivoReencolado}
+                      onChange={(e) =>
+                        setMotivoReencolado(
+                          e.target.value as NonNullable<ReencolarOpciones['motivo']>
+                        )
+                      }
+                    >
+                      <option value="OTRO_TRAMITE">Otro trámite (fila normal)</option>
+                      <option value="CORRECCION">
+                        Corrección / error (prioridad + mismo agente)
+                      </option>
+                      <option value="GRUPO">Grupo / fase en otra área (prioridad)</option>
+                    </select>
+                  </label>
+                  {motivoReencolado === 'CORRECCION' ? (
+                    <p className="text-[11px] text-amber-800">
+                      El turno vuelve al frente con prioridad y se preferirá a este agente al
+                      llamar. Si es otro trámite distinto, use «Otro trámite».
+                    </p>
+                  ) : null}
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -985,16 +1052,22 @@ export function VentanillaPage() {
                               turno.turnoId,
                               destinoEfectivo || undefined,
                               undefined,
-                              agente
+                              agente,
+                              { motivo: motivoReencolado }
                             )
                             return null
                           },
                           'Turno reencolado',
-                          destinoEfectivo && destinoEfectivo !== turno.colaId
-                            ? 'Turno enviado a la cola destino — puedes llamar al siguiente'
-                            : 'Turno devuelto a la fila — puedes llamar al siguiente'
+                          motivoReencolado === 'CORRECCION'
+                            ? 'Corrección: prioridad al frente — puedes llamar al siguiente'
+                            : destinoEfectivo && destinoEfectivo !== turno.colaId
+                              ? 'Turno enviado a la cola destino — puedes llamar al siguiente'
+                              : 'Turno devuelto a la fila — puedes llamar al siguiente'
                         ).then((ok) => {
-                          if (ok) setReencolarAbierto(false)
+                          if (ok) {
+                            setReencolarAbierto(false)
+                            setMotivoReencolado('OTRO_TRAMITE')
+                          }
                         })
                       }}
                     >
@@ -1064,7 +1137,7 @@ export function VentanillaPage() {
             <aside className="siac-form-panel space-y-2 p-3 lg:col-span-3">
               <p className="siac-field-label">
                 En espera {enEspera.length ? `(${enEspera.length})` : ''}
-                {mixto ? ' · mixto' : ''}
+                {esRuOperando ? ' · sede completa (RU)' : mixto ? ' · mixto' : ''}
               </p>
               {loading ? (
                 <p className="text-sm text-slate-500">Conectando…</p>
@@ -1073,21 +1146,198 @@ export function VentanillaPage() {
                   {t('ventanilla.filaVacia', 'No hay turnos en espera')}
                 </p>
               ) : (
-                <ul className="space-y-1">
-                  {enEspera.slice(0, MAX_FILA_VISIBLE).map((e) => (
-                    <li
-                      key={e.turnoId}
-                      className={`rounded px-2 py-1 font-display text-lg font-bold ${
-                        e.prioridad ? 'bg-mtps-priority/10 text-mtps-priority' : 'text-mtps-navy'
-                      }`}
-                    >
-                      {e.codigo}
-                      {e.prioridad ? (
-                        <span className="ml-2 text-xs font-medium">preferencial</span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <ul className="max-h-[28rem] space-y-1 overflow-y-auto">
+                    {enEspera.slice(0, maxFilaVisible).map((e) => {
+                      const marcado = grupoIds.includes(e.turnoId)
+                      return (
+                        <li
+                          key={e.turnoId}
+                          className={`flex items-start gap-2 rounded px-2 py-1 ${
+                            e.prioridad
+                              ? 'bg-mtps-priority/10 text-mtps-priority'
+                              : 'text-mtps-navy'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-1 accent-mtps-navy"
+                            checked={marcado}
+                            onChange={() => {
+                              setGrupoIds((prev) =>
+                                marcado
+                                  ? prev.filter((id) => id !== e.turnoId)
+                                  : [...prev, e.turnoId]
+                              )
+                            }}
+                            aria-label={`Seleccionar ${e.codigo} para reencolar`}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="font-display text-lg font-bold leading-tight">
+                              {e.codigo}
+                              {e.prioridad ? (
+                                <span className="ml-2 text-xs font-medium">preferencial</span>
+                              ) : null}
+                            </span>
+                            {esRuOperando || mixto ? (
+                              <span className="block text-[10px] font-normal text-slate-500">
+                                <span className="truncate">{nombreColaEspera(e.colaId)}</span>
+                                {e.grupoId ? (
+                                  <span className="mt-0.5 block font-mono text-sky-700">
+                                    grupo {e.grupoId}
+                                    {e.grupoEsRepresentante ? ' · REP' : ''}
+                                  </span>
+                                ) : null}
+                              </span>
+                            ) : e.grupoId ? (
+                              <span className="block font-mono text-[10px] font-normal text-sky-700">
+                                {e.grupoId}
+                                {e.grupoEsRepresentante ? ' · REP' : ''}
+                              </span>
+                            ) : null}
+                          </span>
+                          {e.grupoId ? (
+                            <button
+                              type="button"
+                              className="shrink-0 rounded border border-sky-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-sky-800"
+                              title="Seleccionar todo el grupo empresa"
+                              onClick={() => {
+                                const gid = e.grupoId
+                                const ids = enEspera
+                                  .filter((x) => x.grupoId && x.grupoId === gid)
+                                  .map((x) => x.turnoId)
+                                setGrupoIds(ids)
+                                setGrupoAbierto(true)
+                              }}
+                            >
+                              Grupo
+                            </button>
+                          ) : null}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {enEspera.length > maxFilaVisible ? (
+                    <p className="text-[10px] text-slate-500">
+                      Mostrando {maxFilaVisible} de {enEspera.length}
+                    </p>
+                  ) : null}
+                  {grupoIds.length > 0 ? (
+                    <div className="space-y-2 rounded border border-sky-200 bg-sky-50 p-2">
+                      <p className="text-[11px] font-medium text-sky-950">
+                        {grupoIds.length === 1
+                          ? '1 turno seleccionado — reencolar individual'
+                          : `Grupo: ${grupoIds.length} turnos — enviar a otra área`}
+                      </p>
+                      {!grupoAbierto ? (
+                        <button
+                          type="button"
+                          className="w-full rounded bg-sky-700 px-2 py-1 text-xs font-semibold text-white"
+                          onClick={() => setGrupoAbierto(true)}
+                        >
+                          {grupoIds.length === 1 ? 'Reencolar turno…' : 'Reencolar grupo…'}
+                        </button>
+                      ) : (
+                        <>
+                          <select
+                            className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                            value={grupoColaDestino}
+                            onChange={(e) => setGrupoColaDestino(e.target.value)}
+                          >
+                            <option value="">Cola destino…</option>
+                            {colasSede
+                              .filter((c) => c.activo !== false)
+                              .map((c) => (
+                                <option key={c.colaId} value={c.colaId}>
+                                  {c.nombre} ({c.prefijoTicket})
+                                </option>
+                              ))}
+                          </select>
+                          {grupoIds.length === 1 ? (
+                            <select
+                              className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                              value={motivoReencolado}
+                              onChange={(e) =>
+                                setMotivoReencolado(
+                                  e.target.value as NonNullable<ReencolarOpciones['motivo']>
+                                )
+                              }
+                            >
+                              <option value="OTRO_TRAMITE">Otro trámite (fila normal)</option>
+                              <option value="CORRECCION">
+                                Corrección / error (prioridad + mismo agente)
+                              </option>
+                              <option value="GRUPO">Grupo / fase (prioridad)</option>
+                            </select>
+                          ) : null}
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              className="flex-1 rounded bg-sky-700 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                              disabled={busy || !grupoColaDestino}
+                              onClick={() => {
+                                const ids = [...grupoIds]
+                                const dest = grupoColaDestino
+                                const motivo =
+                                  ids.length === 1 ? motivoReencolado : ('GRUPO' as const)
+                                void ejecutar(
+                                  async () => {
+                                    if (ids.length === 1) {
+                                      await reencolarTurno(
+                                        ids[0],
+                                        dest,
+                                        undefined,
+                                        agente,
+                                        { motivo }
+                                      )
+                                      return null
+                                    }
+                                    const r = await reencolarTurnosLote(
+                                      ids,
+                                      dest,
+                                      agente,
+                                      { motivo: 'GRUPO', prioridad: true }
+                                    )
+                                    if (r.errores.length) {
+                                      throw new Error(
+                                        `${r.ok.length} ok, ${r.errores.length} error(es): ${r.errores[0]?.message}`
+                                      )
+                                    }
+                                    return null
+                                  },
+                                  ids.length === 1 ? 'Turno reencolado' : 'Grupo reencolado',
+                                  ids.length === 1
+                                    ? 'Turno enviado a la cola destino'
+                                    : `${ids.length} turnos enviados con prioridad`
+                                ).then((ok) => {
+                                  if (ok) {
+                                    setGrupoIds([])
+                                    setGrupoAbierto(false)
+                                    setGrupoColaDestino('')
+                                    setMotivoReencolado('OTRO_TRAMITE')
+                                  }
+                                })
+                              }}
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded border border-slate-300 px-2 py-1 text-xs"
+                              onClick={() => {
+                                setGrupoAbierto(false)
+                                setGrupoIds([])
+                                setGrupoColaDestino('')
+                              }}
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ) : null}
+                </>
               )}
 
               <div className="border-t border-mtps-line pt-2 text-xs text-slate-500">
@@ -1096,10 +1346,17 @@ export function VentanillaPage() {
                   <strong className="text-mtps-navy">
                     {estados.reduce((n, e) => n + (e.totalEmitidos || 0), 0)}
                   </strong>
-                </p>
+                  {esRuOperando ? (
+                    <span className="text-slate-400"> (suma sede)</span>
+                  ) : null}                </p>
                 <p>
                   Atendidos por mí hoy:{' '}
                   <strong className="text-mtps-navy">{atendidosPorMi}</strong>
+                </p>
+                <p className="mt-1 text-[10px] leading-snug text-slate-400">
+                  {esRuOperando
+                    ? 'RU ve todas las colas de la sede. Marque turnos en espera para reencolar individual o en grupo (sin llamar).'
+                    : 'DUI incompleto: use cola Registro (ATUS). Corrección/error: Reencolar → Corrección. Grupo: marque turnos en espera.'}
                 </p>
               </div>
             </aside>

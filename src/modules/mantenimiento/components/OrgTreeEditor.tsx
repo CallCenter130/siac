@@ -149,6 +149,12 @@ export function OrgTreeEditor({
   const [vincularUnidadId, setVincularUnidadId] = useState('')
   const [srvNombre, setSrvNombre] = useState('')
   const [srvTramiteCod, setSrvTramiteCod] = useState('')
+  const [srvCampos, setSrvCampos] = useState<Array<'documento' | 'nombres' | 'apellidos' | 'sexo'>>([
+    'documento',
+    'nombres',
+    'apellidos',
+    'sexo',
+  ])
   const [srvSedeIds, setSrvSedeIds] = useState<string[]>([KB_SEDE_CASA_DEFAULT])
   const [ofertas, setOfertas] = useState<KbOfertaSede[]>([])
   const [editSedesServicioId, setEditSedesServicioId] = useState<string | null>(null)
@@ -508,6 +514,7 @@ export function OrgTreeEditor({
     setContact(emptyContact())
     setSrvNombre('')
     setSrvTramiteCod('')
+    setSrvCampos(['documento', 'nombres', 'apellidos', 'sexo'])
     setSrvSedeIds([KB_SEDE_CASA_DEFAULT])
     setShowUnidadForm(false)
     setShowContactos(false)
@@ -528,6 +535,11 @@ export function OrgTreeEditor({
     setContact(emptyContact())
     setSrvNombre(s.nombre)
     setSrvTramiteCod(s.tramiteCod || '')
+    setSrvCampos(
+      s.camposRequeridos?.length
+        ? [...s.camposRequeridos]
+        : ['documento', 'nombres', 'apellidos', 'sexo']
+    )
     setSrvSedeIds(sedeIdsActivosDeServicio(s.servicioId, ofertas))
     setLastCreatedId(null)
     setLastVinculo(null)
@@ -655,6 +667,7 @@ export function OrgTreeEditor({
             nombre: srvNombre.trim(),
             descripcion: existing?.descripcion,
             tramiteCod: srvTramiteCod.trim().toUpperCase() || undefined,
+            camposRequeridos: srvCampos.length ? srvCampos : undefined,
             activo: existing ? existing.activo !== false : true,
           },
           currentEmail
@@ -1083,6 +1096,47 @@ export function OrgTreeEditor({
                 </datalist>
               </label>
             </div>
+            <fieldset className="rounded border border-slate-200 bg-slate-50/80 p-2">
+              <legend className="px-1 text-xs font-semibold text-slate-600">
+                Campos visitante requeridos (antes de emitir a este servicio)
+              </legend>
+              <p className="mb-1.5 text-[11px] text-slate-500">
+                Vacío no permitido: al menos documento. Por defecto: ficha completa.
+              </p>
+              <div className="flex flex-wrap gap-3 text-sm">
+                {(
+                  [
+                    ['documento', 'Documento'],
+                    ['nombres', 'Nombres'],
+                    ['apellidos', 'Apellidos'],
+                    ['sexo', 'Sexo'],
+                  ] as const
+                ).map(([id, label]) => {
+                  const checked = srvCampos.includes(id)
+                  return (
+                    <label key={id} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        className="accent-mtps-navy"
+                        checked={checked}
+                        disabled={busy || (id === 'documento' && checked && srvCampos.length === 1)}
+                        onChange={() => {
+                          setSrvCampos((prev) => {
+                            if (prev.includes(id)) {
+                              if (id === 'documento') return prev
+                              const next = prev.filter((x) => x !== id)
+                              return next.length ? next : prev
+                            }
+                            return [...prev, id]
+                          })
+                        }}
+                      />
+                      {label}
+                    </label>
+                  )
+                })}
+              </div>
+            </fieldset>
             <SedeOfertaChecks
               sedes={sedes}
               value={srvSedeIds}

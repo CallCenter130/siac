@@ -4,6 +4,7 @@ import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { CopyPanel } from '../components/CopyPanel'
 import { DispositivosPanel } from '../components/DispositivosPanel'
+import { DocumentosPanel } from '../components/DocumentosPanel'
 import { IdentidadPanel } from '../components/IdentidadPanel'
 import { ListasPanel } from '../components/ListasPanel'
 import { OrgColasPanel } from '../components/OrgColasPanel'
@@ -14,7 +15,13 @@ import { TicketPanel } from '../components/TicketPanel'
 import { UsuariosPanel } from '../components/UsuariosPanel'
 import { AlertasPanel } from '../components/AlertasPanel'
 import { useListasMaestras, useListasMeta, useSedes } from '../hooks/useCatalog'
-import { useIdentityAdmin, useIdentityVersions, useTicketTemplateAdmin, useUiCopyAdmin } from '../hooks/useCms'
+import {
+  useDocumentoCmsAdmin,
+  useIdentityAdmin,
+  useIdentityVersions,
+  useTicketTemplateAdmin,
+  useUiCopyAdmin,
+} from '../hooks/useCms'
 import { useAuditLog } from '../hooks/useOps'
 import { useDevices, useUsers } from '../hooks/useUsersDevices'
 
@@ -31,7 +38,7 @@ type TabId =
   | 'alertas'
   | 'roadmap'
   | 'manuales'
-type IdentidadSubTabId = 'marca' | 'textos' | 'medios'
+type IdentidadSubTabId = 'marca' | 'textos' | 'medios' | 'documento'
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'sedes', label: 'Sedes' },
@@ -52,6 +59,7 @@ const IDENTIDAD_SUBTABS: { id: IdentidadSubTabId; label: string }[] = [
   { id: 'marca', label: 'Marca' },
   { id: 'textos', label: 'Textos' },
   { id: 'medios', label: 'Medios' },
+  { id: 'documento', label: 'Documento' },
 ]
 
 export function MantenimientoPage() {
@@ -67,9 +75,11 @@ export function MantenimientoPage() {
   const identity = useIdentityAdmin(tab === 'identidad')
   const identityVersions = useIdentityVersions(tab === 'identidad' && identidadSubTab === 'marca')
   const uiCopy = useUiCopyAdmin(tab === 'identidad' && identidadSubTab === 'textos')
+  const documento = useDocumentoCmsAdmin(tab === 'identidad' && identidadSubTab === 'documento')
   const ticket = useTicketTemplateAdmin(tab === 'ticket')
   const auditLog = useAuditLog(tab === 'auditoria')
   const currentEmail = auth.user?.email || undefined
+  const canEditDocumento = auth.hasRole('ROOT') || auth.hasRole('ADMIN_COMUNICACION')
 
   const showNoProfile = auth.ready && auth.profileReady && auth.user && !auth.profile
   const showNoWrite =
@@ -228,6 +238,15 @@ npm run seed:root`}
                 canWrite={auth.canWrite}
                 currentEmail={currentEmail}
                 onReload={uiCopy.reload}
+              />
+            ) : identidadSubTab === 'documento' ? (
+              <DocumentosPanel
+                documento={documento.data}
+                loading={documento.loading}
+                error={documento.error}
+                canWrite={canEditDocumento}
+                currentEmail={currentEmail}
+                onReload={documento.reload}
               />
             ) : (
               <IdentidadPanel

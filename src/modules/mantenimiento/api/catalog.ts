@@ -557,6 +557,13 @@ export async function fetchServicios(opts?: CatalogReadOpts): Promise<Servicio[]
       return snap.docs.map((d) => {
         const data = d.data()
         const tramiteCod = data.tramiteCod ? String(data.tramiteCod).trim().toUpperCase() : ''
+        const camposRaw = Array.isArray(data.camposRequeridos)
+          ? (data.camposRequeridos as unknown[])
+              .map((x) => String(x || '').trim())
+              .filter((x): x is 'documento' | 'nombres' | 'apellidos' | 'sexo' =>
+                x === 'documento' || x === 'nombres' || x === 'apellidos' || x === 'sexo'
+              )
+          : []
         return {
           servicioId: String(data.servicioId || d.id),
           unidadId: String(data.unidadId || ''),
@@ -564,6 +571,7 @@ export async function fetchServicios(opts?: CatalogReadOpts): Promise<Servicio[]
           descripcion: data.descripcion ? String(data.descripcion) : undefined,
           activo: Boolean(data.activo),
           tramiteCod: tramiteCod || undefined,
+          camposRequeridos: camposRaw.length ? camposRaw : undefined,
         } satisfies Servicio
       })
     },
@@ -572,6 +580,12 @@ export async function fetchServicios(opts?: CatalogReadOpts): Promise<Servicio[]
 }
 
 export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<void> {
+  const campos = Array.isArray(s.camposRequeridos)
+    ? s.camposRequeridos.filter(
+        (x) =>
+          x === 'documento' || x === 'nombres' || x === 'apellidos' || x === 'sexo'
+      )
+    : []
   await setDoc(
     doc(db(), 'servicios', s.servicioId),
     {
@@ -580,6 +594,7 @@ export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<
       nombre: s.nombre,
       descripcion: (s.descripcion || '').trim(),
       tramiteCod: (s.tramiteCod || '').trim().toUpperCase(),
+      camposRequeridos: campos,
       activo: s.activo !== false,
       updatedAt: new Date().toISOString(),
     },

@@ -381,6 +381,8 @@ export interface ServicioDisponible {
   descripcion?: string
   /** Puente F1.2 → LIST_TRAM.codLista */
   tramiteCod?: string
+  /** Campos visitante exigidos para emitir a este servicio. */
+  camposRequeridos?: Array<'documento' | 'nombres' | 'apellidos' | 'sexo'>
   cola: Cola
 }
 
@@ -423,6 +425,7 @@ export function useOfertaSede(sedeId: string): Estado & { oferta: ServicioDispon
             nombre: servicio.nombre,
             descripcion: servicio.descripcion,
             tramiteCod: servicio.tramiteCod,
+            camposRequeridos: servicio.camposRequeridos,
             cola,
           })
         }

@@ -48,6 +48,7 @@ export function mapPresence(data: Record<string, unknown>): AgentPresence {
 }
 
 export function mapAssignment(data: Record<string, unknown>): AgentAssignment {
+  const disp = String(data.disponibilidad || '')
   return {
     uid: String(data.uid || ''),
     sedeId: String(data.sedeId || ''),
@@ -59,6 +60,14 @@ export function mapAssignment(data: Record<string, unknown>): AgentAssignment {
     assignedByEmail: data.assignedByEmail ? String(data.assignedByEmail) : undefined,
     assignedAt: String(data.assignedAt || ''),
     revision: Number(data.revision || 0),
+    disponibilidad: disp === 'PAUSADO' || disp === 'ACTIVO' ? disp : undefined,
+    disponibilidadAt: data.disponibilidadAt ? String(data.disponibilidadAt) : undefined,
+    disponibilidadPorUid: data.disponibilidadPorUid
+      ? String(data.disponibilidadPorUid)
+      : undefined,
+    disponibilidadPorEmail: data.disponibilidadPorEmail
+      ? String(data.disponibilidadPorEmail)
+      : undefined,
   }
 }
 
@@ -121,6 +130,26 @@ export function subscribePresenceSede(
   )
 }
 
+/** Asignaciones de la sede (incluye disponibilidad PAUSADO/ACTIVO). */
+export function subscribeAssignmentsSede(
+  sedeId: string,
+  onChange: (rows: AgentAssignment[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  if (!sedeId) {
+    onChange([])
+    return () => undefined
+  }
+  const q = query(collection(getSiacFirestore(), 'agentAssignments'), where('sedeId', '==', sedeId))
+  return onSnapshot(
+    q,
+    (snap) => {
+      onChange(snap.docs.map((d) => mapAssignment(d.data() as Record<string, unknown>)))
+    },
+    (err) => onError?.(err)
+  )
+}
+
 export function subscribeAssignment(
   uid: string,
   onChange: (asig: AgentAssignment | null) => void,
@@ -174,6 +203,48 @@ export async function liberarPuestoAgente(uid: string): Promise<void> {
   await deleteDoc(assignmentRef(uid))
 }
 
+/**
+ * Pausa o reactiva al agente (Supervisión).
+ * Si no hay asignación, crea una mínima con el puesto/cola reportados en presencia.
+ */
+export async function setDisponibilidadAgente(input: {
+  uid: string
+  sedeId: string
+  disponibilidad: 'ACTIVO' | 'PAUSADO'
+  assignedByUid: string
+  assignedByEmail?: string
+  colaId?: string
+  puestoEtiqueta?: string
+  direccionId?: string
+  revisionPrev?: number
+}): Promise<void> {
+  const ahora = new Date().toISOString()
+  const puesto = (input.puestoEtiqueta || '').trim() || 'Sin puesto'
+  await setDoc(
+    assignmentRef(input.uid),
+    sinUndefined({
+      uid: input.uid,
+      sedeId: input.sedeId,
+      direccionId: input.direccionId || '',
+      colaId: input.colaId || '',
+      puestoEtiqueta: puesto,
+      assignedByUid: input.assignedByUid,
+      assignedByEmail: input.assignedByEmail,
+      assignedAt: ahora,
+      revision: (input.revisionPrev || 0) + 1,
+      disponibilidad: input.disponibilidad,
+      disponibilidadAt: ahora,
+      disponibilidadPorUid: input.assignedByUid,
+      disponibilidadPorEmail: input.assignedByEmail,
+    }),
+    { merge: true }
+  )
+}
+
 export function assignmentActiva(asig: AgentAssignment | null | undefined): boolean {
   return Boolean(asig && asig.sedeId && asig.puestoEtiqueta?.trim())
+}
+
+export function agentePausado(asig: AgentAssignment | null | undefined): boolean {
+  return asig?.disponibilidad === 'PAUSADO'
 }

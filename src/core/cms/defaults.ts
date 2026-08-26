@@ -6,6 +6,7 @@
  */
 import type { IdentityDoc, UiCopyDoc } from '@/types/cms'
 import type { TicketTemplateDoc } from '@/types/ticket'
+import type { DocumentoCmsDoc, DocumentoPlantilla } from '@/types/documento'
 
 /** Espejo de infra/firestore-seed/meta.json → identity.current (manual de marca GOES, 2026-07-27). */
 export const DEFAULT_IDENTITY: IdentityDoc = {
@@ -311,6 +312,80 @@ export const DEFAULT_TICKET_TEMPLATE: TicketTemplateDoc = {
     layout: 'columnas',
     logoInvertido: false,
   },
+  version: 1,
+}
+
+/** Especificaciones base para diseñadores (editables en CMS Documento). */
+export const DEFAULT_DOCUMENTO_ESPECIFICACIONES = `ESPECIFICACIONES PARA DISEÑADORES — Plantillas PDF SIAC / MTPS
+
+FORMATO
+- Tamaño: A4 (210 × 297 mm). Opcional landscape solo si el informe lo exige (productividad).
+- Resolución de exportación: 300 dpi → 2480 × 3508 px (portrait) o 3508 × 2480 (landscape).
+- Color: CMYK para impresión; RGB (#0B1F3A navy, #C4A35A acento) para pantalla.
+- Entrega: WebP o PNG con transparencia donde aplique. Sin texto rasterizado en zonas dinámicas.
+
+CAPAS / ZONAS (de arriba hacia abajo)
+1) ENCABEZADO (alto útil ≈ 28–32 mm)
+   - Izquierda: escudo GOES + “GOBIERNO DE EL SALVADOR” + “MINISTERIO DE TRABAJO Y PREVISIÓN SOCIAL”.
+   - Derecha: bloque geométrico navy con 3 renglones (dirección, teléfono, correo) + acento dorado.
+2) FRANJA DE METADATOS (≈ 14 mm) — 4 celdas con iconos:
+   Código | Versión | Unidad responsable | Fecha
+   Dejar área limpia: el sistema imprime texto dinámico encima.
+3) CUERPO (área segura)
+   - Márgenes laterales ≥ 16 mm; superior bajo metadatos ≥ 8 mm; inferior antes del pie ≥ 18 mm.
+   - Marca de agua: escudo centrado, opacidad 5–8 %, no interferir con tablas.
+4) PIE (barra navy ≈ 12–14 mm)
+   - Izquierda: mtps.gob.sv
+   - Derecha: eslogan institucional
+   - Acento geométrico dorado en esquina.
+
+CONTENIDO DINÁMICO (NO dibujar en el fondo)
+- Título / subtítulo del informe
+- Tabla de datos (agentes, AWT, AST, etc.)
+- Fecha de generación y usuario emisor
+Estas capas las pinta SIAC en runtime.
+
+ASIGNACIÓN
+- Cada plantilla tiene plantillaId único.
+- En Identidad → Documento se asigna qué informe usa qué plantilla.
+- Si el fondoUrl falla al cargar, SIAC dibuja la estructura geométrica equivalente.
+
+ENTREGABLES
+- fondoUrl (plantilla completa A4)
+- escudoUrl / marcaAguaUrl (opcionales si no van en el fondo)
+- Vista previa ejemplo con datos ficticios (JPG/PDF) para QA de Comunicación.
+`
+
+export const DEFAULT_DOCUMENTO_PLANTILLA_MTPS: DocumentoPlantilla = {
+  plantillaId: 'mtps-oficial-a4',
+  nombre: 'MTPS Oficial A4',
+  codigo: 'MTPS-SIAC-PDF',
+  versionLabel: '01',
+  unidadResponsable: 'Dirección de Tecnología de la Información y Comunicaciones',
+  orientacionDefault: 'portrait',
+  direccion: 'Alameda Juan Pablo II y 17 Av. Nte., San Salvador',
+  telefono: 'Tel. (503) 2529-3700',
+  correo: 'info@mtps.gob.sv',
+  sitioWeb: 'www.mtps.gob.sv',
+  eslogan: 'TRABAJAMOS POR EL DESARROLLO Y BIENESTAR DE LA POBLACIÓN',
+  redesHandle: '@mtpselsalvador',
+  fondoUrl: '/brand/plantilla-pdf-mtps.webp',
+  escudoUrl: '/brand/logo-mtps-completo.webp',
+  marcaAguaUrl: '/brand/logo-mtps-completo.webp',
+  colorPrimario: '#0B1F3A',
+  colorAcento: '#C4A35A',
+  notasInternas: 'Plantilla base oficial SIAC. Reemplazar fondoUrl cuando Comunicación entregue arte final.',
+  activo: true,
+}
+
+export const DEFAULT_DOCUMENTO_CMS: DocumentoCmsDoc = {
+  plantillas: [DEFAULT_DOCUMENTO_PLANTILLA_MTPS],
+  usos: {
+    productividad: 'mtps-oficial-a4',
+    cierreDiario: 'mtps-oficial-a4',
+    ticketPdf: 'mtps-oficial-a4',
+  },
+  especificacionesDisenador: DEFAULT_DOCUMENTO_ESPECIFICACIONES,
   version: 1,
 }
 

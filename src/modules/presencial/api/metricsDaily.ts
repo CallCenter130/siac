@@ -24,7 +24,17 @@ export function metricsDailyRef(sedeId: string, fecha: string) {
 }
 
 function colaVacia(): MetricasColaDia {
-  return { emitidos: 0, iniciados: 0, finalizados: 0, reencolados: 0, noPresentados: 0 }
+  return {
+    emitidos: 0,
+    iniciados: 0,
+    finalizados: 0,
+    reencolados: 0,
+    noPresentados: 0,
+    esperaMsSuma: 0,
+    esperaMsN: 0,
+    atencionMsSuma: 0,
+    atencionMsN: 0,
+  }
 }
 
 function agenteVacio(email?: string): MetricasAgenteDia {
@@ -34,6 +44,10 @@ function agenteVacio(email?: string): MetricasAgenteDia {
     finalizados: 0,
     reencolados: 0,
     noPresentados: 0,
+    esperaMsSuma: 0,
+    esperaMsN: 0,
+    atencionMsSuma: 0,
+    atencionMsN: 0,
     ...(email ? { email } : {}),
   }
 }
@@ -85,6 +99,10 @@ export type MetricsDelta = {
   reencolados?: number
   noPresentados?: number
   reencoladoA?: string
+  /** AWT cerrado (ms) — se suma una vez por turno. */
+  esperaMs?: number
+  /** AST cerrado (ms) — solo si hubo atención. */
+  atencionMs?: number
 }
 
 export function aplicarMetricsDelta(base: MetricsDaily, delta: MetricsDelta): MetricsDaily {
@@ -104,6 +122,14 @@ export function aplicarMetricsDelta(base: MetricsDaily, delta: MetricsDelta): Me
     c.finalizados += delta.finalizados || 0
     c.reencolados += delta.reencolados || 0
     c.noPresentados += delta.noPresentados || 0
+    if (typeof delta.esperaMs === 'number' && delta.esperaMs >= 0) {
+      c.esperaMsSuma = (c.esperaMsSuma || 0) + delta.esperaMs
+      c.esperaMsN = (c.esperaMsN || 0) + 1
+    }
+    if (typeof delta.atencionMs === 'number' && delta.atencionMs >= 0) {
+      c.atencionMsSuma = (c.atencionMsSuma || 0) + delta.atencionMs
+      c.atencionMsN = (c.atencionMsN || 0) + 1
+    }
     next.porCola[delta.colaId] = c
   }
 
@@ -117,6 +143,14 @@ export function aplicarMetricsDelta(base: MetricsDaily, delta: MetricsDelta): Me
     a.finalizados += delta.finalizados || 0
     a.reencolados += delta.reencolados || 0
     a.noPresentados += delta.noPresentados || 0
+    if (typeof delta.esperaMs === 'number' && delta.esperaMs >= 0) {
+      a.esperaMsSuma = (a.esperaMsSuma || 0) + delta.esperaMs
+      a.esperaMsN = (a.esperaMsN || 0) + 1
+    }
+    if (typeof delta.atencionMs === 'number' && delta.atencionMs >= 0) {
+      a.atencionMsSuma = (a.atencionMsSuma || 0) + delta.atencionMs
+      a.atencionMsN = (a.atencionMsN || 0) + 1
+    }
     next.porAgente[delta.agenteUid] = a
   }
 

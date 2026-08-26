@@ -212,6 +212,12 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
+    // Plantillas PDF institucionales (Identidad → Documento).
+    match /documento/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+    }
+
     match /listasMaestras/{id} {
       allow read: if true;
       allow write: if isMtps() && isAdmin();
@@ -503,7 +509,10 @@ service cloud.firestore {
         'ciudadanoTipoDoc', 'ciudadanoDocNorm', 'ciudadanoKeyAtus',
         'requiereRegistro', 'duiVerificado', 'colaDestinoId', 'servicioDestinoId',
         'origenLlegada', 'citaCodigo', 'citaEnVentana', 'citaDependencia', 'tomadoAt',
-        'vecesLlamado', 'reencolados', 'origenDeviceCode', 'colaEmisionId', 'casoId'
+        'vecesLlamado', 'reencolados', 'origenDeviceCode', 'colaEmisionId', 'casoId',
+        // Preferencia suave (corrección) y lote atención colectiva
+        'agentePreferidoUid', 'agentePreferidoEmail', 'motivoReencolado',
+        'grupoId', 'grupoEtiqueta', 'grupoEsRepresentante'
       ]);
     }
 
@@ -534,7 +543,13 @@ service cloud.firestore {
         && (!('duiVerificado' in d) || d.duiVerificado is bool)
         && (!('colaDestinoId' in d) || d.colaDestinoId.size() <= 60)
         && (!('servicioDestinoId' in d) || d.servicioDestinoId.size() <= 60)
-        && (!('casoId' in d) || (d.casoId is string && d.casoId.size() <= 120));
+        && (!('casoId' in d) || (d.casoId is string && d.casoId.size() <= 120))
+        && (!('grupoId' in d) || (d.grupoId is string && d.grupoId.size() > 0 && d.grupoId.size() <= 48))
+        && (!('grupoEtiqueta' in d) || (d.grupoEtiqueta is string && d.grupoEtiqueta.size() <= 80))
+        && (!('grupoEsRepresentante' in d) || d.grupoEsRepresentante is bool)
+        && (!('agentePreferidoUid' in d) || (d.agentePreferidoUid is string && d.agentePreferidoUid.size() <= 128))
+        && (!('agentePreferidoEmail' in d) || (d.agentePreferidoEmail is string && d.agentePreferidoEmail.size() <= 120))
+        && (!('motivoReencolado' in d) || d.motivoReencolado in ['CORRECCION', 'OTRO_TRAMITE', 'GRUPO']);
     }
 
     match /turnos/{turnoId} {
@@ -727,7 +742,11 @@ service cloud.firestore {
         && d.assignedAt is string
         && (!('puestoId' in d) || d.puestoId is string)
         && (!('direccionId' in d) || d.direccionId is string)
-        && (!('assignedByEmail' in d) || d.assignedByEmail is string);
+        && (!('assignedByEmail' in d) || d.assignedByEmail is string)
+        && (!('disponibilidad' in d) || d.disponibilidad in ['ACTIVO', 'PAUSADO'])
+        && (!('disponibilidadAt' in d) || d.disponibilidadAt is string)
+        && (!('disponibilidadPorUid' in d) || d.disponibilidadPorUid is string)
+        && (!('disponibilidadPorEmail' in d) || d.disponibilidadPorEmail is string);
     }
 
     match /agentAssignments/{uid} {

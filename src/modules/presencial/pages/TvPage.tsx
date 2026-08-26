@@ -604,9 +604,15 @@ export function TvPage() {
                         key={e.turnoId}
                         className={`rounded px-2.5 py-1 font-display text-2xl font-bold ${
                           e.prioridad ? 'bg-mtps-accent/20 text-mtps-accent' : 'text-white/90'
-                        }`}
+                        } ${e.grupoId ? 'ring-1 ring-sky-300/60' : ''}`}
+                        title={e.grupoId ? `Grupo ${e.grupoId}` : undefined}
                       >
                         {e.codigo}
+                        {e.grupoId ? (
+                          <span className="ml-1 align-middle text-[10px] font-semibold text-sky-200">
+                            G
+                          </span>
+                        ) : null}
                       </span>
                     ))}
                     {!espera.length ? (
