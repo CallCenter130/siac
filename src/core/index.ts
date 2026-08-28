@@ -91,7 +91,7 @@ export {
   DEFAULT_SYSTEM_STATUS,
   fetchSystemStatus,
   invalidateSystemStatusCache,
-  SystemStatusProvider,
-  useSystemStatus,
 } from './systemStatus'
+export { SystemStatusProvider } from './SystemStatusProvider'
+export { useSystemStatus } from './useSystemStatus'
 export { useAsyncCatalog, type AsyncCatalogState } from './useAsyncCatalog'

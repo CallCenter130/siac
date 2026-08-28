@@ -1,4 +1,5 @@
-export { AuthProvider, loadUserProfile, MTPS_DOMAIN } from './AuthProvider'
+export { AuthProvider, MTPS_DOMAIN } from './AuthProvider'
+export { loadUserProfile } from './userProfile'
 export { useAuth } from './useAuth'
 export { RequireAuth } from './RequireAuth'
 export {

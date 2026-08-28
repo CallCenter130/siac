@@ -3,15 +3,7 @@
  * Un único `onSnapshot` compartido: 1 lectura al conectar + 1 por cambio real (0 en reposo).
  * @see docs/07-roadmap-fases.md · docs/12-firestore-lecturas-minimo-cero.md
  */
-import { doc, getDoc, onSnapshot } from 'firebase/firestore'
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react'
+import { doc, getDoc } from 'firebase/firestore'
 import type { SystemStatusDoc } from '@/types/ops'
 import { getSiacFirestore } from './firebase'
 
@@ -23,7 +15,7 @@ export const DEFAULT_SYSTEM_STATUS: SystemStatusDoc = {
 let memoryCache: { data: SystemStatusDoc; fetchedAt: number } | null = null
 let inflight: Promise<SystemStatusDoc> | null = null
 
-function mapSystemStatus(data: Record<string, unknown> | undefined): SystemStatusDoc {
+export function mapSystemStatus(data: Record<string, unknown> | undefined): SystemStatusDoc {
   if (!data) return DEFAULT_SYSTEM_STATUS
   return {
     enabled: data.enabled === true,
@@ -61,50 +53,10 @@ export async function fetchSystemStatus(opts?: { force?: boolean }): Promise<Sys
   return inflight
 }
 
+export function rememberSystemStatus(data: SystemStatusDoc): void {
+  memoryCache = { data, fetchedAt: Date.now() }
+}
+
 export function invalidateSystemStatusCache(): void {
   memoryCache = null
-}
-
-type SystemStatusContextValue = {
-  status: SystemStatusDoc
-  loading: boolean
-}
-
-const SystemStatusContext = createContext<SystemStatusContextValue>({
-  status: DEFAULT_SYSTEM_STATUS,
-  loading: true,
-})
-
-export function SystemStatusProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<SystemStatusDoc>(DEFAULT_SYSTEM_STATUS)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const ref = doc(getSiacFirestore(), 'config', 'systemStatus')
-    const unsub = onSnapshot(
-      ref,
-      (snap) => {
-        const next = snap.exists()
-          ? mapSystemStatus(snap.data() as Record<string, unknown>)
-          : DEFAULT_SYSTEM_STATUS
-        memoryCache = { data: next, fetchedAt: Date.now() }
-        setStatus(next)
-        setLoading(false)
-      },
-      () => {
-        setStatus(DEFAULT_SYSTEM_STATUS)
-        setLoading(false)
-      }
-    )
-    return unsub
-  }, [])
-
-  const value = useMemo(() => ({ status, loading }), [status, loading])
-
-  return <SystemStatusContext.Provider value={value}>{children}</SystemStatusContext.Provider>
-}
-
-/** Estado de mantenimiento compartido (sin polling). */
-export function useSystemStatus(): SystemStatusContextValue {
-  return useContext(SystemStatusContext)
 }

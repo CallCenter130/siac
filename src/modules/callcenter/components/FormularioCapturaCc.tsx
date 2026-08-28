@@ -370,7 +370,7 @@ export function FormularioCapturaCc({
         setSubcanalOtro('')
       }
     }
-  }, [canal])
+  }, [canal, subcanal])
 
   async function resolverLugarTelefono(raw: string) {
     const a = analizarTelefonoCc(raw)

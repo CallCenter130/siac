@@ -62,7 +62,10 @@ export function AltaKioscoFromArbol({
     sedeTipo ? { tipo: sedeTipo } : undefined,
     colasActivas
   )
-  const catServicios = serviciosCat.length ? serviciosCat : [servicio]
+  const catServicios = useMemo(
+    () => (serviciosCat.length ? serviciosCat : [servicio]),
+    [serviciosCat, servicio]
+  )
   const zonaSugerida = useMemo(
     () =>
       sugerirZonaServicio({

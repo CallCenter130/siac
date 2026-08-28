@@ -59,7 +59,7 @@ export function ConocimientoPage() {
   const roles = auth.profile?.roles
   const canWrite = canWriteFichaConocimiento(roles)
   const nacional = veTodasLasSedes(roles) || hasAnyRole(roles, ['AUDITOR'])
-  const unidadIds = auth.profile?.unidadIds || []
+  const unidadIds = useMemo(() => auth.profile?.unidadIds || [], [auth.profile?.unidadIds])
   const listas = useListasMaestras(true)
 
   const [org, setOrg] = useState<OrgUnidad[]>([])

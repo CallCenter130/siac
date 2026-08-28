@@ -103,6 +103,10 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const ultimaAlertaCallId = useRef(init.alertaKey)
   const llamadaFsId = useRef<string | null>(init.llamadaFsId)
   const atendidaUiRef = useRef(init.atendidaUi)
+  const llamadaRef = useRef(llamada)
+  const telefonoCapturaRef = useRef(telefonoCaptura)
+  llamadaRef.current = llamada
+  telefonoCapturaRef.current = telefonoCaptura
 
   const onAplicarAni = useCallback((tel: string) => {
     const n = normalizarTelefonoCc(tel) || tel.trim()
@@ -208,8 +212,8 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       .then((id) => {
         llamadaFsId.current = id
         guardarSnapshotEscritorioCc({
-          llamada,
-          telefonoCaptura,
+          llamada: llamadaRef.current,
+          telefonoCaptura: telefonoCapturaRef.current,
           llamadaFsId: id,
           atendidaUi: atendidaUiRef.current,
           alertaKey: key,

@@ -37,8 +37,6 @@ import {
 import { canGestionarAlertas } from './fichaPersonal'
 import { AuthContext, type AuthContextValue } from './authContext'
 
-export { loadUserProfile } from './userProfile'
-
 export const MTPS_DOMAIN = '@mtps.gob.sv'
 
 function assertMtpsEmail(email: string): void {

@@ -99,7 +99,7 @@ export async function borrarRoleProposal(id: string, actorEmail?: string): Promi
     void logAdminAction({
       actorEmail,
       modulo: 'usuarios',
-      accion: 'borrar',
+      accion: 'eliminar',
       entidad: 'roleProposals',
       entidadId: id,
       detalle: id,
