@@ -433,7 +433,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
               Guardar plantilla
             </button>
           ) : (
-            <p className="text-xs text-amber-800">Solo ROOT/ADMIN pueden editar la plantilla de ticket.</p>
+            <p className="text-xs text-amber-800">No tiene permiso para editar la plantilla de ticket.</p>
           )}
         </div>
 

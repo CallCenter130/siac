@@ -2,7 +2,7 @@ import { useAuth, useIdentity } from '@/core'
 import { MtpsLogo } from '@/modules/shared-ui'
 
 /**
- * Google/@mtps autenticó, pero ROOT/ADMIN aún no dio de alta users/{uid} con roles.
+ * Google/@mtps autenticó, pero un administrador aún no dio de alta el perfil con roles.
  * No se monta AppLayout ni rutas de personal.
  */
 export function StaffNotRegisteredPage() {
@@ -14,24 +14,24 @@ export function StaffNotRegisteredPage() {
 
   let titulo = 'Acceso no autorizado'
   let detalle =
-    'Tu cuenta de Google es válida (@mtps.gob.sv), pero no tenés módulos de personal en SIAC. Un administrador ROOT debe registrarte y asignarte Ventanilla y/o Mantenimiento.'
+    'Tu cuenta de Google es válida (@mtps.gob.sv), pero no tenés módulos de personal en SIAC. Un administrador debe registrarte y asignarte Ventanilla y/o Mantenimiento.'
 
   if (sinDoc) {
     titulo = 'Usuario no registrado en SIAC'
     detalle =
-      'Iniciaste sesión con Google, pero no hay ficha users/{uid} en el sistema. No se conceden permisos hasta que ROOT te registre. Esto no es un error de contraseña.'
+      'Iniciaste sesión con Google, pero no hay ficha en el sistema. No se conceden permisos hasta que un administrador te registre. Esto no es un error de contraseña.'
   } else if (inactivo) {
     titulo = 'Usuario inactivo'
     detalle =
-      'Tu perfil en SIAC está desactivado. Contactá a un administrador ROOT para reactivarlo.'
+      'Tu perfil en SIAC está desactivado. Contactá a un administrador para reactivarlo.'
   } else if (sinRoles) {
     titulo = 'Sin módulos asignados'
     detalle =
-      'Tu usuario existe en SIAC pero no tiene roles. Un administrador debe asignarte al menos VENTANILLA, ADMIN o ROOT en Mantenimiento → Usuarios.'
+      'Tu usuario existe en SIAC pero no tiene roles. Un administrador debe asignarte al menos AGENTE SIAC o ADMINISTRADOR en Mantenimiento → Usuarios.'
   } else {
     titulo = 'Sin módulos de personal'
     detalle =
-      'Tu ficha existe, pero los roles actuales no abren Ventanilla ni Mantenimiento. Pedí a ROOT que te asigne un rol operativo (VENTANILLA, SUPERVISOR, ADMIN, ROOT, etc.).'
+      'Tu ficha existe, pero los roles actuales no abren Ventanilla ni Mantenimiento. Pedí a un administrador que te asigne un rol operativo.'
   }
 
   return (
@@ -69,7 +69,7 @@ export function StaffNotRegisteredPage() {
             </div>
           </dl>
           <p className="mt-4 text-xs text-red-800/80">
-            Pedí a ROOT que te agregue en <strong>Mantenimiento → Usuarios</strong> (correo, roles y
+            Pedí a un administrador que te agregue en <strong>Mantenimiento → Usuarios</strong> (correo, roles y
             sedes). No hace falta el UID: al iniciar sesión se vincula solo. Kiosco y TV son
             pantallas de sala; no sustituyen el alta de personal.
           </p>

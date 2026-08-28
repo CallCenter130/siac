@@ -1,6 +1,6 @@
 # Manuales de Usuario
 
-**Audiencia:** personal que **opera** el sistema día a día (ventanilla, colaborador, agente 130, ROOT funcional, Comunicación).  
+**Audiencia:** personal que **opera** el sistema día a día (ventanilla, colaborador, agente 130, administrador, Comunicación).  
 **No es** instalación de impresoras ni Firebase (eso va en `../tecnicos/`).
 
 En la app: menú **Manuales**.
@@ -25,6 +25,7 @@ En la app: menú **Manuales**.
 | 14 | [Fila virtual en el móvil](14-FILA-VIRTUAL.md) | Seguimiento del turno por QR (ciudadano) | **Vigente** |
 | 15 | [Normativa](15-NORMATIVA.md) | Calculadora laboral (asesoría 130 / ventanilla) | **Vigente** |
 | 16 | [Catálogo de conocimiento](16-CATALOGO-CONOCIMIENTO.md) | Fichas DG para 130/correo; kiosco solo nombre (F8) | En construcción (F8.3) |
+| 17 | [Roles, funciones y usuarios](17-ROLES-Y-USUARIOS.md) | Catálogo de roles, alcances y alta en Mantenimiento → Usuarios | **Vigente** |
 
 ## Criterio de un Manual de Usuario
 

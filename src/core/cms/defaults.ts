@@ -143,7 +143,7 @@ export const DEFAULT_UI_COPY: Record<string, string> = {
   'home.gobierno': 'Gobierno de El Salvador · MTPS',
   'home.descripcion':
     'Atención presencial por sede, colas y turnos. Identidad según Manual de marca GOES — Ministerios y dependencias.',
-  'home.sinModulos': 'Tu perfil no tiene módulos asignados. Solicita roles ROOT/ADMIN o VENTANILLA.',
+  'home.sinModulos': 'Tu perfil no tiene módulos asignados. Solicite rol ADMINISTRADOR o AGENTE SIAC.',
   'home.notaDispositivos':
     'Kiosco y TV usan enlaces de dispositivo (sin este login). Configúralos en Mantenimiento → Dispositivos.',
   'kiosco.titulo': 'Toma tu turno',

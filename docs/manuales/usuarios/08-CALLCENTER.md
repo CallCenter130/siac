@@ -2,7 +2,7 @@
 
 **Tipo:** Usuario  
 **Módulo:** Call Center  
-**Audiencia:** AGENTE_CC, CORREO_CC, SUPERVISOR_CC, ROOT, ADMIN  
+**Audiencia:** AGENTE_CC, CORREO_CC, SUPERVISOR_CC, ADMINISTRADOR  
 **Versión:** 1.5  
 **Estado:** Vigente (producción Hosting)  
 **Última actualización:** 2026-08-09  
@@ -20,7 +20,7 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
 | AGENTE_CC | Escritorio: identificar, capturar, finalizar gestiones propias (voz) |
 | CORREO_CC | Escritorio + pestaña **Buzones** (Gmail `asesorialaboral@mtps.gob.sv`) |
 | SUPERVISOR_CC | Igual (tablero SLA supervisor llega en F2.4) |
-| ROOT / ADMIN | Acceso completo al módulo |
+| ADMINISTRADOR | Acceso completo al módulo |
 
 **No hay OTP.** Se entra con la cuenta institucional `@mtps.gob.sv` (o dominio autorizado) ya dada de alta en Mantenimiento → Usuarios con rol Call Center.
 

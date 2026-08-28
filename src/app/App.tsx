@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ReactNode } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { RequireAuth, useIdentity } from '@/core'
 import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
@@ -7,11 +8,21 @@ import { AtusPage } from '@/modules/atus'
 import { CallCenterPage, SeguimientoCitaPage } from '@/modules/callcenter'
 import { ConocimientoPage } from '@/modules/conocimiento'
 import { ManualesPage, MantenimientoPage } from '@/modules/mantenimiento'
-import { CalculadoraPage, NormativaPage } from '@/modules/normativa'
 import { AlertasGestionPage } from '@/modules/alertas/pages/AlertasGestionPage'
 import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules/presencial'
 import { SupervisionPage } from '@/modules/supervision'
 import { ConfirmProvider } from '@/modules/shared-ui'
+
+const NormativaPage = lazy(() =>
+  import('@/modules/normativa/pages/NormativaPage').then((m) => ({ default: m.NormativaPage })),
+)
+const CalculadoraPage = lazy(() =>
+  import('@/modules/normativa/pages/CalculadoraPage').then((m) => ({ default: m.CalculadoraPage })),
+)
+
+function LazyScreen({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<p className="p-6 text-[15.5px] text-black">Cargando…</p>}>{children}</Suspense>
+}
 
 export default function App() {
   // Aplica identity/current (colores/tipografía) como variables CSS en toda la app,
@@ -28,7 +39,14 @@ export default function App() {
         <Route path="tv" element={<TvPage />} />
 
         {/* Calculadora: link dedicado (como /tv) + correo autorizado */}
-        <Route path="calculadora" element={<CalculadoraPage />} />
+        <Route
+          path="calculadora"
+          element={
+            <LazyScreen>
+              <CalculadoraPage />
+            </LazyScreen>
+          }
+        />
 
         {/* Fila virtual del ciudadano en su móvil: sin login, solo lee proyecciones sin PII. */}
         <Route path="consulta" element={<ConsultaTurnoPage />} />
@@ -106,7 +124,9 @@ export default function App() {
             path="normativa"
             element={
               <RequireAuth module="NORMATIVA">
-                <NormativaPage />
+                <LazyScreen>
+                  <NormativaPage />
+                </LazyScreen>
               </RequireAuth>
             }
           />

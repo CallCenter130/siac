@@ -415,11 +415,25 @@ service cloud.firestore {
         && !diff.hasAny(['roles', 'colaIds', 'activo', 'email', 'uid']);
     }
 
+    function isNacionalAdmin() {
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ADMIN']);
+    }
+
+    function listaTieneRoot(roles) {
+      return roles is list && roles.hasAny(['ROOT']);
+    }
+
     match /users/{uid} {
       allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR'));
-      // ROOT alta directa, o el propio usuario reclamando invitación (roles/sedes = invite).
+      // OWNER alta directa, ADMIN nacional (sin tocar OWNER), o el propio usuario reclamando invitación.
       allow create: if isMtps() && (
         isRoot()
+        || (
+          isNacionalAdmin()
+          && !listaTieneRoot(request.resource.data.roles)
+        )
         || (
           request.auth.uid == uid
           && request.resource.data.uid == request.auth.uid
@@ -434,6 +448,11 @@ service cloud.firestore {
       allow update: if isMtps() && (
         isRoot()
         || (request.auth.uid == uid && selfUserUpdateOk())
+        || (
+          isNacionalAdmin()
+          && !listaTieneRoot(resource.data.roles)
+          && !listaTieneRoot(request.resource.data.roles)
+        )
       );
       allow delete: if isMtps() && isRoot();
     }
@@ -443,7 +462,8 @@ service cloud.firestore {
       allow read: if isMtps() && (isAdmin() || email().lower() == emailId);
       allow create, update: if isMtps() && isAdmin()
         && request.resource.data.email == emailId
-        && emailId.matches('(?i).*@mtps\\.gob\\.sv$');
+        && emailId.matches('(?i).*@mtps\\.gob\\.sv$')
+        && (isRoot() || !(request.resource.data.roles is list && request.resource.data.roles.hasAny(['ROOT'])));
       // El invitado solo puede marcar linked + linkedUid al reclamar.
       allow update: if isMtps()
         && email().lower() == emailId
@@ -1027,6 +1047,20 @@ service cloud.firestore {
       allow create, update: if canWriteOfertaLocalData(request.resource.data)
         && request.resource.data.direccionId is string;
       allow delete: if canWriteOfertaLocalData(resource.data);
+    }
+
+    // Propuestas de rol (catálogo UI). No otorgan acceso: el contrato sigue en roles.ts + rules.
+    match /roleProposals/{propId} {
+      allow read: if isStaff() && (isAdmin() || hasRole('AUDITOR') || hasRole('SUPERVISOR'));
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['codigo', 'etiqueta', 'estado', 'creadoEn'])
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.size() > 1
+        && request.resource.data.codigo.size() <= 40
+        && request.resource.data.etiqueta is string
+        && request.resource.data.etiqueta.size() <= 80
+        && request.resource.data.estado in ['PROPUESTA', 'DESCARTADA'];
+      allow delete: if isRoot();
     }
 
     // Deny-by-default for anything else

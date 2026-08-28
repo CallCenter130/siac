@@ -61,6 +61,7 @@ const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   'manuales/usuarios/14-FILA-VIRTUAL.md': { modules: ['VENTANILLA', 'MANTENIMIENTO'] },
   'manuales/usuarios/15-NORMATIVA.md': { modules: ['NORMATIVA'] },
   'manuales/usuarios/16-CATALOGO-CONOCIMIENTO.md': { modules: ['CONOCIMIENTO'] },
+  'manuales/usuarios/17-ROLES-Y-USUARIOS.md': { modules: ['MANTENIMIENTO'] },
 }
 
 const rawDocs = import.meta.glob('../../../../docs/**/*.md', {

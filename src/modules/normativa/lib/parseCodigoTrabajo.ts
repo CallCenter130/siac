@@ -1,0 +1,457 @@
+/** Parsea leyes/reglamentos (markdown Asamblea / Diario Oficial) en bloques navegables. */
+
+export type CodigoHeadingLevel = 1 | 2 | 3 | 4
+
+/** Identificador de instrumento. Una norma nueva se agrega aquí, al catálogo y al corpus. */
+export type NormaFuente =
+  | 'codigo'
+  | 'lgprlt'
+  | 'dec86'
+  | 'dec89'
+  | 'cj01'
+  | 'cj05'
+  | 'cj06'
+  | 'cj07'
+
+export type FuenteFiltro = 'todos' | NormaFuente
+
+export type CodigoNodo =
+  | {
+      kind: 'heading'
+      id: string
+      level: CodigoHeadingLevel
+      label: string
+      fuente?: NormaFuente
+    }
+  | { kind: 'article'; id: string; num: string; body: string; fuente?: NormaFuente }
+  | { kind: 'prose'; id: string; body: string; fuente?: NormaFuente }
+
+export type CodigoIndiceItem = {
+  id: string
+  level: CodigoHeadingLevel
+  label: string
+  fuente?: NormaFuente
+}
+
+export type ParseCodigoOptions = {
+  idPrefix?: string
+  extraNoise?: (cleaned: string) => boolean
+}
+
+const ROMAN_OR_ORD =
+  '(?:PRELIMINAR|ÚNICO|UNICO|[IVXLCDM]+|PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCTAVO|NOVENO|D[ÉE]CIMO)'
+const SECCION_ORD =
+  '(?:ÚNICA|UNICA|[IVXLCDM]+|PRIMERA|SEGUNDA|TERCERA|CUARTA|QUINTA|SEXTA|S[ÉE]PTIMA|OCTAVA|NOVENA|D[ÉE]CIMA)'
+
+const STRUCT_CORE = [
+  `LIBRO\\s+${ROMAN_OR_ORD}`,
+  `T[IÍ]TULO\\s+${ROMAN_OR_ORD}`,
+  `CAP[IÍ]TULO\\s+(?:ÚNICO|UNICO|[IVXLCDM]+)`,
+  `SECCI[OÓ]N\\s+${SECCION_ORD}`,
+  'DECRETO\\s+N',
+  'ACUERDO\\s+N',
+  'CÓDIGO DE TRABAJO',
+  'LEY GENERAL DE PREVENCI[OÓ]N',
+  'LEY NACER CON CARI',
+  'LEY CRECER JUNTOS',
+  'LEY AMOR CONVERTIDO',
+  'PROTOCOLOS DE ASISTENCIA',
+  'REGLAMENTO\\s+(?:GENERAL|DE GESTI[OÓ]N|DE LA LEY)',
+  'DISPOSICIONES\\s+(?:GENERALES|PRELIMINARES|FINALES|TRANSITORIAS|RELACIONADAS)',
+  'CONSIDERANDO',
+  'POR TANTO',
+].join('|')
+
+const STRUCT_SPLIT = new RegExp(`(?=(?:${STRUCT_CORE})\\b)`, 'gi')
+const STRUCT_START = new RegExp(`^(?:${STRUCT_CORE})\\b`, 'i')
+
+const ART_RE =
+  /^(?:Art(?:[íi]culo|\.)?)\s*(\d+(?:-[A-Z])?)\s*(?:\.-\s*|\.\s*|-\s+)(.*)$/i
+
+function stripMarkup(raw: string): string {
+  return raw
+    .replace(/<!--[\s\S]*?-->/g, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?sup>/gi, '')
+}
+
+function clean(line: string): string {
+  return line
+    .replace(/^\s*#+\s*/, '')
+    .replace(/<\/?u>/gi, '')
+    .replace(/\*\*/g, '')
+    .replace(/^\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function isNoise(raw: string, extra?: (cleaned: string) => boolean): boolean {
+  const t = clean(raw)
+  if (!t) return true
+  if (/^ASAMBLEA LEGISLATIVA/i.test(t)) return true
+  if (/Start of picture|End of picture/i.test(t)) return true
+  if (/^MINISTERIO\s+DE\s+SALUD\.?$/i.test(t)) return true
+  if (/ÍNDICE LEGISLATIVO/i.test(t)) return true
+  if (/_{8,}/.test(t.replace(/\s/g, ''))) return true
+  if (/^_{5,}/.test(t)) return true
+  if (/^\d{1,3}$/.test(t)) return true
+  if (/^ROM\s+\d/.test(t)) return true
+  if (extra?.(t)) return true
+  return false
+}
+
+function headingLevel(label: string): CodigoHeadingLevel {
+  if (
+    /^(LIBRO|DECRETO|ACUERDO|CÓDIGO DE TRABAJO|LEY GENERAL|LEY NACER|LEY CRECER|LEY AMOR|REGLAMENTO|PROTOCOLO|DISPOSICIONES|GU[IÍ]A)/i.test(
+      label
+    )
+  ) {
+    return 1
+  }
+  if (/^T[IÍ]TULO/i.test(label)) return 2
+  if (/^CAP[IÍ]TULO/i.test(label)) return 3
+  if (/^SECCI[OÓ]N/i.test(label)) return 4
+  return 1
+}
+
+function slug(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 72)
+}
+
+function articleId(num: string, prefix?: string): string {
+  const base = `art-${num.toLowerCase()}`
+  return prefix ? `${prefix}-${base}` : base
+}
+
+function splitStructural(text: string): string[] {
+  const parts = text
+    .split(STRUCT_SPLIT)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  return parts.length ? parts : [text]
+}
+
+/** «texto descriptivo CAPÍTULO II» → «CAPÍTULO II texto descriptivo». */
+function mergeOrphanTitles(parts: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]
+    const next = parts[i + 1]
+    if (next && /^CAP[IÍ]TULO\s+/i.test(next) && !STRUCT_START.test(p)) {
+      out.push(`${next} ${p}`.replace(/\s+/g, ' ').trim())
+      i += 1
+      continue
+    }
+    out.push(p)
+  }
+  return out
+}
+
+export function foldQuery(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+export function parseCodigoTrabajo(raw: string, options: ParseCodigoOptions = {}): CodigoNodo[] {
+  const { idPrefix, extraNoise } = options
+  const nodes: CodigoNodo[] = []
+  raw = stripMarkup(raw)
+  const usedIds = new Set<string>()
+  let currentArt: { num: string; parts: string[] } | null = null
+  let currentProse: string[] = []
+  let headingSeq = 0
+  let proseSeq = 0
+
+  function uniqueId(base: string): string {
+    const rooted = idPrefix && !base.startsWith(`${idPrefix}-`) ? `${idPrefix}-${base}` : base
+    let id = rooted || 'n'
+    let n = 2
+    while (usedIds.has(id)) {
+      id = `${rooted}-${n}`
+      n += 1
+    }
+    usedIds.add(id)
+    return id
+  }
+
+  function flushArt() {
+    if (!currentArt) return
+    const body = currentArt.parts.join('\n').trim()
+    nodes.push({
+      kind: 'article',
+      id: uniqueId(articleId(currentArt.num, idPrefix)),
+      num: currentArt.num,
+      body,
+    })
+    currentArt = null
+  }
+
+  function flushProse() {
+    const body = currentProse.join('\n').trim()
+    currentProse = []
+    if (!body) return
+    proseSeq += 1
+    nodes.push({ kind: 'prose', id: uniqueId(`nota-${proseSeq}`), body })
+  }
+
+  function pushHeading(label: string) {
+    const trimmed = label.replace(/:+\s*$/, '').replace(/\.-$/, '').trim()
+    if (!trimmed) return
+    flushArt()
+    flushProse()
+    headingSeq += 1
+    nodes.push({
+      kind: 'heading',
+      id: uniqueId(`h-${headingSeq}-${slug(trimmed)}`),
+      level: headingLevel(trimmed),
+      label: trimmed,
+    })
+  }
+
+  function lastHeading(): Extract<CodigoNodo, { kind: 'heading' }> | null {
+    const last = nodes[nodes.length - 1]
+    return last?.kind === 'heading' ? last : null
+  }
+
+  function appendHeadingTitle(piece: string): boolean {
+    const last = lastHeading()
+    if (!last) return false
+    if (STRUCT_START.test(piece) || ART_RE.test(piece)) return false
+    const corto = last.label.length < 48
+    const continua =
+      /^(DE |DEL |DE LA |DE LAS |DE LOS |CAUSALES |DISPOSICIONES |INDEMNIZACIÓN |INDEMNIZACION |MODO |OBJETO|COMPETENCIA|APLICACIÓN)/i.test(
+        piece
+      ) ||
+      (/^[A-ZÁÉÍÓÚÑÜ0-9 ,.;()/-]{8,}$/.test(piece) && !/[a-z]/.test(piece)) ||
+      (piece.length < 72 && piece.split(/\s+/).length <= 8 && /[a-z]/.test(piece))
+    if (!corto || !continua) return false
+    last.label = `${last.label} ${piece}`.replace(/\s+/g, ' ').trim()
+    return true
+  }
+
+  function consumePiece(piece: string, fromHeading: boolean) {
+    const art = piece.match(ART_RE)
+    if (art) {
+      flushArt()
+      flushProse()
+      currentArt = { num: art[1], parts: art[2] ? [art[2]] : [] }
+      return
+    }
+    if (STRUCT_START.test(piece)) {
+      pushHeading(piece)
+      return
+    }
+    if (fromHeading && appendHeadingTitle(piece)) return
+    if (currentArt) currentArt.parts.push(piece)
+    else currentProse.push(piece)
+  }
+
+  for (const rawLine of raw.split(/\r?\n/)) {
+    if (isNoise(rawLine, extraNoise)) continue
+    const fromHeading = /^\s*#+\s/.test(rawLine)
+    const line = clean(rawLine)
+    if (!line) continue
+
+    if (fromHeading) {
+      for (const piece of mergeOrphanTitles(splitStructural(line))) {
+        if (ART_RE.test(piece)) consumePiece(piece, false)
+        else if (STRUCT_START.test(piece) || piece.length <= 160) pushHeading(piece)
+        else consumePiece(piece, true)
+      }
+      continue
+    }
+
+    if (STRUCT_START.test(line) && line.length < 160) {
+      for (const piece of mergeOrphanTitles(splitStructural(line))) {
+        consumePiece(piece, true)
+      }
+      continue
+    }
+
+    consumePiece(line, false)
+  }
+
+  flushArt()
+  flushProse()
+  return nodes
+}
+
+export function tagFuente(nodos: CodigoNodo[], fuente: NormaFuente): CodigoNodo[] {
+  return nodos.map((n) => ({ ...n, fuente }))
+}
+
+export function filtrarPorFuente(nodos: CodigoNodo[], filtro: FuenteFiltro): CodigoNodo[] {
+  if (filtro === 'todos') return nodos
+  return nodos.filter((n) => n.fuente === filtro)
+}
+
+export function etiquetaFuente(fuente?: NormaFuente): string {
+  if (fuente === 'codigo') return 'Código'
+  if (fuente === 'lgprlt') return 'LGPRLT'
+  if (fuente === 'dec86') return 'Dec. 86'
+  if (fuente === 'dec89') return 'Dec. 89'
+  if (fuente === 'cj01') return 'Ley NCC'
+  if (fuente === 'cj05') return 'Guía Lact.'
+  if (fuente === 'cj06') return 'Ley Amor'
+  if (fuente === 'cj07') return 'Ley CJ'
+  return ''
+}
+
+export const LGPRLT_FILTROS: { id: FuenteFiltro; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'lgprlt', label: 'LGPRLT' },
+  { id: 'dec86', label: 'Dec. 86' },
+  { id: 'dec89', label: 'Dec. 89' },
+]
+
+export const CRECER_FILTROS: { id: FuenteFiltro; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'cj01', label: 'Ley NCC' },
+  { id: 'cj05', label: 'Guía Lact.' },
+  { id: 'cj06', label: 'Ley Amor' },
+  { id: 'cj07', label: 'Ley CJ' },
+]
+
+/** Viñetas del tab Buscador: se alargan solas al registrar una fuente en CATALOGO_NORMATIVA. */
+export const FILTROS_BUSCADOR: { id: FuenteFiltro; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'codigo', label: 'Código' },
+  { id: 'lgprlt', label: 'LGPRLT' },
+  { id: 'dec86', label: 'Dec. 86' },
+  { id: 'dec89', label: 'Dec. 89' },
+  { id: 'cj01', label: 'Ley NCC' },
+  { id: 'cj05', label: 'Guía Lact.' },
+  { id: 'cj06', label: 'Ley Amor' },
+  { id: 'cj07', label: 'Ley CJ' },
+]
+
+export function indiceDesdeNodos(nodos: CodigoNodo[]): CodigoIndiceItem[] {
+  return nodos
+    .filter((n): n is Extract<CodigoNodo, { kind: 'heading' }> => n.kind === 'heading')
+    .map((n) => ({ id: n.id, level: n.level, label: n.label, fuente: n.fuente }))
+}
+
+export function articulosDesdeNodos(
+  nodos: CodigoNodo[]
+): Extract<CodigoNodo, { kind: 'article' }>[] {
+  return nodos.filter((n): n is Extract<CodigoNodo, { kind: 'article' }> => n.kind === 'article')
+}
+
+export function normalizarConsulta(query: string): string {
+  return foldQuery(query).replace(/\s+/g, ' ').trim()
+}
+
+export function recorteCoincidencia(body: string, query: string, max = 220): string {
+  const q = normalizarConsulta(query)
+  const hay = foldQuery(body).replace(/\s+/g, ' ')
+  const plano = body.replace(/\s+/g, ' ').trim()
+  if (!q) return plano.slice(0, max) + (plano.length > max ? '…' : '')
+  const i = hay.indexOf(q)
+  if (i < 0) return plano.slice(0, max) + (plano.length > max ? '…' : '')
+  const start = Math.max(0, i - 40)
+  const end = Math.min(plano.length, i + q.length + 120)
+  return `${start > 0 ? '…' : ''}${plano.slice(start, end)}${end < plano.length ? '…' : ''}`
+}
+
+export function buscarEnCodigo(
+  nodos: CodigoNodo[],
+  query: string
+): Extract<CodigoNodo, { kind: 'article' }>[] {
+  const q = normalizarConsulta(query)
+  if (!q) return []
+  const artDirecto = q.match(/^(?:art(?:iculo|\.)?\s*)?(\d+(?:-[a-z])?)$/i)
+  const arts = articulosDesdeNodos(nodos)
+  if (artDirecto) {
+    const num = artDirecto[1].toLowerCase()
+    const exactos = arts.filter((a) => a.num.toLowerCase() === num)
+    if (exactos.length) return exactos
+  }
+  return arts.filter((a) => {
+    const hay = foldQuery(`art. ${a.num} ${a.body}`).replace(/\s+/g, ' ')
+    return hay.includes(q)
+  })
+}
+
+export type HallazgoNormativa = {
+  id: string
+  fuente?: NormaFuente
+  num?: string
+  titulo: string
+  body: string
+}
+
+/** Palabra o frase (oración) en artículos y títulos. Una norma futura entra al sumarse al corpus. */
+export function buscarEnNormativa(nodos: CodigoNodo[], query: string): HallazgoNormativa[] {
+  const q = normalizarConsulta(query)
+  if (!q) return []
+  const artDirecto = q.match(/^(?:art(?:iculo|\.)?\s*)?(\d+(?:-[a-z])?)$/i)
+  const hallados: HallazgoNormativa[] = []
+  const seen = new Set<string>()
+
+  function push(h: HallazgoNormativa) {
+    if (seen.has(h.id)) return
+    seen.add(h.id)
+    hallados.push(h)
+  }
+
+  if (artDirecto) {
+    const num = artDirecto[1].toLowerCase()
+    for (const a of articulosDesdeNodos(nodos)) {
+      if (a.num.toLowerCase() === num) {
+        push({ id: a.id, fuente: a.fuente, num: a.num, titulo: `Art. ${a.num}`, body: a.body })
+      }
+    }
+    if (hallados.length) return hallados
+  }
+
+  let ultimoTitulo = ''
+  for (const n of nodos) {
+    if (n.kind === 'heading') {
+      ultimoTitulo = n.label
+      const hay = foldQuery(n.label).replace(/\s+/g, ' ')
+      if (hay.includes(q)) {
+        push({
+          id: n.id,
+          fuente: n.fuente,
+          titulo: n.label,
+          body: n.label,
+        })
+      }
+      continue
+    }
+    if (n.kind === 'prose') {
+      const cuerpo = n.body ?? ''
+      const hay = foldQuery(`${cuerpo} ${ultimoTitulo}`).replace(/\s+/g, ' ')
+      if (hay.includes(q)) {
+        push({
+          id: n.id,
+          fuente: n.fuente,
+          titulo: ultimoTitulo || 'Texto',
+          body: cuerpo,
+        })
+      }
+      continue
+    }
+    if (n.kind !== 'article') continue
+    const cuerpo = n.body ?? ''
+    const hay = foldQuery(`art. ${n.num} ${cuerpo} ${ultimoTitulo}`).replace(/\s+/g, ' ')
+    if (hay.includes(q)) {
+      push({
+        id: n.id,
+        fuente: n.fuente,
+        num: n.num,
+        titulo: `Art. ${n.num}`,
+        body: cuerpo,
+      })
+    }
+  }
+  return hallados
+}

@@ -1,7 +1,7 @@
-﻿# Manual — ATUS-SIAC (registro del visitante)
+# Manual — ATUS-SIAC (registro del visitante)
 
 **Módulo:** ATUS, embebido en Ventanilla
-**Audiencia:** AGENTE SIAC, SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR, ROOT
+**Audiencia:** AGENTE SIAC, SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR
 **Versión:** 1.0
 **Estado:** Vigente
 **Última actualización:** 2026-07-29
@@ -22,7 +22,7 @@ turno de la cola que corresponde y dejar la bitácora de la visita.
 | Rol | Puede |
 |-----|-------|
 | AGENTE SIAC | Buscar, registrar visitante, asignar turno, guardar bitácora |
-| SUPERVISOR SIAC / ADMINISTRADOR / SEDE ADMINISTRADOR / ROOT | Lo mismo |
+| SUPERVISOR SIAC / ADMINISTRADOR / SEDE ADMINISTRADOR | Lo mismo |
 | AUDITOR | Solo consulta del padrón, sin escribir |
 
 ## 3. Acceso

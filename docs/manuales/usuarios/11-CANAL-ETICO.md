@@ -1,7 +1,7 @@
-﻿# Manual — Canal ético
+# Manual — Canal ético
 
 **Módulo:** Canal ético  
-**Audiencia:** ETICA, ROOT  
+**Audiencia:** ETICA, ADMINISTRADOR  
 **Versión:** 0.1  
 **Estado:** Borrador  
 **Última actualización:** 2026-07-24  
@@ -46,7 +46,7 @@ _(Pendiente de captura en UAT del módulo.)_
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
-| Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
+| Acceso denegado | Sin módulo o sede | Solicitar a un administrador |
 
 ## 7. Dependencias
 

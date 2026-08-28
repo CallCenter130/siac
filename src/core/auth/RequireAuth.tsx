@@ -19,7 +19,7 @@ export function RequireAuth({ children, module, roles }: RequireAuthProps) {
   if (auth.profile && auth.profile.activo === false) {
     return (
       <div className="rounded border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-        Usuario inactivo. Contacta a ROOT.
+        Usuario inactivo. Contacte a un administrador del sistema.
       </div>
     )
   }
@@ -34,8 +34,8 @@ export function RequireAuth({ children, module, roles }: RequireAuthProps) {
         <p>
           Tu perfil no tiene permiso para esta sección.
           {auth.profile
-            ? ` Roles: ${(auth.profile.roles || []).join(', ') || '(ninguno)'}.`
-            : ' Falta documento users/{uid} — pide alta a ROOT o ejecuta seed:root.'}
+            ? ''
+            : ' Falta perfil — solicite el alta a un administrador.'}
         </p>
         <button
           type="button"

@@ -1,7 +1,7 @@
-﻿# Manual de Usuario — Consultar e imprimir informes
+# Manual de Usuario — Consultar e imprimir informes
 
 **Tipo:** Usuario  
-**Audiencia:** SUPERVISOR, ROOT, AUDITOR  
+**Audiencia:** SUPERVISOR, ADMINISTRADOR, AUDITOR  
 **Versión:** 0.1  
 **Estado:** Borrador  
 **Última actualización:** 2026-07-24  

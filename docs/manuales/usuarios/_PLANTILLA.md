@@ -47,7 +47,7 @@
 |----------|--------------|
 | No imprime el ticket | Avisar a TI; mostrar ticket en pantalla |
 | No lee el DUI | Digitar el número manualmente |
-| Acceso denegado | Pedir módulo a ROOT |
+| Acceso denegado | Pedir módulo a un administrador |
 
 ## 7. Buenas prácticas
 

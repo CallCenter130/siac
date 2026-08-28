@@ -33,7 +33,7 @@ export type SiacModuleId =
 
 /** Nombre a presentar en UI (código Firestore se mantiene estable). */
 export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
-  ROOT: 'ROOT',
+  ROOT: 'OWNER',
   ADMIN: 'ADMINISTRADOR',
   ADMIN_SEDE: 'SEDE ADMINISTRADOR',
   SUPERVISOR: 'SUPERVISOR SIAC',
@@ -53,7 +53,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
 /**
  * Roles del cuadro con módulo futuro (contacto / ética).
  * AGENTE_CC / SUPERVISOR_CC / CORREO_CC abren CALLCENTER desde F2.1.
- * NORMATIVA abre solo Calculadora Laboral (módulo NORMATIVA).
+ * NORMATIVA abre Código de Trabajo y Calculadora Laboral (módulo NORMATIVA).
  * EDITOR_DG / REVISOR_DG abren CONOCIMIENTO (F8); alcance por `unidadIds`.
  */
 export const SIAC_ROLES_RESERVED = new Set<string>(['COLABORADOR', 'ETICA'])
@@ -69,6 +69,227 @@ const ESPEJO_WRITE_ROLES = new Set<string>([
   'VENTANILLA',
 ])
 
+export const SIAC_MODULE_LABELS: Record<SiacModuleId, string> = {
+  MANTENIMIENTO: 'Mantenimiento',
+  VENTANILLA: 'Ventanilla',
+  ATUS: 'ATUS (en Ventanilla)',
+  SUPERVISION: 'Supervisión',
+  CALLCENTER: 'Call Center 130',
+  NORMATIVA: 'Normativa',
+  CONOCIMIENTO: 'Conocimiento (fichas DG)',
+  ALERTAS: 'Alertas',
+  STT_PUBLIC: 'Público (kiosco / TV / consulta)',
+}
+
+/** Quién escribe operación viva (turnos, padrón, métricas) — paridad `canOperar()` en rules. */
+export const ROLES_OPERAN_TURNOS = [
+  'ROOT',
+  'ADMIN',
+  'ADMIN_SEDE',
+  'SUPERVISOR',
+  'VENTANILLA',
+] as const
+
+export type RolAlcanceTerritorial = 'NACIONAL' | 'SEDE' | 'DIRECCION' | 'N/A'
+
+export type SiacRoleCatalogo = {
+  codigo: SiacRole
+  etiqueta: string
+  descripcion: string
+  alcance: RolAlcanceTerritorial
+  alcanceDetalle: string
+  reservado: boolean
+  operaTurnos: boolean
+  escribeCatalogo: boolean
+  requiereSede: boolean
+  requiereDireccionDg: boolean
+}
+
+export const SIAC_ROLE_CATALOG: Record<SiacRole, SiacRoleCatalogo> = {
+  ROOT: {
+    codigo: 'ROOT',
+    etiqueta: SIAC_ROLE_LABELS.ROOT,
+    descripcion:
+      'Propietario del sistema (owner). Bypass global: todos los módulos, modo mantenimiento, borrados y cuentas owner. Invisible para el resto de perfiles.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Todas las sedes y direcciones.',
+    reservado: false,
+    operaTurnos: true,
+    escribeCatalogo: true,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  ADMIN: {
+    codigo: 'ADMIN',
+    etiqueta: SIAC_ROLE_LABELS.ADMIN,
+    descripcion:
+      'Administrador nacional operativo. Espejo del propietario en módulos y catálogo; no ve ni asigna esa cuenta, ni elimina perfiles.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Todas las sedes. No gestiona la cuenta de máximo privilegio.',
+    reservado: false,
+    operaTurnos: true,
+    escribeCatalogo: true,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  ADMIN_SEDE: {
+    codigo: 'ADMIN_SEDE',
+    etiqueta: SIAC_ROLE_LABELS.ADMIN_SEDE,
+    descripcion: 'Configura catálogo, usuarios de su sede y operación local.',
+    alcance: 'SEDE',
+    alcanceDetalle: 'Filtra por users.sedeIds (≥ 1 sede).',
+    reservado: false,
+    operaTurnos: true,
+    escribeCatalogo: true,
+    requiereSede: true,
+    requiereDireccionDg: false,
+  },
+  SUPERVISOR: {
+    codigo: 'SUPERVISOR',
+    etiqueta: SIAC_ROLE_LABELS.SUPERVISOR,
+    descripcion: 'Supervisa la sede y asigna ventanillas. No abre Mantenimiento de catálogo.',
+    alcance: 'SEDE',
+    alcanceDetalle: 'Filtra por users.sedeIds. Asigna puestos en Supervisión.',
+    reservado: false,
+    operaTurnos: true,
+    escribeCatalogo: false,
+    requiereSede: true,
+    requiereDireccionDg: false,
+  },
+  VENTANILLA: {
+    codigo: 'VENTANILLA',
+    etiqueta: SIAC_ROLE_LABELS.VENTANILLA,
+    descripcion: 'Atiende cola(s): llamar, iniciar, finalizar, reencolar. ATUS de sala.',
+    alcance: 'SEDE',
+    alcanceDetalle: 'Sede + alcance integral / dirección / cola (unidadIds, colaIds).',
+    reservado: false,
+    operaTurnos: true,
+    escribeCatalogo: false,
+    requiereSede: true,
+    requiereDireccionDg: false,
+  },
+  AUDITOR: {
+    codigo: 'AUDITOR',
+    etiqueta: SIAC_ROLE_LABELS.AUDITOR,
+    descripcion: 'Solo lectura de Mantenimiento, Conocimiento y auditoría. No opera turnos.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Lectura; sin escritura de catálogo ni operación.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  ADMIN_COMUNICACION: {
+    codigo: 'ADMIN_COMUNICACION',
+    etiqueta: SIAC_ROLE_LABELS.ADMIN_COMUNICACION,
+    descripcion: 'Identidad institucional (marca, textos). Lectura de Mantenimiento.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Publica identity; no opera ventanilla.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  AGENTE_CC: {
+    codigo: 'AGENTE_CC',
+    etiqueta: SIAC_ROLE_LABELS.AGENTE_CC,
+    descripcion: 'Agente canal 130. Call Center + normativa. No escribe turnos presenciales.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Gestiones origen CALLCENTER.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  SUPERVISOR_CC: {
+    codigo: 'SUPERVISOR_CC',
+    etiqueta: SIAC_ROLE_LABELS.SUPERVISOR_CC,
+    descripcion: 'Supervisión Call Center, buzones y alertas del canal 130.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'CALLCENTER + buzones Gmail.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  CORREO_CC: {
+    codigo: 'CORREO_CC',
+    etiqueta: SIAC_ROLE_LABELS.CORREO_CC,
+    descripcion: 'Pestaña Buzones Gmail (asesorialaboral@).',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Call Center acotado a correo.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  NORMATIVA: {
+    codigo: 'NORMATIVA',
+    etiqueta: SIAC_ROLE_LABELS.NORMATIVA,
+    descripcion: 'Código de Trabajo, LGPRLT y Calculadora Laboral (/normativa).',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Sin ventanilla ni mantenimiento.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  EDITOR_DG: {
+    codigo: 'EDITOR_DG',
+    etiqueta: SIAC_ROLE_LABELS.EDITOR_DG,
+    descripcion: 'Crea/edita fichas de conocimiento en borrador de su Dirección.',
+    alcance: 'DIRECCION',
+    alcanceDetalle: 'Recorta F8 por users.unidadIds (≥ 1 Dirección).',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: true,
+  },
+  REVISOR_DG: {
+    codigo: 'REVISOR_DG',
+    etiqueta: SIAC_ROLE_LABELS.REVISOR_DG,
+    descripcion: 'Revisa, observa y publica fichas vigentes de su Dirección.',
+    alcance: 'DIRECCION',
+    alcanceDetalle: 'Recorta F8 por users.unidadIds (≥ 1 Dirección).',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: true,
+  },
+  COLABORADOR: {
+    codigo: 'COLABORADOR',
+    etiqueta: SIAC_ROLE_LABELS.COLABORADOR,
+    descripcion: 'Reservado: alta asistida / contacto. No abre módulos del menú.',
+    alcance: 'N/A',
+    alcanceDetalle: 'Sin efecto hasta implementación de fase futura.',
+    reservado: true,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  ETICA: {
+    codigo: 'ETICA',
+    etiqueta: SIAC_ROLE_LABELS.ETICA,
+    descripcion: 'Reservado: canal ético. No abre módulos del menú.',
+    alcance: 'N/A',
+    alcanceDetalle: 'Sin efecto hasta implementación de fase futura.',
+    reservado: true,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+}
+
 const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   MANTENIMIENTO: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'AUDITOR', 'ADMIN_COMUNICACION'],
   VENTANILLA: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
@@ -76,7 +297,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
   CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'],
-  // Solo Calculadora Laboral (/normativa, /calculadora). Rol dedicado: NORMATIVA.
+  // Código de Trabajo + Calculadora Laboral (/normativa). Rol dedicado: NORMATIVA.
   NORMATIVA: [
     'ROOT',
     'ADMIN',
@@ -103,13 +324,30 @@ export function isReservedRole(role: string): boolean {
   return SIAC_ROLES_RESERVED.has(role)
 }
 
+/** Código interno del owner. Nunca mostrarlo a quien no sea OWNER. */
+export function esRolOwner(role: string): boolean {
+  return role === 'ROOT'
+}
+
 export function profileHasRoot(roles: string[] | undefined): boolean {
   return Boolean(roles?.includes('ROOT'))
 }
 
-/** Roles que el actor puede asignar en el formulario (ROOT solo lo asigna ROOT). */
-export function assignableRoles(actorIsRoot: boolean): readonly SiacRole[] {
+/** Catálogo / checkboxes: OWNER solo lo ve el propio OWNER. */
+export function rolesVisiblesParaActor(actorIsRoot: boolean): readonly SiacRole[] {
   return actorIsRoot ? SIAC_ROLES : SIAC_ROLES.filter((r) => r !== 'ROOT')
+}
+
+/** Roles que el actor puede asignar en el formulario (OWNER solo lo asigna OWNER). */
+export function assignableRoles(actorIsRoot: boolean): readonly SiacRole[] {
+  return rolesVisiblesParaActor(actorIsRoot)
+}
+
+/** Quita OWNER de listas pintadas en UI. */
+export function rolesSinOwner(roles: string[] | undefined, actorIsRoot: boolean): string[] {
+  const list = roles || []
+  if (actorIsRoot) return list
+  return list.filter((r) => r !== 'ROOT')
 }
 
 export function hasAnyRole(roles: string[] | undefined, wanted: string[]): boolean {
@@ -136,6 +374,32 @@ export function canAccessModule(
   return hasAnyRole(roles, MODULE_ROLES[moduleId])
 }
 
+export const SIAC_MODULE_IDS: SiacModuleId[] = [
+  'MANTENIMIENTO',
+  'VENTANILLA',
+  'ATUS',
+  'SUPERVISION',
+  'CALLCENTER',
+  'NORMATIVA',
+  'CONOCIMIENTO',
+  'ALERTAS',
+  'STT_PUBLIC',
+]
+
+/** Módulos que abre un rol (contrato UI = `MODULE_ROLES`). */
+export function modulesForRole(role: string): SiacModuleId[] {
+  return SIAC_MODULE_IDS.filter(
+    (m) => m === 'STT_PUBLIC' || MODULE_ROLES[m].includes(role)
+  )
+}
+
+export function roleCatalogEntry(role: string): SiacRoleCatalogo | null {
+  if ((SIAC_ROLES as readonly string[]).includes(role)) {
+    return SIAC_ROLE_CATALOG[role as SiacRole]
+  }
+  return null
+}
+
 /**
  * Pestaña Buzones (Gmail asesorialaboral@): no todos los agentes CC.
  * Paridad CRM: mailboxAccess → rol SIAC `CORREO_CC` (+ supervisores/admin).
@@ -145,8 +409,8 @@ export function canAccessBuzonesCc(roles: string[] | undefined): boolean {
 }
 
 /**
- * ADMIN no visualiza/edita/agrega perfiles ROOT (cuadro operativo).
- * ROOT ve todo.
+ * ADMIN no visualiza/edita/agrega perfiles OWNER (código ROOT).
+ * OWNER ve todo.
  */
 export function canManageUserProfile(
   actorIsRoot: boolean,

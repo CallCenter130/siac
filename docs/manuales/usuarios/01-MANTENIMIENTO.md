@@ -1,7 +1,7 @@
 # Manual — Mantenimiento general
 
 **Módulo:** Mantenimiento general  
-**Audiencia:** ROOT, ADMIN_SEDE  
+**Audiencia:** ADMINISTRADOR, SEDE ADMINISTRADOR  
 **Versión:** 0.1  
 **Estado:** Borrador  
 **Última actualización:** 2026-07-24  
@@ -29,6 +29,8 @@ Sedes, colas, usuarios, dispositivos, modo sistema.
 4. **Manuales** — pestaña al final de Mantenimiento, o menú **Manuales**.
 
 ## 4. Flujos paso a paso
+
+**Usuarios y roles** — pestaña **Usuarios** (altas) y subpestaña **Roles** (consulta). Lectura completa: [17 — Roles, funciones y usuarios](17-ROLES-Y-USUARIOS.md). Biblioteca: **Manuales** → Manual de usuario → ese artículo.
 
 Organización (Mantenimiento):
 
@@ -59,7 +61,7 @@ El kiosco no muestra el modo: solo el nombre del servicio. El modo limita quién
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
-| Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
+| Acceso denegado | Sin módulo o sede | Solicitar a un administrador |
 | Al guardar agente: «requieren al menos una sede» | Rol AGENTE/SUPERVISOR/SEDE ADMIN sin sede marcada | Marcar ≥ 1 sede en el formulario y guardar |
 | Al guardar EDITOR/REVISOR: falta Dirección | Rol de catálogo sin `unidadIds` | Marcar ≥ 1 Dirección dueña |
 | El agente ve selector de sede vacío en Ventanilla | Perfil sin `sedeIds` | Editar el usuario, asignar sede(s), pedir que cierre sesión y vuelva a entrar |

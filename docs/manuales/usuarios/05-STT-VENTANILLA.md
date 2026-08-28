@@ -1,7 +1,7 @@
 # Manual — Ventanilla
 
 **Módulo:** Ventanilla (`/ventanilla`)
-**Audiencia:** AGENTE SIAC (`VENTANILLA`), SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR, ROOT
+**Audiencia:** AGENTE SIAC (`VENTANILLA`), SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR
 **Versión:** 1.1  
 **Estado:** Vigente  
 **Última actualización:** 2026-08-18
@@ -21,7 +21,7 @@ registrar al visitante ([manual 07](07-ATUS.md)).
 |-----|-------|
 | AGENTE SIAC | Operar su cola: llamar, atender, finalizar, reencolar, no presentado |
 | SUPERVISOR SIAC | Lo mismo, y además asignar ventanillas desde [Supervisión](13-SUPERVISION.md) |
-| ADMINISTRADOR / SEDE ADMINISTRADOR / ROOT | Lo mismo, sin restricción de cola |
+| ADMINISTRADOR / SEDE ADMINISTRADOR | Lo mismo, sin restricción de cola |
 | AUDITOR / COMUNICACIONES | Sin acceso a esta pantalla |
 
 ## 3. Acceso
@@ -77,7 +77,7 @@ Los contadores se vacían solos al cambiar el día, sin recargar el navegador.
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
-| Selector de sede vacío / solo «Selecciona una sede» | El perfil AGENTE SIAC no tiene `sedeIds` | Pedir a ROOT/ADMIN: Mantenimiento → Usuarios → editar el agente → marcar al menos una sede → Guardar. Luego cerrar sesión y volver a entrar |
+| Selector de sede vacío / solo «Selecciona una sede» | El perfil AGENTE SIAC no tiene `sedeIds` | Pedir a un administrador: Mantenimiento → Usuarios → editar el agente → marcar al menos una sede → Guardar. Luego cerrar sesión y volver a entrar |
 | No ve una cola que sí existe | Es de personal directo y su alcance es integral de sede | Pedir modo Mixto en Mantenimiento → Organización → Colas, o asignación a esa cola |
 | «Elegir ventanilla» en rojo | No escribió su puesto | Pulsar Puesto y escribirlo |
 | No puede cambiar sede/cola | Tiene un turno en la mano | Finalizar, reencolar o marcar no presentado |

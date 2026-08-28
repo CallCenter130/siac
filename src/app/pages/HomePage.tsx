@@ -42,7 +42,7 @@ const ACCESOS = [
     to: '/normativa',
     module: 'NORMATIVA' as const,
     title: 'Normativa',
-    desc: 'Calculadora Laboral — descuentos, prestaciones y Quincena 25.',
+    desc: 'Código, LGPRLT, Crecer Juntos, buscador y Calculadora Laboral.',
   },
 ]
 

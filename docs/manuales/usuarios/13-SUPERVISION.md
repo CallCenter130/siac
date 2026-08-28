@@ -1,7 +1,7 @@
 # Manual — Supervisión
 
 **Módulo:** Supervisión (`/supervision`)
-**Audiencia:** SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR, ROOT
+**Audiencia:** SUPERVISOR SIAC, ADMINISTRADOR, SEDE ADMINISTRADOR
 **Versión:** 1.0
 **Estado:** Vigente
 **Última actualización:** 2026-07-29
@@ -18,7 +18,7 @@ agente la ventanilla en la que está sentado.
 | Rol | Puede |
 |-----|-------|
 | SUPERVISOR SIAC | Ver métricas de su sede y asignar/liberar ventanillas |
-| ADMINISTRADOR / SEDE ADMINISTRADOR / ROOT | Lo mismo, en cualquier sede que administre |
+| ADMINISTRADOR / SEDE ADMINISTRADOR | Lo mismo, en cualquier sede que administre |
 | AGENTE SIAC / AUDITOR / COMUNICACIONES | Sin acceso |
 
 ## 3. Acceso

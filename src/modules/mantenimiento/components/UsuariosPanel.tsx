@@ -8,6 +8,7 @@ import {
   roleLabel,
   rolesRequierenSede,
   rolesRequierenDireccionDg,
+  rolesSinOwner,
   type AlcanceAgenteModo,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
@@ -23,6 +24,7 @@ import {
 import { notificarAccesoSiac } from '../api/notificarAccesoSiac'
 import { EstadoLabel } from './EstadoLabel'
 import { FichaUsuarioModal } from './FichaUsuarioModal'
+import { RolesPanel } from './RolesPanel'
 
 type UsuariosPanelProps = {
   sedes: Sede[]
@@ -31,7 +33,9 @@ type UsuariosPanelProps = {
   error: string | null
   canWrite: boolean
   canDelete: boolean
-  /** Solo ROOT ve/edita/asigna perfiles ROOT (cuadro operativo). */
+  /** Alta de propuestas de rol (ADMINISTRADOR / SEDE ADMIN). */
+  canWriteRoles?: boolean
+  /** Solo OWNER ve/edita/asigna perfiles OWNER. */
   actorIsRoot: boolean
   currentUid?: string
   currentEmail?: string
@@ -50,6 +54,7 @@ export function UsuariosPanel({
   error,
   canWrite,
   canDelete,
+  canWriteRoles = false,
   actorIsRoot,
   currentUid,
   currentEmail,
@@ -73,6 +78,7 @@ export function UsuariosPanel({
   const [loteEmails, setLoteEmails] = useState('')
   const [loteRoles, setLoteRoles] = useState<string[]>(['NORMATIVA'])
   const [fichaView, setFichaView] = useState<SiacDirectoryUser | null>(null)
+  const [seccion, setSeccion] = useState<'usuarios' | 'roles'>('usuarios')
 
   const muestraAlcance = rolesRequierenSede(roles)
   const muestraDireccionDg = rolesRequierenDireccionDg(roles)
@@ -305,6 +311,9 @@ export function UsuariosPanel({
       if (!roles.length) {
         throw new Error('Seleccioná al menos un rol.')
       }
+      if (!actorIsRoot && roles.includes('ROOT')) {
+        throw new Error('No puede asignar ese rol.')
+      }
       // Sin sede, AGENTE SIAC / SUPERVISOR / SEDE ADMIN ven el selector vacío en Ventanilla.
       if (rolesRequierenSede(roles) && sedeIds.length === 0) {
         throw new Error(
@@ -386,6 +395,9 @@ export function UsuariosPanel({
   async function saveLote() {
     await run(async () => {
       if (!loteRoles.length) throw new Error('Seleccioná al menos un rol para el lote.')
+      if (!actorIsRoot && loteRoles.includes('ROOT')) {
+        throw new Error('No puede asignar ese rol.')
+      }
       const lines = loteEmails
         .split(/[\n,;]+/)
         .map((s) => s.trim().toLowerCase())
@@ -446,7 +458,7 @@ export function UsuariosPanel({
 
   async function removeUser(u: SiacDirectoryUser) {
     if (!canDelete) {
-      setMsg('Solo ROOT puede eliminar usuarios')
+      setMsg('No tiene permiso para eliminar usuarios')
       return
     }
     if (u.kind === 'linked' && currentUid && u.uid === currentUid) {
@@ -502,6 +514,37 @@ export function UsuariosPanel({
 
   return (
     <div className="space-y-6">
+      <nav className="flex gap-1 rounded-xl border border-mtps-line bg-slate-50 p-1">
+        <button
+          type="button"
+          className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
+            seccion === 'usuarios' ? 'bg-mtps-navy text-white' : 'text-mtps-navy hover:bg-white'
+          }`}
+          onClick={() => setSeccion('usuarios')}
+        >
+          Usuarios
+        </button>
+        <button
+          type="button"
+          className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
+            seccion === 'roles' ? 'bg-mtps-navy text-white' : 'text-mtps-navy hover:bg-white'
+          }`}
+          onClick={() => setSeccion('roles')}
+        >
+          Roles
+        </button>
+      </nav>
+
+      {seccion === 'roles' ? (
+        <RolesPanel
+          users={visibleUsers}
+          canWrite={canWriteRoles}
+          canDelete={canDelete}
+          actorIsRoot={actorIsRoot}
+          currentEmail={currentEmail}
+        />
+      ) : (
+        <>
       <header className="relative overflow-hidden rounded-2xl border border-mtps-navy/10 bg-gradient-to-br from-[#111E60] via-[#1A2A75] to-[#243a8c] px-5 py-6 text-white shadow-sm sm:px-7">
         <div
           className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl"
@@ -946,7 +989,8 @@ export function UsuariosPanel({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line px-5 py-3">
           <p className="text-sm font-semibold text-mtps-navy">Directorio</p>
           <p className="text-xs text-slate-500">
-            {visibleUsers.length} registros · eliminar solo ROOT
+            {visibleUsers.length} registros
+            {canDelete ? ' · puede eliminar perfiles' : ''}
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -989,8 +1033,8 @@ export function UsuariosPanel({
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex flex-wrap gap-1">
-                      {u.roles.length ? (
-                        u.roles.map((r) => (
+                      {rolesSinOwner(u.roles, actorIsRoot).length ? (
+                        rolesSinOwner(u.roles, actorIsRoot).map((r) => (
                           <span
                             key={r}
                             className="rounded bg-mtps-navy/8 px-1.5 py-0.5 text-[11px] font-medium text-mtps-navy"
@@ -1094,6 +1138,8 @@ export function UsuariosPanel({
           onClose={() => setFichaView(null)}
         />
       ) : null}
+        </>
+      )}
     </div>
   )
 }

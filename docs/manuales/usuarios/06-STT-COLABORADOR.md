@@ -1,4 +1,4 @@
-﻿# Manual — Colaborador
+# Manual — Colaborador
 
 **Módulo:** Colaborador  
 **Audiencia:** COLABORADOR  
@@ -46,7 +46,7 @@ _(Pendiente de captura en UAT del módulo.)_
 
 | Síntoma | Causa probable | Qué hacer |
 |---------|----------------|-----------|
-| Acceso denegado | Sin módulo o sede | Solicitar a ROOT |
+| Acceso denegado | Sin módulo o sede | Solicitar a un administrador |
 
 ## 7. Dependencias
 

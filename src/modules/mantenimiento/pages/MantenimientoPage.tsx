@@ -92,22 +92,15 @@ export function MantenimientoPage() {
           <h1 className="font-display text-2xl font-bold uppercase tracking-wide text-mtps-navy">Mantenimiento</h1>
           <p className="mt-1 text-sm text-slate-600">
             Catálogo nacional SIAC
-            {auth.canWrite ? ' · escritura habilitada' : ' · lectura (+ escritura ROOT/ADMIN)'}
+            {auth.canWrite ? ' · escritura habilitada' : ' · solo lectura'}
           </p>
         </div>
       </header>
 
       {showNoProfile ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          <p className="font-medium">
-            Falta perfil <code>users/{'{uid}'}</code>
-          </p>
-          <pre className="mt-2 overflow-x-auto rounded bg-white/80 p-2 text-xs">
-{`$env:GOOGLE_APPLICATION_CREDENTIALS = "D:\\ruta\\sa.json"
-$env:ROOT_UID = "${auth.user?.uid || 'pegaElUid'}"
-$env:ROOT_EMAIL = "${auth.user?.email || 'tu@mtps.gob.sv'}"
-npm run seed:root`}
-          </pre>
+          <p className="font-medium">Falta perfil de usuario en SIAC.</p>
+          <p className="mt-1">Solicite el alta a un administrador del sistema e inicie sesión de nuevo.</p>
           <button
             type="button"
             className="mt-2 text-mtps-navy underline"
@@ -120,7 +113,7 @@ npm run seed:root`}
 
       {showNoWrite ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          Perfil sin rol ROOT/ADMIN. Roles: {(auth.profile?.roles || []).join(', ') || '(vacío)'}.
+          Perfil sin permiso de escritura en Mantenimiento.
         </div>
       ) : null}
 
@@ -181,8 +174,9 @@ npm run seed:root`}
             users={users.data}
             loading={users.loading}
             error={users.error}
-            canWrite={auth.canWrite && auth.hasRole('ROOT')}
+            canWrite={(auth.hasRole('ROOT') || auth.hasRole('ADMIN')) && auth.canWrite}
             canDelete={auth.hasRole('ROOT')}
+            canWriteRoles={auth.canWrite}
             actorIsRoot={auth.hasRole('ROOT')}
             currentUid={auth.user?.uid}
             currentEmail={currentEmail}

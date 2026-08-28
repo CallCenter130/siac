@@ -114,6 +114,7 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
 
   return (
     <div className="space-y-6 text-sm text-slate-700">
+      {canRoot ? (
       <section className="space-y-3 rounded border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -143,35 +144,32 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
             rows={2}
             value={mensaje}
             onChange={(e) => setMensaje(e.target.value)}
-            disabled={busy || !canRoot}
+            disabled={busy}
           />
         </label>
 
-        {canRoot ? (
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={`rounded px-3 py-1.5 font-semibold text-white disabled:opacity-50 ${
-                status.enabled ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-amber-600 hover:bg-amber-700'
-              }`}
-              disabled={busy}
-              onClick={() => void toggle()}
-            >
-              {status.enabled ? 'Desactivar mantenimiento' : 'Activar mantenimiento'}
-            </button>
-            <button
-              type="button"
-              className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-mtps-navy hover:bg-slate-50 disabled:opacity-50"
-              disabled={busy}
-              onClick={() => void saveMensaje()}
-            >
-              Guardar mensaje
-            </button>
-          </div>
-        ) : (
-          <p className="text-xs text-amber-800">Solo ROOT puede cambiar el modo mantenimiento.</p>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={`rounded px-3 py-1.5 font-semibold text-white disabled:opacity-50 ${
+              status.enabled ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-amber-600 hover:bg-amber-700'
+            }`}
+            disabled={busy}
+            onClick={() => void toggle()}
+          >
+            {status.enabled ? 'Desactivar mantenimiento' : 'Activar mantenimiento'}
+          </button>
+          <button
+            type="button"
+            className="rounded border border-slate-300 bg-white px-3 py-1.5 font-semibold text-mtps-navy hover:bg-slate-50 disabled:opacity-50"
+            disabled={busy}
+            onClick={() => void saveMensaje()}
+          >
+            Guardar mensaje
+          </button>
+        </div>
       </section>
+      ) : null}
 
       {canWrite || canRoot ? (
         <section className="space-y-2 rounded border border-slate-200 bg-white p-4">

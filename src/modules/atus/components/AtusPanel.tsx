@@ -315,7 +315,7 @@ export function AtusPanel({
           </button>
         ) : (
           <p className="mt-2 text-xs text-slate-500">
-            La creación de cola la hacen ROOT/ADMIN. Los agentes usan buscar / guardar espejo arriba.
+            La creación de cola la hace un administrador. Los agentes usan buscar / guardar espejo arriba.
           </p>
         )}
       </section>

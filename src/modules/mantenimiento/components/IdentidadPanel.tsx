@@ -316,8 +316,7 @@ export function IdentidadPanel({
 
       {!canEdit ? (
         <div className="rounded border border-slate-200 bg-white p-3 text-sm text-slate-600">
-          Solo <strong>ROOT</strong> o <strong>ADMIN_COMUNICACION</strong> pueden editar/publicar identidad. Ves la
-          versión actual en modo lectura.
+          No tiene permiso para editar o publicar identidad. La versión actual se muestra en solo lectura.
         </div>
       ) : null}
 

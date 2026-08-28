@@ -59,7 +59,7 @@ export function AuditLogPanel({ canView, entries, loading, error, onReload }: Au
   if (!canView) {
     return (
       <div className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        Solo <strong>ROOT</strong> o <strong>AUDITOR</strong> pueden ver el historial de auditoría.
+        No tiene permiso para ver el historial de auditoría.
       </div>
     )
   }

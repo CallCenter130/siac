@@ -49,7 +49,7 @@ export function SiacOperativoPanel({
 
   async function save() {
     if (!canSave || !currentEmail) {
-      setMsg('No tiene permiso para guardar (se requiere ROOT o ADMIN).')
+      setMsg('No tiene permiso para guardar.')
       return
     }
     setBusy(true)
@@ -80,7 +80,7 @@ export function SiacOperativoPanel({
         </button>
       ) : (
         <p className="text-xs text-amber-800">
-          Solo ROOT o ADMIN pueden guardar. Los campos están en solo lectura.
+          No tiene permiso para guardar. Los campos están en solo lectura.
         </p>
       )}
       {msg ? <span className="text-xs text-slate-700">{msg}</span> : null}

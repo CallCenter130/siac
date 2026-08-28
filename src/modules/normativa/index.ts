@@ -1,4 +1,4 @@
-/** Normativa — Calculadora Laboral */
+/** Normativa — Código de Trabajo y Calculadora Laboral */
 export { NormativaPage } from './pages/NormativaPage'
 export { CalculadoraPage } from './pages/CalculadoraPage'
 export { CalculadoraLaboralSection } from './components/CalculadoraLaboralSection'

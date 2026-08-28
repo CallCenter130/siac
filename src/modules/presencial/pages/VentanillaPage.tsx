@@ -492,6 +492,18 @@ export function VentanillaPage() {
         esColaRegistro({ colaId: turno.colaId, nombre: '', codigo: '' }))
   )
 
+  /**
+   * El formulario ATUS-SIAC solo vive en cola RU / Atención al Usuario.
+   * En el resto de colas se oculta el panel (no un placeholder vacío).
+   * En mixto aparece solo si el turno en mano es de registro.
+   */
+  const mostrarEspacioFormulario = Boolean(
+    esRuOperando ||
+      esColaRegistro(colaSeleccionada) ||
+      mostrarFormularioAtus ||
+      turnoEsAtusSinPermiso
+  )
+
   /** Bloqueado mientras hay turno en mano; se libera al finalizar / reencolar / no presentado. */
   const turnoEnMano = Boolean(turno)
   const turnoLlamado = turno?.estado === 'LLAMADO'
@@ -1089,52 +1101,39 @@ export function VentanillaPage() {
               {error ? <p className="text-xs text-red-700">{error}</p> : null}
             </section>
 
-            <section className="siac-form-panel space-y-2 p-3 lg:col-span-9">
-              <p className="siac-field-label">Formulario de atención</p>
-              {mostrarFormularioAtus ? (
-                <FormularioAtusSiac
-                  turno={turno}
-                  sedeIdInicial={sedeId}
-                  currentEmail={auth.user?.email || undefined}
-                  currentUid={auth.user?.uid || undefined}
-                  canWrite
-                  integradoEnVentanilla
-                  onResuelto={() => {
-                    setReencolarAbierto(false)
-                    setTurno(null)
-                    setMsg('Registro ATUS completado — turno reencolado')
-                  }}
-                />
-              ) : turnoEsAtusSinPermiso ? (
-                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-900">
-                  Este turno es de Atención al Usuario y su cuenta no tiene el módulo ATUS
-                  habilitado. Solicite el permiso en Mantenimiento → Usuarios.
-                </div>
-              ) : turno ? (
-                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line p-4 text-center text-sm text-slate-500">
-                  Formulario del servicio «{turno.servicioId}» — pendiente de implementar para esta
-                  cola.
-                  <br />
-                  <span className="mt-2 block text-xs text-slate-400">
-                    El formulario ATUS-SIAC solo se carga en la cola de Atención al Usuario
-                    (actual: {turno.colaId}).
-                  </span>
-                </div>
-              ) : esColaRegistro(colaSeleccionada) && !auth.canAccess('ATUS') ? (
-                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-900">
-                  Cola de Atención al Usuario seleccionada, pero su cuenta no tiene el módulo ATUS
-                  habilitado.
-                </div>
-              ) : (
-                <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-mtps-line p-4 text-center text-sm text-slate-400">
-                  {mixto
-                    ? 'Modo mixto: el formulario ATUS-SIAC aparece al llamar un turno de Atención al Usuario.'
-                    : 'Seleccione la cola «Registro de Usuario» / Atención al Usuario para cargar el formulario ATUS-SIAC, o llame un turno de otra cola.'}
-                </div>
-              )}
-            </section>
+            {mostrarEspacioFormulario ? (
+              <section className="siac-form-panel space-y-2 p-3 lg:col-span-9">
+                <p className="siac-field-label">Formulario de atención</p>
+                {mostrarFormularioAtus ? (
+                  <FormularioAtusSiac
+                    turno={turno}
+                    sedeIdInicial={sedeId}
+                    currentEmail={auth.user?.email || undefined}
+                    currentUid={auth.user?.uid || undefined}
+                    canWrite
+                    integradoEnVentanilla
+                    onResuelto={() => {
+                      setReencolarAbierto(false)
+                      setTurno(null)
+                      setMsg('Registro ATUS completado — turno reencolado')
+                    }}
+                  />
+                ) : turnoEsAtusSinPermiso ||
+                  (esColaRegistro(colaSeleccionada) && !auth.canAccess('ATUS')) ? (
+                  <div className="flex min-h-[20rem] items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50 p-4 text-center text-sm text-amber-900">
+                    {turnoEsAtusSinPermiso
+                      ? 'Este turno es de Atención al Usuario y su cuenta no tiene el módulo ATUS habilitado. Solicite el permiso en Mantenimiento → Usuarios.'
+                      : 'Cola de Atención al Usuario seleccionada, pero su cuenta no tiene el módulo ATUS habilitado.'}
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
 
-            <aside className="siac-form-panel space-y-2 p-3 lg:col-span-3">
+            <aside
+              className={`siac-form-panel space-y-2 p-3 ${
+                mostrarEspacioFormulario ? 'lg:col-span-3' : 'lg:col-span-12'
+              }`}
+            >
               <p className="siac-field-label">
                 En espera {enEspera.length ? `(${enEspera.length})` : ''}
                 {esRuOperando ? ' · sede completa (RU)' : mixto ? ' · mixto' : ''}

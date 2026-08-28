@@ -58,7 +58,7 @@ export const ROADMAP: RoadmapFase[] = [
       },
       { id: 'F0.8', tarea: 'Mantenimiento plantilla Ticket (campos, pie, QR)', estado: 'hecho', detalle: 'Layout/contenido — impresión ESC/POS real es F0.6/F06' },
       { id: 'F0.9', tarea: 'Hooks `useCmsDoc`/`useList` + caché', estado: 'hecho' },
-      { id: 'F0.10', tarea: 'Seed mínimo + botón "Resembrar" (solo ROOT)', estado: 'hecho' },
+      { id: 'F0.10', tarea: 'Seed mínimo + botón "Resembrar" (solo propietario)', estado: 'hecho' },
       { id: 'F0.11', tarea: 'RBAC módulos + modo mantenimiento + auditoría', estado: 'hecho' },
       {
         id: 'F0.12',
@@ -72,7 +72,7 @@ export const ROADMAP: RoadmapFase[] = [
         tarea: 'Biblioteca de manuales en la app (Mantenimiento + /manuales)',
         estado: 'hecho',
         detalle:
-          'Documentación + usuario + técnico (ROOT) · usuario por módulo (resto) · capturas siguen en F05.13',
+          'Documentación + usuario + técnico (propietario) · usuario por módulo (resto) · capturas siguen en F05.13',
       },
     ],
   },

@@ -469,7 +469,7 @@ export function DocumentosPanel({
             {busy ? 'Guardando…' : 'Guardar documento'}
           </button>
         ) : (
-          <p className="text-sm text-slate-500">Solo lectura — requiere ROOT o ADMIN_COMUNICACION.</p>
+          <p className="text-sm text-slate-500">Solo lectura — se requiere permiso de identidad.</p>
         )}
         <button type="button" className="text-sm text-mtps-navy underline" onClick={onReload}>
           Recargar

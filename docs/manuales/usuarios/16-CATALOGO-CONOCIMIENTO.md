@@ -2,7 +2,7 @@
 
 **Tipo:** Usuario  
 **Módulo:** Catálogo de servicios / base de conocimiento (F8)  
-**Audiencia:** Direcciones Generales (editores/revisores), encargados de sede, agentes y correo del Call Center, ROOT/ADMIN  
+**Audiencia:** Direcciones Generales (editores/revisores), encargados de sede, agentes y correo del Call Center, ADMINISTRADOR  
 **Versión:** 0.6  
 **Estado:** En construcción (workflow BORRADOR→VIGENTE y completitud §19 en `/conocimiento`)  
 **Última actualización:** 2026-08-18  
@@ -31,7 +31,7 @@ No sustituye el registro de la llamada (escritorio 130) ni la calculadora labora
 | Encargado de sede (`ADMIN_SEDE`) | Elegir qué servicios se **brindan** en su sede y el enlace por Dirección. Cola/kiosco en Colas y Disposición. **No** reescribe requisitos ni ley |
 | AGENTE_CC / CORREO_CC / SUPERVISOR_CC | Consultar fichas **publicadas/vigentes** |
 | VENTANILLA | No edita fichas. El kiosco/ventanilla usan el nombre si hay cola |
-| ROOT / ADMIN | Todo; no sustituyen la validación de la DG |
+| ADMINISTRADOR | Todo; no sustituyen la validación de la DG |
 | AUDITOR | Lectura + historial de versiones |
 | ADMIN_COMUNICACION | Marcar extracto público (cuando exista el flag); no aprueba contenido misional |
 
