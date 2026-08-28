@@ -19,6 +19,9 @@ const NormativaPage = lazy(() =>
 const CalculadoraPage = lazy(() =>
   import('@/modules/normativa/pages/CalculadoraPage').then((m) => ({ default: m.CalculadoraPage })),
 )
+const BuscadorPage = lazy(() =>
+  import('@/modules/normativa/pages/BuscadorPage').then((m) => ({ default: m.BuscadorPage })),
+)
 
 function LazyScreen({ children }: { children: ReactNode }) {
   return <Suspense fallback={<p className="p-6 text-[15.5px] text-black">Cargando…</p>}>{children}</Suspense>
@@ -38,12 +41,20 @@ export default function App() {
         <Route path="kiosko" element={<KioscoPage />} />
         <Route path="tv" element={<TvPage />} />
 
-        {/* Calculadora: link dedicado (como /tv) + correo autorizado */}
+        {/* Calculadora / Buscador: link dedicado (como /tv) + correo autorizado */}
         <Route
           path="calculadora"
           element={
             <LazyScreen>
               <CalculadoraPage />
+            </LazyScreen>
+          }
+        />
+        <Route
+          path="buscador"
+          element={
+            <LazyScreen>
+              <BuscadorPage />
             </LazyScreen>
           }
         />
