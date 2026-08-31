@@ -1,9 +1,15 @@
 /**
- * Conteos del día — gestiones canal correo (Firestore, no Gmail).
- * Mis registros: Total / Asesoría / Buzón / Cerrados.
+ * Conteos del día — pendientes Gmail (bandeja) + gestiones canal correo (Firestore).
  */
 import type { GestionCcDoc } from '../api/gestionesCc'
 import { esCanalCorreos } from './catalogosCc'
+import type { FiltroBuzonCc } from './buzonesCcApi'
+
+export type ConteoPendientesBuzonCc = {
+  total: number
+  asesoria: number
+  buzon: number
+}
 
 export type ResumenCorreosDiaCc = {
   total: number
@@ -12,6 +18,21 @@ export type ResumenCorreosDiaCc = {
   respondidos: number
   respondidosAsesoria: number
   respondidosBuzon: number
+}
+
+export function fusionarConteoPendientesBuzon(
+  prev: ConteoPendientesBuzonCc,
+  next: { filtro: FiltroBuzonCc; total: number; asesoria: number; sugerencias: number }
+): ConteoPendientesBuzonCc {
+  if (next.filtro === 'general') {
+    return { total: next.total, asesoria: next.asesoria, buzon: next.sugerencias }
+  }
+  if (next.filtro === 'asesoria') {
+    const asesoria = next.asesoria
+    return { asesoria, buzon: prev.buzon, total: asesoria + prev.buzon }
+  }
+  const buzon = next.sugerencias
+  return { asesoria: prev.asesoria, buzon, total: prev.asesoria + buzon }
 }
 
 function cerrado(g: GestionCcDoc): boolean {

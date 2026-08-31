@@ -7,11 +7,14 @@ import {
   resumirLlamadasDia,
   type ResumenLlamadasDiaCc,
 } from '../api/llamadasDiaCc'
-import { resumirCorreosDia, type ResumenCorreosDiaCc } from '../lib/resumenCorreosDiaCc'
+import { resumirLlamadasDia, type ResumenLlamadasDiaCc } from '../api/llamadasDiaCc'
+import { conteoCeroBuzon } from '../lib/buzonDiaCc'
+import type { BuzonDiaCc } from '../api/buzonDiaCc'
 
 type Props = {
   agenteEmail: string
   refreshToken?: number
+  buzonDia?: BuzonDiaCc | null
 }
 
 function fechaDeRegistro(iso: string): string {
@@ -51,7 +54,7 @@ function Tile({
       className={`flex min-w-0 flex-col items-center justify-center rounded border px-1 py-1 ${tones[tone]}`}
     >
       <span className="text-sm font-bold tabular-nums leading-none sm:text-base">{value}</span>
-      <span className="mt-0.5 max-w-full truncate text-center text-[8px] font-semibold uppercase leading-tight tracking-wide opacity-75">
+      <span className="mt-0.5 max-w-full truncate text-center text-[9px] font-semibold uppercase leading-tight tracking-wide opacity-75">
         {label}
       </span>
     </div>
@@ -84,7 +87,11 @@ function Section({
 /**
  * Columna derecha — métricas del día (llamadas + correos si CORREO_CC) y lista.
  */
-export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props) {
+export function PanelHistorialAgenteCc({
+  agenteEmail,
+  refreshToken = 0,
+  buzonDia,
+}: Props) {
   const auth = useAuth()
   const showCorreos = canAccessBuzonesCc(auth.profile?.roles)
   const [items, setItems] = useState<GestionCcDoc[]>([])
@@ -94,30 +101,16 @@ export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props)
     perdidas: 0,
     total: 0,
   })
-  const [resumenCorreos, setResumenCorreos] = useState<ResumenCorreosDiaCc>({
-    total: 0,
-    asesoria: 0,
-    buzon: 0,
-    respondidos: 0,
-    respondidosAsesoria: 0,
-    respondidosBuzon: 0,
-  })
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const hoy = fechaSvHoy()
+  const cero = conteoCeroBuzon()
+  const pend = buzonDia?.pendientes ?? cero
 
   const load = useCallback(async () => {
     if (!agenteEmail.trim()) {
       setItems([])
       setResumenLlamadas({ contestadas: 0, noContestadas: 0, perdidas: 0, total: 0 })
-      setResumenCorreos({
-        total: 0,
-        asesoria: 0,
-        buzon: 0,
-        respondidos: 0,
-        respondidosAsesoria: 0,
-        respondidosBuzon: 0,
-      })
       return
     }
     setLoading(true)
@@ -130,7 +123,6 @@ export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props)
       const delDia = all.filter((g) => fechaDeRegistro(g.registradoEn) === hoy)
       setItems(delDia)
       setResumenLlamadas(resumirLlamadasDia(llamadas))
-      setResumenCorreos(resumirCorreosDia(delDia))
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -162,14 +154,30 @@ export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props)
       </div>
 
       {showCorreos ? (
-        <Section title="Correos" cols={6}>
-          <Tile label="Total" value={resumenCorreos.total} tone="info" />
-          <Tile label="Asesoría" value={resumenCorreos.asesoria} tone="neutral" />
-          <Tile label="Buzón" value={resumenCorreos.buzon} tone="neutral" />
-          <Tile label="Cerrados" value={resumenCorreos.respondidos} tone="ok" />
-          <Tile label="Cerr. ases." value={resumenCorreos.respondidosAsesoria} tone="ok" />
-          <Tile label="Cerr. buzón" value={resumenCorreos.respondidosBuzon} tone="ok" />
-        </Section>
+        <div className="border-b border-mtps-line px-2 py-1.5">
+          <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+            Correos · recibidos (inicio)
+          </p>
+          <div className="grid grid-cols-3 gap-1">
+            <Tile label="Total" value={(buzonDia?.carga ?? cero).total} tone="info" />
+            <Tile label="Asesoría" value={(buzonDia?.carga ?? cero).asesoria} tone="neutral" />
+            <Tile label="Buzón" value={(buzonDia?.carga ?? cero).buzon} tone="neutral" />
+          </div>
+          <p className="mb-1 mt-2 text-[9px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+            Correos · gestionados
+          </p>
+          <div className="grid grid-cols-3 gap-1">
+            <Tile label="Total" value={(buzonDia?.gestionados ?? cero).total} tone="ok" />
+            <Tile label="Asesoría" value={(buzonDia?.gestionados ?? cero).asesoria} tone="ok" />
+            <Tile label="Buzón" value={(buzonDia?.gestionados ?? cero).buzon} tone="ok" />
+          </div>
+          <p className="mt-1.5 text-[9px] leading-snug text-slate-500">
+            Pendiente {pend.total} · Asesoría {pend.asesoria} · Buzón {pend.buzon}
+            {buzonDia?.nuevos
+              ? ` · Nuevos hoy ${buzonDia.nuevos.total} · Acarreo ${buzonDia.acarreo.total}`
+              : ''}
+          </p>
+        </div>
       ) : null}
 
       <Section title="Llamadas" cols={3}>
@@ -187,7 +195,8 @@ export function PanelHistorialAgenteCc({ agenteEmail, refreshToken = 0 }: Props)
           </p>
         ) : ordenados.length === 0 ? (
           <p className="px-1 py-2 text-[11px] leading-snug text-slate-500">
-            Sin gestiones hoy. Aparecen al finalizar captura.
+            Sin gestiones capturadas hoy. La fila de arriba es la carga al abrir el buzón
+            (se congela para el reporte). La de abajo sube al finalizar captura.
           </p>
         ) : (
           <ul className="space-y-1.5">

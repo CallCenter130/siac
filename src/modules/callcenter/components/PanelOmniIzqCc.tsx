@@ -20,6 +20,12 @@ type Props = {
   canAccessBuzones?: boolean
   agenteEmail: string
   onAtenderCorreo: (prefill: PrefillCorreoCc) => void
+  onConteoPendientes?: (c: {
+    filtro: 'general' | 'asesoria' | 'sugerencias'
+    total: number
+    asesoria: number
+    sugerencias: number
+  }) => void
 }
 
 /**
@@ -38,6 +44,7 @@ export function PanelOmniIzqCc({
   canAccessBuzones = false,
   agenteEmail,
   onAtenderCorreo,
+  onConteoPendientes,
 }: Props) {
   const [filtro, setFiltro] = useState<'general' | 'asesoria' | 'sugerencias'>('general')
 
@@ -96,6 +103,7 @@ export function PanelOmniIzqCc({
             filtro={filtro}
             onFiltroChange={setFiltro}
             onAtender={onAtenderCorreo}
+            onConteoPendientes={onConteoPendientes}
           />
           <div className="border-t border-mtps-line">
             <PanelHistorialCc

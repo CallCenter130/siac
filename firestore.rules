@@ -338,6 +338,28 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Movimiento diario del buzón institucional (apertura congelada + gestiones).
+    match /ccBuzonDia/{fecha} {
+      allow read: if isStaff();
+      allow create: if
+        canOperarCC()
+        && fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.fecha == fecha
+        && request.resource.data.keys().hasAll([
+          'fecha', 'acarreo', 'nuevos', 'carga', 'gestionados', 'pendientes',
+          'abiertoEn', 'abiertoPor'
+        ]);
+      allow update: if
+        canOperarCC()
+        && request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.carga == resource.data.carga
+        && request.resource.data.acarreo == resource.data.acarreo
+        && request.resource.data.nuevos == resource.data.nuevos
+        && request.resource.data.abiertoEn == resource.data.abiertoEn
+        && request.resource.data.abiertoPor == resource.data.abiertoPor;
+      allow delete: if isMtps() && isRoot();
+    }
+
     // ── Operación (F0.11) ───────────────────────────────────────
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {

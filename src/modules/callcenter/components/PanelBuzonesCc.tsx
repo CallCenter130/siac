@@ -16,6 +16,12 @@ type Props = {
   filtro: FiltroBuzonCc
   onFiltroChange: (f: FiltroBuzonCc) => void
   onAtender: (prefill: PrefillCorreoCc) => void
+  onConteoPendientes?: (c: {
+    filtro: FiltroBuzonCc
+    total: number
+    asesoria: number
+    sugerencias: number
+  }) => void
 }
 
 const TABS: { id: FiltroBuzonCc; label: string }[] = [
@@ -27,7 +33,13 @@ const TABS: { id: FiltroBuzonCc; label: string }[] = [
 /**
  * Bandeja nativa SIAC — General / Asesoría laboral / Sugerencias.
  */
-export function PanelBuzonesCc({ agenteEmail, filtro, onFiltroChange, onAtender }: Props) {
+export function PanelBuzonesCc({
+  agenteEmail,
+  filtro,
+  onFiltroChange,
+  onAtender,
+  onConteoPendientes,
+}: Props) {
   const [rows, setRows] = useState<CorreoBuzonItem[]>([])
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
@@ -79,7 +91,22 @@ export function PanelBuzonesCc({ agenteEmail, filtro, onFiltroChange, onAtender 
           setRows([])
           return
         }
-        setRows(Array.isArray(res.data) ? res.data : [])
+        const data = Array.isArray(res.data) ? res.data : []
+        setRows(data)
+        const asesoria =
+          typeof res.asesoria === 'number'
+            ? res.asesoria
+            : data.filter((r) => r.buzonBadge === 'asesoria').length
+        const sugerencias =
+          typeof res.sugerencias === 'number'
+            ? res.sugerencias
+            : data.filter((r) => r.buzonBadge === 'sugerencias').length
+        onConteoPendientes?.({
+          filtro,
+          total: typeof res.total === 'number' ? res.total : data.length,
+          asesoria,
+          sugerencias,
+        })
         const bits = [
           res.total != null ? `${res.total} pendientes` : null,
           res.fromCache ? 'caché' : null,
@@ -94,7 +121,7 @@ export function PanelBuzonesCc({ agenteEmail, filtro, onFiltroChange, onAtender 
         setSyncing(false)
       }
     },
-    [agenteEmail, filtro, configured]
+    [agenteEmail, filtro, configured, onConteoPendientes]
   )
 
   useEffect(() => {

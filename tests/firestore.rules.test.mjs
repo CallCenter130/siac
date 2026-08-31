@@ -1148,6 +1148,36 @@ async function testAgenteCcEsStaffSinOperar() {
   )
 }
 
+async function testCcBuzonDiaAperturaCongelada() {
+  await seedStaff('cc-mail', ['CORREO_CC'], 'correo.cc@mtps.gob.sv')
+  const cc = ctxStaff('cc-mail', 'correo.cc@mtps.gob.sv')
+  const cero = { total: 0, asesoria: 0, buzon: 0 }
+  const carga = { total: 3, asesoria: 2, buzon: 1 }
+  const base = {
+    fecha: '2026-08-31',
+    acarreo: cero,
+    nuevos: carga,
+    carga,
+    gestionados: cero,
+    pendientes: carga,
+    abiertoEn: '2026-08-31T13:00:00.000Z',
+    abiertoPor: 'correo.cc@mtps.gob.sv',
+  }
+  await assertSucceeds(setDoc(doc(db(cc), 'ccBuzonDia/2026-08-31'), base))
+  await assertSucceeds(
+    updateDoc(doc(db(cc), 'ccBuzonDia/2026-08-31'), {
+      gestionados: { total: 1, asesoria: 1, buzon: 0 },
+      pendientes: { total: 2, asesoria: 1, buzon: 1 },
+      actualizadoEn: '2026-08-31T14:00:00.000Z',
+    })
+  )
+  await assertFails(
+    updateDoc(doc(db(cc), 'ccBuzonDia/2026-08-31'), {
+      carga: { total: 9, asesoria: 9, buzon: 9 },
+    })
+  )
+}
+
 async function run() {
 
   await before()
@@ -1200,13 +1230,15 @@ async function run() {
 
     await testAgenteCcEsStaffSinOperar()
 
+    await testCcBuzonDiaAperturaCongelada()
+
     await testMetricsDailyNiegaLectores()
 
     await testAuditLogAppendOnly()
 
     await testKbFichasAlcanceDireccion()
 
-    console.log('firestore rules: OK (25 pruebas)')
+    console.log('firestore rules: OK (26 pruebas)')
 
   } finally {
 

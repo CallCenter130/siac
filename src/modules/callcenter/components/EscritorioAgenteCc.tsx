@@ -23,6 +23,11 @@ import {
 } from '../api/llamadasDiaCc'
 import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
 import {
+  asegurarAperturaBuzonDia,
+  fetchBuzonDiaCc,
+  type BuzonDiaCc,
+} from '../api/buzonDiaCc'
+import {
   guardarSnapshotEscritorioCc,
   leerSnapshotEscritorioCc,
   limpiarSnapshotEscritorioCc,
@@ -97,6 +102,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const [refreshLista, setRefreshLista] = useState(0)
   const [telefonoCaptura, setTelefonoCaptura] = useState(init.telefonoCaptura)
   const [prefillCorreo, setPrefillCorreo] = useState<PrefillCorreoCc | null>(null)
+  const [buzonDia, setBuzonDia] = useState<BuzonDiaCc | null>(null)
   const titleBase = useRef(
     typeof document !== 'undefined' ? document.title : 'SIAC Call Center'
   )
@@ -306,6 +312,31 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
     setVista('escritorio')
   }, [])
 
+  const onConteoPendientes = useCallback(
+    (c: {
+      filtro: 'general' | 'asesoria' | 'sugerencias'
+      total: number
+      asesoria: number
+      sugerencias: number
+    }) => {
+      if (c.filtro !== 'general' || !agenteEmail.trim()) return
+      void asegurarAperturaBuzonDia({
+        inbox: { total: c.total, asesoria: c.asesoria, buzon: c.sugerencias },
+        actorEmail: agenteEmail,
+      })
+        .then(setBuzonDia)
+        .catch(() => undefined)
+    },
+    [agenteEmail]
+  )
+
+  useEffect(() => {
+    if (!puedeBuzones) return
+    void fetchBuzonDiaCc()
+      .then((d) => setBuzonDia(d))
+      .catch(() => undefined)
+  }, [puedeBuzones, refreshLista])
+
   useEffect(() => {
     if (!puedeBuzones && omniTab === 'buzones') setOmniTab('llamada')
   }, [puedeBuzones, omniTab])
@@ -394,6 +425,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               canAccessBuzones={puedeBuzones}
               agenteEmail={agenteEmail}
               onAtenderCorreo={onAtenderCorreo}
+              onConteoPendientes={onConteoPendientes}
             />
           </div>
           <div className="lg:col-span-6 min-h-[32rem]">
@@ -427,6 +459,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               <PanelHistorialAgenteCc
                 agenteEmail={agenteEmail}
                 refreshToken={refreshLista}
+                buzonDia={buzonDia}
               />
             </div>
             <div className="min-h-[10rem]">

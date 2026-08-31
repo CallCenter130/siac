@@ -25,6 +25,8 @@ import {
 } from '@/modules/casos'
 import type { CcEstado, CcPrioridad } from '../lib/catalogosCc'
 import { actualizarCitaSeguimientoPublico } from '../lib/citaPresencialCc'
+import { esCanalCorreos } from '../lib/catalogosCc'
+import { registrarGestionBuzonDia } from './buzonDiaCc'
 
 const COL = 'gestiones'
 
@@ -235,6 +237,17 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
   }
 
   const ref = await addDoc(collection(db(), COL), payload)
+
+  if (esCanalCorreos(canal)) {
+    try {
+      await registrarGestionBuzonDia({
+        tipoServicio,
+        subcanal: input.subcanal,
+      })
+    } catch {
+      // Apertura del día puede no existir aún; el contador se reconcilia al abrir Buzones.
+    }
+  }
 
   try {
     const existente = await fetchCaso(casoId)
