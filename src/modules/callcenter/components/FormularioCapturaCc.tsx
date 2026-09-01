@@ -150,9 +150,13 @@ export function FormularioCapturaCc({
   const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
   const [err, setErr] = useState<string | null>(null)
 
+  const formRef = useRef<HTMLFormElement>(null)
   const ultimoAniBuscado = useRef('')
   const ultimoPrefillId = useRef('')
   const estadoDefaultAplicado = useRef(false)
+  /** Tras guardar, no rellenar el teléfono de la misma llamada/ANI. */
+  const aniIgnoradoTrasGuardar = useRef('')
+  const [capturaEpoch, setCapturaEpoch] = useState(0)
   /** Solo llamada activa DMS/simulada fuerza canal; no bloquear captura de correo. */
   const canalBloqueadoPorAni = llamadaEnCurso && origenOmni === 'llamada'
   const esModoBuzones = origenOmni === 'buzones' || Boolean(emailThreadId)
@@ -291,6 +295,7 @@ export function FormularioCapturaCc({
   useEffect(() => {
     const raw = telefonoLlamada.trim()
     if (!raw) return
+    if (firmaAniActual() === aniIgnoradoTrasGuardar.current) return
     const analisis = analizarTelefonoCc(raw)
     // Solo aplicar ANI completo (SV 8 / 503… / internacional ≥8 dígitos)
     if (analisis.tipo === 'INVALIDO') return
@@ -307,8 +312,8 @@ export function FormularioCapturaCc({
     ultimoAniBuscado.current = tel
     void buscarTelefono(tel, true)
     void resolverLugarTelefono(raw)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar ANI
-  }, [telefonoLlamada])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ANI / callId
+  }, [telefonoLlamada, callId])
 
   useEffect(() => {
     if (!prefillCorreo) return
@@ -402,7 +407,9 @@ export function FormularioCapturaCc({
     setErr(null)
     setMsg(null)
     if (modoId === 'telefono') {
-      const raw = telefonoId || telefonoLlamada
+      const raw =
+        telefonoId ||
+        (firmaAniActual() === aniIgnoradoTrasGuardar.current ? '' : telefonoLlamada)
       await buscarTelefono(raw, false)
       void resolverLugarTelefono(raw)
       return
@@ -422,6 +429,57 @@ export function FormularioCapturaCc({
       aplicarCiudadano(null)
       setErr(e instanceof Error ? e.message : String(e))
     }
+  }
+
+  function firmaAniActual(): string {
+    const tel = normalizarTelefonoCc(telefonoLlamada) || telefonoLlamada.trim()
+    return `${(callId || '').trim()}|${tel}`
+  }
+
+  function resetCapturaTrasGuardar() {
+    const firma = firmaAniActual()
+    if (telefonoLlamada.trim()) aniIgnoradoTrasGuardar.current = firma
+    ultimoAniBuscado.current = normalizarTelefonoCc(telefonoLlamada) || ultimoAniBuscado.current
+
+    setModoId('telefono')
+    setAnonimo(false)
+    setTipoDoc('DUI-')
+    setNumero('')
+    setTelefonoId('')
+    setNombres('')
+    setApellidos('')
+    setSexo('')
+    setTipoContacto('')
+    setDistrito('')
+    setCiudadano(null)
+    setModalCandidatos(null)
+    setCanal(origenOmni === 'buzones' ? CC_CANALES_BUZONES[0] : CC_CANALES_LLAMADA[0])
+    setSubcanal('')
+    setSubcanalOtro('')
+    setTipoServicio(CC_TIPOS_SERVICIO[0])
+    setSeccion(null)
+    setDatosEmpresa(null)
+    setComentarioUsuario('')
+    setRespuestaColaborador('')
+    setEstado(estadoCierreDefault || 'CERRADA')
+    setOficinaResuelta(null)
+    setNotificarOficina(true)
+    setCitaFecha('')
+    setCitaHora('')
+    setCitaSedeId('')
+    setCitaEmail('')
+    setCitaNotas('')
+    setEmailThreadId('')
+    setCorreoUsuario('')
+    setFechaMensaje('')
+    setHoraMensaje('')
+    setGeoVinculo(null)
+    setLugarIntl('')
+    setPaisCodigo('')
+    setUbicacionIntl('')
+    setErr(null)
+    setCapturaEpoch((n) => n + 1)
+    formRef.current?.scrollTo({ top: 0 })
   }
 
   function subcanalEfectivo(): string {
@@ -825,22 +883,7 @@ export function FormularioCapturaCc({
       }
 
       setMsg(`Gestión registrada · ${docG.gestionId} · caso ${docG.casoId}${notifyNote}`)
-      setComentarioUsuario('')
-      setRespuestaColaborador('')
-      setSeccion(null)
-      setDatosEmpresa(null)
-      setEmailThreadId('')
-      setCorreoUsuario('')
-      setFechaMensaje('')
-      setHoraMensaje('')
-      setEstado(estadoCierreDefault || 'CERRADA')
-      setOficinaResuelta(null)
-      setNotificarOficina(true)
-      setCitaFecha('')
-      setCitaHora('')
-      setCitaSedeId('')
-      setCitaEmail('')
-      setCitaNotas('')
+      resetCapturaTrasGuardar()
       onRegistrada?.(docG.gestionId, docG.casoId, civ.keyAtus)
     } catch (e) {
       setMsg(null)
@@ -850,13 +893,16 @@ export function FormularioCapturaCc({
     }
   }
 
-  const telMostrado = telefonoId || telefonoLlamada
+  const telMostrado =
+    telefonoId ||
+    (firmaAniActual() === aniIgnoradoTrasGuardar.current ? '' : telefonoLlamada)
   const mostrarSubcanal = requiereSubcanalMedios(canal)
   const canalesOpciones = esModoBuzones ? CC_CANALES_BUZONES : CC_CANALES_LLAMADA
   const telEsLocal = esTelefonoLocalSv(telMostrado)
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={(ev) => void onFinalizar(ev)}
       className="relative flex h-full flex-col gap-3 overflow-y-auto border border-mtps-line bg-white p-3"
@@ -1067,6 +1113,7 @@ export function FormularioCapturaCc({
         </div>
         {telEsLocal || !telMostrado.trim() ? (
           <SelectGeografiaCc
+            key={`geo-${capturaEpoch}`}
             listas={listasGeo}
             value={distrito}
             onChange={(d, v) => {
@@ -1251,6 +1298,7 @@ export function FormularioCapturaCc({
       </div>
 
       <SeccionServicioCcForm
+        key={`seccion-${capturaEpoch}`}
         tipoServicio={tipoServicio}
         value={seccion}
         datosEmpresa={datosEmpresa}

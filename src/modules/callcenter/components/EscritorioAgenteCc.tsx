@@ -154,12 +154,17 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       onAplicarAni(call.telefono)
     },
     onCallEnd: () => {
-      setLlamada((prev) => ({
-        ...prev,
-        enCurso: false,
-        iniciadoEn: null,
-        fase: 'FINALIZADA',
-      }))
+      setLlamada((prev) => {
+        if (!prev.enCurso && prev.fase !== 'ENTRANTE' && prev.fase !== 'ATENDIENDO') {
+          return prev
+        }
+        return {
+          ...prev,
+          enCurso: false,
+          iniciadoEn: null,
+          fase: 'FINALIZADA',
+        }
+      })
     },
   })
 
@@ -261,12 +266,11 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
           ? {
               ...LLAMADA_INICIAL,
               extension: prev.extension,
-              telefono: prev.telefono,
-              callId: prev.callId,
               fase: 'DISPONIBLE',
             }
           : prev
       )
+      setTelefonoCaptura('')
     }, 8000)
     return () => window.clearTimeout(t)
   }, [llamada.fase])
@@ -444,8 +448,40 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
                 setRefreshLista((n) => n + 1)
                 atendidaUiRef.current = true
                 const lid = llamadaFsId.current
+                const enLlamada = omniTab === 'llamada'
+                const hayLlamadaActiva =
+                  enLlamada &&
+                  (llamada.enCurso ||
+                    llamada.fase === 'ENTRANTE' ||
+                    llamada.fase === 'ATENDIENDO')
                 if (lid && gid) {
-                  void vincularGestionALlamadaCc(lid, gid).catch(() => undefined)
+                  if (hayLlamadaActiva) {
+                    void cerrarLlamadaDiaCc({
+                      llamadaId: lid,
+                      atendidaUi: true,
+                      gestionId: gid,
+                    }).catch(() => undefined)
+                    llamadaFsId.current = null
+                    limpiarSnapshotEscritorioCc()
+                  } else {
+                    void vincularGestionALlamadaCc(lid, gid).catch(() => undefined)
+                  }
+                }
+                if (enLlamada) {
+                  setTelefonoCaptura('')
+                  if (hayLlamadaActiva) {
+                    setLlamada((prev) => ({
+                      ...prev,
+                      enCurso: false,
+                      iniciadoEn: null,
+                      fase: 'FINALIZADA',
+                    }))
+                  } else {
+                    setLlamada((prev) => ({
+                      ...LLAMADA_INICIAL,
+                      extension: prev.extension,
+                    }))
+                  }
                 }
               }}
             />

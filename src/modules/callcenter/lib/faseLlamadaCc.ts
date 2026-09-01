@@ -55,7 +55,7 @@ export function metaFaseLlamada(fase: FaseLlamadaCc): {
     case 'FINALIZADA':
       return {
         label: 'Llamada finalizada',
-        hint: 'Puede cerrar la captura o esperar la siguiente.',
+        hint: 'Gestión registrada. Esperando la siguiente llamada.',
         className: 'border-slate-400 bg-slate-100 text-slate-800',
         pulse: false,
       }
