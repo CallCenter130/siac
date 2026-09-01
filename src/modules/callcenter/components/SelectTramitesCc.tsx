@@ -120,23 +120,37 @@ export function SelectTramitesCc({
       </label>
       {q.trim().length >= 1 && filtradas.length > 0 ? (
         <ul className="max-h-40 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
-          {filtradas.map((o) => (
-            <li key={`${o.codCategoria}_${o.codLista}`}>
-              <button
-                type="button"
-                className="w-full px-3 py-2 text-left hover:bg-mtps-mist/50"
-                onClick={() => add(o.lista, o.codLista)}
-              >
-                <span className="font-medium">{o.lista}</span>
-                <span className="ml-2 font-mono text-[10px] text-slate-500">
-                  {o.codLista}
-                </span>
-                {o.direccionVinculada ? (
-                  <span className="ml-2 text-[10px] text-slate-500">{o.direccionVinculada}</span>
-                ) : null}
-              </button>
-            </li>
-          ))}
+          {filtradas.map((o) => {
+            const esVigente = o.codCategoria === 'KB_VIGENTE'
+            const esBorrador = o.codCategoria === 'KB_BORRADOR'
+            return (
+              <li key={`${o.codCategoria}_${o.codLista}`}>
+                <button
+                  type="button"
+                  className="w-full px-3 py-2 text-left hover:bg-mtps-mist/50"
+                  onClick={() => add(o.lista, o.codLista)}
+                >
+                  <span className="font-medium">{o.lista}</span>
+                  <span className="ml-2 font-mono text-[10px] text-slate-500">
+                    {o.codLista}
+                  </span>
+                  {o.direccionVinculada ? (
+                    <span className="ml-2 text-[10px] text-slate-500">{o.direccionVinculada}</span>
+                  ) : null}
+                  {esVigente ? (
+                    <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-emerald-800">
+                      vigente
+                    </span>
+                  ) : null}
+                  {esBorrador ? (
+                    <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-800">
+                      borrador
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            )
+          })}
         </ul>
       ) : null}
       {tramites.length > 0 ? (

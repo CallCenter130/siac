@@ -6,7 +6,8 @@ export {
   emptyKbFicha,
   crearAreaDesdeFicha,
 } from './api/kbFichas'
-export { ejecutarAccionKb, fetchKbVersiones, fetchKbAprobaciones } from './api/kbWorkflow'
+export { ejecutarAccionKb, fetchKbVersiones, fetchKbAprobaciones, publicarTodasKbFichas } from './api/kbWorkflow'
+export { fetchKbPublicado, type KbPublicado } from './api/kbPublicado'
 export {
   direccionesVisiblesKb,
   direccionesUnicas,

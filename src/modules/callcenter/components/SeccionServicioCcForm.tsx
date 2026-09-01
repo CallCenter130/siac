@@ -5,6 +5,7 @@ import {
   opcionesListaConFallback,
   tramitesAtus,
 } from '@/modules/mantenimiento/lib/catalogoUnificado'
+import { useTramitesCatalogoCc } from '../hooks/useTramitesCatalogoCc'
 import {
   CC_CAT_CLASIFICACION,
   CC_CAT_DIRECCION_DENUNCIADA,
@@ -93,7 +94,8 @@ export function SeccionServicioCcForm({
   onDenuncianteIdentificado,
 }: Props) {
   const { data: listas } = useListasMaestras(true)
-  const opcionesTram = useMemo(() => tramitesAtus(listas || []), [listas])
+  const opcionesTramBase = useMemo(() => tramitesAtus(listas || []), [listas])
+  const opcionesTram = useTramitesCatalogoCc(opcionesTramBase)
   const opcionesMotBase = useMemo(
     () => motivosDesdeListas(listas || [], SEED_LISTAS_MOTIVOS_CC),
     [listas]
@@ -206,7 +208,7 @@ export function SeccionServicioCcForm({
       {panel === 'asesoria' ? (
         <div className="space-y-3">
           <SelectTramitesCc
-            label="Trámites (catálogo LIST_TRAM)"
+            label="Trámites (LIST_TRAM + catálogo Conocimiento)"
             tramites={sec.tramites || []}
             tramitesCod={sec.tramitesCod || []}
             opciones={opcionesTram}
