@@ -60,6 +60,8 @@ jobs:
           VITE_AUTH_GOOGLE_REDIRECT: ${{ secrets.VITE_AUTH_GOOGLE_REDIRECT }}
           VITE_FIREBASE_APPCHECK_ENABLED: ${{ secrets.VITE_FIREBASE_APPCHECK_ENABLED }}
           VITE_FIREBASE_APPCHECK_KEY: ${{ secrets.VITE_FIREBASE_APPCHECK_KEY }}
+          VITE_SIAC_GAS_URL: ${{ secrets.VITE_SIAC_GAS_URL }}
+          VITE_SIAC_BUZONES_TOKEN: ${{ secrets.VITE_SIAC_BUZONES_TOKEN }}
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools@13.29.1
