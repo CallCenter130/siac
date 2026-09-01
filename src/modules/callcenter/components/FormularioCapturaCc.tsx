@@ -35,10 +35,12 @@ import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 import {
   analizarTelefonoCc,
   CC_TIPOS_CONTACTO,
+  construirKeyTel,
   esTelefonoLocalSv,
   lookupPaisTelefonoCc,
   normalizarTelefonoCc,
 } from '../lib/identidadCc'
+import { construirKeyMail, identificadoCapturaCc } from '../lib/identidadCorreoCc'
 import {
   formatearLugarIntl,
   nombrePaisDesdeListas,
@@ -433,6 +435,7 @@ export function FormularioCapturaCc({
   /**
    * Identidad para la gestión:
    * - Inspección + DUI (no anónimo) → alta documental solo en padrón SIAC (Firestore), no Sheet ATUS.
+   * - Buzones/CORREOS sin teléfono → KEY MAIL- al finalizar.
    * - Resto → TEL- / anónimo en SIAC al finalizar (sin botón Registrar aparte).
    */
   async function asegurarIdentidadParaGestion(): Promise<CiudadanoDoc> {
@@ -470,9 +473,29 @@ export function FormularioCapturaCc({
 
     if (ciudadano?.keyAtus) return ciudadano
 
+    const telRaw = telefonoId || telefonoLlamada
+    const keyTel = construirKeyTel(telRaw)
+    const canalAceptaCorreo = esModoBuzones || esCanalCorreos(canal)
+    const keyMail = canalAceptaCorreo ? construirKeyMail(correoUsuario) : null
+
+    if (!keyTel && keyMail) {
+      const result = await resolverCiudadanoCc({
+        modo: 'correo',
+        correo: correoUsuario,
+        telefono: telRaw || undefined,
+        nombres: anonimo ? 'ANÓNIMO' : nombres.trim() || 'CONTACTO',
+        apellidos: anonimo ? 'CC' : apellidos.trim() || 'CORREO',
+        sexo: sexo || undefined,
+        altaSiFalta: true,
+        agenteEmail,
+      })
+      aplicarCiudadano(result.ciudadano)
+      return result.ciudadano
+    }
+
     const result = await resolverCiudadanoCc({
       modo: anonimo ? 'anonimo' : 'telefono',
-      telefono: telefonoId || telefonoLlamada,
+      telefono: telRaw,
       nombres: anonimo ? 'ANÓNIMO' : nombres.trim() || 'CONTACTO',
       apellidos: anonimo ? 'CC' : apellidos.trim() || 'TELEFONICO',
       sexo: sexo || undefined,
@@ -594,8 +617,21 @@ export function FormularioCapturaCc({
       setErr('Complete comentario del usuario y respuesta del colaborador')
       return
     }
-    if (!anonimo && !ciudadano && !(telefonoId || telefonoLlamada).trim() && !numero.trim()) {
-      setErr('Identifique al ciudadano (teléfono o documento) o marque Anónimo')
+    if (
+      !identificadoCapturaCc({
+        anonimo,
+        tieneFicha: Boolean(ciudadano),
+        telefono: telefonoId || telefonoLlamada,
+        numeroDoc: numero,
+        correo: correoUsuario,
+        canalAceptaCorreo: esModoBuzones || esCanalCorreos(canal),
+      })
+    ) {
+      setErr(
+        esModoBuzones || esCanalCorreos(canal)
+          ? 'Identifique al ciudadano (correo, teléfono o documento) o marque Anónimo'
+          : 'Identifique al ciudadano (teléfono o documento) o marque Anónimo'
+      )
       return
     }
     const secErr = validarSeccion()
@@ -736,9 +772,9 @@ export function FormularioCapturaCc({
           distrito,
           municipio: geoVinculo?.municipio || undefined,
           departamento: geoVinculo?.departamento || undefined,
-          lugarInternacional: lugarIntl || undefined,
-          paisCodigo: paisCodigo || undefined,
-          ubicacionInternacional: ubicacionIntl || undefined,
+          ...(lugarIntl ? { lugarInternacional: lugarIntl } : {}),
+          ...(paisCodigo ? { paisCodigo } : {}),
+          ...(ubicacionIntl ? { ubicacionInternacional: ubicacionIntl } : {}),
           telefonoTipo: telAnalisis.tipo,
           correoUsuario: correoUsuario || undefined,
           origenCaptura: esModoBuzones ? 'SIAC_BUZONES' : 'SIAC_ESCRITORIO',

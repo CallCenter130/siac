@@ -27,6 +27,7 @@ import { upsertEspejoAtus } from '@/modules/atus/api/atusEspejoAdmin'
 import type { CiudadanoDoc, SexoCiudadano } from '@/types/siac'
 import type { TipoDocumentoAtus } from '@/modules/presencial/lib/documentoIdentidad'
 import { construirKeyTel, esKeyTel, normalizarTelefonoCc } from '../lib/identidadCc'
+import { construirKeyMail, esKeyMail, normalizarCorreoCc } from '../lib/identidadCorreoCc'
 
 const TEL_INDEX_COL = 'atusTelIndex'
 
@@ -43,7 +44,7 @@ function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string,
 }
 
 export type ResolverCiudadanoCcInput = {
-  modo: 'documento' | 'telefono' | 'anonimo'
+  modo: 'documento' | 'telefono' | 'anonimo' | 'correo'
   tipoDoc?: TipoDocumentoAtus
   numero?: string
   telefono?: string
@@ -280,7 +281,7 @@ export async function hidratarCandidatoCc(
 
 async function upsertTelOAnonimo(input: {
   keyAtus: string
-  tipoDoc: 'TEL-'
+  tipoDoc: 'TEL-' | 'MAIL-'
   docNorm: string
   nombres: string
   apellidos: string
@@ -360,6 +361,35 @@ export async function resolverCiudadanoCc(
     return { ciudadano, fuente: 'alta', creado: true }
   }
 
+  if (input.modo === 'correo') {
+    const correo = normalizarCorreoCc(input.correo || '')
+    const key = construirKeyMail(correo)
+    if (!key) throw new Error('Correo inválido')
+    const anonimo = false
+    if (!input.nombres?.trim() || !input.apellidos?.trim()) {
+      throw new Error('Indique nombres y apellidos, o marque Anónimo = Sí')
+    }
+    const prev = await getCiudadanoByKey(key)
+    if (prev && !input.altaSiFalta) {
+      return { ciudadano: prev, fuente: 'padron', creado: false }
+    }
+    const ciudadano = await upsertTelOAnonimo({
+      keyAtus: key,
+      tipoDoc: 'MAIL-',
+      docNorm: correo,
+      nombres: input.nombres || '',
+      apellidos: input.apellidos || '',
+      sexo: input.sexo === 'H' || input.sexo === 'M' ? input.sexo : undefined,
+      telefono: construirKeyTel(input.telefono || '')
+        ? normalizarTelefonoCc(input.telefono || '')
+        : undefined,
+      correo,
+      anonimo,
+      agenteEmail: email,
+    })
+    return { ciudadano, fuente: prev ? 'padron' : 'alta', creado: !prev }
+  }
+
   const tel = normalizarTelefonoCc(input.telefono || '')
   const key = construirKeyTel(tel)
   if (!key) throw new Error('Teléfono inválido (mínimo 7 dígitos)')
@@ -402,7 +432,7 @@ export async function asegurarEspejoDocumental(
   ciudadano: CiudadanoDoc,
   agenteEmail: string
 ): Promise<void> {
-  if (esKeyTel(ciudadano.keyAtus) || ciudadano.tipoDoc === 'TEL-') return
+  if (esKeyTel(ciudadano.keyAtus) || esKeyMail(ciudadano.keyAtus) || ciudadano.tipoDoc === 'TEL-' || ciudadano.tipoDoc === 'MAIL-') return
   await upsertEspejoAtus(
     {
       tipoDoc: ciudadano.tipoDoc as TipoDocumentoAtus,

@@ -16,6 +16,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
+import { sinUndefined } from '@/core/sinUndefinedDeep'
 import {
   fetchCaso,
   nuevoCasoId,
@@ -249,7 +250,7 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     fechaSv: fechaSvHoy(),
   }
 
-  const ref = await addDoc(collection(db(), COL), payload)
+  const ref = await addDoc(collection(db(), COL), sinUndefined(payload))
 
   if (esCanalCorreos(canal)) {
     try {
