@@ -73,14 +73,14 @@ export function SelectGeografiaCc({
 
   const filtradas = useMemo(() => {
     const needle = normalizar(q)
-    if (!needle) return opcDistritos.slice(0, 12)
+    if (!needle) return opcDistritos.slice(0, 100)
     return opcDistritos
       .filter(
         (o) =>
           normalizar(o.label).includes(needle) ||
           normalizar(o.value).includes(needle)
       )
-      .slice(0, 12)
+      .slice(0, 100)
   }, [opcDistritos, q])
 
   function emitir(labelDistrito: string) {
@@ -113,7 +113,7 @@ export function SelectGeografiaCc({
     setAbierto(false)
   }
 
-  const mostrarSugerencias = abierto && q.trim().length >= 1 && !value
+  const mostrarSugerencias = abierto && !value
 
   return (
     <div className={`space-y-1.5 text-sm ${className}`}>
@@ -170,7 +170,7 @@ export function SelectGeografiaCc({
             }}
             placeholder={
               opcDistritos.length
-                ? 'Escriba el distrito…'
+                ? 'Escriba el distrito (enfoque para ver la lista)…'
                 : 'Escriba distrito (catálogo vacío)'
             }
             autoComplete="off"
@@ -191,7 +191,7 @@ export function SelectGeografiaCc({
               ))}
             </ul>
           ) : null}
-          {mostrarSugerencias && filtradas.length === 0 ? (
+          {mostrarSugerencias && filtradas.length === 0 && q.trim().length >= 1 ? (
             <p className="text-[11px] text-slate-500">Sin coincidencias. Pruebe otra palabra.</p>
           ) : null}
         </>

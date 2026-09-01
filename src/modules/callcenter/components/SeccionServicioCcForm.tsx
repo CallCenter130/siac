@@ -222,7 +222,7 @@ export function SeccionServicioCcForm({
             tramitesCod={sec.motivosCod || []}
             opciones={opcionesMot}
             max={5}
-            placeholder="Buscar motivo (escriba para filtrar)…"
+            placeholder="Buscar motivo (enfoque para ver la lista)…"
             emptyHint={`Ningún motivo seleccionado (máx. 5).`}
             catalogoVacioHint="Escriba motivo y Enter"
             mostrarFichaTramite
@@ -253,7 +253,7 @@ export function SeccionServicioCcForm({
             tramitesCod={sec.motivosCod || []}
             opciones={opcionesMot}
             max={5}
-            placeholder="Buscar motivo (escriba para filtrar)…"
+            placeholder="Buscar motivo (enfoque para ver la lista)…"
             emptyHint="Ningún motivo seleccionado (máx. 5)."
             catalogoVacioHint="Escriba motivo y Enter"
             mostrarFichaTramite

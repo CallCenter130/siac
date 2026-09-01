@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ListaMaestraDoc } from '@/types/siac'
 import { ModalFichaTramiteCc } from './ModalFichaTramiteCc'
 
@@ -46,6 +46,8 @@ export function SelectTramitesCc({
   const [q, setQ] = useState('')
   const [activo, setActivo] = useState(0)
   const [modal, setModal] = useState<'tramite' | 'normativa' | null>(null)
+  const [focused, setFocused] = useState(false)
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const codes = useMemo(() => {
     const out = [...tramitesCod]
     while (out.length < tramites.length) out.push('')
@@ -61,17 +63,38 @@ export function SelectTramitesCc({
     setActivo((i) => Math.min(i, tramites.length - 1))
   }, [tramites.length])
 
+  useEffect(() => {
+    return () => {
+      if (blurTimer.current) clearTimeout(blurTimer.current)
+    }
+  }, [])
+
   const filtradas = useMemo(() => {
     const needle = foldBusqueda(q)
     const base = opciones.filter((o) => o.activo !== false)
-    if (!needle) return base.slice(0, 12)
+    if (!needle) return base.slice(0, 100)
     return base
       .filter((o) => {
         const hay = `${o.lista} ${o.codLista} ${o.direccionVinculada || ''}`
         return foldBusqueda(hay).includes(needle)
       })
-      .slice(0, 12)
+      .slice(0, 100)
   }, [opciones, q])
+
+  const mostrarLista = focused && filtradas.length > 0
+
+  function onFocusCampo() {
+    if (blurTimer.current) {
+      clearTimeout(blurTimer.current)
+      blurTimer.current = null
+    }
+    setFocused(true)
+  }
+
+  function onBlurCampo() {
+    if (blurTimer.current) clearTimeout(blurTimer.current)
+    blurTimer.current = setTimeout(() => setFocused(false), 150)
+  }
 
   function add(nombre: string, cod: string) {
     const n = nombre.trim().toUpperCase()
@@ -102,6 +125,8 @@ export function SelectTramitesCc({
           className={field}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onFocus={onFocusCampo}
+          onBlur={onBlurCampo}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
@@ -112,13 +137,13 @@ export function SelectTramitesCc({
           placeholder={
             placeholder ||
             (opciones.length
-              ? 'Buscar trámite (escriba 2+ letras)…'
+              ? 'Buscar trámite (enfoque para ver la lista)…'
               : catalogoVacioHint || 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)')
           }
           disabled={tramites.length >= max}
         />
       </label>
-      {q.trim().length >= 1 && filtradas.length > 0 ? (
+      {mostrarLista ? (
         <ul className="max-h-40 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
           {filtradas.map((o) => {
             const esVigente = o.codCategoria === 'KB_VIGENTE'
@@ -128,6 +153,7 @@ export function SelectTramitesCc({
                 <button
                   type="button"
                   className="w-full px-3 py-2 text-left hover:bg-mtps-mist/50"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => add(o.lista, o.codLista)}
                 >
                   <span className="font-medium">{o.lista}</span>
