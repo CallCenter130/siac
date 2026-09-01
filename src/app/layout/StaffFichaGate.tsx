@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
-import { useAuth } from '@/core'
+import { useAuth, useFichaPersonalConfig } from '@/core'
 import { mustBlockOnFichaPersonal } from '@/core/auth/fichaPersonal'
 import { FichaPersonalModal } from './FichaPersonalModal'
 
 /** Bloquea el shell hasta completar ficha (ROOT/ADMIN pueden saltar; ver alerta en header). */
 export function StaffFichaGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
-  if (mustBlockOnFichaPersonal(auth.profile)) {
+  const { config } = useFichaPersonalConfig()
+  if (mustBlockOnFichaPersonal(auth.profile, config.enabled)) {
     return (
       <FichaPersonalModal
         onCompleted={async () => {

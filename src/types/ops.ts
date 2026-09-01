@@ -36,3 +36,10 @@ export interface SystemStatusDoc {
   updatedAt?: string
   updatedBy?: string
 }
+
+/** `config/fichaPersonal` — switch global que activa la exigencia de llenar la ficha personal. Lectura pública; escritura solo ROOT. Default desactivado. */
+export interface FichaPersonalConfigDoc {
+  enabled: boolean
+  updatedAt?: string
+  updatedBy?: string
+}

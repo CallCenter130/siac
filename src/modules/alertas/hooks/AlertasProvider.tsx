@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useAuth, useSystemStatus } from '@/core'
+import { useAuth, useFichaPersonalConfig, useSystemStatus } from '@/core'
 import { registrarAlertaEvento, subscribeAlertasManualesActivas } from '../api/alertasSiac'
 import {
   buildAlertasAutomaticas,
@@ -14,6 +14,7 @@ import { AlertasContext, type AlertasContextValue } from './alertasContext'
 export function AlertasProvider({ children }: { children: ReactNode }) {
   const auth = useAuth()
   const { status } = useSystemStatus()
+  const { config: fichaConfig } = useFichaPersonalConfig()
   const [manuales, setManuales] = useState<SiacAlertaManual[]>([])
   const [vistasTick, setVistasTick] = useState(0)
   const [ready, setReady] = useState(false)
@@ -38,10 +39,14 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
   }, [auth.isStaffRegistered])
 
   const alertas = useMemo(() => {
-    const auto = buildAlertasAutomaticas({ profile: auth.profile, systemStatus: status })
+    const auto = buildAlertasAutomaticas({
+      profile: auth.profile,
+      systemStatus: status,
+      fichaConfigEnabled: fichaConfig.enabled,
+    })
     const man = manualesAVista(manuales, auth.profile)
     return mergeAlertas(auto, man)
-  }, [auth.profile, status, manuales])
+  }, [auth.profile, status, fichaConfig.enabled, manuales])
 
   const cintillo = useMemo(() => alertas.filter((a) => a.mostrarCintillo), [alertas])
 

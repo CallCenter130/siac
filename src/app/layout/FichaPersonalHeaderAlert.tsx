@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { useAuth } from '@/core'
+import { useAuth, useFichaPersonalConfig } from '@/core'
 import { showFichaPersonalHeaderAlert } from '@/core/auth/fichaPersonal'
 import { FichaPersonalModal } from './FichaPersonalModal'
 
-/** Alerta fija: ROOT/ADMIN con ficha pendiente. */
+/** Alerta fija: ROOT/ADMIN con ficha pendiente (solo si el switch global está activo). */
 export function FichaPersonalHeaderAlert() {
   const auth = useAuth()
+  const { config } = useFichaPersonalConfig()
   const [open, setOpen] = useState(false)
 
-  if (!showFichaPersonalHeaderAlert(auth.profile)) return null
+  if (!showFichaPersonalHeaderAlert(auth.profile, config.enabled)) return null
 
   return (
     <>

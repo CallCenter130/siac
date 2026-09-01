@@ -43,8 +43,10 @@ export function scopeOk(alerta: SiacAlertaManual, profile: SiacUserProfile | nul
 export function buildAlertasAutomaticas(opts: {
   profile: SiacUserProfile | null | undefined
   systemStatus: SystemStatusDoc
+  fichaConfigEnabled?: boolean
 }): SiacAlertaVista[] {
   const out: SiacAlertaVista[] = []
+  const fichaConfigEnabled = opts.fichaConfigEnabled !== false
 
   if (opts.systemStatus.enabled) {
     out.push({
@@ -59,7 +61,7 @@ export function buildAlertasAutomaticas(opts: {
     })
   }
 
-  if (showFichaPersonalHeaderAlert(opts.profile)) {
+  if (showFichaPersonalHeaderAlert(opts.profile, fichaConfigEnabled)) {
     out.push({
       id: 'auto:ficha',
       origen: 'automatica',
@@ -70,7 +72,7 @@ export function buildAlertasAutomaticas(opts: {
       accion: { tipo: 'ficha' },
       prioridad: 20,
     })
-  } else if (fichaPersonalPendiente(opts.profile)) {
+  } else if (fichaPersonalPendiente(opts.profile, fichaConfigEnabled)) {
     out.push({
       id: 'auto:ficha',
       origen: 'automatica',

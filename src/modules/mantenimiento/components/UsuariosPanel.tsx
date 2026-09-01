@@ -9,6 +9,7 @@ import {
   rolesRequierenSede,
   rolesRequierenDireccionDg,
   rolesSinOwner,
+  useFichaPersonalConfig,
   type AlcanceAgenteModo,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
@@ -22,6 +23,7 @@ import {
   upsertUserInvite,
 } from '../api/usersDevices'
 import { notificarAccesoSiac } from '../api/notificarAccesoSiac'
+import { setFichaPersonalConfig } from '../api/ops'
 import { EstadoLabel } from './EstadoLabel'
 import { FichaUsuarioModal } from './FichaUsuarioModal'
 import { RolesPanel } from './RolesPanel'
@@ -79,6 +81,9 @@ export function UsuariosPanel({
   const [loteRoles, setLoteRoles] = useState<string[]>(['NORMATIVA'])
   const [fichaView, setFichaView] = useState<SiacDirectoryUser | null>(null)
   const [seccion, setSeccion] = useState<'usuarios' | 'roles'>('usuarios')
+  const { config: fichaConfig, loading: fichaConfigLoading } = useFichaPersonalConfig()
+  const [fichaBusy, setFichaBusy] = useState(false)
+  const [fichaMsg, setFichaMsg] = useState<string | null>(null)
 
   const muestraAlcance = rolesRequierenSede(roles)
   const muestraDireccionDg = rolesRequierenDireccionDg(roles)
@@ -456,6 +461,25 @@ export function UsuariosPanel({
     })
   }
 
+  async function toggleFichaPersonal() {
+    if (!actorIsRoot || !currentEmail) return
+    const next = !fichaConfig.enabled
+    setFichaBusy(true)
+    setFichaMsg(null)
+    try {
+      await setFichaPersonalConfig({ enabled: next }, currentEmail)
+      setFichaMsg(
+        next
+          ? 'Exigencia de ficha personal ACTIVADA. Cada usuario recibirá la alerta y, en su próximo reinicio, deberá completarla.'
+          : 'Exigencia de ficha personal DESACTIVADA.'
+      )
+    } catch (err: unknown) {
+      setFichaMsg(err instanceof Error ? err.message : 'No se pudo cambiar el switch')
+    } finally {
+      setFichaBusy(false)
+    }
+  }
+
   async function removeUser(u: SiacDirectoryUser) {
     if (!canDelete) {
       setMsg('No tiene permiso para eliminar usuarios')
@@ -604,6 +628,50 @@ export function UsuariosPanel({
         >
           {msg}
         </p>
+      ) : null}
+
+      {actorIsRoot ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-mtps-line bg-white p-4 shadow-sm">
+          <div className="min-w-0 max-w-2xl">
+            <h3 className="font-display text-base font-bold text-mtps-navy">
+              Exigir llenado de ficha personal
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              Switch global. Por defecto está <strong>desactivado</strong>. Al activarlo, cada
+              usuario con ficha pendiente recibe la alerta automática y, en su próximo reinicio de
+              sesión, el sistema le exige completar la ficha antes de continuar (ROOT/ADMIN ven
+              el cintillo pero pueden saltarlo).
+            </p>
+            {fichaMsg ? (
+              <p className="mt-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                {fichaMsg}
+              </p>
+            ) : null}
+          </div>
+          <label className="inline-flex cursor-pointer items-center gap-3">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              {fichaConfigLoading ? '…' : fichaConfig.enabled ? 'Activado' : 'Desactivado'}
+            </span>
+            <input
+              type="checkbox"
+              className="sr-only"
+              checked={fichaConfig.enabled}
+              disabled={fichaBusy || fichaConfigLoading}
+              onChange={() => void toggleFichaPersonal()}
+            />
+            <span
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+                fichaConfig.enabled ? 'bg-mtps-navy' : 'bg-slate-300'
+              } ${fichaBusy ? 'opacity-50' : ''}`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                  fichaConfig.enabled ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </span>
+          </label>
+        </section>
       ) : null}
 
       {canWrite && loteOpen ? (

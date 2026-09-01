@@ -4,8 +4,16 @@
  * @see docs/07-roadmap-fases.md
  */
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, setDoc, type Firestore } from 'firebase/firestore'
-import type { AuditLogEntry, SystemStatusDoc } from '@/types/ops'
-import { DEFAULT_IDENTITY, DEFAULT_SYSTEM_STATUS, getSiacFirestore, invalidateSystemStatusCache, logAdminAction } from '@/core'
+import type { AuditLogEntry, FichaPersonalConfigDoc, SystemStatusDoc } from '@/types/ops'
+import {
+  DEFAULT_FICHA_PERSONAL_CONFIG,
+  DEFAULT_IDENTITY,
+  DEFAULT_SYSTEM_STATUS,
+  getSiacFirestore,
+  invalidateFichaPersonalConfigCache,
+  invalidateSystemStatusCache,
+  logAdminAction,
+} from '@/core'
 import { SEED_LISTAS_META, SEED_SEDES } from '@/core/seed/seedMinimo'
 
 function db(): Firestore {
@@ -102,4 +110,44 @@ export async function setSystemStatus(input: SystemStatusDoc, actorEmail: string
     entidadId: 'systemStatus',
     detalle: input.enabled ? `Activado: ${input.mensaje.trim()}` : 'Desactivado',
   })
+}
+
+/**
+ * Activa/desactiva la exigencia global de llenar la ficha personal.
+ * Default desactivado. Al activarse, en el próximo reinicio/sesión el shell bloquea
+ * (o muestra cintillo para ROOT/ADMIN) y se emite la alerta automática de ficha pendiente.
+ * Solo ROOT (rules de `config/{docId}`).
+ */
+export async function setFichaPersonalConfig(
+  input: FichaPersonalConfigDoc,
+  actorEmail: string
+): Promise<void> {
+  await setDoc(doc(db(), 'config', 'fichaPersonal'), {
+    enabled: input.enabled,
+    updatedAt: new Date().toISOString(),
+    updatedBy: actorEmail,
+  })
+  invalidateFichaPersonalConfigCache()
+  void logAdminAction({
+    actorEmail,
+    modulo: 'usuarios',
+    accion: 'actualizar',
+    entidad: 'fichaPersonalConfig',
+    entidadId: 'fichaPersonal',
+    detalle: input.enabled
+      ? 'Exigencia de ficha personal ACTIVADA'
+      : 'Exigencia de ficha personal DESACTIVADA',
+  })
+}
+
+/** Lectura puntual del switch de ficha personal (admin). */
+export async function fetchFichaPersonalConfigAdmin(): Promise<FichaPersonalConfigDoc> {
+  const snap = await getDoc(doc(db(), 'config', 'fichaPersonal'))
+  if (!snap.exists()) return DEFAULT_FICHA_PERSONAL_CONFIG
+  const data = snap.data() as Record<string, unknown>
+  return {
+    enabled: data.enabled === true,
+    updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
+    updatedBy: data.updatedBy ? String(data.updatedBy) : undefined,
+  }
 }

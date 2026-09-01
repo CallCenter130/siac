@@ -94,4 +94,11 @@ export {
 } from './systemStatus'
 export { SystemStatusProvider } from './SystemStatusProvider'
 export { useSystemStatus } from './useSystemStatus'
+export {
+  DEFAULT_FICHA_PERSONAL_CONFIG,
+  fetchFichaPersonalConfig,
+  invalidateFichaPersonalConfigCache,
+} from './fichaPersonalConfig'
+export { FichaPersonalConfigProvider } from './FichaPersonalConfigProvider'
+export { useFichaPersonalConfig } from './useFichaPersonalConfig'
 export { useAsyncCatalog, type AsyncCatalogState } from './useAsyncCatalog'

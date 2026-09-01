@@ -30,18 +30,28 @@ export function canBypassFichaPersonal(roles: string[] | undefined): boolean {
   return hasAnyRole(roles, ['ROOT', 'ADMIN'])
 }
 
-export function fichaPersonalPendiente(profile: SiacUserProfile | null | undefined): boolean {
+export function fichaPersonalPendiente(
+  profile: SiacUserProfile | null | undefined,
+  configEnabled = true
+): boolean {
+  if (!configEnabled) return false
   if (!profile) return false
   if (!requiresFichaPersonal(profile.roles)) return false
   return !profile.fichaCompletadaAt
 }
 
-export function mustBlockOnFichaPersonal(profile: SiacUserProfile | null | undefined): boolean {
-  return fichaPersonalPendiente(profile) && !canBypassFichaPersonal(profile?.roles)
+export function mustBlockOnFichaPersonal(
+  profile: SiacUserProfile | null | undefined,
+  configEnabled = true
+): boolean {
+  return fichaPersonalPendiente(profile, configEnabled) && !canBypassFichaPersonal(profile?.roles)
 }
 
-export function showFichaPersonalHeaderAlert(profile: SiacUserProfile | null | undefined): boolean {
-  return fichaPersonalPendiente(profile) && canBypassFichaPersonal(profile?.roles)
+export function showFichaPersonalHeaderAlert(
+  profile: SiacUserProfile | null | undefined,
+  configEnabled = true
+): boolean {
+  return fichaPersonalPendiente(profile, configEnabled) && canBypassFichaPersonal(profile?.roles)
 }
 
 /** ¿Puede crear/editar alertas manuales? Roles admin/supervisor o nivel Director→Supervisor. */
