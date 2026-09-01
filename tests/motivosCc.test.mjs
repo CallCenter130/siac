@@ -103,7 +103,11 @@ describe('motivosCc', () => {
     assert.ok(visibles.some((m) => /594.*municipales/i.test(m.lista)))
     assert.ok(visibles.some((m) => /preaviso de renuncia/i.test(m.lista)))
     assert.ok(visibles.some((m) => /pago por cuotas/i.test(m.lista)))
-    assert.equal(visibles.length, 5)
+    assert.ok(visibles.some((m) => /cálculo de prestación.*592/i.test(m.lista)))
+    assert.ok(visibles.some((m) => /hoja de renuncia.*593/i.test(m.lista)))
+    assert.ok(visibles.some((m) => /notificación de renuncia/i.test(m.lista)))
+    assert.ok(visibles.some((m) => /asesoria renuncia voluntaria d\.l\. 594/i.test(m.lista)))
+    assert.equal(visibles.length, 14)
   })
 
   it('RNCAM recorta motivos a los tres servicios del catálogo', () => {

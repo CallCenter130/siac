@@ -49,7 +49,7 @@
     { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "ORI_LABORAL", "lista": "ORIENTACIÓN LABORAL", "valorExtra": "VISITA", "direccionVinculada": "DGT", "orden": 15, "activo": true },
     { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "REG_INTERNO", "lista": "REGLAMENTO INTERNO", "valorExtra": "VISITA", "direccionVinculada": "DGT", "orden": 16, "activo": true },
     { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "SECRETARIA", "lista": "SECRETARIA", "valorExtra": "VISITA", "direccionVinculada": "DGT", "orden": 17, "activo": true },
-    { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "REN_VOL", "lista": "RENUNCIA VOLUNTARIA (D.L. 592, 593 Y 594)", "valorExtra": "VISITA", "orden": 18, "activo": true },
+    { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "REN_VOL", "lista": "Renuncia Voluntaria", "valorExtra": "VISITA", "orden": 18, "activo": true },
     { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "RNCAM", "lista": "REGISTRO DE LA CARRERA ADMINISTRATIVA MUNICIPAL", "valorExtra": "VISITA", "direccionVinculada": "RNCAM", "orden": 19, "activo": true },
     { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "A_RNCAM", "lista": "ASESORIA RNCAM", "valorExtra": "VISITA", "direccionVinculada": "RNCAM", "orden": 19, "activo": false },
     { "codCategoria": "LIST_TRAM", "categoria": "LISTA TRAMITE", "codLista": "C_RNCAM", "lista": "CAPACITACIÓN RNCAM", "valorExtra": "VISITA", "direccionVinculada": "RNCAM", "orden": 20, "activo": false },
