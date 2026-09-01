@@ -8,6 +8,45 @@ import type { KbFicha } from '@/types/conocimiento'
 
 export const CC_CAT_KB_VIGENTE = 'KB_VIGENTE'
 export const CC_CAT_KB_BORRADOR = 'KB_BORRADOR'
+export const CC_CAT_KB_REVISION = 'KB_REVISION'
+export const CC_CAT_KB_OBSERVADO = 'KB_OBSERVADO'
+export const CC_CAT_KB_APROBADO = 'KB_APROBADO'
+
+/** Etiqueta corta del estado para el badge del selector. */
+export function etiquetaEstadoKb(estado: string): string {
+  switch (estado) {
+    case 'VIGENTE':
+      return 'vigente'
+    case 'BORRADOR':
+      return 'borrador'
+    case 'EN_REVISION':
+      return 'revisión'
+    case 'OBSERVADO':
+      return 'observado'
+    case 'APROBADO':
+      return 'aprobado'
+    default:
+      return estado.toLowerCase()
+  }
+}
+
+/** codCategoria del badge según estado de la ficha. */
+export function catSegunEstado(estado: string): string {
+  switch (estado) {
+    case 'VIGENTE':
+      return CC_CAT_KB_VIGENTE
+    case 'BORRADOR':
+      return CC_CAT_KB_BORRADOR
+    case 'EN_REVISION':
+      return CC_CAT_KB_REVISION
+    case 'OBSERVADO':
+      return CC_CAT_KB_OBSERVADO
+    case 'APROBADO':
+      return CC_CAT_KB_APROBADO
+    default:
+      return CC_CAT_KB_BORRADOR
+  }
+}
 
 function fold(s: string): string {
   return String(s || '')
@@ -26,6 +65,7 @@ const PATRONES_CUBIERTOS_LIST_TRAM: RegExp[] = [
   /renuncia voluntaria|preaviso.*renuncia|pagos diferidos.*renuncia|notificacion de renuncia/,
   /rncam/,
   /personalidad juridica|constituir organizaciones|juntas? directivas?|contratos? colectivos?|renuncia sindical|descuento sindical|estatutos|libros sindicales|certificaciones de diligencias/,
+  /denuncia anonima|solicitud de inspeccion especial/,
 ]
 
 export function esTramiteCubiertoPorListTram(nombre: string): boolean {
@@ -52,21 +92,27 @@ export function tramitesDesdeKbPublicado(publicados: KbPublicado[]): ListaMaestr
     }))
 }
 
-/** Trámites BORRADOR del catálogo de Conocimiento (kbFichas). */
-export function tramitesDesdeKbFichasBorrador(fichas: KbFicha[]): ListaMaestraDoc[] {
+/** Trámites del catálogo de Conocimiento (kbFichas) en cualquier estado
+ *  excepto OBSOLETO. Incluye BORRADOR, EN_REVISION, OBSERVADO, APROBADO, VIGENTE. */
+export function tramitesDesdeKbFichas(fichas: KbFicha[]): ListaMaestraDoc[] {
   return fichas
-    .filter((f) => f.estado === 'BORRADOR')
+    .filter((f) => f.estado !== 'OBSOLETO')
     .filter((f) => !esTramiteCubiertoPorListTram(f.nombre))
     .map((f) => ({
-      codCategoria: CC_CAT_KB_BORRADOR,
-      categoria: 'Catálogo (borrador)',
+      codCategoria: catSegunEstado(f.estado),
+      categoria: `Catálogo (${etiquetaEstadoKb(f.estado)})`,
       codLista: f.servicioId,
       lista: f.nombre,
-      descripcion: 'borrador',
+      descripcion: etiquetaEstadoKb(f.estado),
       direccionVinculada: f.direccionId,
       orden: 0,
       activo: true,
     }))
+}
+
+/** @deprecated usar tramitesDesdeKbFichas (incluye todos los estados no obsoletos). */
+export function tramitesDesdeKbFichasBorrador(fichas: KbFicha[]): ListaMaestraDoc[] {
+  return tramitesDesdeKbFichas(fichas)
 }
 
 /** Dedupe por nombre (case-insensitive) preservando el primer visto. */

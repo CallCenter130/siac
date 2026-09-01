@@ -190,6 +190,108 @@ export const TRAMITES_SIN_FICHA: Record<string, string> = {
   DGPS_ORI: 'Orientación de previsión social como tipo de visita. El catálogo lista servicios DGPS concretos (peritos, CSSO, SNNAT), no este código.',
 }
 
+/** Citas legales manuales por trámite: cuando el catálogo no menciona la norma pero
+ *  la competencia proviene de ella. La LOF D.L. 682 crea la DGIT (inspección). */
+const CITAS_MANUALES_TRAMITE: Record<string, CitaLegalTramite[]> = {
+  SOL_INSPE: [
+    {
+      instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+      articulo: '41',
+      fuente: 'lof682',
+      enCorpus: true,
+      motivo:
+        'Art. 41 LOF D.L. 682: se podrán efectuar inspecciones a) programadas y b) especiales o no programadas. La DGIT es la autoridad competente.',
+    },
+  ],
+  AUDI_INSPE: [
+    {
+      instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+      articulo: '41',
+      fuente: 'lof682',
+      enCorpus: true,
+      motivo:
+        'Art. 41 LOF D.L. 682: tipología de inspecciones (programadas y especiales/no programadas) que sustancia las audiencias de inspección.',
+    },
+  ],
+  DESI_INSPE: [
+    {
+      instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+      articulo: '41',
+      fuente: 'lof682',
+      enCorpus: true,
+      motivo:
+        'Art. 41 LOF D.L. 682: tipología de inspecciones aplicable al desistimiento de inspección.',
+    },
+  ],
+}
+
+/** Citas legales manuales por motivo (match por nombre fold). La denuncia anónima
+ *  se tramita como inspección programada; la solicitud de inspección especial como
+ *  inspección especial o no programada (Arts. 41-45 LOF D.L. 682). */
+const CITAS_MANUALES_MOTIVO: Array<{
+  test: (nombreFold: string) => boolean
+  citas: CitaLegalTramite[]
+}> = [
+  {
+    test: (n) => n === 'denuncia anonima',
+    citas: [
+      {
+        instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+        articulo: '41',
+        fuente: 'lof682',
+        enCorpus: true,
+        motivo:
+          'Art. 41 inc. a) LOF: la denuncia anónima se tramita administrativamente como inspección programada.',
+      },
+      {
+        instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+        articulo: '42',
+        fuente: 'lof682',
+        enCorpus: true,
+        motivo:
+          'Art. 42 LOF: la inspección programada es la considerada en el plan mensual de la DGIT.',
+      },
+    ],
+  },
+  {
+    test: (n) => n === 'solicitud de inspeccion especial',
+    citas: [
+      {
+        instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+        articulo: '41',
+        fuente: 'lof682',
+        enCorpus: true,
+        motivo:
+          'Art. 41 inc. b) LOF: la solicitud de inspección especial se tramita como inspección especial o no programada.',
+      },
+      {
+        instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+        articulo: '43',
+        fuente: 'lof682',
+        enCorpus: true,
+        motivo:
+          'Art. 43 LOF: la inspección especial o no programada se lleva a cabo para verificar el cumplimiento de la normativa laboral.',
+      },
+      {
+        instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+        articulo: '44',
+        fuente: 'lof682',
+        enCorpus: true,
+        motivo:
+          'Art. 44 LOF: la solicitud para la realización de la inspección no programada deberá formularse por escrito.',
+      },
+      {
+        instrumento: 'Ley de Organización y Funciones del Sector Trabajo',
+        articulo: '45',
+        fuente: 'lof682',
+        enCorpus: true,
+        motivo:
+          'Art. 45 LOF: la autoridad de inspección evaluará la solicitud en forma previa a la expedición de la orden.',
+      },
+    ],
+  },
+]
+
 /** LIST_MOTIV usa códigos MOT_NNN; la ficha se resuelve por el nombre visible. */
 function esCodigoMotivo(c: string): boolean {
   return /^MOT_\d+$/.test(String(c || '').trim().toUpperCase())
@@ -368,6 +470,10 @@ const ALIAS_NOMBRE: Record<string, (s: CatalogoMisionalServicio) => boolean> = {
   REN_VOL: fichaRenunciaVoluntariaTodos,
   ORG_SOCIALES: fichaOrgSocialesTodos,
   RNCAM: (s) => s.dir === 'RNCAM',
+  SOL_INSPE: (s) => {
+    const n = fold(s.nombre)
+    return n === 'denuncia anonima' || n === 'solicitud de inspeccion especial'
+  },
   /** Códigos legacy ATUS (2024): conservados inactivos en LIST_TRAM. */
   A_RNCAM: (s) => s.dir === 'RNCAM' && /asesor/i.test(fold(s.nombre)),
   C_RNCAM: (s) => s.dir === 'RNCAM' && /capacit/i.test(fold(s.nombre)),
@@ -627,9 +733,16 @@ export function vinculoDeTramite(codigo: string, nombre = ''): VinculoTramite {
   const serviciosRaw = fusionarServicios(porTramite, porMotivo)
   const blobMotivo = motivo || (!porTramite.length && nombre.trim()) ? nombre : ''
   const servicios = serviciosRaw.map(toIndicacion)
-  const citas = extraerCitasLegales(
-    [serviciosRaw.map(blobServicio).join('\n'), blobMotivo].filter(Boolean).join('\n')
-  )
+  const manuales = CITAS_MANUALES_TRAMITE[c] || []
+  const nombreFold = fold(nombre)
+  const manualesMotivo = CITAS_MANUALES_MOTIVO.filter((r) => r.test(nombreFold)).flatMap((r) => r.citas)
+  const citas = [
+    ...manuales,
+    ...manualesMotivo,
+    ...extraerCitasLegales(
+      [serviciosRaw.map(blobServicio).join('\n'), blobMotivo].filter(Boolean).join('\n')
+    ),
+  ]
   const citasEnCorpus = citas.filter((x) => x.enCorpus)
   const citasFuera = citas.filter((x) => !x.enCorpus)
   const sinFichaMotivo = servicios.length

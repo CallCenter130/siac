@@ -38,6 +38,8 @@ describe('motivosCc', () => {
     assert.equal(tramiteEsAmplioMotivo('AUDI_INSPE', 'Audiencia de inspección'), true)
     assert.equal(tramiteEsAmplioMotivo('ORI_LABORAL', 'Orientación laboral'), true)
     assert.equal(tramiteEsAmplioMotivo('REG_INTERNO', 'Reglamento interno'), false)
+    assert.equal(tramiteEsAmplioMotivo('SOL_INSPE', 'Solicitud de Inspección'), false)
+    assert.equal(tramiteEsAmplioMotivo('REN_VOL', 'Renuncia Voluntaria'), false)
     assert.equal(
       seleccionEsAmpliaMotivo({
         tipoServicio: 'ASESORIA',
@@ -144,6 +146,19 @@ describe('motivosCc', () => {
     assert.ok(visibles.some((m) => /personalidad jur/i.test(m.lista)))
     assert.ok(visibles.some((m) => /junta directiva/i.test(m.lista)))
     assert.ok(!visibles.some((m) => /vacaciones/i.test(m.lista)))
+  })
+
+  it('SOL_INSPE recorta a Denuncia anónima y Solicitud de inspección especial', () => {
+    const tramites = [tram('SOL_INSPE', 'Solicitud de Inspección', '')]
+    const visibles = filtrarMotivosPorTramite(SEED_LISTAS_MOTIVOS_CC, tramites, {
+      tipoServicio: 'ASESORIA',
+      tramites: ['Solicitud de Inspección'],
+      tramitesCod: ['SOL_INSPE'],
+    })
+    assert.equal(visibles.length, 2)
+    assert.ok(visibles.every((m) => m.valorExtra === 'SOL_INSPE'))
+    assert.ok(visibles.some((m) => /denuncia an/i.test(m.lista)))
+    assert.ok(visibles.some((m) => /especial/i.test(m.lista)))
   })
 
   it('al cambiar a un trámite estrecho se quitan motivos de otra Dirección', () => {

@@ -50,6 +50,26 @@ import { SEED_LISTAS_MOTIVOS_CC } from '@/modules/mantenimiento/lib/seedListasMo
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 
+function foldInspeccion(s: string): string {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+}
+
+/** Motivos del trámite SOL_INSPE que requieren captura de empresa + denunciante. */
+const MOTIVOS_INSPECCION_CON_DATOS = new Set([
+  'solicitud de inspeccion especial',
+  'denuncia anonima',
+])
+
+/** true si alguno de los motivos seleccionados requiere captura de datos. */
+function motivoRequiereDatosInspeccion(motivos: string[] | undefined): boolean {
+  if (!motivos || !motivos.length) return false
+  return motivos.some((m) => MOTIVOS_INSPECCION_CON_DATOS.has(foldInspeccion(m)))
+}
+
 type Props = {
   tipoServicio: string
   value: SeccionServicioCc | null
@@ -156,6 +176,7 @@ export function SeccionServicioCcForm({
   const denunciaAnonima = Boolean(sec.denunciaAnonima)
   const esTransferencia =
     (sec.tipoLlamada || '').toUpperCase() === 'TRANSFERENCIA INTERNA'
+  const mostrarDatosInspeccion = motivoRequiereDatosInspeccion(sec.motivos)
 
   function patchSec(partial: Partial<SeccionServicioCc>) {
     const next = { ...sec, tipo: tipoServicio, ...partial }
@@ -263,43 +284,45 @@ export function SeccionServicioCcForm({
             Solicitud de inspección: se listan todos los motivos. Escriba para buscar.
           </p>
 
-          <div className="flex border-b border-mtps-line text-sm">
-            {(
-              [
-                ['empresa', 'Empresa'],
-                ['denunciante', 'Denunciante'],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`px-3 py-1.5 ${
-                  inspTab === id
-                    ? 'border-b-2 border-mtps-navy font-semibold text-mtps-navy'
-                    : 'text-slate-600'
-                }`}
-                onClick={() => {
-                  setInspTab(id)
-                  if (id === 'denunciante' && !denunciaAnonima && !du.nombre) {
-                    aplicarPrefillDenunciante()
-                  }
-                }}
-              >
-                {label}
-                {id === 'denunciante' ? (
-                  <span
-                    className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                      denunciaAnonima
-                        ? 'bg-slate-200 text-slate-700'
-                        : 'bg-amber-100 text-amber-900'
+          {mostrarDatosInspeccion ? (
+            <>
+              <div className="flex border-b border-mtps-line text-sm">
+                {(
+                  [
+                    ['empresa', 'Empresa'],
+                    ['denunciante', 'Denunciante'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`px-3 py-1.5 ${
+                      inspTab === id
+                        ? 'border-b-2 border-mtps-navy font-semibold text-mtps-navy'
+                        : 'text-slate-600'
                     }`}
+                    onClick={() => {
+                      setInspTab(id)
+                      if (id === 'denunciante' && !denunciaAnonima && !du.nombre) {
+                        aplicarPrefillDenunciante()
+                      }
+                    }}
                   >
-                    {denunciaAnonima ? 'Anónimo' : 'Reconfirmar'}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
+                    {label}
+                    {id === 'denunciante' ? (
+                      <span
+                        className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                          denunciaAnonima
+                            ? 'bg-slate-200 text-slate-700'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {denunciaAnonima ? 'Anónimo' : 'Reconfirmar'}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
 
           {inspTab === 'empresa' ? (
             <div className="grid gap-2 sm:grid-cols-2">
@@ -549,6 +572,14 @@ export function SeccionServicioCcForm({
                 </p>
               )}
             </div>
+          )}
+            </>
+          ) : (
+            <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+              Seleccione un motivo (<strong>Denuncia anónima</strong> o{' '}
+              <strong>Solicitud de inspección especial</strong>) para capturar los
+              datos de la empresa y del denunciante.
+            </p>
           )}
         </div>
       ) : null}

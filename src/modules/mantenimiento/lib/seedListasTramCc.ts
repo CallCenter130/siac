@@ -38,4 +38,5 @@ export const SEED_LISTAS_TRAM_CC: ListaMaestraDoc[] = [
   { codCategoria: 'LIST_TRAM', categoria: 'LISTA TRAMITE', codLista: 'CSSO_DOCS', lista: 'RECEPCIÓN DOCUMENTOS CSSO', valorExtra: 'VISITA', direccionVinculada: 'DGPS', orden: 25, activo: true },
   { codCategoria: 'LIST_TRAM', categoria: 'LISTA TRAMITE', codLista: 'CSSO_CONST', lista: 'CONSTANCIA CAPACITACIÓN CSSO', valorExtra: 'VISITA', direccionVinculada: 'DGPS', orden: 26, activo: true },
   { codCategoria: 'LIST_TRAM', categoria: 'LISTA TRAMITE', codLista: 'DGPS_ORI', lista: 'ORIENTACIÓN PREVISIÓN SOCIAL', valorExtra: 'VISITA', direccionVinculada: 'DGPS', orden: 27, activo: true },
+  { codCategoria: 'LIST_TRAM', categoria: 'LISTA TRAMITE', codLista: 'SOL_INSPE', lista: 'Solicitud de Inspección', valorExtra: 'VISITA', orden: 28, activo: true },
 ]

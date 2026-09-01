@@ -4,7 +4,7 @@ import { describe, it } from 'node:test'
 import {
   esTramiteCubiertoPorListTram,
   tramitesDesdeKbPublicado,
-  tramitesDesdeKbFichasBorrador,
+  tramitesDesdeKbFichas,
   dedupPorNombre,
 } from '../src/modules/callcenter/lib/tramitesCatalogoCc.ts'
 
@@ -35,6 +35,12 @@ describe('tramitesCatalogoCc', () => {
     assert.equal(esTramiteCubiertoPorListTram('Certificaciones de diligencias (organizaciones sociales)'), true)
   })
 
+  it('esTramiteCubiertoPorListTram: Solicitud de Inspección (SOL_INSPE)', () => {
+    assert.equal(esTramiteCubiertoPorListTram('Denuncia anónima'), true)
+    assert.equal(esTramiteCubiertoPorListTram('Solicitud de inspección especial'), true)
+    assert.equal(esTramiteCubiertoPorListTram('Solicitud de inspección'), false)
+  })
+
   it('esTramiteCubiertoPorListTram: NO cubiertos pasan false', () => {
     assert.equal(esTramiteCubiertoPorListTram('Inscripción de empresa'), false)
     assert.equal(esTramiteCubiertoPorListTram('Aguinaldo'), false)
@@ -53,16 +59,23 @@ describe('tramitesCatalogoCc', () => {
     assert.equal(out[0].codCategoria, 'KB_VIGENTE')
   })
 
-  it('tramitesDesdeKbFichasBorrador filtra BORRADOR + cubiertos', () => {
+  it('tramitesDesdeKbFichas incluye todos los estados no obsoletos y filtra cubiertos', () => {
     const fichas = [
       { servicioId: 'S1', nombre: 'Hoja de renuncia voluntaria (D.L. 592)', direccionId: 'DGIT', estado: 'BORRADOR' },
       { servicioId: 'S2', nombre: 'Aguinaldo', direccionId: 'DGIT', estado: 'BORRADOR' },
-      { servicioId: 'S3', nombre: 'Vigente no borrador', direccionId: 'DGIT', estado: 'VIGENTE' },
+      { servicioId: 'S3', nombre: 'Permiso de trabajo para extranjero', direccionId: 'DGE', estado: 'APROBADO' },
+      { servicioId: 'S4', nombre: 'Viejo', direccionId: 'DGIT', estado: 'OBSOLETO' },
+      { servicioId: 'S5', nombre: 'En revisión', direccionId: 'DGIT', estado: 'EN_REVISION' },
     ]
-    const out = tramitesDesdeKbFichasBorrador(fichas)
-    assert.equal(out.length, 1)
-    assert.equal(out[0].lista, 'Aguinaldo')
-    assert.equal(out[0].codCategoria, 'KB_BORRADOR')
+    const out = tramitesDesdeKbFichas(fichas)
+    assert.equal(out.length, 3)
+    const nombres = out.map((o) => o.lista)
+    assert.ok(nombres.includes('Aguinaldo'))
+    assert.ok(nombres.includes('Permiso de trabajo para extranjero'))
+    assert.ok(nombres.includes('En revisión'))
+    assert.ok(!nombres.includes('Viejo'))
+    const den = out.find((o) => o.lista === 'Permiso de trabajo para extranjero')
+    assert.equal(den.descripcion, 'aprobado')
   })
 
   it('dedupPorNombre colapsa duplicados por nombre', () => {

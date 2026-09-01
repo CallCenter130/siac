@@ -161,6 +161,36 @@ describe('vinculoTramiteNormativa', () => {
     assert.ok(legacy.every((s) => s.unitKey === 'dgt-orgsociales'))
   })
 
+  it('SOL_INSPE: trámite único y motivos abren fichas de Denuncia anónima y Solicitud de inspección especial', () => {
+    const tram = vinculoDeTramite('SOL_INSPE')
+    assert.ok(tram.servicios.length >= 2)
+    assert.ok(tram.servicios.some((s) => /denuncia an/i.test(s.nombre)))
+    assert.ok(tram.servicios.some((s) => /inspecci.n especial/i.test(s.nombre)))
+
+    const den = serviciosDeMotivo('Denuncia anónima')
+    assert.ok(den.some((s) => /denuncia an/i.test(s.nombre)))
+
+    const esp = serviciosDeMotivo('Solicitud de inspección especial')
+    assert.ok(esp.some((s) => /inspecci.n especial/i.test(s.nombre)))
+
+    // La LOF D.L. 682 (competencia DGIT) se cita manualmente para SOL_INSPE.
+    assert.ok(tram.citasEnCorpus.some((c) => c.fuente === 'lof682'))
+
+    // Denuncia anónima → inspección programada (Art. 41 a, 42).
+    const denMot = vinculoDeTramite('MOT_999', 'Denuncia anónima')
+    const lofDen = denMot.citasEnCorpus.filter((c) => c.fuente === 'lof682')
+    assert.ok(lofDen.some((c) => c.articulo === '41'))
+    assert.ok(lofDen.some((c) => c.articulo === '42'))
+
+    // Solicitud de inspección especial → inspección especial/no programada (Art. 41 b, 43, 44, 45).
+    const espMot = vinculoDeTramite('MOT_999', 'Solicitud de inspección especial')
+    const lofEsp = espMot.citasEnCorpus.filter((c) => c.fuente === 'lof682')
+    assert.ok(lofEsp.some((c) => c.articulo === '41'))
+    assert.ok(lofEsp.some((c) => c.articulo === '43'))
+    assert.ok(lofEsp.some((c) => c.articulo === '44'))
+    assert.ok(lofEsp.some((c) => c.articulo === '45'))
+  })
+
   it('motivos regularizados enlazan normativa del corpus', () => {
     const motivos = [
       'Asesoría RNCAM',

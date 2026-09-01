@@ -13,6 +13,10 @@ export const CC_CAT_MOTIVO = 'LIST_MOTIV'
 
 const AMPLIO_COD = new Set(['AUDI_INSPE', 'ORI_LABORAL'])
 
+/** Trámites con motivos propios vinculados vía valorExtra (no son "amplios"):
+ *  REN_VOL, RNCAM, ORG_SOCIALES, SOL_INSPE. */
+const MOTIVOS_PROPIOS_COD = new Set(['REN_VOL', 'RNCAM', 'ORG_SOCIALES', 'SOL_INSPE'])
+
 function fold(s: string): string {
   return String(s || '')
     .normalize('NFD')
@@ -22,9 +26,12 @@ function fold(s: string): string {
     .trim()
 }
 
-/** Denuncia, inspección u orientación: el agente ve todos los motivos. */
+/** Denuncia, inspección u orientación: el agente ve todos los motivos.
+ *  Excepción: trámites con motivos propios (REN_VOL, RNCAM, ORG_SOCIALES, SOL_INSPE)
+ *  que se recortan por valorExtra = codLista del trámite. */
 export function tramiteEsAmplioMotivo(cod: string, nombre = ''): boolean {
   const c = normalizarTramiteCod(cod)
+  if (MOTIVOS_PROPIOS_COD.has(c)) return false
   if (AMPLIO_COD.has(c)) return true
   const f = `${fold(c)} ${fold(nombre)}`
   return /denuncia|inspeccion|orientacion laboral/.test(f)

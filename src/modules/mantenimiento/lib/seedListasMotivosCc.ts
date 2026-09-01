@@ -151,6 +151,8 @@ const FILAS: Array<[string, string] | [string, string, string]> = [
   ['Asesoria Renuncia Voluntaria D.L. 592', 'DGIT', 'REN_VOL'],
   ['Asesoria Renuncia Voluntaria D.L. 593', 'DGIT', 'REN_VOL'],
   ['Asesoria Renuncia Voluntaria D.L. 594', 'DGIT', 'REN_VOL'],
+  ['Denuncia anónima', 'DGIT', 'SOL_INSPE'],
+  ['Solicitud de inspección especial', 'DGIT', 'SOL_INSPE'],
   ['Riesgos psicosociales', 'DGPS'],
   ['Salario mínimo', 'DGIT'],
   ['Personalidad jurídica (sindicatos, federaciones y confederaciones)', 'DGT', 'ORG_SOCIALES'],

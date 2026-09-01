@@ -146,8 +146,18 @@ export function SelectTramitesCc({
       {mostrarLista ? (
         <ul className="max-h-40 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
           {filtradas.map((o) => {
-            const esVigente = o.codCategoria === 'KB_VIGENTE'
-            const esBorrador = o.codCategoria === 'KB_BORRADOR'
+            const estado = (o.descripcion || '').toLowerCase()
+            const badgeCls =
+              estado === 'vigente'
+                ? 'bg-emerald-100 text-emerald-800'
+                : estado === 'aprobado'
+                ? 'bg-purple-100 text-purple-800'
+                : estado === 'revisión' || estado === 'revision'
+                ? 'bg-blue-100 text-blue-800'
+                : estado === 'observado'
+                ? 'bg-rose-100 text-rose-800'
+                : 'bg-amber-100 text-amber-800'
+            const esCat = o.codCategoria.startsWith('KB_')
             return (
               <li key={`${o.codCategoria}_${o.codLista}`}>
                 <button
@@ -163,14 +173,9 @@ export function SelectTramitesCc({
                   {o.direccionVinculada ? (
                     <span className="ml-2 text-[10px] text-slate-500">{o.direccionVinculada}</span>
                   ) : null}
-                  {esVigente ? (
-                    <span className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-emerald-800">
-                      vigente
-                    </span>
-                  ) : null}
-                  {esBorrador ? (
-                    <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-amber-800">
-                      borrador
+                  {esCat && estado ? (
+                    <span className={`ml-2 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase ${badgeCls}`}>
+                      {estado}
                     </span>
                   ) : null}
                 </button>
