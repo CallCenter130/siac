@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '@/modules/shared-ui'
 import type { ListaMaestraDoc, ListasMeta, OrgUnidad, Sede } from '@/types/siac'
-import { deleteListaMaestra, fetchOrgUnidades, upsertListaMaestra, cargarListasCallCenterInspeccion, cargarGeografiaSv, cargarListasPaisesIso, cargarListasMotivosCc, cargarListasQuejasCc } from '../api/catalog'
+import { deleteListaMaestra, fetchOrgUnidades, upsertListaMaestra, cargarListasCallCenterInspeccion, cargarGeografiaSv, cargarListasPaisesIso, cargarListasMotivosCc, cargarListasQuejasCc, cargarListasTramCc } from '../api/catalog'
 import { direccionesUnicas } from '@/modules/conocimiento/lib/orgKb'
 import { tituloNombreUnidad } from '../lib/ids'
 import { CC_LISTAS_CATEGORIAS } from '../lib/seedListasCallCenter'
@@ -260,6 +260,10 @@ export function ListasPanel({
     return CC_LISTAS_QUEJAS_CATEGORIAS.some((c) => !presentes.has(c))
   }, [listas])
 
+  const faltanTramites = useMemo(() => {
+    return !listas.some((l) => l.codCategoria === 'LIST_TRAM')
+  }, [listas])
+
   async function cargarListasCc() {
     const ok = await confirm(
       '¿Cargar / actualizar las listas de inspección Call Center?\n\n' +
@@ -287,6 +291,20 @@ export function ListasPanel({
     await run(async () => {
       const { escritas } = await cargarListasMotivosCc(currentEmail)
       setMsg(`Motivos de consulta listos (${escritas} ítems en LIST_MOTIV).`)
+    })
+  }
+
+  async function cargarTramites() {
+    const ok = await confirm(
+      '¿Cargar / actualizar LIST_TRAM (trámites puente del Call Center)?\n\n' +
+        'Incluye REN_VOL ("Renuncia Voluntaria"), RNCAM, ORG_SOCIALES y demás trámites.\n' +
+        'Merge: no borra otras listas. No requiere Google Cloud ni npm seed.',
+      { title: 'Trámites LIST_TRAM' }
+    )
+    if (!ok) return
+    await run(async () => {
+      const { escritas } = await cargarListasTramCc(currentEmail)
+      setMsg(`Trámites LIST_TRAM listos (${escritas} ítems).`)
     })
   }
 
@@ -463,6 +481,21 @@ export function ListasPanel({
             <button
               type="button"
               disabled={busy}
+              onClick={() => void cargarTramites()}
+              className={`rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                faltanTramites
+                  ? 'bg-mtps-navy text-white hover:bg-mtps-navy-mid'
+                  : 'border border-mtps-line bg-white text-mtps-navy hover:bg-mtps-mist/40'
+              }`}
+              title="LIST_TRAM: trámites puente del Call Center (REN_VOL, RNCAM, ORG_SOCIALES, etc.)"
+            >
+              {faltanTramites ? 'Cargar trámites LIST_TRAM' : 'Actualizar trámites LIST_TRAM'}
+            </button>
+          ) : null}
+          {canWrite ? (
+            <button
+              type="button"
+              disabled={busy}
               onClick={() => void cargarQuejas()}
               className={`rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
                 faltanQuejas
@@ -504,6 +537,14 @@ export function ListasPanel({
         <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Falta <strong>LIST_MOTIV</strong> (motivos de consulta 130). Use{' '}
           <strong>Cargar motivos 130</strong>. Hasta entonces la captura usa la semilla local.
+        </p>
+      ) : null}
+
+      {faltanTramites && canWrite ? (
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Falta <strong>LIST_TRAM</strong> (trámites puente del Call Center: REN_VOL, RNCAM,
+          ORG_SOCIALES, etc.). Use <strong>Cargar trámites LIST_TRAM</strong>. Sin esto, el
+          selector del Call Center solo muestra fichas del catálogo de Conocimiento.
         </p>
       ) : null}
 

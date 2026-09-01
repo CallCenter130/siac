@@ -253,6 +253,46 @@ export async function cargarListasMotivosCc(
 }
 
 /**
+ * Carga/actualiza LIST_TRAM (trámites puente del Call Center). Merge: no borra
+ * otras categorías. Incluye REN_VOL ("Renuncia Voluntaria"), RNCAM, ORG_SOCIALES.
+ */
+export async function cargarListasTramCc(
+  actorEmail?: string
+): Promise<{ escritas: number }> {
+  const { SEED_LISTAS_TRAM_CC } = await import('../lib/seedListasTramCc')
+  const now = new Date().toISOString()
+  let escritas = 0
+  for (const row of SEED_LISTAS_TRAM_CC) {
+    const codCategoria = row.codCategoria.trim().toUpperCase()
+    const codLista = row.codLista.trim().toUpperCase()
+    const id = listaMaestraDocId(codCategoria, codLista)
+    await setDoc(
+      doc(db(), 'listasMaestras', id),
+      {
+        codCategoria,
+        categoria: row.categoria.trim() || codCategoria,
+        codLista,
+        lista: row.lista.trim(),
+        descripcion: row.descripcion?.trim() || '',
+        valorExtra: row.valorExtra?.trim().toUpperCase() || '',
+        direccionVinculada: row.direccionVinculada?.trim().toUpperCase() || '',
+        unidadId: '',
+        orden: Number.isFinite(row.orden) ? row.orden : 0,
+        activo: row.activo !== false,
+        sedeId: '',
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+    escritas += 1
+  }
+  await bumpListasMeta(actorEmail || 'siac-mant-tram')
+  audit(actorEmail, 'actualizar', 'listaMaestra', 'LIST_TRAM', `${escritas} trámites puente Call Center`)
+  invalidateCatalogCache()
+  return { escritas }
+}
+
+/**
  * Carga SEDE + DIRECCION_DENUNCIADA para el buzón de quejas (Form 130).
  */
 export async function cargarListasQuejasCc(
