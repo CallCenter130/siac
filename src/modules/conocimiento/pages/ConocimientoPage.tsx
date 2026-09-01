@@ -21,7 +21,7 @@ import {
 } from '@/types/conocimiento'
 import { emptyKbFicha, fetchKbFichas, upsertKbFichaIdentidad } from '../api/kbFichas'
 import { ingestarCatalogoMisionalJulio2025 } from '../api/ingestarCatalogoMisional'
-import { ejecutarAccionKb, fetchKbAprobaciones, fetchKbVersiones } from '../api/kbWorkflow'
+import { ejecutarAccionKb, fetchKbAprobaciones, fetchKbVersiones, publicarTodasKbFichas } from '../api/kbWorkflow'
 import {
   fetchOfertasSede,
   sedeIdsActivosDeServicio,
@@ -245,6 +245,33 @@ export function ConocimientoPage() {
     }
   }
 
+  async function activarTodasLasFichas() {
+    const ok = window.confirm(
+      'Se publicarán TODAS las fichas no vigentes (BORRADOR / EN_REVISION / OBSERVADO / APROBADO) a VIGENTE. ' +
+        'Bypassa el workflow de revisión y la completitud; las fichas quedan visibles al agente 130 (kbPublicado). ' +
+        'Las fichas OBSOLETO se omiten. ¿Continuar?'
+    )
+    if (!ok) return
+    setBusy(true)
+    setMsg(null)
+    try {
+      const r = await publicarTodasKbFichas({
+        actorEmail: auth.user?.email || '',
+        nacional,
+        direccionIds: unidadIds,
+      })
+      const extra = r.errores.length ? ` Errores: ${r.errores.slice(0, 3).join(' · ')}` : ''
+      setMsg(
+        `Activar catálogo: ${r.publicadas} fichas publicadas a VIGENTE, ${r.omitidas} omitidas (ya vigentes u obsoletas).${extra}`
+      )
+      await reload()
+    } catch (e) {
+      setMsg(mensajePermisoCatalogo(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   useEffect(() => {
     if (!editing?.servicioId || esAlta) {
       setVersiones([])
@@ -439,7 +466,7 @@ export function ConocimientoPage() {
           El revisor publica al agente (vigente); eso no crea colas.
         </p>
         {nacional && canWrite ? (
-          <div className="mt-3">
+          <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
               className="border border-mtps-navy bg-white px-4 py-2 text-sm font-semibold text-mtps-navy disabled:opacity-50"
@@ -448,10 +475,17 @@ export function ConocimientoPage() {
             >
               Cargar catálogo misional (julio 2025)
             </button>
+            <button
+              type="button"
+              className="border border-emerald-700 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 disabled:opacity-50"
+              disabled={busy || loading}
+              onClick={() => void activarTodasLasFichas()}
+            >
+              Activar todas las fichas (publicar a VIGENTE)
+            </button>
             <p className="mt-1 max-w-3xl text-xs text-slate-500">
-              Crea departamentos y secciones bajo las 4 DG, los servicios y fichas en borrador
-              (pendiente de validación). No publica al 130 ni abre colas. Se puede repetir:
-              no pisa fichas ya editadas o vigentes.
+              Cargar crea servicios y fichas en borrador (pendiente de validación). Activar publica masivamente todas
+              las fichas no vigentes a VIGENTE (bypass de revisión; visibles al agente 130). Las OBSOLETO se omiten.
             </p>
           </div>
         ) : null}

@@ -20,9 +20,10 @@ import {
   type KbFicha,
   type KbVersion,
 } from '@/types/conocimiento'
-import { upsertKbFichaIdentidad } from './kbFichas'
+import { upsertKbFichaIdentidad, fetchKbFichas } from './kbFichas'
 import { evaluarCompletitud } from '../lib/completitudKb'
 import type { KbAccionWorkflow } from '../lib/workflowKb'
+import { fetchOrgUnidades } from '@/modules/mantenimiento/api/catalog'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -250,4 +251,72 @@ export async function fetchKbAprobaciones(servicioId: string): Promise<KbAprobac
       } satisfies KbAprobacion
     })
     .sort((a, b) => b.ts.localeCompare(a.ts))
+}
+
+/**
+ * Publica masivamente todas las fichas no vigentes (salvo OBSOLETO) a VIGENTE.
+ * Acción administrativa: bypassa el workflow de revisión y la completitud,
+ * pero sigue escribiendo kbFichas + kbPublicado + kbVersiones + kbAprobaciones.
+ */
+export async function publicarTodasKbFichas(input: {
+  actorEmail?: string
+  direccionIds?: string[]
+  nacional?: boolean
+}): Promise<{
+  publicadas: number
+  omitidas: number
+  errores: string[]
+}> {
+  const email = (input.actorEmail || '').trim().toLowerCase()
+  const ts = new Date().toISOString()
+  const fichas = await fetchKbFichas({
+    nacional: input.nacional,
+    direccionIds: input.direccionIds,
+  })
+  const org = await fetchOrgUnidades().catch(() => [])
+  const nombreDir = (id: string) => org.find((u) => u.unidadId === id)?.nombre || id
+
+  let publicadas = 0
+  let omitidas = 0
+  const errores: string[] = []
+
+  for (const ficha of fichas) {
+    if (ficha.estado === 'VIGENTE') {
+      omitidas += 1
+      continue
+    }
+    if (ficha.estado === 'OBSOLETO') {
+      omitidas += 1
+      continue
+    }
+    try {
+      const next: KbFicha = { ...ficha, estado: 'VIGENTE' }
+      await upsertKbFichaIdentidad(next, email, false)
+      await escribirPublicado(next, nombreDir(next.direccionId), email, ts)
+      await registrarAprobacion({
+        ficha: next,
+        deEstado: ficha.estado,
+        aEstado: 'VIGENTE',
+        comentario: 'Publicación masiva (activar catálogo)',
+        actorEmail: email,
+        ts,
+      })
+      publicadas += 1
+    } catch (e) {
+      errores.push(`${ficha.servicioId}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  if (email && (publicadas > 0 || omitidas > 0)) {
+    void logAdminAction({
+      actorEmail: email,
+      modulo: 'conocimiento',
+      accion: 'publicar',
+      entidad: 'kbFicha',
+      entidadId: '(bulk)',
+      detalle: `Publicación masiva: ${publicadas} publicadas, ${omitidas} omitidas, ${errores.length} errores`,
+    })
+  }
+
+  return { publicadas, omitidas, errores }
 }
