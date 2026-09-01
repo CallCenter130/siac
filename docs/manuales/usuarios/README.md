@@ -5,10 +5,13 @@
 
 En la app: menú **Manuales**.
 
+**Enlaces del sistema:** [`../00-enlaces-sistema.md`](../00-enlaces-sistema.md) (TV, kiosco, normativa, calculadora).
+
 ## Índice
 
 | # | Archivo | Módulo | Estado |
 |---|---------|--------|--------|
+| — | [**Enlaces SIAC**](../00-enlaces-sistema.md) | Referencia rápida de URLs | **Vigente** |
 | 01 | [Mantenimiento](01-MANTENIMIENTO.md) | Sedes, colas, usuarios, dispositivos (uso del panel) | Borrador |
 | 02 | [Identidad institucional](02-IDENTIDAD.md) | Publicar logos, colores, video TV | Borrador |
 | 03 | [Kiosco](03-STT-KIOSCO.md) | Atención presencial / toma de turno | Borrador |

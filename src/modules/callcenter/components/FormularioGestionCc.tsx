@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAuth } from '@/core'
 import { buscarCiudadano } from '@/modules/atus/api/ciudadanos'
 import {
   TIPOS_DOCUMENTO_ATUS,
@@ -10,6 +11,7 @@ import {
   CC_PRIORIDADES,
   CC_TIPOS_SERVICIO,
 } from '../lib/catalogosCc'
+import { nombreRankingColaborador } from '../lib/gestionesDiaCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 
 type Props = {
@@ -21,6 +23,7 @@ const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 
 export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
+  const auth = useAuth()
   const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAtus>('DUI-')
   const [numero, setNumero] = useState('')
@@ -86,6 +89,11 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         estado,
         prioridad,
         agenteEmail,
+        agenteNombre: nombreRankingColaborador({
+          nombres: auth.profile?.nombres,
+          apellidos: auth.profile?.apellidos,
+          email: agenteEmail,
+        }),
       })
       setMsg(`Gestión ${docG.gestionId} · caso ${docG.casoId}`)
       setComentarioUsuario('')

@@ -26,7 +26,9 @@ import {
 import type { CcEstado, CcPrioridad } from '../lib/catalogosCc'
 import { actualizarCitaSeguimientoPublico } from '../lib/citaPresencialCc'
 import { esCanalCorreos } from '../lib/catalogosCc'
+import { nombreRankingColaborador } from '../lib/gestionesDiaCc'
 import { registrarGestionBuzonDia } from './buzonDiaCc'
+import { fechaSvHoy } from './llamadasDiaCc'
 
 const COL = 'gestiones'
 
@@ -52,12 +54,17 @@ export type SeccionServicioCc = {
   tramites?: string[]
   /** Códigos LIST_TRAM alineados con `tramites` (mismo índice). */
   tramitesCod?: string[]
+  /** Motivos de consulta 130 (LIST_MOTIV), alineados con motivosCod. */
+  motivos?: string[]
+  motivosCod?: string[]
   tipoLlamada?: string
   /** Extensión destino cuando tipoLlamada = TRANSFERENCIA INTERNA. */
   extensionDestino?: string
   centroRecreacion?: string
   solicitaInfo?: boolean
   alcaldia?: string
+  /** Distrito vinculado al municipio (alcaldía / RNCAM). */
+  distrito?: string
   puesto?: string
   anios?: string
   meses?: string
@@ -134,6 +141,8 @@ export type GestionCcInput = {
   sedeId?: string
   casoId?: string
   agenteEmail: string
+  /** Nombre para el ranking diario (APELLIDOS, NOMBRES). */
+  agenteNombre?: string
   datosEmpresa?: DatosEmpresaCc | null
   datosExtra?: DatosExtraCc | null
   /** Oficina / notificación ABIERTA */
@@ -209,6 +218,9 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     casoId,
     sedeId: input.sedeId || input.citaSedeId || null,
     agenteEmail,
+    agenteNombre:
+      input.agenteNombre?.trim().toUpperCase() ||
+      nombreRankingColaborador({ email: agenteEmail }),
     oficinaCod: input.oficinaCod?.trim().toUpperCase() || null,
     oficinaNombre: input.oficinaNombre?.trim() || null,
     unidadId: input.unidadId?.trim() || null,
@@ -234,6 +246,7 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
       : null,
     registradoEn: ahora,
     actualizadoEn: ahora,
+    fechaSv: fechaSvHoy(),
   }
 
   const ref = await addDoc(collection(db(), COL), payload)

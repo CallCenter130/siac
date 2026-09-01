@@ -1,8 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ListaMaestraDoc } from '@/types/siac'
+import { ModalFichaTramiteCc } from './ModalFichaTramiteCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
+
+function foldBusqueda(s: string): string {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+}
 
 type Props = {
   label: string
@@ -11,6 +19,11 @@ type Props = {
   tramitesCod?: string[]
   opciones: ListaMaestraDoc[]
   max?: number
+  placeholder?: string
+  emptyHint?: string
+  catalogoVacioHint?: string
+  /** Botones Trámite / Normativa (LIST_TRAM y motivos de consulta). */
+  mostrarFichaTramite?: boolean
   onChange: (tramites: string[], tramitesCod: string[]) => void
 }
 
@@ -24,25 +37,39 @@ export function SelectTramitesCc({
   tramitesCod = [],
   opciones,
   max = 5,
+  placeholder,
+  emptyHint,
+  catalogoVacioHint,
+  mostrarFichaTramite = false,
   onChange,
 }: Props) {
   const [q, setQ] = useState('')
+  const [activo, setActivo] = useState(0)
+  const [modal, setModal] = useState<'tramite' | 'normativa' | null>(null)
   const codes = useMemo(() => {
     const out = [...tramitesCod]
     while (out.length < tramites.length) out.push('')
     return out.slice(0, tramites.length)
   }, [tramites, tramitesCod])
 
+  useEffect(() => {
+    if (!tramites.length) {
+      setActivo(0)
+      setModal(null)
+      return
+    }
+    setActivo((i) => Math.min(i, tramites.length - 1))
+  }, [tramites.length])
+
   const filtradas = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = foldBusqueda(q)
     const base = opciones.filter((o) => o.activo !== false)
     if (!needle) return base.slice(0, 12)
     return base
-      .filter(
-        (o) =>
-          o.lista.toLowerCase().includes(needle) ||
-          o.codLista.toLowerCase().includes(needle)
-      )
+      .filter((o) => {
+        const hay = `${o.lista} ${o.codLista} ${o.direccionVinculada || ''}`
+        return foldBusqueda(hay).includes(needle)
+      })
       .slice(0, 12)
   }, [opciones, q])
 
@@ -56,6 +83,7 @@ export function SelectTramitesCc({
     }
     if (tramites.length >= max) return
     onChange([...tramites, n], [...codes, c])
+    setActivo(tramites.length)
     setQ('')
   }
 
@@ -82,9 +110,10 @@ export function SelectTramitesCc({
             }
           }}
           placeholder={
-            opciones.length
+            placeholder ||
+            (opciones.length
               ? 'Buscar trámite (escriba 2+ letras)…'
-              : 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)'
+              : catalogoVacioHint || 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)')
           }
           disabled={tramites.length >= max}
         />
@@ -102,6 +131,9 @@ export function SelectTramitesCc({
                 <span className="ml-2 font-mono text-[10px] text-slate-500">
                   {o.codLista}
                 </span>
+                {o.direccionVinculada ? (
+                  <span className="ml-2 text-[10px] text-slate-500">{o.direccionVinculada}</span>
+                ) : null}
               </button>
             </li>
           ))}
@@ -112,12 +144,27 @@ export function SelectTramitesCc({
           {tramites.map((t, i) => (
             <li
               key={`${t}-${i}`}
-              className="inline-flex items-center gap-1 rounded-full border border-mtps-navy/30 bg-mtps-mist/40 px-2.5 py-0.5 text-xs"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs ${
+                mostrarFichaTramite && i === activo
+                  ? 'border-mtps-navy bg-mtps-navy/10 text-mtps-navy'
+                  : 'border-mtps-navy/30 bg-mtps-mist/40'
+              }`}
             >
-              {t}
-              {codes[i] ? (
-                <span className="font-mono text-[10px] text-slate-500">({codes[i]})</span>
-              ) : null}
+              {mostrarFichaTramite ? (
+                <button type="button" className="text-left" onClick={() => setActivo(i)}>
+                  {t}
+                  {codes[i] ? (
+                    <span className="ml-1 font-mono text-[10px] text-slate-500">({codes[i]})</span>
+                  ) : null}
+                </button>
+              ) : (
+                <>
+                  {t}
+                  {codes[i] ? (
+                    <span className="font-mono text-[10px] text-slate-500">({codes[i]})</span>
+                  ) : null}
+                </>
+              )}
               <button
                 type="button"
                 className="font-bold text-slate-500 hover:text-red-700"
@@ -130,8 +177,39 @@ export function SelectTramitesCc({
           ))}
         </ul>
       ) : (
-        <p className="text-[11px] text-slate-500">Ningún trámite seleccionado (máx. {max}).</p>
+        <p className="text-[11px] text-slate-500">
+          {emptyHint || `Ningún trámite seleccionado (máx. ${max}).`}
+        </p>
       )}
+      {mostrarFichaTramite && tramites.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="rounded bg-mtps-navy px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-white hover:bg-mtps-navy-mid"
+            onClick={() => setModal('tramite')}
+          >
+            Trámite
+          </button>
+          <button
+            type="button"
+            className="rounded border border-mtps-navy px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-mtps-navy hover:bg-mtps-mist/50"
+            onClick={() => setModal('normativa')}
+          >
+            Normativa
+          </button>
+          {tramites.length > 1 ? (
+            <span className="text-[11px] text-slate-500">Sobre: {tramites[activo]}</span>
+          ) : null}
+        </div>
+      ) : null}
+      {modal && tramites[activo] ? (
+        <ModalFichaTramiteCc
+          modo={modal}
+          codigo={codes[activo] || ''}
+          nombre={tramites[activo]}
+          onCerrar={() => setModal(null)}
+        />
+      ) : null}
     </div>
   )
 }

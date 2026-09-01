@@ -1,7 +1,7 @@
 /**
  * Resolución oficina / correo para notificar gestiones ABIERTA.
- * Cadena: LIST_TRAM → LIST_DIREC → orgUnidades.correoOficina
  */
+import { CC_CORREO_RNCAM } from './catalogosCc'
 import { doc, getDoc } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core/firebase'
 import type { ListaMaestraDoc, OrgUnidad } from '@/types/siac'
@@ -85,9 +85,11 @@ export async function resolverOficinaDesdeTramite(
 
 /** Fallback por tipo de servicio (CR / alcaldía) desde config operativa. */
 export async function resolverOficinaPorTipoServicio(
-  tipoServicio: string
+  tipoServicio: string,
+  opts?: { solicitaInfo?: boolean }
 ): Promise<OficinaResueltaCc | null> {
   const t = norm(tipoServicio)
+  const solicitaInfo = Boolean(opts?.solicitaInfo)
   try {
     const cfg = await loadSiacOperativo()
     if (t === 'CENTROS DE RECREACION' && cfg.correoCr) {
@@ -99,13 +101,24 @@ export async function resolverOficinaPorTipoServicio(
         fuente: 'TIPO_SERVICIO',
       }
     }
-    if (t === 'ALCALDIA MUNICIPAL' && cfg.correoAlcaldia) {
-      return {
-        oficinaCod: 'ALCALDIA',
-        oficinaNombre: 'Alcaldía municipal',
-        unidadId: '',
-        correoOficina: cfg.correoAlcaldia,
-        fuente: 'TIPO_SERVICIO',
+    if (t === 'ALCALDIA MUNICIPAL') {
+      if (solicitaInfo) {
+        return {
+          oficinaCod: 'RNCAM',
+          oficinaNombre: 'RNCAM',
+          unidadId: '',
+          correoOficina: CC_CORREO_RNCAM,
+          fuente: 'TIPO_SERVICIO',
+        }
+      }
+      if (cfg.correoAlcaldia) {
+        return {
+          oficinaCod: 'ALCALDIA',
+          oficinaNombre: 'Alcaldía municipal',
+          unidadId: '',
+          correoOficina: cfg.correoAlcaldia,
+          fuente: 'TIPO_SERVICIO',
+        }
       }
     }
   } catch {
@@ -122,6 +135,7 @@ export async function resolverOficinaCc(opts: {
   tramites?: string[]
   tramitesCod?: string[]
   tipoServicio: string
+  solicitaInfo?: boolean
 }): Promise<OficinaResueltaCc | null> {
   const refs = [
     ...(opts.tramitesCod || []),
@@ -138,5 +152,7 @@ export async function resolverOficinaCc(opts: {
     const r = await resolverOficinaDesdeTramite(opts.listas, ref)
     if (r) return r
   }
-  return resolverOficinaPorTipoServicio(opts.tipoServicio)
+  return resolverOficinaPorTipoServicio(opts.tipoServicio, {
+    solicitaInfo: opts.solicitaInfo,
+  })
 }

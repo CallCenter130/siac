@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useListasMaestras } from '@/modules/mantenimiento/hooks/useCatalog'
 import {
+  listasPorCategoria,
   opcionesListaConFallback,
   tramitesAtus,
 } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import {
   CC_CAT_CLASIFICACION,
+  CC_CAT_DIRECCION_DENUNCIADA,
   CC_CAT_LUGAR_DENUNCIA,
   CC_CAT_PERSONERIA,
   CC_CAT_SECTOR,
+  CC_CAT_SEDE,
   CC_CENTROS_RECREACION,
   CC_CLASIFICACION_EMP,
   CC_LUGAR_DENUNCIADO,
@@ -20,6 +23,10 @@ import {
   panelParaTipoServicio,
   type CcPanelSeccion,
 } from '../lib/catalogosCc'
+import {
+  CC_DIRECCIONES_DENUNCIADAS_FALLBACK,
+  CC_SEDES_QUEJAS_FALLBACK,
+} from '@/modules/mantenimiento/lib/seedListasQuejasCc'
 import type {
   DatosDenuncianteCc,
   DatosEmpresaCc,
@@ -27,6 +34,17 @@ import type {
 } from '../api/gestionesCc'
 import { SelectTramitesCc } from './SelectTramitesCc'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
+import {
+  distritosPorMunicipioAlcaldia,
+  municipiosAlcaldia,
+} from '../lib/geografiaAlcaldiaCc'
+import {
+  filtrarMotivosPorTramite,
+  motivosDesdeListas,
+  recortarMotivosSeleccionados,
+  seleccionEsAmpliaMotivo,
+} from '../lib/motivosCc'
+import { SEED_LISTAS_MOTIVOS_CC } from '@/modules/mantenimiento/lib/seedListasMotivosCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -76,6 +94,10 @@ export function SeccionServicioCcForm({
 }: Props) {
   const { data: listas } = useListasMaestras(true)
   const opcionesTram = useMemo(() => tramitesAtus(listas || []), [listas])
+  const opcionesMotBase = useMemo(
+    () => motivosDesdeListas(listas || [], SEED_LISTAS_MOTIVOS_CC),
+    [listas]
+  )
   const opcPersoneria = useMemo(
     () => opcionesListaConFallback(listas || [], CC_CAT_PERSONERIA, CC_PERSONERIA),
     [listas]
@@ -92,10 +114,41 @@ export function SeccionServicioCcForm({
     () => opcionesListaConFallback(listas || [], CC_CAT_CLASIFICACION, CC_CLASIFICACION_EMP),
     [listas]
   )
+  const opcSedeQueja = useMemo(
+    () => opcionesListaConFallback(listas || [], CC_CAT_SEDE, CC_SEDES_QUEJAS_FALLBACK),
+    [listas]
+  )
+  const opcDireccionQueja = useMemo(() => {
+    const den = opcionesListaConFallback(listas || [], CC_CAT_DIRECCION_DENUNCIADA, [])
+    if (den.length) return den
+    const dir = listasPorCategoria(listas || [], 'LIST_DIREC')
+    if (dir.length) return dir.map((r) => ({ value: r.lista, label: r.lista }))
+    return CC_DIRECCIONES_DENUNCIADAS_FALLBACK.map((s) => ({ value: s, label: s }))
+  }, [listas])
+  const opcMunicipios = useMemo(() => municipiosAlcaldia(listas || []), [listas])
+  const alcaldiaSel = value?.alcaldia || ''
+  const opcDistritosAlcaldia = useMemo(
+    () => distritosPorMunicipioAlcaldia(listas || [], alcaldiaSel),
+    [listas, alcaldiaSel]
+  )
   const [inspTab, setInspTab] = useState<InspTab>('empresa')
 
   const panel = panelParaTipoServicio(tipoServicio)
   const sec = value || { tipo: tipoServicio }
+  const amplioMotivo = seleccionEsAmpliaMotivo({
+    tipoServicio,
+    tramites: sec.tramites,
+    tramitesCod: sec.tramitesCod,
+  })
+  const opcionesMot = useMemo(
+    () =>
+      filtrarMotivosPorTramite(opcionesMotBase, opcionesTram, {
+        tipoServicio,
+        tramites: sec.tramites,
+        tramitesCod: sec.tramitesCod,
+      }),
+    [opcionesMotBase, opcionesTram, tipoServicio, sec.tramites, sec.tramitesCod]
+  )
   const emp = datosEmpresa || {}
   const du: DatosDenuncianteCc = sec.datosUsuario || {}
   const denunciaAnonima = Boolean(sec.denunciaAnonima)
@@ -105,6 +158,20 @@ export function SeccionServicioCcForm({
   function patchSec(partial: Partial<SeccionServicioCc>) {
     const next = { ...sec, tipo: tipoServicio, ...partial }
     onChange(next, panel === 'inspeccion' || panel === 'quejas' ? emp : null)
+  }
+
+  function patchTramites(tramites: string[], tramitesCod: string[]) {
+    const visibles = filtrarMotivosPorTramite(opcionesMotBase, opcionesTram, {
+      tipoServicio,
+      tramites,
+      tramitesCod,
+    })
+    const recorte = recortarMotivosSeleccionados(
+      sec.motivos || [],
+      sec.motivosCod || [],
+      visibles
+    )
+    patchSec({ tramites, tramitesCod, ...recorte })
   }
 
   function patchEmp(partial: Partial<DatosEmpresaCc>) {
@@ -137,14 +204,34 @@ export function SeccionServicioCcForm({
       </p>
 
       {panel === 'asesoria' ? (
-        <SelectTramitesCc
-          label="Trámites (catálogo LIST_TRAM)"
-          tramites={sec.tramites || []}
-          tramitesCod={sec.tramitesCod || []}
-          opciones={opcionesTram}
-          max={5}
-          onChange={(tramites, tramitesCod) => patchSec({ tramites, tramitesCod })}
-        />
+        <div className="space-y-3">
+          <SelectTramitesCc
+            label="Trámites (catálogo LIST_TRAM)"
+            tramites={sec.tramites || []}
+            tramitesCod={sec.tramitesCod || []}
+            opciones={opcionesTram}
+            max={5}
+            onChange={patchTramites}
+            mostrarFichaTramite
+          />
+          <SelectTramitesCc
+            label="Motivos de la consulta"
+            tramites={sec.motivos || []}
+            tramitesCod={sec.motivosCod || []}
+            opciones={opcionesMot}
+            max={5}
+            placeholder="Buscar motivo (escriba para filtrar)…"
+            emptyHint={`Ningún motivo seleccionado (máx. 5).`}
+            catalogoVacioHint="Escriba motivo y Enter"
+            mostrarFichaTramite
+            onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
+          />
+          <p className="text-[11px] text-slate-500">
+            {amplioMotivo
+              ? 'Denuncia, inspección u orientación laboral: se listan todos los motivos.'
+              : 'Los motivos se recortan según la Dirección del trámite elegido.'}
+          </p>
+        </div>
       ) : null}
 
       {panel === 'inspeccion' ? (
@@ -155,8 +242,24 @@ export function SeccionServicioCcForm({
             tramitesCod={sec.tramitesCod || []}
             opciones={opcionesTram}
             max={5}
-            onChange={(tramites, tramitesCod) => patchSec({ tramites, tramitesCod })}
+            onChange={patchTramites}
+            mostrarFichaTramite
           />
+          <SelectTramitesCc
+            label="Motivos de la consulta"
+            tramites={sec.motivos || []}
+            tramitesCod={sec.motivosCod || []}
+            opciones={opcionesMot}
+            max={5}
+            placeholder="Buscar motivo (escriba para filtrar)…"
+            emptyHint="Ningún motivo seleccionado (máx. 5)."
+            catalogoVacioHint="Escriba motivo y Enter"
+            mostrarFichaTramite
+            onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
+          />
+          <p className="text-[11px] text-slate-500">
+            Solicitud de inspección: se listan todos los motivos. Escriba para buscar.
+          </p>
 
           <div className="flex border-b border-mtps-line text-sm">
             {(
@@ -521,13 +624,50 @@ export function SeccionServicioCcForm({
 
       {panel === 'alcaldia' ? (
         <div className="grid gap-2 sm:grid-cols-2">
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Alcaldía</span>
-            <input
+          <label className="text-sm">
+            <span className="siac-field-label">Alcaldía (municipio)</span>
+            <select
               className={field}
               value={sec.alcaldia || ''}
-              onChange={(e) => patchSec({ alcaldia: e.target.value.toUpperCase() })}
-            />
+              onChange={(e) => {
+                const alcaldia = e.target.value
+                patchSec({
+                  alcaldia,
+                  distrito:
+                    sec.distrito &&
+                    distritosPorMunicipioAlcaldia(listas || [], alcaldia).some(
+                      (d) => d.value === sec.distrito
+                    )
+                      ? sec.distrito
+                      : '',
+                })
+              }}
+            >
+              <option value="">— Seleccione —</option>
+              {opcMunicipios.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-sm">
+            <span className="siac-field-label">Distrito</span>
+            <select
+              className={field}
+              value={sec.distrito || ''}
+              disabled={!sec.alcaldia}
+              onChange={(e) => patchSec({ distrito: e.target.value })}
+            >
+              <option value="">
+                {sec.alcaldia ? '— Seleccione —' : 'Seleccione alcaldía primero'}
+              </option>
+              {opcDistritosAlcaldia.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Puesto</span>
@@ -561,6 +701,14 @@ export function SeccionServicioCcForm({
               onChange={(e) => patchSec({ meses: e.target.value })}
             />
           </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={Boolean(sec.solicitaInfo)}
+              onChange={(e) => patchSec({ solicitaInfo: e.target.checked })}
+            />
+            Solicita información por correo (RNCAM)
+          </label>
         </div>
       ) : null}
 
@@ -568,27 +716,47 @@ export function SeccionServicioCcForm({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Sede</span>
-            <input
+            <select
               className={field}
               value={sec.quejas?.sede || ''}
-              onChange={(e) =>
-                patchSec({
-                  quejas: { ...sec.quejas, sede: e.target.value.toUpperCase() },
-                })
-              }
-            />
+              onChange={(e) => {
+                const sede = e.target.value
+                onChange(
+                  {
+                    ...sec,
+                    tipo: tipoServicio,
+                    quejas: { ...sec.quejas, sede },
+                  },
+                  { ...emp, quejaOficina: sede }
+                )
+              }}
+            >
+              <option value="">— Seleccione —</option>
+              {opcSedeQueja.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Dirección denunciada</span>
-            <input
+            <select
               className={field}
               value={sec.quejas?.direccion || ''}
               onChange={(e) =>
                 patchSec({
-                  quejas: { ...sec.quejas, direccion: e.target.value.toUpperCase() },
+                  quejas: { ...sec.quejas, direccion: e.target.value },
                 })
               }
-            />
+            >
+              <option value="">— Seleccione —</option>
+              {opcDireccionQueja.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Área</span>

@@ -13,14 +13,14 @@ import { ConsultaTurnoPage, KioscoPage, TvPage, VentanillaPage } from '@/modules
 import { SupervisionPage } from '@/modules/supervision'
 import { ConfirmProvider } from '@/modules/shared-ui'
 
-const NormativaPage = lazy(() =>
-  import('@/modules/normativa/pages/NormativaPage').then((m) => ({ default: m.NormativaPage })),
-)
 const CalculadoraPage = lazy(() =>
   import('@/modules/normativa/pages/CalculadoraPage').then((m) => ({ default: m.CalculadoraPage })),
 )
 const BuscadorPage = lazy(() =>
   import('@/modules/normativa/pages/BuscadorPage').then((m) => ({ default: m.BuscadorPage })),
+)
+const NormativaLinkPage = lazy(() =>
+  import('@/modules/normativa/pages/NormativaLinkPage').then((m) => ({ default: m.NormativaLinkPage })),
 )
 
 function LazyScreen({ children }: { children: ReactNode }) {
@@ -41,7 +41,15 @@ export default function App() {
         <Route path="kiosko" element={<KioscoPage />} />
         <Route path="tv" element={<TvPage />} />
 
-        {/* Calculadora / Buscador: link dedicado (como /tv) + correo autorizado */}
+        {/* Normativa / Calculadora / Buscador: link dedicado (como /tv) + correo autorizado */}
+        <Route
+          path="normativa"
+          element={
+            <LazyScreen>
+              <NormativaLinkPage />
+            </LazyScreen>
+          }
+        />
         <Route
           path="calculadora"
           element={
@@ -128,16 +136,6 @@ export default function App() {
             element={
               <RequireAuth module="CALLCENTER">
                 <CallCenterPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="normativa"
-            element={
-              <RequireAuth module="NORMATIVA">
-                <LazyScreen>
-                  <NormativaPage />
-                </LazyScreen>
               </RequireAuth>
             }
           />

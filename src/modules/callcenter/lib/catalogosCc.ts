@@ -124,6 +124,12 @@ export const CC_CAT_MUNICIPIO = 'MUNICIPIO'
 export const CC_CAT_DISTRITO = 'DISTRITO'
 /** Países ISO — codLista = country_code NumLookup; lista = nombre ES. */
 export const CC_CAT_PAIS = 'LIST_PAIS'
+/** Correo RNCAM — solicitud de información alcaldía municipal. */
+export const CC_CORREO_RNCAM = 'rncam@mtps.gob.sv'
+/** Buzón de quejas — sedes MTPS (14 oficinas). */
+export const CC_CAT_SEDE = 'SEDE'
+/** Buzón de quejas — dirección denunciada (fallback: LIST_DIREC). */
+export const CC_CAT_DIRECCION_DENUNCIADA = 'DIRECCION_DENUNCIADA'
 
 export function esPersoneriaNatural(personeria: string): boolean {
   return personeria.trim().toUpperCase().includes('NATURAL')

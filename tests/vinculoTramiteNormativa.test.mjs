@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+
+import {
+  CODIGOS_LIST_TRAM,
+  extraerCitasLegales,
+  informeVinculosListTram,
+  serviciosDeMotivo,
+  serviciosDeTramite,
+  TRAMITES_SIN_FICHA,
+  vinculoDeTramite,
+} from '../src/modules/callcenter/lib/vinculoTramiteNormativa.ts'
+
+describe('vinculoTramiteNormativa', () => {
+  it('cubre los 26 LIST_TRAM operativos', () => {
+    assert.equal(CODIGOS_LIST_TRAM.length, 26)
+    const inf = informeVinculosListTram()
+    assert.equal(inf.length, 26)
+  })
+
+  it('CONTRATOS abre ficha y cita Código de Trabajo (corpus)', () => {
+    const v = vinculoDeTramite('CONTRATOS', 'CONTRATOS')
+    assert.ok(v.servicios.length >= 1)
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'codigo' && c.articulo === '484'))
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'codigo' && c.articulo === '283'))
+  })
+
+  it('AUDI_INSPE vincula LPA en el corpus', () => {
+    const v = vinculoDeTramite('AUDI_INSPE')
+    assert.ok(v.servicios.some((s) => /inspecci/i.test(s.nombre)))
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'lpa' && c.articulo === '71'))
+  })
+
+  it('CSSO_DOCS cita LGPRLT (en corpus, sin artículo de comité)', () => {
+    const v = vinculoDeTramite('CSSO_DOCS')
+    assert.ok(v.servicios.some((s) => /salud y seguridad/i.test(s.nombre)))
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'lgprlt'))
+  })
+
+  it('REG_INTERNO y ORI_LABORAL se resuelven por nombre del catálogo', () => {
+    assert.ok(serviciosDeTramite('REG_INTERNO').length >= 2)
+    assert.ok(serviciosDeTramite('ORI_LABORAL').some((s) => /orientaci/i.test(s.nombre)))
+  })
+
+  it('RNCAM: trámite único y motivos abren ficha del catálogo', () => {
+    const tram = vinculoDeTramite('RNCAM', 'REGISTRO DE LA CARRERA ADMINISTRATIVA MUNICIPAL')
+    assert.equal(tram.servicios.length, 3)
+    assert.ok(tram.servicios.some((s) => /asesor/i.test(s.nombre)))
+    assert.ok(serviciosDeMotivo('Asesoría RNCAM').some((s) => /asesor/i.test(s.nombre)))
+    assert.ok(serviciosDeMotivo('Capacitación RNCAM').some((s) => /capacit/i.test(s.nombre)))
+    assert.ok(serviciosDeMotivo('Registro RNCAM').some((s) => /registro/i.test(s.nombre)))
+    const reg = vinculoDeTramite('MOT_128', 'Registro RNCAM')
+    assert.equal(reg.servicios.length, 1)
+    assert.equal(reg.servicios[0].correo, 'rncam@mtps.gob.sv')
+    const legacy = vinculoDeTramite('A_RNCAM')
+    assert.equal(legacy.servicios.length, 1)
+    assert.ok(/asesor/i.test(legacy.servicios[0].nombre))
+  })
+
+  it('visita ATUS sin ficha queda explicada', () => {
+    for (const cod of Object.keys(TRAMITES_SIN_FICHA)) {
+      const v = vinculoDeTramite(cod)
+      assert.equal(v.servicios.length, 0, cod)
+      assert.ok(v.sinFichaMotivo, cod)
+    }
+  })
+
+  it('extrae art. 71 LPA y art. 8 LGPRLT en corpus', () => {
+    const lpa = extraerCitasLegales('requisitos del art. 71 de la LPA')
+    assert.equal(lpa[0]?.enCorpus, true)
+    assert.equal(lpa[0]?.fuente, 'lpa')
+    assert.equal(lpa[0]?.articulo, '71')
+    const lg = extraerCitasLegales('art. 8 de la LGPRLT')
+    assert.equal(lg[0]?.enCorpus, true)
+    assert.equal(lg[0]?.fuente, 'lgprlt')
+    assert.equal(lg[0]?.articulo, '8')
+  })
+
+  it('LCAM y D.L. 209 enlazan al corpus', () => {
+    const lcam = extraerCitasLegales('art. 55 de la LCAM')
+    assert.equal(lcam[0]?.enCorpus, true)
+    assert.equal(lcam[0]?.fuente, 'lcam')
+    assert.equal(lcam[0]?.articulo, '55')
+    const d209 = extraerCitasLegales('competencia del MTPS según art. 4 del D.L. 209')
+    assert.equal(d209[0]?.enCorpus, true)
+    assert.equal(d209[0]?.fuente, 'dl209')
+    assert.equal(d209[0]?.articulo, '4')
+  })
+
+  it('RNCAM motivos citan LCAM y D.L. 209 en corpus', () => {
+    for (const nombre of ['Asesoría RNCAM', 'Capacitación RNCAM', 'Registro RNCAM']) {
+      const v = vinculoDeTramite('MOT_X', nombre)
+      assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'lcam'), nombre)
+    }
+    const asesoria = vinculoDeTramite('MOT_X', 'Asesoría RNCAM')
+    assert.ok(asesoria.citasEnCorpus.some((c) => c.fuente === 'dl209' && c.articulo === '4'))
+    assert.ok(asesoria.citasEnCorpus.some((c) => c.fuente === 'lcam' && c.articulo === '55'))
+  })
+
+  it('D.L. 592 y LSC enlazan al corpus', () => {
+    const d592 = extraerCitasLegales('preaviso según art. 2 del D.L. 592')
+    assert.equal(d592[0]?.enCorpus, true)
+    assert.equal(d592[0]?.fuente, 'dl592')
+    assert.equal(d592[0]?.articulo, '2')
+    const lsc = extraerCitasLegales('Ley de Servicio Civil')
+    assert.ok(lsc.some((c) => c.fuente === 'lsc' && c.enCorpus))
+  })
+
+  it('D.L. 402 del catálogo se resuelve al Código de Trabajo', () => {
+    const v = extraerCitasLegales('Hoja de terminación conforme al D.L. 402')
+    assert.ok(v.some((c) => c.fuente === 'codigo' && c.instrumento.includes('402')))
+  })
+
+  it('REN_VOL: trámite único y motivos por decreto abren fichas del catálogo', () => {
+    const tram = vinculoDeTramite('REN_VOL')
+    assert.ok(tram.servicios.length >= 6)
+    assert.ok(tram.servicios.some((s) => /592/.test(s.nombre)))
+    assert.ok(tram.servicios.some((s) => /593|594/.test(s.nombre)))
+
+    const d592 = vinculoDeTramite('MOT_999', 'Renuncia voluntaria — D.L. 592 (sector privado)')
+    assert.equal(d592.servicios.length, 3)
+    assert.ok(d592.servicios.every((s) => /592/.test(s.nombre)))
+
+    const d593 = serviciosDeMotivo('Renuncia voluntaria — D.L. 593 (empleados públicos)')
+    assert.ok(d593.some((s) => /593 y 594/.test(s.nombre)))
+    assert.ok(d593.some((s) => /593\)/.test(s.nombre) || /d\.?\s*l\.?\s*593/.test(s.nombre)))
+
+    const d594 = serviciosDeMotivo('Renuncia voluntaria — D.L. 594 (empleados municipales)')
+    assert.ok(d594.some((s) => /594/.test(s.nombre)))
+    assert.ok(d594.some((s) => /593 y 594/.test(s.nombre)))
+
+    const legacy = vinculoDeTramite('MOT_140', 'Renuncia voluntaria (D.L. 592, 593 y 594)')
+    assert.ok(legacy.servicios.length >= 6)
+    assert.ok(legacy.citasEnCorpus.some((c) => c.fuente === 'dl592'))
+  })
+
+  it('ORG_SOCIALES: trámite único y motivos abren fichas del Departamento de Organizaciones Sociales', () => {
+    const tram = vinculoDeTramite('ORG_SOCIALES')
+    const fichas = serviciosDeTramite('ORG_SOCIALES')
+    assert.ok(tram.servicios.length >= 10)
+    assert.equal(fichas.length, 12)
+    assert.ok(fichas.every((s) => s.unitKey === 'dgt-orgsociales'))
+
+    const personalidad = serviciosDeMotivo(
+      'Personalidad jurídica (sindicatos, federaciones y confederaciones)'
+    )
+    assert.equal(personalidad.length, 1)
+    assert.ok(/personalidad jur/i.test(personalidad[0].nombre))
+
+    const junta = serviciosDeMotivo('Junta directiva (inscripción o modificación)')
+    assert.equal(junta.length, 2)
+
+    const registro = serviciosDeMotivo('Registro de contrato colectivo (inscripción o cancelación)')
+    assert.equal(registro.length, 2)
+
+    const renuncia = serviciosDeMotivo('Renuncia y descuento sindical')
+    assert.equal(renuncia.length, 2)
+
+    const legacy = serviciosDeMotivo('Sindicatos')
+    assert.ok(legacy.length >= 10)
+    assert.ok(legacy.every((s) => s.unitKey === 'dgt-orgsociales'))
+  })
+
+  it('motivos regularizados enlazan normativa del corpus', () => {
+    const motivos = [
+      'Asesoría RNCAM',
+      'Capacitación RNCAM',
+      'Registro RNCAM',
+      'Renuncia voluntaria — D.L. 592 (sector privado)',
+      'Renuncia voluntaria — D.L. 593 (empleados públicos)',
+      'Renuncia voluntaria — D.L. 594 (empleados municipales)',
+      'Preaviso de renuncia voluntaria',
+      'Pago por cuotas de renuncia voluntaria',
+      'Personalidad jurídica (sindicatos, federaciones y confederaciones)',
+      'Asesoría para constituir organizaciones profesionales',
+      'Junta directiva (inscripción o modificación)',
+      'Registro de contrato colectivo (inscripción o cancelación)',
+      'Renuncia y descuento sindical',
+      'Estatutos, libros sindicales y fiscalización',
+      'Certificaciones de diligencias (organizaciones sociales)',
+    ]
+    for (const nombre of motivos) {
+      const v = vinculoDeTramite('MOT_X', nombre)
+      assert.ok(v.citasEnCorpus.length >= 1, nombre)
+    }
+  })
+
+  it('Constitución y LOF D.L. 682 enlazan al corpus', () => {
+    const c47 = extraerCitasLegales('libertad sindical según art. 47 de la Constitución')
+    assert.equal(c47[0]?.enCorpus, true)
+    assert.equal(c47[0]?.fuente, 'constitucion')
+    assert.equal(c47[0]?.articulo, '47')
+    const l8 = extraerCitasLegales('competencia del MTPS conforme al art. 8 de la LOF (D.L. 682)')
+    assert.equal(l8[0]?.enCorpus, true)
+    assert.equal(l8[0]?.fuente, 'lof682')
+    assert.equal(l8[0]?.articulo, '8')
+  })
+
+  it('ORG_SOCIALES personalidad cita Constitución y LOF en corpus', () => {
+    const v = vinculoDeTramite('MOT_X', 'Personalidad juridica (sindicatos, federaciones y confederaciones)')
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'constitucion' && c.articulo === '47'))
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'lof682' && c.articulo === '8'))
+  })
+
+  it('motivo preaviso y hoja de terminación resuelven servicio concreto', () => {
+    const preaviso = serviciosDeMotivo('Preaviso de renuncia voluntaria')
+    assert.equal(preaviso.length, 1)
+    assert.ok(/592/.test(preaviso[0].nombre))
+    const hoja = serviciosDeMotivo('Hoja de terminación de contrato')
+    assert.equal(hoja.length, 1)
+    assert.ok(/402/.test(hoja[0].nombre))
+  })
+})

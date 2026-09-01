@@ -30,9 +30,12 @@ Ver matriz en `docs/06-rbac-acceso-modulos.md` (módulo `NORMATIVA` y rol `NORMA
 ## 3. Cómo ingresar
 
 1. Iniciar sesión en SIAC con cuenta institucional **autorizada** (ficha en Mantenimiento → Usuarios con rol del módulo `NORMATIVA`).  
-2. Menú **Normativa** → subsección **Calculadora Laboral**, **o**  
-3. Link directo (como TV): **`/calculadora`** — ejemplo producción: `https://siac-mtps.web.app/calculadora`.  
-   - A diferencia de `/tv` (sin login), **exige** correo `@mtps.gob.sv` autorizado.
+2. Menú **Normativa** (desde inicio `/`) **o** link directo (como TV/kiosco):  
+   - **`/normativa`** — módulo completo (buscador, corpus, calculadora): `https://siac-mtps.web.app/normativa`  
+   - **`/calculadora`** — solo calculadora: `https://siac-mtps.web.app/calculadora`  
+   - **`/buscador`** — solo buscador normativo: `https://siac-mtps.web.app/buscador`  
+   - Índice de todos los links: [`docs/00-enlaces-sistema.md`](../../00-enlaces-sistema.md)  
+3. A diferencia de `/tv` (sin login), **exige** correo `@mtps.gob.sv` autorizado.
 
 ## 3.1 ¿Consume el buzón de Workspace / Gmail?
 

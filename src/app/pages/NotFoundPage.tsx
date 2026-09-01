@@ -7,6 +7,7 @@ const RUTAS = [
   { to: '/manuales', label: 'Manuales' },
   { to: '/kiosco', label: 'Kiosco — toma de turno' },
   { to: '/tv', label: 'TV — pantalla de sala' },
+  { to: '/normativa', label: 'Normativa — corpus, buscador y calculadora (correo autorizado)' },
   { to: '/calculadora', label: 'Calculadora Laboral (correo autorizado)' },
   { to: '/buscador', label: 'Buscador normativa (correo autorizado)' },
   { to: '/ventanilla', label: 'Ventanilla — atención' },

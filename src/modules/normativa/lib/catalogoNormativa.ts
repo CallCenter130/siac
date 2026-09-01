@@ -14,7 +14,7 @@ export type NormaCatalogoItem = {
   id: NormaFuente
   label: string
   titulo: string
-  tab: 'codigo' | 'lgprlt' | 'crecer'
+  tab: 'codigo' | 'lgprlt' | 'crecer' | 'renuncias' | 'lsc' | 'institucional'
 }
 
 export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
@@ -23,6 +23,12 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     label: 'Código',
     titulo: 'Código de Trabajo',
     tab: 'codigo',
+  },
+  {
+    id: 'lpa',
+    label: 'LPA',
+    titulo: 'Ley de Procedimientos Administrativos',
+    tab: 'institucional',
   },
   {
     id: 'lgprlt',
@@ -65,6 +71,60 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     label: 'Ley CJ',
     titulo: 'Ley Crecer Juntos',
     tab: 'crecer',
+  },
+  {
+    id: 'dl592',
+    label: 'D.L. 592',
+    titulo: 'Renuncia voluntaria (sector privado)',
+    tab: 'renuncias',
+  },
+  {
+    id: 'dl593',
+    label: 'D.L. 593',
+    titulo: 'Renuncia voluntaria (empleados públicos)',
+    tab: 'renuncias',
+  },
+  {
+    id: 'dl594',
+    label: 'D.L. 594',
+    titulo: 'Renuncia voluntaria (empleados municipales)',
+    tab: 'renuncias',
+  },
+  {
+    id: 'lsc',
+    label: 'LSC',
+    titulo: 'Ley de Servicio Civil',
+    tab: 'lsc',
+  },
+  {
+    id: 'lem286',
+    label: 'LEM 286',
+    titulo: 'Ley Especial de Migración y Extranjería',
+    tab: 'institucional',
+  },
+  {
+    id: 'lcam',
+    label: 'LCAM',
+    titulo: 'Ley de la Carrera Administrativa Municipal',
+    tab: 'institucional',
+  },
+  {
+    id: 'dl209',
+    label: 'D.L. 209',
+    titulo: 'Disolución ISDEM / RNCAM en MTPS',
+    tab: 'institucional',
+  },
+  {
+    id: 'constitucion',
+    label: 'Constitución',
+    titulo: 'Constitución de la República',
+    tab: 'institucional',
+  },
+  {
+    id: 'lof682',
+    label: 'LOF D.L. 682',
+    titulo: 'Organización y Funciones del Sector Trabajo',
+    tab: 'institucional',
   },
 ]
 

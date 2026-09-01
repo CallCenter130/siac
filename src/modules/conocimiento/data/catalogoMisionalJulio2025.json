@@ -1,0 +1,3005 @@
+{
+  "fuente": "CATÁLOGO DE SERVICIOS MTPS ACTUALIZADO JULIO 2025 MISIONALES.xlsx",
+  "corte": "2025-07",
+  "direcciones": {
+    "DGIT": {
+      "lista": "DGIT",
+      "nombre": "Dirección General de Inspección de Trabajo"
+    },
+    "DGT": {
+      "lista": "DGT",
+      "nombre": "Dirección General de Trabajo"
+    },
+    "DGPS": {
+      "lista": "DGPS",
+      "nombre": "Dirección General de Previsión Social"
+    },
+    "DGE": {
+      "lista": "DGE",
+      "nombre": "Dirección General de Empleo"
+    },
+    "RNCAM": {
+      "lista": "RNCAM",
+      "nombre": "Registro Nacional de la Carrera Administrativa Municipal"
+    }
+  },
+  "units": [
+    {
+      "key": "dgit-indcomercio",
+      "dir": "DGIT",
+      "tipo": "DEPARTAMENTO",
+      "nombre": "Departamento de Inspección de Industria y Comercio",
+      "parentKey": ""
+    },
+    {
+      "key": "dgit-agro",
+      "dir": "DGIT",
+      "tipo": "DEPARTAMENTO",
+      "nombre": "Departamento de Inspección Agropecuaria",
+      "parentKey": ""
+    },
+    {
+      "key": "dgit-sancionadora",
+      "dir": "DGIT",
+      "tipo": "OFICINA",
+      "nombre": "Sección Administrativa Sancionadora",
+      "parentKey": ""
+    },
+    {
+      "key": "dgit-liquidacion",
+      "dir": "DGIT",
+      "tipo": "OFICINA",
+      "nombre": "Unidad de Liquidación Laboral",
+      "parentKey": ""
+    },
+    {
+      "key": "dgit-registro",
+      "dir": "DGIT",
+      "tipo": "OFICINA",
+      "nombre": "Oficina de Registro de Centros de Trabajo",
+      "parentKey": ""
+    },
+    {
+      "key": "dgit-recursos",
+      "dir": "DGIT",
+      "tipo": "OFICINA",
+      "nombre": "Unidad de Recursos Administrativos",
+      "parentKey": ""
+    },
+    {
+      "key": "dgt-indiv",
+      "dir": "DGT",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Resolución de Conflictos Individuales de Trabajo",
+      "parentKey": ""
+    },
+    {
+      "key": "dgt-colectivos",
+      "dir": "DGT",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Resolución de Conflictos Colectivos",
+      "parentKey": ""
+    },
+    {
+      "key": "dgt-reglamentos",
+      "dir": "DGT",
+      "tipo": "OFICINA",
+      "nombre": "Unidad de Reglamentos Internos de Trabajo",
+      "parentKey": ""
+    },
+    {
+      "key": "dgt-orgsociales",
+      "dir": "DGT",
+      "tipo": "DEPARTAMENTO",
+      "nombre": "Departamento Nacional de Organizaciones Sociales",
+      "parentKey": ""
+    },
+    {
+      "key": "dgt-secretaria",
+      "dir": "DGT",
+      "tipo": "OFICINA",
+      "nombre": "Secretaría de la Dirección General de Trabajo",
+      "parentKey": ""
+    },
+    {
+      "key": "dgps-dsho",
+      "dir": "DGPS",
+      "tipo": "DEPARTAMENTO",
+      "nombre": "Departamento de Seguridad e Higiene Ocupacional",
+      "parentKey": "",
+      "existingId": "DEP-DSHO"
+    },
+    {
+      "key": "dgps-seguridad",
+      "dir": "DGPS",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Seguridad Ocupacional",
+      "parentKey": "dgps-dsho"
+    },
+    {
+      "key": "dgps-higiene",
+      "dir": "DGPS",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Higiene Ocupacional",
+      "parentKey": "dgps-dsho"
+    },
+    {
+      "key": "dgps-prevencion",
+      "dir": "DGPS",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Prevención de Riesgos Ocupacionales",
+      "parentKey": "dgps-dsho"
+    },
+    {
+      "key": "dge-gestion",
+      "dir": "DGE",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Gestión Empresarial",
+      "parentKey": ""
+    },
+    {
+      "key": "dge-orientacion",
+      "dir": "DGE",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Orientación Laboral",
+      "parentKey": ""
+    },
+    {
+      "key": "dge-intermediacion",
+      "dir": "DGE",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Intermediación Laboral",
+      "parentKey": ""
+    },
+    {
+      "key": "dge-vulnerables",
+      "dir": "DGE",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Atención a Sectores Vulnerables",
+      "parentKey": ""
+    },
+    {
+      "key": "dge-migrantes",
+      "dir": "DGE",
+      "tipo": "OFICINA",
+      "nombre": "Sección de Trabajadores Migrantes No Centroamericanos",
+      "parentKey": ""
+    },
+    {
+      "key": "dge-movilidad",
+      "dir": "DGE",
+      "tipo": "OFICINA",
+      "nombre": "Unidad de Movilidad Laboral",
+      "parentKey": ""
+    }
+  ],
+  "servicios": [
+    {
+      "dir": "DGIT",
+      "num": 1,
+      "unitKey": "dgit-indcomercio",
+      "nombre": "Solicitud de inspección especial",
+      "nombreCorto": "Solicitud de inspección especial",
+      "descripcion": "Permite solicitar una inspección especial para verificar el cumplimiento de la normativa laboral en centros de trabajo. Puede presentarse de forma presencial, por escrito, en el portal de denuncias o a través del Call Center 130.",
+      "usuario": "Persona trabajadora, parte patronal y sindicatos",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Solicitud presencial: DUI o pasaporte (en caso de personas extranjeras).",
+        "Poder o autorización del solicitante, si lo pide un tercero.",
+        "Documentos especiales según el motivo de la inspección (credencial de directivo sindical, control prenatal, constancia de incapacidad u otros).",
+        "Solicitud escrita: escrito dirigido al Departamento de Inspección de Industria y Comercio, Agropecuaria u oficina regional o departamental, según corresponda, con los requisitos del art. 71 de la LPA.",
+        "Fotocopia de DUI o pasaporte.",
+        "También puede presentarse en el sitio web de denuncias o por Call Center."
+      ],
+      "tiempoRespuesta": "Inmediata (presencial); 10 días hábiles (escrita)",
+      "telefono": "",
+      "correo": "",
+      "responsables": "Tomador de solicitud",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://denuncias.mtps.gob.sv",
+      "tramiteCod": "AUDI_INSPE",
+      "taxonomiaInspeccion": "DENUNCIA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Verifica el cumplimiento de la normativa laboral en centros de trabajo, a petición de la persona trabajadora, empleadora o sindicato.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 2,
+      "unitKey": "",
+      "nombre": "Constancia de reexportación de maquinaria y traslado",
+      "nombreCorto": "Constancia de reexportación de maquinaria y traslado",
+      "descripcion": "Mediante un procedimiento técnico-jurídico se verifica que la solicitud de reexportación o traslado de maquinaria, equipo o bienes amparados al régimen de zonas francas y de comercialización cumpla la normativa laboral: obligaciones patronales, protección de derechos de las personas trabajadoras e inexistencia de conflictos o procedimientos pendientes, conforme a la Ley de Zonas Francas y demás normativa aplicable.",
+      "usuario": "Parte empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Escrito dirigido al Director General de Inspección de Trabajo, con los requisitos del art. 71 de la LPA.",
+        "Fotocopias certificadas de documentos de acreditación del solicitante.",
+        "Documento Único de Identidad certificado (DUI).",
+        "Tarjeta de Identificación Tributaria certificada de la sociedad (NIT).",
+        "Fotocopia de la declaración de mercancía de la maquinaria.",
+        "Fotocopias de solvencias del ISSS, AFP Confía, AFP Crecer e IPSFA."
+      ],
+      "tiempoRespuesta": "9 meses",
+      "telefono": "2529-3807",
+      "correo": "flor.interiano@mtps.gob.sv",
+      "responsables": "Colaborador jurídico de la Dirección de Inspección de Trabajo",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/reexportacion-de-maquinaria",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Constancia laboral para reexportar o trasladar maquinaria y bienes amparados al régimen de zonas francas.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "CONSTANCIA DE AUTORIZACIÓN DE REEXPORTACIÓN DE MAQUINARIA Y TRASLADO"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 3,
+      "unitKey": "",
+      "nombre": "Aviso de sustitución patronal",
+      "nombreCorto": "Aviso de sustitución patronal",
+      "descripcion": "Garantiza que las personas trabajadoras sean informadas de la sustitución del patrono, mediante notificación formal a la Dirección General de Inspección de Trabajo, a fin de proteger sus derechos laborales y la continuidad de la relación de trabajo conforme a la normativa vigente.",
+      "usuario": "Parte empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Escrito dirigido al Director General de Inspección de Trabajo, con los requisitos del art. 71 de la LPA, incluyendo generales de las personas trabajadoras involucradas y la ubicación precisa del centro de trabajo.",
+        "Fotocopias certificadas de documentos de acreditación del solicitante, y medio electrónico y físico para notificaciones.",
+        "Contratos individuales de trabajo. Si no se remitió el tercer ejemplar a la Dirección General de Trabajo (art. 18 del Código de Trabajo), anexar ejemplar del contrato de las personas involucradas en la sustitución patronal."
+      ],
+      "tiempoRespuesta": "9 Meses",
+      "telefono": "2529-3807",
+      "correo": "flor.interiano@mtps.gob.sv",
+      "responsables": "Colaborador jurídico de la Dirección de Inspección de Trabajo",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/sustitucion-patronal",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Notifica a la DGIT el cambio de patrono para proteger la continuidad de la relación de trabajo.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 4,
+      "unitKey": "",
+      "nombre": "Autorización de suspensión disciplinaria",
+      "nombreCorto": "Autorización de suspensión disciplinaria",
+      "descripcion": "Autoriza al patrono la suspensión disciplinaria sin goce de salario de la persona trabajadora, hasta por un plazo no mayor de treinta días, previa calificación de los motivos.",
+      "usuario": "Parte empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Presentar escrito dirigido al Director General de Inspección de Trabajo, (con los requerimientos establecidos en el artículo 71 de la Ley de Procedimientos Administrativos), en el que se detalle la identificación del o los trabajadores, la descripción de los hechos, y el lugar donde el trabajador/a desempeña sus labores",
+        "Comprobante de procedimiento interno sancionador aplicado y que debe estar contemplado en su Reglamento Interno de Trabajo",
+        "Agregar fotocopia certificada de documentos de acreditación",
+        "Lugar o medio para notificaciones"
+      ],
+      "tiempoRespuesta": "9 Meses",
+      "telefono": "2529-3807",
+      "correo": "flor.interiano@mtps.gob.sv",
+      "responsables": "Colaborador jurídico de la Dirección de Inspección de Trabajo",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/suspension-disciplinaria",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Autoriza la suspensión disciplinaria sin goce de salario, hasta por treinta días, previa calificación de motivos.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "AUTORIZACIÓN DE SUSPENSION DISCIPLINARIA A TRABAJADOR/A"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 5,
+      "unitKey": "dgit-agro",
+      "nombre": "Calificación de labores agropecuarias",
+      "nombreCorto": "Calificación de labores agropecuarias",
+      "descripcion": "Determina si las funciones de la persona trabajadora son agrícolas o no, a partir de una inspección en el centro de trabajo y de la resolución del Director General de Inspección de Trabajo.",
+      "usuario": "Parte trabajadora",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Escrito dirigido al Director General de Inspección de Trabajo solicitando la calificación de labores agrícolas de la parte trabajadora."
+      ],
+      "tiempoRespuesta": "9 Meses",
+      "telefono": "2529-3836",
+      "correo": "inspeccion-agropecuaria@mtps.gob.sv",
+      "responsables": "Colaborador administrativo",
+      "modalidad": "",
+      "canales": [
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/calificacion-de-labores-agropecuarias",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Determina si las funciones de la persona trabajadora son agrícolas, mediante inspección y resolución.",
+      "procesoTexto": "1. Se realiza una inspección especial en el centro de trabajo y se entrevista a la persona trabajadora para determinar si sus funciones son agrícolas.\n2. Se remite informe al Director General de Inspección de Trabajo para calificar la labor.\n3. Se notifica a la parte solicitante la resolución final del expediente.",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 6,
+      "unitKey": "dgit-sancionadora",
+      "nombre": "Procedimiento administrativo sancionador",
+      "nombreCorto": "Procedimiento administrativo sancionador",
+      "descripcion": "Aplica el procedimiento administrativo sancionador por infracciones a la normativa laboral.",
+      "usuario": "Parte empleadora o administrado",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Acreditarse legalmente para ser parte en el procedimiento."
+      ],
+      "tiempoRespuesta": "9 meses para concluir el procedimiento (art. 89 LPA)",
+      "telefono": "2529-3808 / 3917 / 4180",
+      "correo": "",
+      "responsables": "Jefes regionales/Jefe del Departamento de Inspección de Industria y Comercio/Coordinadores de Sección/Colaboradores Jurídicos",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/procedimiento-administrativo-sancionador",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: A la fecha no se ha establecido correo electrónico para recibir solicitudes y/o ",
+      "descripcionCorta": "Aplica el procedimiento sancionador por infracciones a la normativa laboral.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 7,
+      "unitKey": "",
+      "nombre": "Recursos administrativos (apelación y revisión extraordinaria)",
+      "nombreCorto": "Recursos administrativos (apelación y revisión extraordinaria)",
+      "descripcion": "Aplica la normativa a los recursos que interpone la parte empleadora contra actos administrativos que considera le causan agravio.",
+      "usuario": "Parte empleadora o administrado",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Presentación de escrito dirigido al Director General de Inspección de Trabajo, en el plazo legal establecido para los recursos:",
+        "De Apelación, durante los 15 días hábiles, luego de notificada la resolución donde se impone la sanción administrativa (multa). Conforme al artículo 135 de la Ley de Procedimientos Administrativos.",
+        "Extraordinario de Revisión, durante 3 meses a un año, luego de notificada la resolución donde se impone la sanción administrativa (multa). Conforme a las causales reguladas en el artículo 137 de la Ley de Procedimientos Administrativos.",
+        "El escrito interponiendo el recurso debe contener (Art. 125 LPA):",
+        "Nombre de la autoridad o funcionario al que se dirige",
+        "Nombre y generales del recurrente, domicilio y lugar o medio técnico para recibir notificaciones y, en su caso, el nombre y generales de la persona que le represente",
+        "Acto contra el que se recurre y las razones de hecho y de derecho en que se funda",
+        "Solicitud de apertura a prueba, si fuere necesario",
+        "Otras particularidades exigidas, en su caso, por Disposiciones Especiales",
+        "Lugar y fecha; y",
+        "Firma del peticionario o lo que procediere, de acuerdo con lo establecido en esta Ley."
+      ],
+      "tiempoRespuesta": "1 mes para resolver el recurso de apelación (art. 135 LPA)",
+      "telefono": "2529-3833",
+      "correo": "",
+      "responsables": "Colaboradores de Unidad de Recursos Administrativos",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: A la fecha no se ha establecido correo electrónico para recibir solicitudes y/o ",
+      "descripcionCorta": "Resuelve recursos de apelación y extraordinario de revisión contra actos de la DGIT.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Resolución de Recursos Administrativos (Apelación y, extraordinario de revisión)"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 8,
+      "unitKey": "",
+      "nombre": "Seguimiento a procesos contenciosos administrativos",
+      "nombreCorto": "Seguimiento a procesos contenciosos administrativos",
+      "descripcion": "Da respuesta a los juicios contencioso-administrativos sobre la legalidad de actos dictados en segunda instancia, en coordinación con la persona designada para la procuración de estos casos. No es un trámite ciudadano.",
+      "usuario": "Representante legal de la sociedad o persona natural propietaria del lugar de trabajo",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Acción planteada por el empleador ante los tribunales de lo Contencioso Administrativo, contra funcionarios de la Dirección General de Inspección de Trabajo."
+      ],
+      "tiempoRespuesta": "Plazos procesales: 3 días para pronunciarse sobre medidas cautelares; 5 días para envío del expediente administrativo; 10 días para contestar la demanda. El juez señala audiencia inicial y probatoria, y dispone de 30 días para dictar sentencia.",
+      "telefono": "",
+      "correo": "",
+      "responsables": "Asesor de litigios contratado para representar a los funcionarios demandados",
+      "modalidad": "",
+      "canales": [],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": true,
+      "notasInternas": "No es trámite ciudadano. Visibilidad interna.",
+      "descripcionCorta": "Seguimiento interno de juicios contencioso-administrativos contra funcionarios de la DGIT.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Dar seguimiento a los Procesos Contenciosos Administrativos, en los que el personal de este Ministerio ha sido demandando, en el marco de las actuaciones como funcionarios de esta institución"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 9,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Cálculo de indemnización",
+      "nombreCorto": "Cálculo de indemnización",
+      "descripcion": "Asesora y elabora cálculos de indemnización por despido, indemnizaciones anuales, vacaciones, aguinaldo y otras prestaciones de ley.",
+      "usuario": "Persona trabajadora, empleadora o tercero autorizado",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "DUI, pasaporte o residencia.",
+        "Razón social de la empresa o de la persona natural empleadora.",
+        "Fecha de firma de contrato o de ingreso a la empresa.",
+        "Fecha en que fue efectivo el despido (último día que trabajó).",
+        "Salario mensual que devengaba al momento del despido.",
+        "Comisiones de los 6 meses anteriores a la fecha del cálculo (si gana comisión).",
+        "Saber en cuántos periodos goza las vacaciones y si han sido pagadas.",
+        "Si fue pagado el aguinaldo."
+      ],
+      "tiempoRespuesta": "Inmediata",
+      "telefono": "2529-3818",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/calculo-de-indemnizacion-en-linea",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "CONSULTA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -",
+      "descripcionCorta": "Asesora y elabora el cálculo de indemnización por despido, vacaciones, aguinaldo y otras prestaciones de ley.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Cálculos de indemnización"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 10,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Cálculo de prestación por renuncia voluntaria (D.L. 592)",
+      "nombreCorto": "Cálculo de prestación por renuncia voluntaria (D.L. 592)",
+      "descripcion": "Asesora y elabora cálculos por renuncia voluntaria en empresa privada, conforme al Decreto Legislativo 592.",
+      "usuario": "Persona trabajadora o tercero autorizado",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Tener por lo menos dos años de servicio continuo y efectivo para un mismo empleador (art. 5 de la Ley).",
+        "DUI, Pasaporte, Residencia o autorización simple o notarial.",
+        "Razón social o de la persona natural empleadora.",
+        "Fecha de firma de contrato o inicio de labores.",
+        "No estar de vacaciones.",
+        "No estar incapacitado o suspendido el contrato individual de trabajo.",
+        "Seguir laborando para la empresa.",
+        "Salario mensual que devenga.",
+        "Comisiones de 6 meses antes de la fecha que se está elaborando el cálculo (si gana comisión).",
+        "Saber en cuántos periodos goza las vacaciones y si han sido pagadas.",
+        "Si fue pagado el aguinaldo.",
+        "Cargo que desempeña en la empresa; para determinar a partir de cuándo debe ser presentada la renuncia para que surta efectos, pudiendo ser de 15 o 30 días (art. 2 de la Ley).",
+        "Fecha que presentará la documentación al empleador."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-38-18",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/calculo-de-indemnizacion-en-linea",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "CONSULTA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -",
+      "descripcionCorta": "Asesora y elabora el cálculo de la prestación por renuncia voluntaria (art. 38 y art. 252 de la Constitución; D.L. 592).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Cálculos para la prestacion de Renuncia Voluntaria Decreto 592"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 11,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Cálculo de prestación por renuncia voluntaria (D.L. 593 y 594)",
+      "nombreCorto": "Cálculo de prestación por renuncia voluntaria (D.L. 593 y 594)",
+      "descripcion": "Asesora y elabora cálculos de prestación por renuncia voluntaria para empleados públicos (D.L. 593) y municipales (D.L. 594).",
+      "usuario": "Personas trabajadoras, empleadoras o terceros autorizados",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "DUI, Pasaporte, Residencia o autorización simple o notarial.",
+        "Nombre de la institución a renunciar.",
+        "Fecha de ingreso o firma del contrato.",
+        "Fecha de su último día de labor.",
+        "Salario mensual que devenga.",
+        "Si existe alguna prestación más allá de la ley, el contrato colectivo o reglamento interno."
+      ],
+      "tiempoRespuesta": "Inmediata",
+      "telefono": "2529-3818",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/calculo-de-indemnizacion-en-linea",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "CONSULTA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -",
+      "descripcionCorta": "Asesora y elabora el cálculo de renuncia voluntaria para empleados públicos y municipales.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Cálculos para la prestacion de Renuncia Voluntaria Decreto 593 y Decreto 594"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 12,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Preaviso de renuncia voluntaria (D.L. 592)",
+      "nombreCorto": "Preaviso de renuncia voluntaria (D.L. 592)",
+      "descripcion": "Asesora, llena y entrega el preaviso laboral con los requisitos del art. 2 del Decreto Legislativo 592.",
+      "usuario": "Personas trabajadoras o tercero autorizado",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Tener por lo menos dos años de servicio continuo y efectivo para un mismo empleador (art. 5 de la Ley).",
+        "DUI, Pasaporte, Residencia o autorización simple o notarial.",
+        "Razón social o de la persona natural empleadora.",
+        "Fecha de firma de contrato o inicio de labores.",
+        "No estar de vacaciones.",
+        "No estar incapacitado o suspendido el contrato individual de trabajo.",
+        "Seguir laborando para la empresa.",
+        "Cargo que desempeña en la empresa; para determinar a partir de cuándo debe ser presentada la renuncia para que surta efectos, pudiendo ser de 15 o 30 días (art. 2 de la Ley).",
+        "Fecha que presentará la documentación al empleador."
+      ],
+      "tiempoRespuesta": "Inmediata",
+      "telefono": "2529-3818",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/download/formato-de-preaviso-de-renuncia-voluntaria",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "CONSULTA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "https://www.mtps.gob.sv/download/formato-de-solicitud-de-certificacion-de-diligencias-por-notificacion-de-renuncia-voluntaria/ estos formatos se encuentra en la pagina WEB, para autorizar a aun tercero",
+      "descripcionCorta": "Asesora, llena y entrega el preaviso laboral de renuncia voluntaria según el art. 2 del D.L. 592.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Preaviso laboral De Renuncia Voluntaria Según Decreto 592"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 13,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Hoja de renuncia voluntaria (D.L. 592)",
+      "nombreCorto": "Hoja de renuncia voluntaria (D.L. 592)",
+      "descripcion": "Asesora, llena y entrega la hoja de renuncia voluntaria conforme al Decreto Legislativo 592.",
+      "usuario": "Personas trabajadoras o tercero autorizado",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Tener por lo menos dos años de servicio continuo y efectivo para un mismo empleador (art. 5 de la Ley).",
+        "DUI, Pasaporte, Residencia o autorización simple o notarial.",
+        "Razón social o de la persona natural empleadora.",
+        "Fecha de firma de contrato o inicio de labores.",
+        "No estar de vacaciones.",
+        "No estar incapacitado o suspendido el contrato individual de trabajo.",
+        "Seguir laborando para la empresa.",
+        "Salario mensual que devenga.",
+        "Comisiones de 6 meses antes de la fecha que se está elaborando el cálculo (si gana comisión).",
+        "Saber en cuántos periodos goza las vacaciones y si han sido pagadas.",
+        "Si fue pagado el aguinaldo.",
+        "Cargo que desempeña en la empresa; para determinar a partir de cuándo debe ser presentada la renuncia para que surta efectos, pudiendo ser de 15 o 30 días (art. 2 de la Ley).",
+        "Fecha que presentará la documentación al empleador."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3818",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -\nhttps://www.mtps.gob.sv/download/decreto-no-592-ley-reguladora-de-la-prestacion-economica-por-renuncia-voluntaria/   este formato se encuentra en la pagina WEB para autorizar a un tercero",
+      "descripcionCorta": "Asesora, llena y entrega la hoja de renuncia voluntaria del sector privado (D.L. 592).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Hoja de Renunica voluntaria Según Decreto 592"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 14,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Hoja de renuncia voluntaria (D.L. 593)",
+      "nombreCorto": "Hoja de renuncia voluntaria (D.L. 593)",
+      "descripcion": "Asesora, llena y entrega la hoja de renuncia voluntaria conforme al Decreto Legislativo 593.",
+      "usuario": "Personas trabajadoras o tercero autorizado",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "DUI, Pasaporte, Residencia o autorización simple o notarial.",
+        "Nombre de la institución a renunciar.",
+        "Fecha de ingreso o firma del contrato.",
+        "Fecha de su último día de labor.",
+        "Salario mensual que devenga.",
+        "Si existe alguna prestación más allá de la ley, el contrato colectivo o reglamento interno."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3818",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -\nhttps://www.mtps.gob.sv/download/formato-de-autorizacion-por-medio-de-terceros-renuncia-voluntaria-empleados-publicos/ este formato se encuentra en la pagina WEB para autorizar aun tercero",
+      "descripcionCorta": "Asesora, llena y entrega la hoja de renuncia voluntaria de empleados públicos (D.L. 593).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Hoja de Renunica voluntaria Según Decreto 593."
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 15,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Hoja de renuncia voluntaria (D.L. 594)",
+      "nombreCorto": "Hoja de renuncia voluntaria (D.L. 594)",
+      "descripcion": "Asesora, llena y entrega la hoja de renuncia voluntaria conforme al Decreto Legislativo 594.",
+      "usuario": "Personas trabajadoras o tercero autorizado",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "DUI, Pasaporte, Residencia o Autorización simple o notarial.",
+        "Nombre de la alcaldía a la que brinda servicios.",
+        "Fecha de ingreso a la institución o firma de contrato.",
+        "Fecha del último día de trabajo.",
+        "Salario mensual que devenga.",
+        "Si existe alguna prestación más allá de la ley, el contrato colectivo o reglamento interno."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3819",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "CONSULTA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -\nhttps://www.mtps.gob.sv/download/formato-de-autorizacion-por-medio-de-terceros-renuncia-voluntaria-empleados-municipales/ este formato se encuentra en la pagina WEB, para autorizar a un tercero.",
+      "descripcionCorta": "Asesora, llena y entrega la hoja de renuncia voluntaria de empleados municipales (D.L. 594).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Hoja de Renuncia Voluntaria Según Decreto 594."
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 16,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Hoja de terminación de contrato (D.L. 402)",
+      "nombreCorto": "Hoja de terminación de contrato (D.L. 402)",
+      "descripcion": "Asesora, llena y entrega la hoja de terminación de contrato conforme al Decreto Legislativo 402.",
+      "usuario": "Personas trabajadoras o tercero autorizado",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "DUI, Pasaporte, Residencia, Autorización simple o notarial.",
+        "Razón social o nombre de la persona natural empleadora."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3820",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -",
+      "descripcionCorta": "Asesora, llena y entrega la hoja de terminación de contrato conforme al D.L. 402.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Hoja de Terminación De Contrato Según Decreto 402"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 17,
+      "unitKey": "dgit-liquidacion",
+      "nombre": "Cálculos especiales (fuero sindical o de maternidad)",
+      "nombreCorto": "Cálculos especiales (fuero sindical o de maternidad)",
+      "descripcion": "Asesora y elabora cálculos para personas con fuero sindical o de maternidad.",
+      "usuario": "Persona trabajadora, empleadora o tercero autorizado",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "DUI, Pasaporte o Residencia.",
+        "Razón social de la empresa o de la persona natural empleadora.",
+        "Fecha de firma de contrato o ingreso a la empresa.",
+        "Fecha que fue efectivo el despido (último día que trabajo).",
+        "Salario mensual que devengaba al momento de ser despedido.",
+        "Comisiones de 6 meses antes de la fecha que se está elaborando el cálculo (si gana comisión).",
+        "Saber en cuántos periodos goza las vacaciones y si ha sido pagada.",
+        "Si fue pagado el aguinaldo. • Credencial que acredite el fuero sindical",
+        "Incapacidad por maternidad"
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3821",
+      "correo": "",
+      "responsables": "Colaboradores de la Unidad de Liquidación Laboral",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "CONSULTA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: -",
+      "descripcionCorta": "Asesora y elabora cálculos para personas con fuero sindical o de maternidad.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Cálculos Especiales"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 18,
+      "unitKey": "dgit-registro",
+      "nombre": "Inscripción y actualización de persona natural",
+      "nombreCorto": "Inscripción y actualización de persona natural",
+      "descripcion": "Cumple la obligación legal de tener inscrito el establecimiento o empresa en los registros respectivos, para persona natural, en el sistema Oportunidades.",
+      "usuario": "Parte empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Registro de la información de inscripción y actualización de empleadores en el sistema informático Oportunidades."
+      ],
+      "tiempoRespuesta": "10 días hábiles para prevenir al solicitante a fin de que subsane observaciones (art. 89 LPA)",
+      "telefono": "2529-3809 2529-3846",
+      "correo": "",
+      "responsables": "Jefaturas, Colaboradores y Supervisores a nivel nacional",
+      "modalidad": "Presencial (retiro del certificado de inscripción, actualización o modificación)",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: Solamentes para tramites realacionados a la habilitacion de accesos a usuarios e\nEste servicio se brinda a nivel nacional, por lo que en cada oficina regional y departamental hay una persona responsable del trámite",
+      "descripcionCorta": "Inscribe o actualiza al empleador persona natural en el registro de centros de trabajo (Oportunidades).",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 19,
+      "unitKey": "dgit-registro",
+      "nombre": "Inscripción y actualización de persona jurídica",
+      "nombreCorto": "Inscripción y actualización de persona jurídica",
+      "descripcion": "Cumple la obligación legal de tener inscrito el establecimiento o empresa en los registros respectivos, para persona jurídica, en el sistema Oportunidades.",
+      "usuario": "Parte empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Registro de la información de inscripción y actualización de empleadores en el sistema informático Oportunidades."
+      ],
+      "tiempoRespuesta": "10 días hábiles para prevenir al solicitante a fin de que subsane observaciones (art. 89 LPA)",
+      "telefono": "2529-3809 2529-3846",
+      "correo": "",
+      "responsables": "Jefaturas, Colaboradores y Supervisores a nivel nacional",
+      "modalidad": "Presencial (retiro del certificado de inscripción, actualización o modificación)",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: Solamentes para tramites realacionados a la habilitacion de accesos a usuarios e\nEste servicio se brinda a nivel nacional, por lo que en cada oficina regional y departamental hay una persona responsable del trámite",
+      "descripcionCorta": "Inscribe o actualiza a la sociedad o persona jurídica en el registro de centros de trabajo (Oportunidades).",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 20,
+      "unitKey": "dgit-indcomercio",
+      "nombre": "Aprobación de libros de asistencia",
+      "nombreCorto": "Aprobación de libros de asistencia",
+      "descripcion": "Aprueba los libros de asistencia de personal que presentan las personas empleadoras para registrar la jornada laboral diaria de las personas trabajadoras a su cargo.",
+      "usuario": "Persona empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud de aprobación, de conformidad con el art. 71 de la LPA.",
+        "Libro de asistencia de personal."
+      ],
+      "tiempoRespuesta": "10 días",
+      "telefono": "",
+      "correo": "",
+      "responsables": "Jefe del Dpto. Inspección de Industria y Comercio/ Jefes Regionales y Departamentales",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "El requisito de aprobacion de controles de asistencias por parte del MTPS, no se encuentra regulado legalmente",
+      "descripcionCorta": "Aprueba los libros de asistencia en los que el empleador registra la jornada diaria.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Aprobar Libros de Asistencia"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 21,
+      "unitKey": "dgit-sancionadora",
+      "nombre": "Certificación de documentos o expediente",
+      "nombreCorto": "Certificación de documentos o expediente",
+      "descripcion": "Entrega fotocopia certificada a quien lo solicite, debidamente acreditado.",
+      "usuario": "Parte solicitante",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Presentar escrito dirigido al Director General de Inspección de Trabajo, en el cual se debe hacer constar, nombre del solicitante, legitimando personería o interés legítimo, lugar de trabajo, el número de expediente, que se requiere en copia certificada."
+      ],
+      "tiempoRespuesta": "10 días hábiles (art. 7 LPA)",
+      "telefono": "2529-3807 / 2529-3844 Oficina Cetral San Salvador",
+      "correo": "",
+      "responsables": "Colaborador(a) administrativo(a) de DGIT (Para Oficina de San Salvador)",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No se ha habilitado para este tipo de servicio\nEste servicio se brinda a nivel nacional, por lo que en cada oficina departamental hay una persona responsable del trámite",
+      "descripcionCorta": "Entrega fotocopia certificada del expediente o documentos a quien acredite interés legítimo.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 22,
+      "unitKey": "dgit-indcomercio",
+      "nombre": "Denuncia anónima",
+      "nombreCorto": "Denuncia anónima",
+      "descripcion": "Recibe denuncias de posibles vulneraciones a los derechos laborales, de forma confidencial y segura, para reportar irregularidades en el trabajo.",
+      "usuario": "Persona trabajadora o tercero",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "DUI o pasaporte, solo para registrar la atención recibida."
+      ],
+      "tiempoRespuesta": "Inmediata",
+      "telefono": "",
+      "correo": "",
+      "responsables": "Tomador de solicitud",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "AUDI_INSPE",
+      "taxonomiaInspeccion": "DENUNCIA",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Recibe denuncias confidenciales sobre posibles vulneraciones a derechos laborales.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGIT",
+      "num": 23,
+      "unitKey": "dgit-indcomercio",
+      "nombre": "Asesoría laboral",
+      "nombreCorto": "Asesoría laboral",
+      "descripcion": "Brinda orientación sobre derechos y deberes laborales, tanto a personas trabajadoras como empleadoras, para promover relaciones laborales justas y conforme a la ley.",
+      "usuario": "Persona trabajadora o tercero",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "DUI o pasaporte, solo para registrar la atención recibida."
+      ],
+      "tiempoRespuesta": "Inmediata",
+      "telefono": "",
+      "correo": "",
+      "responsables": "Tomador de solicitud",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Orienta sobre derechos y deberes laborales a trabajadores y empleadores.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Acesoría Laboral"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 24,
+      "unitKey": "",
+      "nombre": "Solvencia de cumplimiento de normativa laboral",
+      "nombreCorto": "Solvencia de cumplimiento de normativa laboral",
+      "descripcion": "A solicitud de parte interesada, el Ministerio verifica en sus registros si existen trámites o diligencias sobre cumplimiento de normativa laboral y, de no haberlos, emite la solvencia o constancia correspondiente.",
+      "usuario": "Parte solicitante",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Presentar escrito de solicitud dirigido a Director General de Inspección de Trabajo, que contenga lugar, fecha, generales de la persona solicitante y demas elementos según el artículo 71 de la Ley de Procedimientos Administrativos. A la misma se anexa la siguiente documentación:",
+        "Copia de Testimonio de Escritura Pública de Constitución de la Sociedad debidamente inscrita en el Registro de Comercio.",
+        "Copia de Credencial de Elección de Junta Directiva o Administrador único propietario y suplente de la sociedad.",
+        "Comprobante de renovación de matrícula de la sociedad emitida por el Departamento de Matricula de Empresa del Registro de Comercio.",
+        "Tarjeta de Identificación Tributaria de la Sociedad.",
+        "Documento Único de Identidad y Tarjeta de Identificación Tributaria del/la Representante Legal de la Sociedad solicitante.",
+        "Apoderado fotocopia certificada de Poder General Administrativo, Mercantil y Judicial con Cláusula Especial y copia de Documento Único de Identidad y Tarjeta de Identificación Tributaria.",
+        "Comprobante actualizado del Registro de Establecimientos emito por la oficina de Registro de Establecimientos de la Dirección General de Inspección de Trabajo del Ministerio de Trabajo y Previsión Social."
+      ],
+      "tiempoRespuesta": "15 días hábiles (art. 86 ordinal 3.º LPA)",
+      "telefono": "2529-3807",
+      "correo": "",
+      "responsables": "Colaborador(a) administrativo(a) de DGIT (Para Oficina de San Salvador)",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://www.mtps.gob.sv/servicios/emision-de-solvencia-de-cumplimiento-de-normativa-laboral",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No se ha establecido un medio electrónico para recibir solicitudes\nEste servicio se brinda solo en Oficina Central San Salvador",
+      "descripcionCorta": "Constancia de que no hay trámites abiertos sobre cumplimiento de normativa laboral.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Emisión de Solvencia o constancia de Cumplimiento de Normativa Laboral"
+      ]
+    },
+    {
+      "dir": "DGIT",
+      "num": 25,
+      "unitKey": "",
+      "nombre": "Solvencia de normativa laboral e inclusión de personas con discapacidad",
+      "nombreCorto": "Solvencia de normativa laboral e inclusión de personas con discapacidad",
+      "descripcion": "A solicitud de parte interesada, el Ministerio verifica el cumplimiento de la obligación patronal de contratación de personas con discapacidad, conforme a la Ley Especial de Inclusión de Personas con Discapacidad, y emite la solvencia o constancia correspondiente.",
+      "usuario": "Parte solicitante",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Presentar escrito de solicitud dirigido a Director General de Inspección de Trabajo, que contenga lugar, fecha, generales de la persona solicitante y demas elementos según el artículo 71 de la Ley de Procedimientos Administrativos. A la misma se anexa la siguiente documentación:",
+        "Documento Único de Identidad y Tarjeta de Identificación Tributaria del/la Representante Legal de la Sociedad solicitante.",
+        "Copia de credencial vigente de Elección de Junta Directiva o Administrador único propietario y suplente de la sociedad.",
+        "Comprobante de renovación de matrícula de la sociedad emitida por el Departamento de Matricula de Empresa del Registro de Comercio.",
+        "Tarjeta de Identificación Tributaria de la Sociedad.",
+        "Planillas de ISSS y AFP´S con respectivo comprobante de pago del ultimo mes\n6.Certificado de discapacidad del personal contratado (ISRI o IPSFA)",
+        "Comprobante actualizado del Registro de Establecimientos emito por la oficina de Registro de Establecimientos de la Dirección General de Inspección de Trabajo del Ministerio de Trabajo y Previsión Social."
+      ],
+      "tiempoRespuesta": "15 días hábiles (art. 86 ordinal 3.º LPA)",
+      "telefono": "2529-3807",
+      "correo": "",
+      "responsables": "Colaborador(a) administrativo(a) de DGIT (Para Oficina de San Salvador)",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "SOLICITUD",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No se ha establecido un medio electrónico para recibir solicitudes\nEste servicio se brinda solo en Oficina Central San Salvador",
+      "descripcionCorta": "Constancia de cumplimiento laboral, incluida la contratación de personas con discapacidad.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Emisión de Solvencia o constancia de Cumplimiento de Normativa Laboral, Incuyendio los casos de verificacion de la Ley Especial de Inclusión de Personas con Discapacidad (Ley vigente)"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 1,
+      "unitKey": "dgt-indiv",
+      "nombre": "Intervención conciliatoria por conflictos individuales",
+      "nombreCorto": "Intervención conciliatoria por conflictos individuales",
+      "descripcion": "Aviene a las partes para que lleguen a un acuerdo satisfactorio de un conflicto laboral individual.",
+      "usuario": "Personas trabajadoras, empleadoras y organizaciones",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Realizar petición verbal o escrita, la petición escrita deberá cumplir con los requisitos del art. 71 de la LPA: nombre del funcionario a quien se dirige; el nombre y generales del interesado, domicilio, lugar o medio técnico, ya sea electrónico, magnético o cualquier otro, señalado para notificaciones y, en su caso, nombre y generales de la persona que le represente; nombre y generales de los terceros interesados, domicilio y el lugar donde pueden ser notificados, si fueren de su conocimiento; describir los hechos y razones en que fundamentan la petición; indicar en términos precisos la petición; firma del interesado o de su representante, lugar y fecha de la solicitud presentada. Adicional deberá presentarse la siguiente documentación:\nPERSONA NATURAL",
+        "Documento Único de Identidad (DUI) original.",
+        "En el caso de los extranjeros, carnet de residente o pasaporte.",
+        "Hoja de liquidación laboral.",
+        "DIRECTIVO SINDICAL",
+        "Documento Único de Identidad (DUI) original",
+        "Credencial que legitime su personería, extendida por el Departamento Nacional de Organizaciones Sociales; original y copia o copia certificada",
+        "Requerimiento de las personas afiliadas al Sindicato",
+        "Designación de la persona integrante de la Junta Directiva que representará a los trabajadores.",
+        "Hoja de liquidación de laboral, según el caso",
+        "CASO DE MENORES DE EDAD",
+        "Certificación de partida de nacimiento de la persona menor de edad, en original y copia (no mayor de tres meses de haber sido extendida)",
+        "Documento Único de Identidad (DUI) del Representante Legal o el curador",
+        "Si es curador deberá presentar el documento que lo acredite como tal",
+        "Hoja de liquidación laboral.",
+        "APODERADO LEGAL",
+        "Documento Único de Identidad (DUI) original o fotocopia en caso de ser petición por escrito.",
+        "Tarjeta de identificación que lo acredite como abogado de la República.",
+        "Poder de conformidad a lo establecido en el Código Procesal Civil y Mercantil, original y copia o copia certificada.",
+        "En caso de ser estudiante de la Licenciatura de Ciencias Jurídicas deberá presentar certificación que compruebe que ha aprobado totalmente las asignaturas de legislación laboral (esta facultad durará tres años contados a partir de la fecha en la que se aprobaron las asignaturas). En original y copia o copia certificada",
+        "Hoja de liquidación laboral\nREPRESENTANTE LEGAL",
+        "Documento Único de Identidad (DUI) original",
+        "Testimonio de escritura pública de constitución de sociedad debidamente inscrita en el Registro de Comercio en original y copia o copia certificada",
+        "Credencial inscrita y vigente de elección de Junta Directiva o Administrador único según el caso",
+        "Hoja de liquidación laboral.\nPERSONA CON DISCAPACIDAD",
+        "Documento Único de Identidad (DUI) original, de la persona solicitante.",
+        "En el caso de persona sordomuda, se requiere una persona intérprete la cual puede ser proporcionada por el Ministerio de Trabajo y Previsión Social.",
+        "En el caso de una persona que no puede firmar, estampara sus huellas digitales o firmara otra persona a ruego.",
+        "Hoja de liquidación laboral\nREPRESENTACIÓN.",
+        "Documento Único de Identidad (DUI) original",
+        "Autorización de representación con firma legalizada por notario.",
+        "Hoja de liquidación laboral."
+      ],
+      "tiempoRespuesta": "15 días hábiles",
+      "telefono": "2529-3823",
+      "correo": "karla.bonilla@mtps.gob.sv",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2. Jefa de Sección de Resolución de Conflictos Individuales de Trabajo: Karla America Bonilla.\n3. Colaboradores Jurídico:\nElenilson Antonio Joya Joya\nJosé Guillermo Coto Menjívar\nJessica Grissel Nolasco Abrego\nSofia Beatriz Cruz Mena\nDina Marcela Posada de Henríquez\n4. Colaboradoras Administrativos:\nJessica Ivet Menjivar de Mejia\nDaniela Abigail Moreno Berrios\nSilvia María Magaña",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "AUDI_INDIV",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Avenimiento entre las partes para acordar la solución de un conflicto laboral individual.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Solicitud de Intervención Conciliatoria por Conflictos Individuales"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 2,
+      "unitKey": "dgt-colectivos",
+      "nombre": "Audiencia conciliatoria por sindicatos y trabajadores",
+      "nombreCorto": "Audiencia conciliatoria por sindicatos y trabajadores",
+      "descripcion": "Facilita, por medio de la conciliación, el diálogo para que las partes involucradas encuentren soluciones que beneficien a ambas.",
+      "usuario": "Personas trabajadoras, empleadoras y sindicatos",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Realizar petición verbal o escrita, la petición escrita deberá cumplir con los requisitos del art. 71 de la LPA: nombre del funcionario a quien se dirige; el nombre y generales del interesado, domicilio, lugar o medio técnico, ya sea electrónico, magnético o cualquier otro, señalado para notificaciones y, en su caso, nombre y generales de la persona que le represente; nombre y generales de los terceros interesados, domicilio y el lugar donde pueden ser notificados, si fueren de su conocimiento; describir los hechos y razones en que fundamentan la petición; indicar en términos precisos la petición; firma del interesado o de su representante, lugar y fecha de la solicitud presentada. Adicional deberá presentarse la siguiente documentación:\nDIRECTIVO SINDICAL",
+        "Documento Único de Identidad (DUI) original",
+        "Credencial que legitime su personería, extendida por el Departamento Nacional de Organizaciones Sociales; original y copia o copia certificada",
+        "Requerimiento de las personas afiliadas al Sindicato",
+        "Designación de la persona integrante de la Junta Directiva que representará a los trabajadores.",
+        "Hoja de liquidación de laboral, según el caso"
+      ],
+      "tiempoRespuesta": "15 Días hábiles",
+      "telefono": "2529-3820",
+      "correo": "ana.morales@mtps.gob.sv",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2: Jefa de Sección de Resolución de Conflictos Colectivos Económicos o de intereses: Licda. Ana Yessika Morales de Barrera.\n3. Colaboradoras Jurídicas:\nLicda. Gloria Jeannette Feliciano Ramos.\nLicda. Santos Margarita Palacios Pineda.\nLicda. Karla Mirella Rivera Rivas.\nLicda. Peggy Mischelle Rivas de Batres",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "AUDI_COLEC",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Que el sindicato en su esccrito establezca los puntos precisos a tratar en la referida Audiencia Conciliatoria",
+      "descripcionCorta": "Facilita el diálogo conciliatorio entre sindicato, trabajadores y parte patronal.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Solicitud de Audiencia Conciliatoria por Sindicatos y Trabajadores"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 3,
+      "unitKey": "dgt-colectivos",
+      "nombre": "Celebración y revisión de contratos colectivos",
+      "nombreCorto": "Celebración y revisión de contratos colectivos",
+      "descripcion": "Facilita la celebración y la revisión de contratos colectivos de trabajo entre sindicatos y la parte patronal, por medio de las etapas que la ley establece para ambas partes.",
+      "usuario": "Sindicato y parte empleadora",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Escrito estableciendo la revisión o celebración de un Contrato Colectivo, con las respectivas generales del Sindicato solicitante así como también el nombre completo de la Sociedad o Persona Natural con la cual pretende revisar o celebrar el contrato colectivo, (estableciendo la dirección donde notificarle), las respectivas credenciales de los directivos sindicales, fotocopia de DUI, pliego de Peticiones (original y fotocopia), la respectiva convocatoria, y el acta en la cual acordaron la revisión o celebración del contrato colectivo."
+      ],
+      "tiempoRespuesta": "La parte patronal cuenta con 24 horas para comunicarse con el Sindicato para determinar lugar dia y hora en que se llevaran a cabo las reuniones, (art. 484 CT), o presentara dentro de los 10 días siguientes de recibida la notificacion del Pliego de Peticiones, para presentar al Ministerio la respectiva Negativa, (Art. 488 CT). La etapa de trato directo tendra una duración de 20 dias (Art. 489 CT). Si la patronal alega que el sindicato no cuenta con el 51% (previo a la etapa de conciliación) el Director General de Trabajo cuenta con 3 dias para resolver tal extremo (art. 491 CT). si las partes van a la etapa de conciliación la Dirección General de Trabajo cuenta con en el termino de 48 horas para citar a las partes en conflicto. (art. 492 CT) La etapa de conciliación tiene una duración de 15 dias (art. 496 CT). 24 horas despues de recibirse la solicitud de Arbitraje, las partes designaran un arbitrador.",
+      "telefono": "2529-3820",
+      "correo": "ana.morales@mtps.gob.sv",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2: Jefa de Sección de Resolución de Conflictos Colectivos Económicos o de intereses: Licda. Ana Yessika Morales de Barrera.\n3. Colaboradoras Jurídicas:\nLicda. Gloria Jeannette Feliciano Ramos.\nLicda. Santos Margarita Palacios Pineda.\nLicda. Karla Mirella Rivera Rivas.\nLicda. Peggy Mischelle Rivas de Batres",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "CONTRATOS",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Acompaña las etapas legales de celebración o revisión del contrato colectivo entre sindicato y patronal.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Celebraciones y Revisiones de Contratos Colectivos de Trabajo"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 4,
+      "unitKey": "dgt-reglamentos",
+      "nombre": "Capacitación en reglamentos internos de trabajo",
+      "nombreCorto": "Capacitación en reglamentos internos de trabajo",
+      "descripcion": "Da los insumos necesarios para elaborar proyectos de reglamentos internos de trabajo que cumplan los requisitos legales exigidos para su aprobación.",
+      "usuario": "Empleadores privados e instituciones oficiales autónomas",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Llamar al teléfono de la Unidad de Reglamentos Internos de Trabajo para inscribirse.",
+        "Confirmar asistencia cuando se envía el material y el enlace de la capacitación, mediante acuse de recibido."
+      ],
+      "tiempoRespuesta": "Las capacitaciones se realizan cada seis meses",
+      "telefono": "2529-3816",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino García.\n2. Colaboradores Jurídicos:\nTatiana Lissette Herrera De Domínguez\nClaudia Ivonne López Cañas\nAna Geraldine Pineda De Melgar\nDiana Maricela Henríquez Aguirre\nRicardo Godofredo Moscoso Martínez\n3. Colaboradora Administrativa: Hazel Verónica Arias Rivera.",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asiganado como Unidad de Reglamentos Internos de Trabajo,\nDichas capacitaciónes son programas cada 6 meses.",
+      "descripcionCorta": "Capacita a empleadores e instituciones autónomas para elaborar proyectos de reglamento interno.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Capacitar a empleadores privados e Instituciones Oficiales Autónomas en la correcta elaboración de Proyectos de Reglamentos Internos de Trabajo"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 5,
+      "unitKey": "dgt-reglamentos",
+      "nombre": "Asesoría en reglamentos internos de trabajo",
+      "nombreCorto": "Asesoría en reglamentos internos de trabajo",
+      "descripcion": "Evacua las consultas frecuentes de quienes usan los servicios de reglamentos internos, para orientar el trámite correcto de cada diligencia que se ventila en la unidad.",
+      "usuario": "Empleadores privados e instituciones oficiales autónomas con trámite o que deseen presentarlo; asimismo estudiantes",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Llamar al teléfono de la Unidad de Reglamentos Internos de Trabajo.",
+        "Presentarse en la unidad para realizar las consultas.",
+        "Presentar copia certificada o simple de la documentación que acredite la calidad en que consulta (cuando se trate de una sociedad o lugar de trabajo específico)."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3816",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino García.\n2. Colaboradores Jurídicos:\nTatiana Lissette Herrera De Domínguez\nClaudia Ivonne López Cañas\nAna Geraldine Pineda De Melgar\nDiana Maricela Henríquez Aguirre\nRicardo Godofredo Moscoso Martínez\n3. Colaboradora Administrativa: Hazel Verónica Arias Rivera.",
+      "modalidad": "Presencial y teléfono",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asiganado como Unidad de Reglamentos Internos de Trabajo,",
+      "descripcionCorta": "Orienta consultas sobre trámites de aprobación de reglamentos internos de trabajo.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Asesorar a usuarios en la correcta elaboración de Proyectos de Reglamentos Internos de Trabajo"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 6,
+      "unitKey": "dgt-reglamentos",
+      "nombre": "Aprobación de reglamentos internos de trabajo",
+      "nombreCorto": "Aprobación de reglamentos internos de trabajo",
+      "descripcion": "Estudia cada solicitud de aprobación de reglamento interno de trabajo para verificar el cumplimiento de las disposiciones legales que regulan su contenido.",
+      "usuario": "Empleadores privados e instituciones oficiales autónomas",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Elaborar un ESCRITO dirigido a la Directora General de Trabajo Licenciada EMIGDIA MAYARI MERINO GARCIA, en la que deberán constar las generales del Representante legal, Apoderado o Propietario, seguidamente deberá especificar en términos específicos lo que solicita, el escrito deberá ser firmado por el Representante Legal, Apoderado(a) o Propietario(a) según sea el caso y presentarlo en original y copia, de conformidad al artículo 71 de la Ley de Procedimientos Administrativos.",
+        "Presentarse la siguiente documentación:",
+        "A) Escritura de Constitución de la Sociedad. En el caso que hubiese modificación al Pacto Social adicionarlo a la documentación a presentar. (copias de preferencia certificadas)",
+        "B) Credencial vigente de la o el Representante Legal, debidamente inscrita en el Registro de Comercio o en su defecto, el Punto de Acta donde haga constar que no se ha electo nueva Junta Directiva. (copia de preferencia certificada)",
+        "C) Cuando se trate de Personas Naturales, deberá anexar fotocopia de documento Único de Identidad, (DUI), además de la documentación que compruebe la propiedad del Centro de Trabajo, es decir, Matrícula de Comercio debidamente Inscrita en el Registro de Matrícula de Empresa y Establecimientos del Registro de Comercio",
+        "D) Cuando se trate de Asociaciones, Fundaciones, Federaciones, presentar los Estatutos, debidamente inscritos y publicados en el Diario Oficial",
+        "E) Si se trata de Instituciones Educativas, Colegios, escuelas de parvulario, presentar el Acuerdo Ejecutivo de Creación, Nominación y Funcionamiento del Centro Educativo, extendido por el Ministerio de Educación",
+        "F) Poder por medio del cual, el Representante Legal lo faculte para actuar en las diligencias. (Copia) y",
+        "G) Un original y una copia del Proyecto de Reglamento Interno de Trabajo"
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3816",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino García.\n2. Colaboradores Jurídicos:\nTatiana Lissette Herrera De Domínguez\nClaudia Ivonne López Cañas\nAna Geraldine Pineda De Melgar\nDiana Maricela Henríquez Aguirre\nRicardo Godofredo Moscoso Martínez\n3. Colaboradora Administrativa: Hazel Verónica Arias Rivera.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asiganado como Unidad de Reglamentos Internos de Trabajo,",
+      "descripcionCorta": "Estudia y aprueba proyectos de reglamento interno de trabajo conforme a la ley.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Aprobar proyectos de Reglamentos Internos de Trabajo"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 7,
+      "unitKey": "dgt-reglamentos",
+      "nombre": "Aprobación de horarios de trabajo especiales",
+      "nombreCorto": "Aprobación de horarios de trabajo especiales",
+      "descripcion": "Resuelve cada horario de trabajo que debe someterse a la aprobación de la Dirección General de Trabajo, a fin de que surta los efectos legales correspondientes.",
+      "usuario": "Empleadores privados e instituciones oficiales autónomas",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Elaborar una SOLICITUD que deberá ser dirigida a la Directora General de Trabajo, Licenciada EMIGDIA MAYARI MERINO GARCÍA, la cual deberá ser firmada por el Representante Legal, Apoderado o Propietario, según sea el caso. (presentar en original y copia), la cual deberá contener lo siguiente: Las generales del solicitante, Especificar con claridad su petición, Dentro de la solicitud incluir el o los horarios de trabajo sometidos a aprobación, en los cuales se indique los días laborales, hora de entrada y hora de salida DE LA PAUSA ALIMENTICIA (la cual no podrá ser menor de 30 minutos) y los días de descanso semanal conforme al horario. Especificar en dicha solicitud si ya se labora en dichos horarios o si los mismos van a ser implementados a partir de la aprobación por parte de esta Dirección General. Consignar con claridad las ÁREAS donde serán aplicables los horarios de trabajo. Incluir la BASE LEGAL en la que fundamenta la petición. Es REQUISITO INDISPENSABLE, Agregar a la solicitud el número de teléfono, dirección exacta del lugar de trabajo donde se verificará el horario, así como también la dirección para recibir notificaciones y consignar un correo electrónico, Así como la persona que atenderá al personal del Ministerio de Trabajo el día de la visita. En la solicitud consignar el nombre de la persona comisionada o autorizada para presentar y retirar documentación donde se relacione el número de DUI.",
+        "Presentarse la siguiente documentación:",
+        "A) Escritura de Constitución de la Sociedad. En el caso que hubiese modificación al Pacto Social adicionarlo a la documentación a presentar. (copias de preferencia certificadas)",
+        "B) Credencial vigente de la o el Representante Legal, debidamente inscrita en el Registro de Comercio o en su defecto, el Punto de Acta donde haga constar que no se ha electo nueva Junta Directiva. (copia de preferencia certificada)",
+        "C) Cuando se trate de Personas Naturales, deberá anexar fotocopia de documento Único de Identidad, (DUI), además de la documentación que compruebe la propiedad del Centro de Trabajo, es decir, Matrícula de Comercio debidamente Inscrita en el Registro de Matrícula de Empresa y Establecimientos del Registro de Comercio",
+        "D) Cuando se trate de Asociaciones, Fundaciones, Federaciones, presentar los Estatutos, debidamente inscritos y publicados en el Diario Oficial",
+        "E) Si se trata de Instituciones Educativas, Colegios, escuelas de parvulario, presentar el Acuerdo Ejecutivo de Creación, Nominación y Funcionamiento del Centro Educativo, extendido por el Ministerio de Educación",
+        "F) Poder por medio del cual, el Representante Legal lo faculte para actuar en las diligencias. (Copia) y",
+        "G) Presentar como anexo el ACUERDO entre la parte empleadora y los trabajadores y trabajadoras, donde se haga constar su conformidad en laborar en el o los horarios solicitados, dicho acuerdo deberá contener detalladamente el o los horarios del cual se solicita su aprobación, el nombre completo de los trabajadores y trabajadoras a quienes se aplicarán, el cargo que ocupa en la empresa, así como el número de DUI y la firma de cada uno de ellos(as)."
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3816",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino García.\n2. Colaboradores Jurídicos:\nTatiana Lissette Herrera De Domínguez\nClaudia Ivonne López Cañas\nAna Geraldine Pineda De Melgar\nDiana Maricela Henríquez Aguirre\nRicardo Godofredo Moscoso Martínez\n3. Colaboradora Administrativa: Hazel Verónica Arias Rivera.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asiganado como Unidad de Reglamentos Internos de Trabajo,",
+      "descripcionCorta": "Aprueba horarios especiales para que surtan efectos legales.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Aprobar horarios de trabajo especiales"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 8,
+      "unitKey": "dgt-reglamentos",
+      "nombre": "Equiparación de jornadas en labores peligrosas",
+      "nombreCorto": "Equiparación de jornadas en labores peligrosas",
+      "descripcion": "Verifica el cumplimiento de los requisitos del art. 162 inciso 4.º del Código de Trabajo para autorizar o denegar la solicitud de equiparación de jornadas en labores peligrosas.",
+      "usuario": "Personas empleadoras",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Elaborar una SOLICITUD que deberá ser dirigida a la Directora General de Trabajo, Licenciada EMIGDIA MAYARI MERINO GARCÍA, la cual deberá ser firmada por el Representante Legal, Apoderado o Propietario, según sea el caso. (presentar en original y copia), la cual deberá contener lo siguiente: Las generales del solicitante, Especificar con claridad su petición, Dentro de la solicitud incluir el o los horarios de trabajo sometidos a aprobación, en los cuales se indique los días laborales, hora de entrada y hora de salida DE LA PAUSA ALIMENTICIA (la cual no podrá ser menor de 30 minutos) y los días de descanso semanal conforme al horario. Especificar en dicha solicitud si ya se labora en dichos horarios o si los mismos van a ser implementados a partir de la aprobación por parte de esta Dirección General. Consignar con claridad las ÁREAS donde serán aplicables los horarios de trabajo. Incluir la BASE LEGAL en la que fundamenta la petición. Es REQUISITO INDISPENSABLE, Agregar a la solicitud el número de teléfono, dirección exacta del lugar de trabajo donde se verificará el horario, así como también la dirección para recibir notificaciones y consignar un correo electrónico, Así como la persona que atenderá al personal del Ministerio de Trabajo el día de la visita. En la solicitud consignar el nombre de la persona comisionada o autorizada para presentar y retirar documentación donde se relacione el número de DUI.",
+        "Presentarse la siguiente documentación:",
+        "A) Escritura de Constitución de la Sociedad. En el caso que hubiese modificación al Pacto Social adicionarlo a la documentación a presentar. (copias de preferencia certificadas)",
+        "B) Credencial vigente de la o el Representante Legal, debidamente inscrita en el Registro de Comercio o en su defecto, el Punto de Acta donde haga constar que no se ha electo nueva Junta Directiva. (copia de preferencia certificada)",
+        "C) Cuando se trate de Personas Naturales, deberá anexar fotocopia de documento Único de Identidad, (DUI), además de la documentación que compruebe la propiedad del Centro de Trabajo, es decir, Matrícula de Comercio debidamente Inscrita en el Registro de Matrícula de Empresa y Establecimientos del Registro de Comercio",
+        "D) Cuando se trate de Asociaciones, Fundaciones, Federaciones, presentar los Estatutos, debidamente inscritos y publicados en el Diario Oficial",
+        "E) Si se trata de Instituciones Educativas, Colegios, escuelas de parvulario, presentar el Acuerdo Ejecutivo de Creación, Nominación y Funcionamiento del Centro Educativo, extendido por el Ministerio de Educación y",
+        "F) Poder por medio del cual, el Representante Legal lo faculte para actuar en las diligencias. (Copia)"
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3816",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino García.\n2. Colaboradores Jurídicos:\nTatiana Lissette Herrera De Domínguez\nClaudia Ivonne López Cañas\nAna Geraldine Pineda De Melgar\nDiana Maricela Henríquez Aguirre\nRicardo Godofredo Moscoso Martínez\n3. Colaboradora Administrativa: Hazel Verónica Arias Rivera.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asiganado como Unidad de Reglamentos Internos de Trabajo,",
+      "descripcionCorta": "Autoriza o deniega la equiparación de jornada en labores peligrosas (art. 162 del Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Equiparación de Jornadas en Labores Peligrosas a las Reguladas en el Art.162 del Código de Trabajo"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 9,
+      "unitKey": "dgt-reglamentos",
+      "nombre": "Ampliación del plazo para el pago de salarios",
+      "nombreCorto": "Ampliación del plazo para el pago de salarios",
+      "descripcion": "Da respuesta a la solicitud de ampliación del plazo para el pago de salario, con base en la normativa laboral.",
+      "usuario": "Personas empleadoras",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Elaborar una SOLICITUD que deberá ser dirigida a la Directora General de Trabajo, Licenciada EMIGDIA MAYARI MERINO GARCÍA, la cual deberá ser firmada por el Representante Legal, Apoderado o Propietario, según sea el caso. (presentar en original y copia), la cual deberá contener lo siguiente: Las generales del solicitante, Especificar con claridad su petición, Especificar en dicha solicitud la justificación por el cual necesita sea autorizada la ampliación en comento. Incluir la BASE LEGAL en la que fundamenta la petición. Es REQUISITO INDISPENSABLE, Agregar a la solicitud el número de teléfono, dirección exacta del lugar de trabajo donde se verificará el horario, así como también la dirección para recibir notificaciones y consignar un correo electrónico, Así como la persona que atenderá al personal del Ministerio de Trabajo el día de la visita.",
+        "Presentarse la siguiente documentación:",
+        "A) Escritura de Constitución de la Sociedad. En el caso que hubiese modificación al Pacto Social adicionarlo a la documentación a presentar. (copias de preferencia certificadas)",
+        "B) Credencial vigente de la o el Representante Legal, debidamente inscrita en el Registro de Comercio o en su defecto, el Punto de Acta donde haga constar que no se ha electo nueva Junta Directiva. (copia de preferencia certificada)",
+        "C) Cuando se trate de Personas Naturales, deberá anexar fotocopia de documento Único de Identidad, (DUI), además de la documentación que compruebe la propiedad del Centro de Trabajo, es decir, Matrícula de Comercio debidamente Inscrita en el Registro de Matrícula de Empresa y Establecimientos del Registro de Comercio",
+        "D) Cuando se trate de Asociaciones, Fundaciones, Federaciones, presentar los Estatutos, debidamente inscritos y publicados en el Diario Oficial",
+        "E) Si se trata de Instituciones Educativas, Colegios, escuelas de parvulario, presentar el Acuerdo Ejecutivo de Creación, Nominación y Funcionamiento del Centro Educativo, extendido por el Ministerio de Educación y",
+        "F) Poder por medio del cual, el Representante Legal lo faculte para actuar en las diligencias. (Copia)."
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3816",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino García.\n2. Colaboradores Jurídicos:\nTatiana Lissette Herrera De Domínguez\nClaudia Ivonne López Cañas\nAna Geraldine Pineda De Melgar\nDiana Maricela Henríquez Aguirre\nRicardo Godofredo Moscoso Martínez\n3. Colaboradora Administrativa: Hazel Verónica Arias Rivera.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asiganado como Unidad de Reglamentos Internos de Trabajo,",
+      "descripcionCorta": "Resuelve la solicitud de ampliar el plazo para pagar salarios, conforme a la normativa laboral.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Autorizar la Ampliación del Plazo para el Pago de Salarios"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 10,
+      "unitKey": "dgt-secretaria",
+      "nombre": "Recepción de contratos individuales de trabajo",
+      "nombreCorto": "Recepción de contratos individuales de trabajo",
+      "descripcion": "Vela por el cumplimiento de derechos y deberes de la parte trabajadora y empleadora mediante el registro de contratos individuales.",
+      "usuario": "Personas trabajadoras y empleadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Registrar a todas las personas empleadas activas que tenga el patrono.",
+        "Cargar en PDF una copia del contrato individual de cada persona registrada, en el sistema Oportunidades Empresas.",
+        "Notificar a contrato.dgt@mtps.gob.sv el listado de personas trabajadoras registradas con contrato cargado en el sistema."
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3873 2529-3827",
+      "correo": "contrato.dgt@mtps.gob.sv",
+      "responsables": "1. Secretario de la Dirección General de Trabajo: Hugo Castro Cartagena.\n2. Colaborador Jurídico:\nElizabeth Hipólita Rodríguez.\nGermán Ernesto Martínez Parada.\nFátima del Rosario Siwady Guzmán.\nMayra Alejandra Nerio Mendoza.\n3. Colaborador Administrativo:Kenya Marisela Gutiérrez Mejía",
+      "modalidad": "En línea",
+      "canales": [
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://operaciones.mtps.gob.sv/home",
+      "tramiteCod": "SECRETARIA",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Recibe en Oportunidades Empresas los contratos individuales que el patrono debe registrar.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGT",
+      "num": 11,
+      "unitKey": "dgt-colectivos",
+      "nombre": "Pagos diferidos por renuncia voluntaria",
+      "nombreCorto": "Pagos diferidos por renuncia voluntaria",
+      "descripcion": "Facilita y determina la forma del pago diferido por renuncia voluntaria a la parte patronal, cuando cumple los requisitos que la misma ley establece.",
+      "usuario": "Personas trabajadoras y empleadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "La sociedad debe tener como mínimo 10 personas trabajadoras en planilla del ISSS.",
+        "Comprobante de pago del servicio.",
+        "Escritura de constitución de la sociedad y elección de junta directiva vigente (representante legal).",
+        "Poder con el que se acredita el apoderado de la empresa, si aplica.",
+        "Escrito de solicitud de autorización de pago diferido, con las generales de las personas trabajadoras incluidas, y la razón del pago por cuotas.",
+        "Fotocopias de DUI, hoja de renuncia y preaviso de cada persona trabajadora.",
+        "Planillas del ISSS completas y pagadas del mes en que renunciaron.",
+        "Resumen de la planilla única de cotizaciones previsionales y de seguridad social, y comprobante de planilla del ISSS.",
+        "Balance de la empresa al 31 de diciembre del año anterior, estado de flujo de efectivo u otro documento que compruebe la capacidad económica.",
+        "Dirección y correo electrónico de la empresa y de cada persona trabajadora, y número telefónico de cada una."
+      ],
+      "tiempoRespuesta": "9 Meses Art. 89 inciso 2° LPA",
+      "telefono": "2529-3820",
+      "correo": "ana.morales@mtps.gob.sv",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2: Jefa de Sección de Resolución de Conflictos Colectivos Económicos o de intereses: Licda. Ana Yessika Morales de Barrera.\n3. Colaboradoras Jurídicas:\nLicda. Gloria Jeannette Feliciano Ramos.\nLicda. Santos Margarita Palacios Pineda.\nLicda. Karla Mirella Rivera Rivas.\nLicda. Peggy Mischelle Rivas de Batres",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Autoriza el pago diferido de la prestación por renuncia voluntaria cuando la empresa cumple los requisitos de ley.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Autorización de pagos diferidos en casos de Renuncias Voluntarias."
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 12,
+      "unitKey": "dgt-indiv",
+      "nombre": "Certificación de expediente, actas de renuncia o conciliaciones",
+      "nombreCorto": "Certificación de expediente, actas de renuncia o conciliaciones",
+      "descripcion": "Certifica la documentación requerida por las personas trabajadoras y empleadoras.",
+      "usuario": "Personas trabajadoras y empleadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "El solicitante debe ser una de las partes del proceso. Persona natural: DUI, carné de residente, pasaporte o carné de minoridad. Sociedad: documento que acredite la representación. En su caso, poder conforme al Código Procesal Civil y Mercantil."
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3822",
+      "correo": "karla.bonilla@mtps.gob.sv",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2. Jefa de Sección de Resolución de Conflictos Individuales de Trabajo: Karla America Bonilla.\n3. Secretario de la Dirección General de Trabajo.\n4. Colaboradoras Administrativos:\nSilvia María Magaña",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Certifica expedientes o actas de notificación de renuncia voluntaria y conciliaciones a las partes.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Solicitud de Certificación de expediente o actas de Notificación de Renuncia Voluntaria y Conciliaciones"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 13,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Personalidad jurídica de sindicatos, federaciones y confederaciones",
+      "nombreCorto": "Personalidad jurídica de sindicatos, federaciones y confederaciones",
+      "descripcion": "Facilita la constitución de organizaciones sindicales conforme al art. 47 de la Constitución de la República y cumple las funciones del art. 8 de la LOF (D.L. 682) y del Código de Trabajo en cuanto a régimen y registro.",
+      "usuario": "Personas trabajadoras del sector privado o público que deseen constituir una organización sindical",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Escrito de remisión dirigido al Sr. Ministro de Trabajo.",
+        "Acta de Fundación.",
+        "Fotocopias de Documentos Únicos de Identidad de los constituyentes.",
+        "Dos ejemplares de estatutos sindicales. EXCEPCIONES: a.) Cuando se desee constituir un sindicato de Servidores Públicos, la solicitud puede ir acompañada de la prueba de la calidad de asalariados de los constituyentes.",
+        "B) cuando se constituya una federación y confederación se aplicará todo lo dispuesto para el caso de los sindicatos, salvo las excepciones."
+      ],
+      "tiempoRespuesta": "30 días hábiles (art. 219 del Código de Trabajo)",
+      "telefono": "TEl. 2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "-Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales y todos los colaboradores del área de Juntas Directivas los cuales son: Licda. Fatima Marilen Quintanilla Galeas. Lcda. Dinora Yaneth Montoya de Amaya, Licda. Maria Máxima Vásquez, Lcda. Osmy Arely Campos de Alvarado, Licda. Susana Marina Huezo Machuca, Licdo. Carlos Alexander Garcia Prieto Parada, Licda. Daysi Noemi Quezada Vigil.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Tramita la constitución y el registro de organizaciones sindicales (art. 47 de la Constitución de la República y Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Obtención de Personalidad Jurídica de Sindicatos, Federaciones y Confederaciones"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 14,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Inscripción de juntas directivas de organizaciones profesionales",
+      "nombreCorto": "Inscripción de juntas directivas de organizaciones profesionales",
+      "descripcion": "Acredita a los miembros electos de la junta directiva de la organización profesional.",
+      "usuario": "Personas trabajadoras del sector privado o público",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Solicitud de aprobación de la inscripción de la Junta Directiva Electa, dirigida al Jefe Del Departamento Nacional de Organizaciones Sociales.",
+        "Convocatoria original a la celebración de a Asamblea General Ordinaria o Extraordinaria para elegir a la Junta Directiva del sindicato.",
+        "Certificación del acta de celebración de la Asamblea General Ordinaria o Extraordinaria donde se elige a la Junta Directiva.",
+        "Copia de los Documentos Únicos de Identidad de las personas directivas electas.",
+        "Copia de las boletas de pago o constancias de trabajo de las personas directivas electas, a excepción de los sindicatos independientes que no presentan este requisito.",
+        "Nómina de asistencia a la Asamblea Ordinaria o Extraordinaria.",
+        "Nómina actualizada de afiliados del sindicato."
+      ],
+      "tiempoRespuesta": "20 días hábiles a partir del día siguiente de presentada la solicitud (art. 226 del Código de Trabajo; el plazo se suspende si hay prevención escrita o se libran oficios para mejor proveer)",
+      "telefono": "TEl. 2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "-Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales y todos los colaboradores del área de Juntas Directivas los cuales son: Licda. Fatima Marilen Quintanilla Galeas. Lcda. Dinora Yaneth Montoya de Amaya, Licda. Maria Máxima Vásquez, Lcda. Osmy Arely Campos de Alvarado, Licda. Susana Marina Huezo Machuca, Licdo. Carlos Alexander Garcia Prieto Parada, Licda. Daysi Noemi Quezada Vigil.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Inscribe a los miembros electos de la junta directiva de la organización profesional.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Inscripción de Juntas Directivas de Organizaciones Profesionales Legalmente Constituidas"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 15,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Modificación de juntas directivas",
+      "nombreCorto": "Modificación de juntas directivas",
+      "descripcion": "Modifica a los miembros de juntas directivas aprobadas, ya sea para sustituir o para llenar las secretarías vacantes.",
+      "usuario": "Personas trabajadoras del sector privado o público",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Solicitud de aprobación de las secretarias que se van a Modificar en la Junta Directiva dirigida al Jefe Del Departamento Nacional de Organizaciones Sociales.",
+        "Convocatoria original a la celebración de a Asamblea Extraordinaria para elegir a las secretarias a modificar en la Junta Directiva del sindicato.",
+        "Certificación del acta de celebración de la Asamblea General Extraordinaria donde se eligen las Secretarias a modificar en la Junta Directiva.",
+        "Copia de los Documentos Únicos de Identidad de las personas directivas electas que se van a modificar en la Junta Directiva.",
+        "Copia de las boletas de pago o constancias de trabajo de las personas directivas electas que se van a modificar en la Junta Directiva, a excepción de los sindicatos independientes que no presentan este requisito.",
+        "Nómina de asistencia a la Asamblea Extraordinaria."
+      ],
+      "tiempoRespuesta": "20 días hábiles a partir del día siguiente de presentada la solicitud (art. 226 del Código de Trabajo; el plazo se suspende si hay prevención escrita o se libran oficios para mejor proveer)",
+      "telefono": "TEl. 2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "-Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales y todos los colaboradores del área de Juntas Directivas los cuales son: Licda. Fatima Marilen Quintanilla Galeas. Lcda. Dinora Yaneth Montoya de Amaya, Licda. Maria Máxima Vasquez, Lcda. Osmy Arely Campos de Alvarado, Licda. Susana Marina Huezo Machuca, Licdo. Carlos Alexander Garcia Prieto Parada, Licda. Daysi Noemi Quezada Vigil.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Sustituye o llena secretarías vacantes en juntas directivas ya aprobadas.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Modificación de Juntas Directivas Generales, Públicas, Seccionales, Federales y Confederales."
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 16,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Inscripción de contratos colectivos de trabajo",
+      "nombreCorto": "Inscripción de contratos colectivos de trabajo",
+      "descripcion": "Inscribe los contratos colectivos de trabajo en el registro a cargo del Departamento Nacional de Organizaciones Sociales.",
+      "usuario": "Persona trabajadora y empleadora",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Escrito dirigido al Jefe del Departamento, en el cual solicite la Inscripción del Contrato Colectivo de Trabajo.",
+        "Documentos que acrediten la personería de las personas que suscriben el Contrato Colectivo de Trabajo",
+        "La convocatoria para la celebración de asamblea, en la cual se acordó la celebración o la revisión del Contrato Colectivo.",
+        "La certificación del acta de asamblea del Sindicato en la que conste el acuerdo de celebrar o revisar el contrato colectivo de trabajo.",
+        "El acta en la que el sindicato y la empresa acordaron la celebración o revisión del contrato colectivo de trabajo.",
+        "Tres ejemplares originales del contrato colectivo de trabajo.",
+        "En el caso de que se trate de una institución oficial autónoma, deberá presentarse la opinión favorable del ministerio al cual se encuentre adscrita dicha institución y la resolución en la que conste la opinión favorable emitida por el ministerio de Hacienda sobre las cláusulas de contenido económico contenidas en el contrato colectivo de trabajo"
+      ],
+      "tiempoRespuesta": "5 Días hábiles",
+      "telefono": "TEl. 2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "Lic Eduardo Rubio García Moya, en su calidad de Jefe Ad - Honorem del Departamento Nacional de Organizaciones Sociales.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "CONTRATOS",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Inscribe el contrato colectivo de trabajo en el registro del Departamento de Organizaciones Sociales (art. 279 y art. 281 del Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGT",
+      "num": 17,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Cancelación de contratos colectivos de trabajo",
+      "nombreCorto": "Cancelación de contratos colectivos de trabajo",
+      "descripcion": "Cancela los contratos colectivos de trabajo en el registro del Departamento Nacional de Organizaciones Sociales.",
+      "usuario": "Personas trabajadoras y empleadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Cualquiera de las partes deberá dar aviso al Departamento para la cancelación del respectivo contrato colectivo de trabajo en el registro que para tal efecto lleva el Departamento, debiendo legitimar la personería con la que actuan.",
+        "Presentar con la solicitud los comprobantes o Documentos, que justifiquen la terminación del contrato, de acuerdo con la causal aducida con base al artículo 283 del Código de Trabajo."
+      ],
+      "tiempoRespuesta": "",
+      "telefono": "TEl. 2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "Lic Eduardo Rubio García moya, en su calidad de Jefe Ad - Honorem del Departamento Nacional de Organizaciones Sociales.",
+      "modalidad": "",
+      "canales": [
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "CONTRATOS",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Cancela en el registro el contrato colectivo de trabajo, a aviso de cualquiera de las partes.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGT",
+      "num": 18,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Renuncia sindical",
+      "nombreCorto": "Renuncia sindical",
+      "descripcion": "Tramita la renuncia sindical para garantizar el derecho a la libertad sindical.",
+      "usuario": "Personas trabajadoras",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Si el trámite es personal: carta de renuncia dirigida a la junta directiva a la cual se renuncia, boleta de pago reciente, copia de DUI y llenado de la declaración jurada.",
+        "Si lo presenta un tercero: declaración jurada ante notario con las generales según DUI, constancia de que se presentó la renuncia ante la junta directiva y fue negada, y autorización a la tercera persona para presentar el escrito al Departamento."
+      ],
+      "tiempoRespuesta": "La ley no fija plazo; el Departamento estima entre 25 y 30 días para finalizar el trámite",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "eduardo.garcia@mtps.gob.sv; reyna.mejia@mtps.gob.sv; jennifert.castillo@mtps.gob.sv; silvia.perez@mtps.gob.sv; maria.mujango@mtps.gob.sv; luis.villafuerte@mtps.gob.sv",
+      "responsables": "Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales. Reyna Jeannette Mejía Osorto, en su calidad de Colaboradora. Licda. Silvia Irene Perez Arce, en su calidad de Colaboradora Administrativa. Jennifert Del Carmen Preza Castillo, en su calidad de Colaboradora Administrativa. María Manuela Mijango de Godoy, en su calidad de Colaboradora Administrativa. Lic. Luis Antonio Villafuerte Castaneda, en su calidad de Colaborador Administrativo.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Tramita la renuncia a la organización sindical conforme al art. 253 y art. 254 del Código de Trabajo.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Tramitar Renuncia Sindical"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 19,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Descuento sindical",
+      "nombreCorto": "Descuento sindical",
+      "descripcion": "Notifica al patrono la nómina de las personas trabajadoras que se han afiliado a la organización sindical, para el descuento de la cuota.",
+      "usuario": "Personas trabajadoras del sector privado o público",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Escrito dirigido al Jefe del Departamento, en el cual se comunique la nómina de las personas recientemente afiliadas al sindicato y a la vez solicite que dicha nómina sea comunicada al patrono para el respectivo descuento de la cuota sindical de los trabajadores afiliados, especificando di el descuento deberá ser realizado catorcenal, quincenal o mensualmente, según sea la forma en la que se les cancela el salario a los trabajadores, así como el nombre y dirección del represnetante legal de la empresa.",
+        "Hojas de afiliacion en original para comparecer con los nombres de los afiliados a los que se les hará el descuento sindical.",
+        "Listados de personas a las cuales se les hará el descuento.",
+        "Copia de credencial o carné que acredite al directivo sindical, que firma el escrito antes relacionado."
+      ],
+      "tiempoRespuesta": "5 Días hábiles",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "eduardo.garcia@mtps.gob.sv; reyna.mejia@mtps.gob.sv; jennifert.castillo@mtps.gob.sv; silvia.perez@mtps.gob.sv; maria.mijango@mtps.gob.sv; luis.villafuerte@mtps.gob.sv",
+      "responsables": "Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales. Reyna Jeannette Mejía Osorto, en su calidad de Colaboradora. Licda. Silvia Irene Perez Arce, en su calidad de Colaboradora Administrativa. Jennifert Del Carmen Preza Castillo, en su calidad de Colaboradora Administrativa. María Manuela Mijango de Godoy, en su calidad de Colaboradora Administrativa. Lic. Luis Antonio Villafuerte Castaneda, en su calidad de Colaborador Administrativo.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Notifica al patrono la nómina de personas afiliadas para el descuento de la cuota sindical (art. 252 del Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Tramite de Descuento Sindical"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 20,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Fiscalización financiera de asociaciones profesionales",
+      "nombreCorto": "Fiscalización financiera de asociaciones profesionales",
+      "descripcion": "Verifica que las asociaciones profesionales lleven contabilidad formal, conforme al art. 256 del Código de Trabajo (fiscalización financiera de sindicatos).",
+      "usuario": "Personas trabajadoras del sector privado o público",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Escrito de solicitud de parte del Departamento Nacional de Organizaciones Sociales a cada una de las Asociaciones Profesionales.",
+        "Libros de Fiscalización 3. Facturas en original 4. Estados de cuenta bancarios"
+      ],
+      "tiempoRespuesta": "15 Días hábiles",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "eduardo.garcia@mtps.gob.sv; reyna.mejia@mtps.gob.sv; jennifert.castillo@mtps.gob.sv; silvia.perez@mtps.gob.sv; luis.villafuerte@mtps.gob.sv",
+      "responsables": "Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales. Licda. Silvia Irene Perez Arce, en su calidad de Colaboradora Administrativa. Jennifert Del Carmen Preza Castillo, en su calidad de Colaboradora Administrativa. Lic. Luis Antonio Villafuerte Castaneda, en su calidad de Colaborador Administrativo.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Verifica que las asociaciones profesionales lleven contabilidad formal (art. 256 del Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGT",
+      "num": 21,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Reforma de estatutos de asociaciones profesionales",
+      "nombreCorto": "Reforma de estatutos de asociaciones profesionales",
+      "descripcion": "Verifica la legalidad de las reformas y aprueba las realizadas a los estatutos de las asociaciones profesionales.",
+      "usuario": "Personas trabajadoras del sector privado o público",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Escrito de remisión dirigido al Sr. Ministro de Trabajo solicitando la reforma ya sea parcial o total de los estatutos del sindicato solicitante.",
+        "Convocatoria a la celebración de la Asamblea donde se aprobara llllla reforma de los estatutos del sindicato solicitante.",
+        "Certificación del acta de celebración de Asamblea sea esta Ordinaria o Extraordinaria donde se aprueben la reforma ya sea parcial o total de los estatutos.",
+        "Dos ejemplares de la reformas de los estatutos sindicales. 5.) Nómina de asistencia a la Asamblea donde se aprueba lllla reforma de los estatutos."
+      ],
+      "tiempoRespuesta": "20 días hábiles a partir del día siguiente de presentada la solicitud (el plazo se suspende si hay prevención escrita)",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "-Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales y todos los colaboradores del área de Juntas Directivas los cuales son: Licda. Fatima Marilen Quintanilla Galeas. Lcda. Dinora Yaneth Montoya de Amaya, Licda. Maria Máxima Vásquez, Lcda. Osmy Arely Campos de Alvarado, Licda. Susana Marina Huezo Machuca, Licdo. Carlos Alexander Garcia Prieto Parada, Licda. Daysi Noemi Quezada Vigil.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Revisa y aprueba reformas parciales o totales a los estatutos sindicales (art. 217 y art. 221 del Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGT",
+      "num": 22,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Certificaciones de diligencias",
+      "nombreCorto": "Certificaciones de diligencias",
+      "descripcion": "Certifica la documentación requerida por las personas trabajadoras y empleadoras.",
+      "usuario": "Personas trabajadoras y empleadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Llenado de formulario para la solicitud de Certificación o Constancia.",
+        "La solicitud escrita debe cumplir los requisitos del art. 71 de la Ley de Procedimientos Administrativos."
+      ],
+      "tiempoRespuesta": "5 Días hábiles",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "eduardo.garcia@mtps.gob.sv; reyna.mejia@mtps.gob.sv; jennifert.castillo@mtps.gob.sv; silvia.perez@mtps.gob.sv; maria.mujango@mtps.gob.sv; luis.villafuerte@mtps.gob.sv",
+      "responsables": "Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales. Reyna Jeannette Mejía Osorto, en su calidad de Colaboradora. Licda. Silvia Irene Perez Arce, en su calidad de Colaboradora Administrativa. Jennifert Del Carmen Preza Castillo, en su calidad de Colaboradora Administrativa. María Manuela Mijango de Godoy, en su calidad de Colaboradora Administrativa. Lic. Luis Antonio Villafuerte Castaneda, en su calidad de Colaborador Administrativo.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Certifica documentos o constancias de diligencias a personas trabajadoras y empleadoras.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Solicitud de Certificaciones de Diligencias"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 23,
+      "unitKey": "dgt-indiv",
+      "nombre": "Notificación de renuncia voluntaria",
+      "nombreCorto": "Notificación de renuncia voluntaria",
+      "descripcion": "Tramita la notificación de renuncia voluntaria e investiga y resuelve los incidentes que se susciten.",
+      "usuario": "Personas trabajadoras",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Realizar petición verbal o escrita, la petición escrita deberá cumplir con los requisitos del art. 71 de la LPA: nombre del funcionario a quien se dirige; el nombre y generales del interesado, domicilio, lugar o medio técnico, ya sea electrónico, magnético o cualquier otro, señalado para notificaciones y, en su caso, nombre y generales de la persona que le represente; nombre y generales de los terceros interesados, domicilio y el lugar donde pueden ser notificados, si fueren de su conocimiento; describir los hechos y razones en que fundamentan la petición; indicar en términos precisos la petición; firma del interesado o de su representante, lugar y fecha de la solicitud presentada. Adicional deberá presentarse la siguiente documentación:\nDocumento Único de Identidad (DUI) original.\nEn el caso de los extranjeros, carnet de residente o pasaporte.\nEn caso de ser menor de edad carnet de minoridad"
+      ],
+      "tiempoRespuesta": "15 Días hábiles",
+      "telefono": "2529-3822",
+      "correo": "karla.bonilla@mtps.gob.sv",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2. Jefa de Sección de Resolución de Conflictos Individuales de Trabajo: Karla America Bonilla.\n3. Colaboradores Jurídico:\nElenilson Antonio Joya Joya\nJosé Guillermo Coto Menjívar\nJessica Grissel Nolasco Abrego\nSofia Beatriz Cruz Mena\nDina Marcela Posada de Henríquez\n4. Colaboradoras Administrativos:\nJessica Ivet Menjivar de Mejia\nDaniela Abigail Moreno Berrios\nSilvia María Magaña",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Notifica la renuncia voluntaria y atiende incidentes relacionados con el trámite.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Solicitud de Notificación de renuncia Voluntaria"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 24,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Autorización de libros sindicales",
+      "nombreCorto": "Autorización de libros sindicales",
+      "descripcion": "Autoriza los libros sindicales (finanzas, actas de asamblea, actas de junta directiva y de organización) y asesora a quienes lo soliciten.",
+      "usuario": "Sindicatos",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Cuando es por primera vez:",
+        "Escrito dirigido al Jefe del Departamento.",
+        "4 Libros a autorizar (finanzas, actas de asamblea general, actas de junta directiva y de organización)",
+        "Copia de Diario Oficial de sus estatutos. Cuando es por finalización de Libros, deterioro:",
+        "Escrito dirigido al Jefe del Departamento, solicitando el cierre del o los libros anteriores.",
+        "El o Los libros terminados para hacerles el cierre correspondiente.",
+        "El o los libros nuevos para hacerles la apertura a cada libro.",
+        "Por extravío o robo: Escrito dirigido al Jefe del Departamento y agregar el reporte de Denuncia a la Policía Nacional Civil y los Libros a Autorizar."
+      ],
+      "tiempoRespuesta": "La ley no fija plazo; si la junta directiva está en trámite, se entregan en 8 días hábiles",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "eduardo.garcia@mtps.gob.sv; reyna.mejia@mtps.gob.sv; jennifert.castillo@mtps.gob.sv; silvia.perez@mtps.gob.sv; maria.mujango@mtps.gob.sv; luis.villafuerte@mtps.gob.sv",
+      "responsables": "Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales. Lic. Luis Antonio Villafuerte Castaneda, en su calidad de Colaborador Administrativo. Reyna Jeannette Mejía Osorto, en su calidad de Colaboradora. Licda. Silvia Irene Perez Arce, en su calidad de Colaboradora Administrativa. Jennifert Del Carmen Preza Castillo, en su calidad de Colaboradora Administrativa.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Autoriza, cierra o repone los libros de finanzas, actas y organización del sindicato (art. 226 del Código de Trabajo).",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGT",
+      "num": 25,
+      "unitKey": "dgt-colectivos",
+      "nombre": "Mediación en centros de trabajo por actividad de hecho",
+      "nombreCorto": "Mediación en centros de trabajo por actividad de hecho",
+      "descripcion": "Facilita, por medio de la conciliación o la intermediación, el diálogo para que las partes encuentren soluciones y se resuelva la diferencia laboral o el conflicto en curso.",
+      "usuario": "Sindicatos, personas trabajadoras y empleadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Aviso por llamada o por escrito."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3820",
+      "correo": "",
+      "responsables": "1. Directora General de Trabajo: Emigdia Mayari Merino.\n2: Jefa de Sección de Resolución de Conflictos Colectivos Económicos o de intereses: Licda. Ana Yessika Morales de Barrera.\n3. Colaboradoras Jurídicas:\nLicda. Gloria Jeannette Feliciano Ramos.\nLicda. Santos Margarita Palacios Pineda.\nLicda. Karla Mirella Rivera Rivas.\nLicda. Peggy Mischelle Rivas de Batres",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Interviene de inmediato para mediar cuando surge una actividad de hecho en el centro de trabajo.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Intervenir en los centros de trabajo para mediar, cuando se suscite una actividad de hecho"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 26,
+      "unitKey": "dgt-orgsociales",
+      "nombre": "Asesoría para constituir organizaciones profesionales",
+      "nombreCorto": "Asesoría para constituir organizaciones profesionales",
+      "descripcion": "Asesora a personas trabajadoras, estudiantes, abogados o interesadas que soliciten orientación para constituir una organización profesional.",
+      "usuario": "Personas trabajadoras del sector privado o público, o personas interesadas que lo soliciten",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Documento Único de Identidad."
+      ],
+      "tiempoRespuesta": "Inmediato",
+      "telefono": "2529-3810 / 2529-3811",
+      "correo": "",
+      "responsables": "-Lic. Eduardo Rubio García Moya, en su calidad de Jefe Ad-Honorem del Departamento Nacional de Organizaciones Sociales y todos los colaboradores del área de Juntas Directivas los cuales son: Licda. Fatima Marilen Quintanilla Galeas. Lcda. Dinora Yaneth Montoya de Amaya, Licda. Maria Máxima Vásquez, Lcda. Osmy Arely Campos de Alvarado, Licda. Susana Marina Huezo Machuca, Licdo. Carlos Alexander Garcia Prieto Parada, Licda. Daysi Noemi Quezada Vigil.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "ORG_SOCIALES",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Correo Excel no usable: No hay correo asignado",
+      "descripcionCorta": "Orientación conforme al art. 47 de la Constitución y al art. 218 del Código de Trabajo para constituir sindicatos, seccionales, federaciones y confederaciones.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Asesoría para la Constitución de Organizaciones Profesionales (Sindicatos, Seccionales, Federaciones y Confederaciones)"
+      ]
+    },
+    {
+      "dir": "DGT",
+      "num": 27,
+      "unitKey": "dgt-secretaria",
+      "nombre": "Extensión de certificaciones",
+      "nombreCorto": "Extensión de certificaciones",
+      "descripcion": "Certifica o da constancia de la documentación requerida por las personas usuarias.",
+      "usuario": "Personas trabajadoras",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Pago del arancel por certificación.",
+        "Solicitud física para que se extienda certificación de un documento emitido por cualquiera de las oficinas de la Dirección General de Trabajo."
+      ],
+      "tiempoRespuesta": "20 Días hábiles",
+      "telefono": "2529-3873 2529-3827",
+      "correo": "contrato.dgt@mtps.gob.sv",
+      "responsables": "1- Hugo Castro Cartagena, en su calidad de Secretario de la Dirección General de Trabajo.\n2- Elizabeth Hipólita Rodríguez, en su calidad de Colaborador Jurídico.\n3- Kenya Marisela Gutiérrez Mejía, en su calidad de Colaborador Administrativo.\n4- Germán Ernesto Martínez Parada, en su calidad de Colaborador Jurídico.\n5- Fátima del Rosario Siwady Guzmán, en su calidad de Colaborador Jurídico.\n6- Mayra Alejandra Nerio Mendoza, en su calidad de Colaborador Jurídico.",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "SECRETARIA",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Extiende certificación o constancia de documentos emitidos por oficinas de la DGT.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Solicitud de Extensión de Certificaciones"
+      ]
+    },
+    {
+      "dir": "DGPS",
+      "num": 1,
+      "unitKey": "dgps-higiene",
+      "nombre": "Acreditación de peritos y empresas asesoras",
+      "nombreCorto": "Acreditación de peritos y empresas asesoras",
+      "descripcion": "Brinda asesoría y revisión de aspectos técnicos que requieren especialización en seguridad ocupacional, higiene ocupacional, ergonomía, medicina del trabajo o psicología laboral.",
+      "usuario": "Sociedad o persona profesional con título universitario en la materia y al menos cuatro años de experiencia",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Sociedad o persona profesional con título universitario en la materia y al menos cuatro años de experiencia en ella."
+      ],
+      "tiempoRespuesta": "40 Días calendario (sujeto a las áreas en que solicitan la acreditación)",
+      "telefono": "2529-3894 y 2529-3874",
+      "correo": "viente.alberto@mtps.gob.sv; sosorio@mtps.gob.sv",
+      "responsables": "Vicente Ulises Alberto Berrios, Silvia Elizabeth Osorio Torres, María Elena Medina Armero",
+      "modalidad": "Presencial y correo electrónico",
+      "canales": [
+        "PRESENCIAL",
+        "CORREO",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "Acredita profesionales y sociedades especializadas en seguridad, higiene, ergonomía, medicina del trabajo o psicología laboral.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGPS",
+      "num": 2,
+      "unitKey": "dgps-seguridad",
+      "nombre": "Peritajes de generadores de vapor",
+      "nombreCorto": "Peritajes de generadores de vapor",
+      "descripcion": "Regula el uso, funcionamiento y mantenimiento de los registros de generadores de vapor, a fin de minimizar los accidentes de trabajo.",
+      "usuario": "Peritos especializados en generadores de vapor acreditados por el MTPS",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Solicitud para inscripción/retiro/reposo/cambio de ubicación de GVESP."
+      ],
+      "tiempoRespuesta": "5 Días calendario",
+      "telefono": "2529-3892",
+      "correo": "maria.medina@mtps.gob.sv",
+      "responsables": "Maria Elena Medina Armero",
+      "modalidad": "Presencial y correo electrónico",
+      "canales": [
+        "PRESENCIAL",
+        "CORREO",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "Inscribe, retira o actualiza generadores de vapor para un uso y mantenimiento seguros.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Peritajes y Generadores de Vapor"
+      ]
+    },
+    {
+      "dir": "DGPS",
+      "num": 3,
+      "unitKey": "dgps-higiene",
+      "nombre": "Encuestas higiénicas",
+      "nombreCorto": "Encuestas higiénicas",
+      "descripcion": "Realiza el diagnóstico de las condiciones de seguridad y salud ocupacional del lugar de trabajo.",
+      "usuario": "Lugares de trabajo",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud a través de la DGPS"
+      ],
+      "tiempoRespuesta": "5 días calendario",
+      "telefono": "2529-3882",
+      "correo": "sanchez@mtps.gob.sv",
+      "responsables": "Carlos Federico Sánchez Vargas",
+      "modalidad": "Presencial y correo electrónico",
+      "canales": [
+        "PRESENCIAL",
+        "CORREO",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "Diagnostica las condiciones de seguridad y salud ocupacional en el lugar de trabajo.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGPS",
+      "num": 4,
+      "unitKey": "dgps-higiene",
+      "nombre": "Visitas técnicas de estudios ambientales",
+      "nombreCorto": "Visitas técnicas de estudios ambientales",
+      "descripcion": "Califica al lugar de trabajo en labores peligrosas e insalubres, para apego al Código de Trabajo y a los reglamentos internos de trabajo.",
+      "usuario": "Lugares de trabajo",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud a través de la DGPS"
+      ],
+      "tiempoRespuesta": "20 días calendario",
+      "telefono": "2529-3882",
+      "correo": "sanchez@mtps.gob.sv",
+      "responsables": "Carlos Federico Sánchez Vargas",
+      "modalidad": "Presencial y correo electrónico",
+      "canales": [
+        "PRESENCIAL",
+        "CORREO",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "Califica si el lugar de trabajo realiza labores peligrosas o insalubres.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGPS",
+      "num": 5,
+      "unitKey": "",
+      "nombre": "Medidas sustitutivas",
+      "nombreCorto": "Medidas sustitutivas",
+      "descripcion": "Establece las medidas sustitutivas al programa de gestión previstas en el artículo 8 sobre el programa de gestión.",
+      "usuario": "Lugares de trabajo",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud a través de la DGPS"
+      ],
+      "tiempoRespuesta": "60 Días calendario",
+      "telefono": "2529-4132",
+      "correo": "salvador.flores@mtps.gob.sv",
+      "responsables": "Salvador Israel Flores/Lic. Karen Lissette Flores de Estrada",
+      "modalidad": "Presencial y correo electrónico",
+      "canales": [
+        "PRESENCIAL",
+        "CORREO",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "Establece medidas sustitutivas al programa de gestión previsto en el art. 8 de la LGPRLT.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGPS",
+      "num": 6,
+      "unitKey": "dgps-prevencion",
+      "nombre": "Comité de salud y seguridad ocupacional",
+      "nombreCorto": "Comité de salud y seguridad ocupacional",
+      "descripcion": "Promueve el cumplimiento de la LGPRLT mediante la creación, renovación o sustitución de miembros del comité de salud y seguridad ocupacional.",
+      "usuario": "Lugares de trabajo",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud a través de la Sección de Prevención de Riesgos Ocupacionales"
+      ],
+      "tiempoRespuesta": "20 días calendario",
+      "telefono": "2529-3884 / 2529-3999 / 2529-3998",
+      "correo": "fernando.villalobos@mtps.gob.sv; gloria.roque@mtps.gob.sv; leticia.calles@mtps.gob.sv",
+      "responsables": "Juan Carlos Serrano Campos/Fernando Federico Villalobos Kreitz/Gloria Roque/Leticia Calles",
+      "modalidad": "Presencial y correo electrónico",
+      "canales": [
+        "PRESENCIAL",
+        "CORREO",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "CSSO_DOCS",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "Tramita la creación, renovación o sustitución de miembros del comité de salud y seguridad ocupacional.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Creación de Comité de Salud y Seguridad Ocupacional Inicial, Renovación o Sustitución de Miembros"
+      ]
+    },
+    {
+      "dir": "DGPS",
+      "num": 7,
+      "unitKey": "dgps-higiene",
+      "nombre": "Notificación de accidentes de trabajo (SNNAT)",
+      "nombreCorto": "Notificación de accidentes de trabajo (SNNAT)",
+      "descripcion": "El empleador debe notificar los accidentes laborales en 72 horas y, en casos mortales, de inmediato. Se genera constancia para las personas trabajadoras afectadas que la requieran, a fin de tramitar la incapacidad y las compensaciones económicas que cubre la empresa.",
+      "usuario": "Lugares de trabajo y personas trabajadoras",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Crear usuario de registro en SNNAT"
+      ],
+      "tiempoRespuesta": "Sujeto a la notificación del patrono",
+      "telefono": "2529-3870 / 2529-4132",
+      "correo": "nora.arbizu@mtps.gob.sv; marcela.ruano@mtps.gob.sv",
+      "responsables": "Ing. Marcela Beatriz Ruano/Lic. Nora Beatriz Arbizú",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://snnat.mtps.gob.sv",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Sujeto a consultas por parte del usuario",
+      "descripcionCorta": "El empleador notifica accidentes laborales en el SNNAT (72 horas; de inmediato si son mortales).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Sistema Nacional de Notificaciones de Accidentes de Trabajo (SNNAT)"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 1,
+      "unitKey": "dge-gestion",
+      "nombre": "Registro de oferta laboral en Oportunidades",
+      "nombreCorto": "Registro de oferta laboral en Oportunidades",
+      "descripcion": "Permite a las empresas ingresar y registrar ofertas laborales en el sistema Oportunidades, orientando la gestión y vinculación de talento humano. Los empleadores pueden registrar información detallada de las vacantes disponibles.",
+      "usuario": "Empresas",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Llenar el formulario de registro de oferta"
+      ],
+      "tiempoRespuesta": "1 Día",
+      "telefono": "2240-4188 2529-3879 2240-4153",
+      "correo": "alexia.elias@mtps.gob.sv",
+      "responsables": "Área de Gestión Empresarial",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://oportunidadempresas.mtps.gob.sv",
+      "tramiteCod": "GEST_EMPRESA",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "El servicio puede variar en los tiempos dependiendo de la respuesta de las empresas para la validación de la información de las ofertas registradas en el sistema Oportunidades\nURL OAuth del Excel sustituida por portal estable.",
+      "descripcionCorta": "Permite a las empresas publicar vacantes en el sistema Oportunidades para vincular talento.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Registro de oferta laboral en el sistema Oportunidades"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 2,
+      "unitKey": "dge-orientacion",
+      "nombre": "Inscripción de buscadores de empleo en Oportunidades",
+      "nombreCorto": "Inscripción de buscadores de empleo en Oportunidades",
+      "descripcion": "Permite inscribirse en la plataforma que conecta a quienes buscan empleo con las oportunidades disponibles. Es una forma sencilla de registrar perfil y habilidades para que las empresas los consideren en sus procesos.",
+      "usuario": "Personas buscadoras de empleo",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Documento Único de Identidad (DUI).",
+        "Correo electrónico activo.",
+        "Dispositivo para la inscripción (teléfono, tableta o computadora)."
+      ],
+      "tiempoRespuesta": "30 Minutos (aprox.)",
+      "telefono": "2529-3780 2529-3414 2240-4185 2529-3965",
+      "correo": "leslie.saravia@mtps.gob.sv",
+      "responsables": "Área de Orientación Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://oportunidades.mtps.gob.sv",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Las personas insteresadas en la inscrpción al sistema de Oportunidades se les recomienda que anexen documentos que respalden el resgitro (título de nivel académico, certifados de capacitaciones y referencias laborales)\nURL OAuth del Excel sustituida por portal estable.",
+      "descripcionCorta": "Inscribe el perfil de quien busca empleo para conectarlo con vacantes en Oportunidades.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Inscripción de buscadores de Empleo en el Sistema Oportunidades"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 3,
+      "unitKey": "",
+      "nombre": "Orientación laboral",
+      "nombreCorto": "Orientación laboral",
+      "descripcion": "Apoya u orienta a las personas buscadoras de empleo a identificar sus habilidades, intereses y metas profesionales; además, brinda asesoramiento para explorar opciones de carrera, mejorar el perfil laboral y tomar decisiones informadas sobre el futuro ocupacional.",
+      "usuario": "Personas buscadoras de empleo",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Interés de la persona buscadora de empleo por crear un perfil laboral acorde a sus competencias y mejorar su empleabilidad."
+      ],
+      "tiempoRespuesta": "30 Minutos (aprox.)",
+      "telefono": "2529-3414 2240-4185",
+      "correo": "leslie.saravia@mtps.gob.sv",
+      "responsables": "Celia Trejo\nOscar Alvarenga\nStephannie Lara",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Este servicio incluye la prestación de orientaciones laborales dirigidas a estudiantes de último año de bachillerato tanto técnicos como generales y profesionales, las cuales se llevan a cabo en Institutos y Universidades públicas y privadas. Además, se ofrecen sesiones de orientación a través de webinars, permitiendo una mayor accesibilidad y alcance para los participantes y apoyo a los Centros de Formación y otras instituciones que lo solicitan",
+      "descripcionCorta": "Ayuda a identificar habilidades, mejorar el perfil y tomar decisiones de carrera.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGE",
+      "num": 6,
+      "unitKey": "",
+      "nombre": "Atención a emprendedores",
+      "nombreCorto": "Atención a emprendedores",
+      "descripcion": "Fortalece los emprendimientos mediante procesos formativos y la participación en Encuentros Comerciales de Emprendedores.",
+      "usuario": "Personas emprendedoras",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Ser mayor de 18 años.",
+        "Tener un emprendimiento activo y bien definido.",
+        "Acercarse a la oficina departamental del municipio donde reside."
+      ],
+      "tiempoRespuesta": "Inscripción del emprendedor: de 30 minutos a 1 hora. Espera hasta la primera participación en ECE: 1 mes. Primera reunión informativa: 4 horas.",
+      "telefono": "6987-5072 2529-3967",
+      "correo": "ana.merino@mtps.gob.sv",
+      "responsables": "Esther Merino\nZaira Rodríguez",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "EMPRENDIMIENTO",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Fortalece emprendimientos con formación y encuentros comerciales.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGE",
+      "num": 9,
+      "unitKey": "dge-intermediacion",
+      "nombre": "Intermediación laboral",
+      "nombreCorto": "Intermediación laboral",
+      "descripcion": "Ejecuta acciones de preselección y selección de candidaturas para las empresas que necesitan talento humano.",
+      "usuario": "Personas buscadoras de empleo",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Hoja de vida actualizada.",
+        "Título de nivel académico, certificados de capacitaciones y referencias laborales."
+      ],
+      "tiempoRespuesta": "Dentro de un plazo de 1 a 4 días hábiles, dependiendo de la complejidad de la oferta.",
+      "telefono": "2529-3946",
+      "correo": "perfiles.laboral@mtps.gob.sv",
+      "responsables": "Área de Intermediación Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://oportunidades.mtps.gob.sv",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "URL OAuth del Excel sustituida por portal estable.",
+      "descripcionCorta": "Preselecciona y selecciona candidaturas para empresas que necesitan talento.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGE",
+      "num": 10,
+      "unitKey": "dge-vulnerables",
+      "nombre": "Autorización de contratos de aprendizaje",
+      "nombreCorto": "Autorización de contratos de aprendizaje",
+      "descripcion": "Aprueba formalmente la contratación de aprendices. El trámite asegura que los contratos cumplan la normativa vigente y permite que jóvenes o personas en formación adquieran experiencia práctica en un entorno laboral.",
+      "usuario": "Empresas formadoras y centros de formación",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud de autorización de contrato de aprendizaje.",
+        "Copia de constitución de la sociedad.",
+        "Copia de NIT.",
+        "Credencial vigente.",
+        "Poder vigente, si hay apoderados.",
+        "Copia de DUI del aprendiz y del apoderado.",
+        "Contrato de trabajo suscrito por ambas partes."
+      ],
+      "tiempoRespuesta": "De 3 a 5 días hábiles según LPA",
+      "telefono": "2529-3889",
+      "correo": "drevelo@mtps.gob.sv",
+      "responsables": "Dina Zometa",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Actualmente el trámite de \"Autorización de Contrato de Aprendizaje\" se realiza de manera presencial. Sin embargo, se encuentra  en periodo de prueba la implementación de un módulo de atención en línea, con el fin de facilitar y agilizar el proceso en el futuro.",
+      "descripcionCorta": "Aprueba contratos de aprendices para que la formación práctica cumpla la normativa vigente.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGE",
+      "num": 11,
+      "unitKey": "",
+      "nombre": "Credencial de trabajador adolescente habilitado",
+      "nombreCorto": "Credencial de trabajador adolescente habilitado",
+      "descripcion": "Certifica que la persona adolescente cumple los requisitos y permisos necesarios para desempeñar actividades laborales, y garantiza que el trabajo se realiza en condiciones seguras y legales.",
+      "usuario": "Personas adolescentes acompañadas de padre, madre, tutor o representante legal",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Solicitud de autorización de credencial de trabajador adolescente.",
+        "Partida de nacimiento del adolescente, original y reciente.",
+        "Constancia de estudios original y actualizada, o fotocopia de diploma y título de bachillerato.",
+        "Exámenes médicos.",
+        "Certificado médico.",
+        "Hoja patronal completa, firmada y sellada por la empresa.",
+        "Acta de autorización de contratación."
+      ],
+      "tiempoRespuesta": "",
+      "telefono": "",
+      "correo": "drevelo@mtps.gob.sv",
+      "responsables": "",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Actualmente el trámite de \"Autorización de Credencial de Trabajador de Adolescente Habilitado\" se realiza de manera presencial. Sin embargo, se encuentra  en periodo de prueba la implementación de un módulo de atención en línea, con el fin de facilitar y agilizar el proceso en el futuro.",
+      "descripcionCorta": "Autoriza la credencial para que el adolescente trabaje en condiciones seguras y legales.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Autorización de Credencial para Trabajador Adolescente Habilitado"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 12,
+      "unitKey": "",
+      "nombre": "Gestión de certificación de discapacidad con fines laborales",
+      "nombreCorto": "Gestión de certificación de discapacidad con fines laborales",
+      "descripcion": "Brinda apoyo a las personas usuarias de los servicios de empleo que tienen alguna discapacidad, gestionando la solicitud de evaluación ante el ISSS o el ISRI. El MTPS no emite la certificación: solo tramita la solicitud.",
+      "usuario": "Personas con discapacidad",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "La Evaluación para Certificación de Discapacidad, se realiza mediante dos instituciones el ISSS o ISRI, según corresponda, de acuerdo a los siguientes detalles:",
+        "Requisitos para presentar la Solicitud de Evaluación para Certificación de Discapacidad al ISRI (ANEXO 1).",
+        "Documento Único de Identidad del usuario.",
+        "Solicitud de Evaluación para Certificación de Discapacidad para ISSS (ANEXO 2).",
+        "Resumen médico para anexar a la solicitud de Evaluación para Certificación de Discapacidad del ISSS.",
+        "Usuario con discapacidad visual debe presentar examen optométrico para verificar agudeza visual. Requisito que aplica para ambas instituciones.",
+        "Usuario con discapacidad auditiva debe presentar examen de audiometría tonal. Requisito que aplica para ambas instituciones."
+      ],
+      "tiempoRespuesta": "Gestión de la solicitud en el MTPS: de 3 a 5 días hábiles. Emisión de la certificación por el ISSS: aproximadamente 6 meses. En el ISRI, la evaluación demora de 5 a 10 días hábiles y la certificación se otorga el mismo día de la evaluación.",
+      "telefono": "2240-4181",
+      "correo": "gloria.flores@mtps.gob.sv",
+      "responsables": "Gloria Flores",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Gestiona ante el ISSS o el ISRI la evaluación para certificar discapacidad con fines laborales.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Gestión de Solicitud de Evaluación para Certificación de Discapacidad con fines laborales ISRI o ISSS"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 13,
+      "unitKey": "",
+      "nombre": "Atención a personas migrantes retornadas (GAMI)",
+      "nombreCorto": "Atención a personas migrantes retornadas (GAMI)",
+      "descripcion": "Brinda apoyo a las personas retornadas en su reintegración laboral, a través de orientación e intermediación laboral, asesoría en emprendimiento, certificación de competencias y apoyo psicosocial.",
+      "usuario": "Personas migrantes retornadas",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Ser persona migrante retornada.",
+        "Inscripción en el sistema Oportunidades: DUI, correo electrónico activo y dispositivo (teléfono, tableta o computadora)."
+      ],
+      "tiempoRespuesta": "",
+      "telefono": "2529-3904",
+      "correo": "carmen.sanchez@mtps.gob.sv",
+      "responsables": "Carmen Sánchez",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Apoya la reintegración laboral de personas retornadas (orientación, emprendimiento y apoyo psicosocial).",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Atención a Personas Migrantes Retornadas en la Gerencia de Atención al Migrante (GAMI)"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 14,
+      "unitKey": "dge-migrantes",
+      "nombre": "Permiso de trabajo para extranjero no centroamericano",
+      "nombreCorto": "Permiso de trabajo para extranjero no centroamericano",
+      "descripcion": "Autoriza a empleadores a solicitar residencia temporal con permiso para laborar, y así contratar personal extranjero. Además, autoriza contratar más del 10 % de personas extranjeras cuando sea difícil o imposible sustituirlas con personal nacional.",
+      "usuario": "Empresas mercantiles, ONG, asociaciones sin fines de lucro, federaciones deportivas, iglesias, personas naturales y autónomas, entre otras",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud de permiso de trabajo para extranjero con firmas autenticadas, relacionando la personería jurídica completa (F1).",
+        "Copia de la personería jurídica completa y documentos personales del representante patronal o legal.",
+        "Un ejemplar del contrato individual de trabajo firmado por las partes.",
+        "Copia de la planilla de pago de salarios del último mes. Si hay más de 50 personas trabajadoras, un resumen con el total de salarios y el número de personas extranjeras contratadas.",
+        "Copia de la última planilla de cotización al ISSS.",
+        "Copia de la última planilla de cotización de la AFP correspondiente.",
+        "Copia vigente del pasaporte de la persona extranjera.",
+        "Copia de NIT de la persona extranjera.",
+        "Hoja de vida de la persona extranjera, con experiencia laboral y países donde ha trabajado.",
+        "Atestados académicos, títulos, diplomas y constancias de experiencia, con apostilla o firma autenticada de sede diplomática con trámite de Cancillería de El Salvador."
+      ],
+      "tiempoRespuesta": "30 días hábiles (LPA: 20 días; Ley Especial de Migración y Extranjería: 30 días)",
+      "telefono": "2529-3888 / 2529-3887",
+      "correo": "daniela.ramos@mtps.gob.sv",
+      "responsables": "Daniela Ramos",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Actualmente el trámite de \"Autorización de Permiso de trabajo temporal para Trabajador Extranjero No Centroamericano y Alteración de Porcentajes\" se realiza de manera presencial. Sin embargo, se encuentra  en periodo de prueba la implementación de un módulo de atención en línea, con el fin de facilitar y agilizar el proceso en el futuro.",
+      "descripcionCorta": "Autoriza residencia temporal para laborar y, en su caso, la alteración del porcentaje de personal extranjero.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Autorización de Permiso de trabajo temporal para Trabajador Extranjero No Centroamericano y Alteración de Porcentajes"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 15,
+      "unitKey": "dge-movilidad",
+      "nombre": "Programa de migración laboral",
+      "nombreCorto": "Programa de migración laboral",
+      "descripcion": "Articula la intermediación laboral con empresas internacionales para personas salvadoreñas, a través de la migración regular, ordenada y segura hacia países donde se identifiquen oportunidades de empleo.",
+      "usuario": "Personas buscadoras de empleo temporal en el exterior",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [
+        "Ser salvadoreño",
+        "Edad entre 18 a 55 años",
+        "Gozar de óptima salud física",
+        "Sin antecedentes penales y policiales",
+        "No haber sido deportado y tener buen récord migratorio",
+        "Poseer experiencia laboral",
+        "Brindar toda la información necesaria dentro del proceso"
+      ],
+      "tiempoRespuesta": "El tiempo de respuesta puede variar dependiendo de las ofertas laborales abiertas",
+      "telefono": "2529-3903 2240-4168",
+      "correo": "n.laboral@mtps.gob.sv",
+      "responsables": "Unidad de Movilidad Laboral",
+      "modalidad": "Presencial y en línea",
+      "canales": [
+        "PRESENCIAL",
+        "WEB",
+        "TELEFONO"
+      ],
+      "url": "https://migracionlaboral.mtps.gob.sv",
+      "tramiteCod": "MIGRA_LABOR",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Articula empleo temporal en el exterior por migración regular, ordenada y segura.",
+      "procesoTexto": "",
+      "aliasNombres": []
+    },
+    {
+      "dir": "DGE",
+      "num": 3,
+      "unitKey": "",
+      "nombre": "Intermediación de empleo",
+      "nombreCorto": "Intermediación de empleo",
+      "descripcion": "Acerca a empresas oferentes y a personas demandantes de empleo, a fin de que puedan establecer relaciones que satisfagan sus necesidades. Alta mínima del resumen DGE; completar requisitos en la ficha.",
+      "usuario": "Persona buscadora de empleo",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [],
+      "tiempoRespuesta": "",
+      "telefono": "",
+      "correo": "",
+      "responsables": "",
+      "modalidad": "",
+      "canales": [
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Acerca ofertas de empresas y personas demandantes de empleo.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Realizar Intermediación de Empleo"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 5,
+      "unitKey": "",
+      "nombre": "Ferias de autoempleo",
+      "nombreCorto": "Ferias de autoempleo",
+      "descripcion": "Promueve la participación de mujeres y hombres adultos mayores, personas con discapacidad, jóvenes, mujeres jefas de hogar y personas emprendedoras en actividades que generen oportunidades de comercializar sus productos y obtener un ingreso económico.",
+      "usuario": "Personas con discapacidad, adultas mayores, jóvenes y mujeres jefas de hogar",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [],
+      "tiempoRespuesta": "",
+      "telefono": "",
+      "correo": "",
+      "responsables": "",
+      "modalidad": "",
+      "canales": [
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Promueve ferias para comercializar productos de poblaciones en situación de vulnerabilidad y emprendedores.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Realización de Ferias de Autoempleo"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 6,
+      "unitKey": "",
+      "nombre": "Formación para el empleo mediante aprendizaje",
+      "nombreCorto": "Formación para el empleo mediante aprendizaje",
+      "descripcion": "Sensibiliza al sector empresarial para que proporcione oportunidades reales de formación mediante el aprendizaje.",
+      "usuario": "Personas aprendices",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [],
+      "tiempoRespuesta": "",
+      "telefono": "",
+      "correo": "",
+      "responsables": "",
+      "modalidad": "",
+      "canales": [
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Sensibiliza al sector empresarial para ofrecer oportunidades reales de formación de aprendices.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Brindar Formación para el empleo a través del aprendizaje"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 7,
+      "unitKey": "",
+      "nombre": "Permiso de trabajo para persona adolescente",
+      "nombreCorto": "Permiso de trabajo para persona adolescente",
+      "descripcion": "Extiende autorizaciones de trabajo a adolescentes de 14 a 17 años, en labores adecuadas a su desarrollo físico, intelectual, mental y moral.",
+      "usuario": "Persona adolescente",
+      "publicoObjetivo": "TRABAJADOR",
+      "requisitos": [],
+      "tiempoRespuesta": "",
+      "telefono": "",
+      "correo": "",
+      "responsables": "",
+      "modalidad": "",
+      "canales": [
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Autoriza el trabajo de adolescentes de 14 a 17 años en labores adecuadas a su desarrollo.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Extender Permisos de Trabajo para la Persona Adolescente"
+      ]
+    },
+    {
+      "dir": "DGE",
+      "num": 8,
+      "unitKey": "",
+      "nombre": "Permiso de trabajo a trabajadores migrantes",
+      "nombreCorto": "Permiso de trabajo a trabajadores migrantes",
+      "descripcion": "Concede permiso de trabajo a personas de origen extranjero cuyos empleadores solicitan residencia temporal con autorización para trabajar.",
+      "usuario": "Parte empleadora",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [],
+      "tiempoRespuesta": "",
+      "telefono": "",
+      "correo": "",
+      "responsables": "",
+      "modalidad": "",
+      "canales": [
+        "TELEFONO"
+      ],
+      "url": "",
+      "tramiteCod": "",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "",
+      "descripcionCorta": "Concede permiso de trabajo a personas extranjeras cuya parte empleadora pide residencia temporal.",
+      "procesoTexto": "",
+      "aliasNombres": [
+        "Concesión de Permiso a Trabajadores Migrantes"
+      ]
+    },
+    {
+      "dir": "RNCAM",
+      "num": 1,
+      "unitKey": "",
+      "nombre": "Asesoría RNCAM",
+      "nombreCorto": "Asesoría RNCAM",
+      "descripcionCorta": "Orientación sobre la LCAM, certificación de inscripción (art. 55 de la LCAM) y competencia del MTPS (art. 4 del D.L. 209).",
+      "descripcion": "El Registro Nacional de la Carrera Administrativa Municipal (RNCAM) es la entidad especializada del MTPS encargada de recopilar, gestionar y resguardar la información de funcionarios y empleados municipales en la Carrera Administrativa Municipal (CAM), conforme a la Ley de la Carrera Administrativa Municipal (LCAM). Desde la disolución del ISDEM (D.L. 209/2021), el MTPS es la única autoridad nacional competente en RNCAM (art. 4 del D.L. 209). Este servicio brinda orientación sobre la LCAM (art. 1 y art. 55) y la Ley de Servicio Civil (art. 18 y art. 20) en lo aplicable a servidores municipales y, previa solicitud por escrito conforme al art. 71 de la LPA, certificación de inscripción de empleados municipales inscritos en el Registro (puede solicitarla un familiar del trabajador fallecido debidamente autorizado o apoderado notarial).",
+      "procesoTexto": "1. El usuario contacta al RNCAM por teléfono, correo o presencialmente.\n2. Se orienta sobre la LCAM, la Carrera Administrativa Municipal y los requisitos generales.\n3. Para certificación de inscripción: presentar solicitud por escrito con los datos del empleado municipal inscrito.\n4. Si el trabajador falleció, puede solicitar un familiar autorizado o apoderado notarial.\n5. El RNCAM verifica los asientos del Registro y emite la certificación conforme a la normativa.",
+      "usuario": "Empleados municipales, familiares autorizados, apoderados y registros municipales",
+      "publicoObjetivo": "AMBOS",
+      "requisitos": [
+        "Solicitud por escrito para certificación de inscripción.",
+        "Datos del empleado municipal inscrito en el Registro de la Carrera Administrativa Municipal.",
+        "En caso de fallecimiento del trabajador: autorización del familiar o poder notarial del apoderado.",
+        "Documento de identidad del solicitante."
+      ],
+      "tiempoRespuesta": "Según evaluación del expediente",
+      "telefono": "2529-3755 / 2529-3899",
+      "correo": "rncam@mtps.gob.sv",
+      "responsables": "Registrador Nacional de la CAM",
+      "modalidad": "Presencial, telefónica y correo",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO",
+        "CORREO"
+      ],
+      "url": "",
+      "tramiteCod": "RNCAM",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Atención presencial: Centro de Gobierno, San Salvador, Alameda Juan Pablo II y 17 Av. Norte, Edificio 4, 2° nivel, Puerta 6. También en oficinas departamentales y regionales del MTPS.",
+      "aliasNombres": [
+        "ASESORIA RNCAM"
+      ]
+    },
+    {
+      "dir": "RNCAM",
+      "num": 2,
+      "unitKey": "",
+      "nombre": "Capacitación RNCAM",
+      "nombreCorto": "Capacitación RNCAM",
+      "descripcionCorta": "Capacitación a registros municipales sobre expedientes CAM (art. 56 y art. 57 de la LCAM).",
+      "descripcion": "El RNCAM orienta a los registros municipales en la elaboración, verificación y envío de expedientes para que se realicen correctamente los procesos de inscripción, actualización o retiro en la Carrera Administrativa Municipal. Garantiza que los procesos de selección, promoción y retiro en la administración pública municipal se lleven conforme a la LCAM (art. 1, art. 56 y art. 57) y a la Ley de Servicio Civil (art. 20 y art. 23), con principios de mérito, capacidad, legalidad, igualdad de oportunidades y estabilidad en el cargo.",
+      "procesoTexto": "1. La municipalidad o el Registrador Municipal acreditado contacta al RNCAM.\n2. Se coordina orientación o capacitación sobre requisitos del expediente y procedimiento de inscripción, actualización o retiro.\n3. El RNCAM indica el orden documental, formatos y observaciones frecuentes.\n4. La municipalidad prepara el expediente verificado antes del envío presencial.",
+      "usuario": "Registradores municipales acreditados, alcaldías municipales y personal autorizado",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Identificación del Registrador Municipal acreditado o representante autorizado de la alcaldía.",
+        "Consulta o solicitud formal sobre el trámite a realizar (inscripción, actualización o retiro)."
+      ],
+      "tiempoRespuesta": "Según agenda de orientación",
+      "telefono": "2529-3755 / 2529-3899",
+      "correo": "rncam@mtps.gob.sv",
+      "responsables": "Registrador Nacional de la CAM",
+      "modalidad": "Presencial y telefónica",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO",
+        "CORREO"
+      ],
+      "url": "",
+      "tramiteCod": "RNCAM",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Atención presencial: Centro de Gobierno, San Salvador, Alameda Juan Pablo II y 17 Av. Norte, Edificio 4, 2° nivel, Puerta 6. También en oficinas departamentales y regionales del MTPS.",
+      "aliasNombres": [
+        "CAPACITACIÓN RNCAM"
+      ]
+    },
+    {
+      "dir": "RNCAM",
+      "num": 3,
+      "unitKey": "",
+      "nombre": "Registro RNCAM",
+      "nombreCorto": "Registro RNCAM",
+      "descripcionCorta": "Recepción de expedientes CAM conforme al art. 55 y art. 56 de la LCAM y art. 71 de la LPA.",
+      "descripcion": "Recepción de expedientes para inscripción o actualización de empleados municipales en la Carrera Administrativa Municipal, siempre que hayan cumplido el proceso correspondiente en el Registro Municipal de procedencia. Deben inscribirse las personas que ingresaron al servicio público municipal y cumplen los requisitos de la LCAM (art. 12, art. 55 y art. 56) y de la Ley de Servicio Civil (art. 18 y art. 20). El RNCAM resguarda y centraliza los expedientes, brinda certeza jurídica sobre actos de ingreso, permanencia, traslado, ascenso o retiro, y evalúa conforme a la ley.",
+      "procesoTexto": "1. Previa revisión municipal: el Registrador Municipal revisa y califica el expediente.\n2. Preparación: la municipalidad organiza el expediente en original y dos copias, folder carta, engrapado o con fástener (sin perforar documentos).\n3. Solicitud formal dirigida al Registrador Nacional de la CAM, firmada y sellada por la Autoridad Municipal o delegado.\n4. Envío presencial en oficinas centrales del MTPS o en cualquier oficina departamental o regional.\n5. Evaluación del RNCAM: inscribe, actualiza, previene o deniega según cumplimiento de requisitos.\n6. Notificación de la resolución a la municipalidad para conocimiento o subsanación de observaciones.",
+      "usuario": "Registrador Municipal acreditado, alcalde/sa municipal o apoderado autorizado",
+      "publicoObjetivo": "EMPLEADOR",
+      "requisitos": [
+        "Solicitud formal al Registrador Nacional de la CAM con nombre completo del firmante, medio para notificaciones, detalle de expedientes adjuntos, petición clara, firma y sello.",
+        "Fotocopia de DUI ampliada al 150%.",
+        "Ficha de inscripción completa: nombre, fotografía cédula a color, cargo, fecha de ingreso, salario, municipalidad, firma y huella del empleado, firma y sello del registrador, beneficiarios (100%).",
+        "Currículum completo.",
+        "Legajo: DUI, títulos académicos, carnet de residente, pasaporte (si aplica), licencia, carnet de portación de armas (según funciones).",
+        "Certificación del ISSS si padece enfermedad crónica o incapacitante.",
+        "Certificación del acuerdo para iniciar proceso de selección.",
+        "Copia certificada de publicación del concurso.",
+        "Acta con resultados de pruebas de idoneidad.",
+        "Certificación de nombramiento a prueba (2, 3 o 4 meses).",
+        "Certificación de nombramiento definitivo.",
+        "Certificaciones de ascensos, traslados, retiros u otros movimientos.",
+        "Documentos de retiro cuando aplique: partida de defunción, renuncia, despido, jubilación, etc.",
+        "Documentos legibles, letra mínimo 12, ordenados, sin grapas sobre originales."
+      ],
+      "tiempoRespuesta": "Según evaluación del expediente",
+      "telefono": "2529-3755 / 2529-3899",
+      "correo": "rncam@mtps.gob.sv",
+      "responsables": "Registrador Nacional de la CAM",
+      "modalidad": "Presencial",
+      "canales": [
+        "PRESENCIAL",
+        "TELEFONO",
+        "CORREO"
+      ],
+      "url": "",
+      "tramiteCod": "RNCAM",
+      "taxonomiaInspeccion": "",
+      "visibilidadDefault": "INTERNO",
+      "interno": false,
+      "notasInternas": "Atención presencial: Centro de Gobierno, San Salvador, Alameda Juan Pablo II y 17 Av. Norte, Edificio 4, 2° nivel, Puerta 6. También en oficinas departamentales y regionales del MTPS. Quién presenta: Registrador Municipal acreditado, alcalde/sa municipal o apoderado autorizado.",
+      "aliasNombres": [
+        "REGISTRO RNCAM"
+      ]
+    }
+  ],
+  "avisos": [
+    "DGE-1 omitido (resumen duplicado): Inscripción de Demandantes de Empleo",
+    "DGE-2 omitido (resumen duplicado): Brindar orientación laboral",
+    "DGE-3 alta mínima (solo tabla resumen): Realizar Intermediación de Empleo",
+    "DGE-4 omitido (resumen duplicado): Intermediación Laboral para Sectores Vulnerables",
+    "DGE-5 alta mínima (solo tabla resumen): Realización de Ferias de Autoempleo",
+    "DGE-6 alta mínima (solo tabla resumen): Brindar Formación para el empleo a través del aprendizaje",
+    "DGE-7 alta mínima (solo tabla resumen): Extender Permisos de Trabajo para la Persona Adolescente",
+    "DGE-8 alta mínima (solo tabla resumen): Concesión de Permiso a Trabajadores Migrantes",
+    "DGE-9 omitido (resumen duplicado): Alteración de Porcentajes de Trabajadores Extranjeros y Salarios",
+    "DGE-10 omitido (resumen duplicado): Ventanilla del Programa de Gestión Laboral para Personas Retornadas",
+    "RNCAM: catálogo ampliado con Asesoría, Capacitación y Registro (LCAM / D.L. 209-2021)",
+    "RNCAM: trámite único LIST_TRAM; los tres servicios del catálogo son LIST_MOTIV (guía Servicios MTPS)",
+    "REN_VOL: trámite único; motivos por D.L. 592/593/594 (fichas DGIT/DGT sin duplicar catálogo)"
+  ]
+}

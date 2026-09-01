@@ -20,16 +20,17 @@ import {
   type KbVersion,
 } from '@/types/conocimiento'
 import { emptyKbFicha, fetchKbFichas, upsertKbFichaIdentidad } from '../api/kbFichas'
+import { ingestarCatalogoMisionalJulio2025 } from '../api/ingestarCatalogoMisional'
 import { ejecutarAccionKb, fetchKbAprobaciones, fetchKbVersiones } from '../api/kbWorkflow'
 import {
   fetchOfertasSede,
   sedeIdsActivosDeServicio,
-  servicioAsignadoASede,
 } from '../api/ofertaSede'
 import { CompletitudPanel } from '../components/CompletitudPanel'
 import { FichaCuerpoFields } from '../components/FichaCuerpoFields'
 import { MatrizJerarquia } from '../components/MatrizJerarquia'
 import { evaluarCompletitud } from '../lib/completitudKb'
+import { mensajePermisoCatalogo } from '../lib/catalogoMisional'
 import { accionesWorkflow, puedeEditarCuerpoFicha, type KbAccionWorkflow } from '../lib/workflowKb'
 import {
   aliasDirecciones,
@@ -39,6 +40,7 @@ import {
   direccionesVisiblesKb,
   etiquetaOficinaResponsable,
   idsEquivalentesDireccion,
+  nombreVisibleDireccion,
   unidadIdsAlcanceServicios,
   unidadesBajoDireccion,
 } from '../lib/orgKb'
@@ -72,7 +74,7 @@ export function ConocimientoPage() {
   const [editing, setEditing] = useState<KbFicha | null>(null)
   const [esAlta, setEsAlta] = useState(false)
   const [ofertas, setOfertas] = useState<KbOfertaSede[]>([])
-  const [filtroSedeId, setFiltroSedeId] = useState('')
+  const [filtroDireccionId, setFiltroDireccionId] = useState('')
   const [tab, setTab] = useState<'arbol' | 'catalogo' | 'completitud'>('arbol')
   const [comentarioRevision, setComentarioRevision] = useState('')
   const [versiones, setVersiones] = useState<KbVersion[]>([])
@@ -135,13 +137,13 @@ export function ConocimientoPage() {
       listasDirec.map((l) => l.unidadId).filter((id): id is string => Boolean(id))
     )
     const dirIds = new Set(
-      direccionesAlcance.flatMap((d) => idsEquivalentesDireccion(alias, d.unidadId))
+      filtroDireccionId
+        ? idsEquivalentesDireccion(alias, filtroDireccionId)
+        : direccionesAlcance.flatMap((d) => idsEquivalentesDireccion(alias, d.unidadId))
     )
     const include = (s: Servicio) => {
       const c = cadenaOrganica(org, s.unidadId)
-      if (!c.direccion || !dirIds.has(c.direccion.unidadId)) return false
-      if (!filtroSedeId) return true
-      return servicioAsignadoASede(s.servicioId, filtroSedeId, ofertas)
+      return Boolean(c.direccion && dirIds.has(c.direccion.unidadId))
     }
     return buildFilasMatriz({
       unidades: org,
@@ -149,24 +151,17 @@ export function ConocimientoPage() {
       visibleUnidadIds: unidadIdsAlcanceServicios(org, servicios, include),
       includeServicio: include,
     })
-  }, [org, servicios, direccionesAlcance, filtroSedeId, ofertas, listasDirec])
+  }, [org, servicios, direccionesAlcance, filtroDireccionId, listasDirec])
 
   const rowsFiltradas = useMemo(() => {
-    if (!filtroSedeId) return rows
-    return rows.filter((r) => servicioAsignadoASede(r.servicioId, filtroSedeId, ofertas))
-  }, [rows, filtroSedeId, ofertas])
-
-  const sedesConDatos = useMemo(() => {
-    const ids = new Set(ofertas.filter((o) => o.activo).map((o) => o.sedeId))
-    const conOferta = new Set(ofertas.map((o) => o.servicioId))
-    if (servicios.some((s) => s.activo !== false && !conOferta.has(s.servicioId))) {
-      ids.add(KB_SEDE_CASA_DEFAULT)
-    }
-    if (filtroSedeId) ids.add(filtroSedeId)
-    return sedes
-      .filter((s) => s.activo !== false && ids.has(s.sedeId))
-      .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0) || a.nombre.localeCompare(b.nombre, 'es'))
-  }, [sedes, ofertas, servicios, filtroSedeId])
+    if (!filtroDireccionId) return rows
+    const alias = aliasDirecciones(
+      org,
+      listasDirec.map((l) => l.unidadId).filter((id): id is string => Boolean(id))
+    )
+    const ids = new Set(idsEquivalentesDireccion(alias, filtroDireccionId))
+    return rows.filter((r) => ids.has(r.direccionId))
+  }, [rows, filtroDireccionId, org, listasDirec])
 
   function nombreSede(id: string) {
     return sedes.find((s) => s.sedeId === id)?.nombre || id
@@ -228,6 +223,27 @@ export function ConocimientoPage() {
     // Alcance del perfil; no recargar por identidad de objeto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nacional, unidadIds.join('|')])
+
+  async function cargarCatalogoMisional() {
+    const ok = window.confirm(
+      'Se cargarán o actualizarán unidades, servicios y fichas en BORRADOR del catálogo misional julio 2025 (DGIT, DGT, DGPS, DGE). El nombre del servicio queda corto e informativo; el detalle va en la ficha. No se publican ni se crean colas. ¿Continuar?'
+    )
+    if (!ok) return
+    setBusy(true)
+    setMsg(null)
+    try {
+      const r = await ingestarCatalogoMisionalJulio2025(auth.user?.email || '')
+      const extra = r.errores.length ? ` Errores: ${r.errores.slice(0, 3).join(' · ')}` : ''
+      setMsg(
+        `Catálogo misional: ${r.unidadesCreadas} unidades nuevas, ${r.serviciosCreados} servicios, ${r.fichasCreadas} fichas en borrador, ${r.omitidos} ya existían.${extra}`
+      )
+      await reload()
+    } catch (e) {
+      setMsg(mensajePermisoCatalogo(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (!editing?.servicioId || esAlta) {
@@ -418,10 +434,27 @@ export function ConocimientoPage() {
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-slate-600">
           Primero se carga la organización en Mantenimiento → Catálogo. La matriz muestra
-          Dirección, depto, jefatura, oficina, servicio e ID de ficha. Si no hay ficha, se
-          crea; si hay, el ID abre la visualización. El filtro de sede no es la casa del
-          trámite. El revisor publica al agente (vigente); eso no crea colas.
+          Dirección, depto, jefatura, oficina, servicio e ID de ficha. El filtro es por
+          Dirección; las sedes donde se brinda se asignan en Mantenimiento → Organización.
+          El revisor publica al agente (vigente); eso no crea colas.
         </p>
+        {nacional && canWrite ? (
+          <div className="mt-3">
+            <button
+              type="button"
+              className="border border-mtps-navy bg-white px-4 py-2 text-sm font-semibold text-mtps-navy disabled:opacity-50"
+              disabled={busy || loading}
+              onClick={() => void cargarCatalogoMisional()}
+            >
+              Cargar catálogo misional (julio 2025)
+            </button>
+            <p className="mt-1 max-w-3xl text-xs text-slate-500">
+              Crea departamentos y secciones bajo las 4 DG, los servicios y fichas en borrador
+              (pendiente de validación). No publica al 130 ni abre colas. Se puede repetir:
+              no pisa fichas ya editadas o vigentes.
+            </p>
+          </div>
+        ) : null}
       </header>
 
       {msg ? (
@@ -452,16 +485,16 @@ export function ConocimientoPage() {
       </nav>
 
       <label className="text-xs font-semibold uppercase text-mtps-navy/70">
-        Filtrar por sede
+        Filtrar por Dirección
         <select
           className="mt-1 block min-w-[14rem] border border-mtps-line px-3 py-2 text-sm font-normal normal-case"
-          value={filtroSedeId}
-          onChange={(e) => setFiltroSedeId(e.target.value)}
+          value={filtroDireccionId}
+          onChange={(e) => setFiltroDireccionId(e.target.value)}
         >
           <option value="">Todas</option>
-          {sedesConDatos.map((s) => (
-            <option key={s.sedeId} value={s.sedeId}>
-              {s.nombre}
+          {direcciones.map((d) => (
+            <option key={d.unidadId} value={d.unidadId}>
+              {nombreVisibleDireccion(d, listasDirec)}
             </option>
           ))}
         </select>
@@ -478,8 +511,8 @@ export function ConocimientoPage() {
                 direcciones.length === 0
                   ? 'No hay Direcciones en tu alcance. Cargalas en Mantenimiento → Organización → Catálogo.'
                   : filasKb.length === 0
-                    ? filtroSedeId
-                      ? 'No hay direcciones con servicios en esa sede.'
+                    ? filtroDireccionId
+                      ? 'No hay servicios en esa Dirección.'
                       : 'No hay direcciones con servicios en tu alcance.'
                     : 'No hay filas para mostrar.'
               }
@@ -809,8 +842,8 @@ export function ConocimientoPage() {
           <p className="text-sm text-slate-500">Cargando…</p>
         ) : rowsFiltradas.length === 0 ? (
           <p className="text-sm text-slate-500">
-            {filtroSedeId
-              ? 'No hay fichas con oferta en esa sede (los servicios sin asignación se ven solo en Central).'
+            {filtroDireccionId
+              ? 'No hay fichas de esa Dirección.'
               : 'Aún no hay fichas en tu alcance.'}
           </p>
         ) : (

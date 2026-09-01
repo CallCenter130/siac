@@ -5,6 +5,7 @@ export type CodigoHeadingLevel = 1 | 2 | 3 | 4
 /** Identificador de instrumento. Una norma nueva se agrega aquí, al catálogo y al corpus. */
 export type NormaFuente =
   | 'codigo'
+  | 'lpa'
   | 'lgprlt'
   | 'dec86'
   | 'dec89'
@@ -12,6 +13,15 @@ export type NormaFuente =
   | 'cj05'
   | 'cj06'
   | 'cj07'
+  | 'dl592'
+  | 'dl593'
+  | 'dl594'
+  | 'lsc'
+  | 'lem286'
+  | 'lcam'
+  | 'dl209'
+  | 'constitucion'
+  | 'lof682'
 
 export type FuenteFiltro = 'todos' | NormaFuente
 
@@ -51,6 +61,7 @@ const STRUCT_CORE = [
   'DECRETO\\s+N',
   'ACUERDO\\s+N',
   'CÓDIGO DE TRABAJO',
+  'LEY DE PROCEDIMIENTOS ADMINISTRATIVOS',
   'LEY GENERAL DE PREVENCI[OÓ]N',
   'LEY NACER CON CARI',
   'LEY CRECER JUNTOS',
@@ -60,13 +71,20 @@ const STRUCT_CORE = [
   'DISPOSICIONES\\s+(?:GENERALES|PRELIMINARES|FINALES|TRANSITORIAS|RELACIONADAS)',
   'CONSIDERANDO',
   'POR TANTO',
+  'LEY DE SERVICIO CIVIL',
+  'LEY ESPECIAL DE MIGRACI',
+  'LEY REGULADORA DE LA PRESTACI',
+  'LEY DE LA CARRERA ADMINISTRATIVA MUNICIPAL',
+  'DISOLUCI[OÓ]N DEL ISDEM',
+  'CONSTITUCI[OÓ]N',
+  'LEY DE ORGANIZACI[OÓ]N Y FUNCIONES',
 ].join('|')
 
 const STRUCT_SPLIT = new RegExp(`(?=(?:${STRUCT_CORE})\\b)`, 'gi')
 const STRUCT_START = new RegExp(`^(?:${STRUCT_CORE})\\b`, 'i')
 
 const ART_RE =
-  /^(?:Art(?:[íi]culo|\.)?)\s*(\d+(?:-[A-Z])?)\s*(?:\.-\s*|\.\s*|-\s+)(.*)$/i
+  /^(?:Art(?:[íi]culo|\.)?)\s*(\d+(?:-[A-Za-z])?)\s*(?:\.-\s*|\.\s*|-\s+)(.*)$/i
 
 function stripMarkup(raw: string): string {
   return raw
@@ -102,7 +120,7 @@ function isNoise(raw: string, extra?: (cleaned: string) => boolean): boolean {
 
 function headingLevel(label: string): CodigoHeadingLevel {
   if (
-    /^(LIBRO|DECRETO|ACUERDO|CÓDIGO DE TRABAJO|LEY GENERAL|LEY NACER|LEY CRECER|LEY AMOR|REGLAMENTO|PROTOCOLO|DISPOSICIONES|GU[IÍ]A)/i.test(
+    /^(LIBRO|DECRETO|ACUERDO|CÓDIGO DE TRABAJO|LEY DE PROCEDIMIENTOS|LEY GENERAL|LEY NACER|LEY CRECER|LEY AMOR|REGLAMENTO|PROTOCOLO|DISPOSICIONES|GU[IÍ]A)/i.test(
       label
     )
   ) {
@@ -295,6 +313,7 @@ export function filtrarPorFuente(nodos: CodigoNodo[], filtro: FuenteFiltro): Cod
 
 export function etiquetaFuente(fuente?: NormaFuente): string {
   if (fuente === 'codigo') return 'Código'
+  if (fuente === 'lpa') return 'LPA'
   if (fuente === 'lgprlt') return 'LGPRLT'
   if (fuente === 'dec86') return 'Dec. 86'
   if (fuente === 'dec89') return 'Dec. 89'
@@ -302,8 +321,17 @@ export function etiquetaFuente(fuente?: NormaFuente): string {
   if (fuente === 'cj05') return 'Guía Lact.'
   if (fuente === 'cj06') return 'Ley Amor'
   if (fuente === 'cj07') return 'Ley CJ'
+  if (fuente === 'dl592') return 'D.L. 592'
+  if (fuente === 'dl593') return 'D.L. 593'
+  if (fuente === 'dl594') return 'D.L. 594'
+  if (fuente === 'lsc') return 'LSC'
+  if (fuente === 'lem286') return 'LEM 286'
   return ''
 }
+
+export const LPA_FILTROS: { id: FuenteFiltro; label: string }[] = [
+  { id: 'lpa', label: 'LPA' },
+]
 
 export const LGPRLT_FILTROS: { id: FuenteFiltro; label: string }[] = [
   { id: 'todos', label: 'Todos' },
@@ -324,6 +352,7 @@ export const CRECER_FILTROS: { id: FuenteFiltro; label: string }[] = [
 export const FILTROS_BUSCADOR: { id: FuenteFiltro; label: string }[] = [
   { id: 'todos', label: 'Todos' },
   { id: 'codigo', label: 'Código' },
+  { id: 'lpa', label: 'LPA' },
   { id: 'lgprlt', label: 'LGPRLT' },
   { id: 'dec86', label: 'Dec. 86' },
   { id: 'dec89', label: 'Dec. 89' },
@@ -331,6 +360,15 @@ export const FILTROS_BUSCADOR: { id: FuenteFiltro; label: string }[] = [
   { id: 'cj05', label: 'Guía Lact.' },
   { id: 'cj06', label: 'Ley Amor' },
   { id: 'cj07', label: 'Ley CJ' },
+  { id: 'dl592', label: 'D.L. 592' },
+  { id: 'dl593', label: 'D.L. 593' },
+  { id: 'dl594', label: 'D.L. 594' },
+  { id: 'lsc', label: 'LSC' },
+  { id: 'lem286', label: 'LEM 286' },
+  { id: 'lcam', label: 'LCAM' },
+  { id: 'dl209', label: 'D.L. 209' },
+  { id: 'constitucion', label: 'Constitución' },
+  { id: 'lof682', label: 'LOF D.L. 682' },
 ]
 
 export function indiceDesdeNodos(nodos: CodigoNodo[]): CodigoIndiceItem[] {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { canAccessBuzonesCc, useAuth } from '@/core'
-import { fetchGestionesCcAgente, type GestionCcDoc } from '../api/gestionesCc'
+import { subscribeGestionesDiaCc } from '../api/gestionesDiaCc'
 import {
   fechaSvHoy,
   fetchLlamadasDiaAgente,
@@ -8,26 +8,18 @@ import {
   type ResumenLlamadasDiaCc,
 } from '../api/llamadasDiaCc'
 import { conteoCeroBuzon } from '../lib/buzonDiaCc'
+import {
+  etiquetaFechaRanking,
+  gestionesDiaVacio,
+  rankingGestionesDia,
+  type GestionesDiaCc,
+} from '../lib/gestionesDiaCc'
 import type { BuzonDiaCc } from '../api/buzonDiaCc'
 
 type Props = {
   agenteEmail: string
   refreshToken?: number
   buzonDia?: BuzonDiaCc | null
-}
-
-function fechaDeRegistro(iso: string): string {
-  if (!iso) return ''
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/El_Salvador',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(iso))
-  } catch {
-    return iso.slice(0, 10)
-  }
 }
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral'
@@ -83,8 +75,17 @@ function Section({
   )
 }
 
+function tonoCount(count: number, max: number): string {
+  if (max <= 0) return 'bg-emerald-50 text-emerald-950'
+  const r = count / max
+  if (r >= 0.85) return 'bg-emerald-700 text-white'
+  if (r >= 0.55) return 'bg-emerald-500 text-white'
+  if (r >= 0.3) return 'bg-emerald-200 text-emerald-950'
+  return 'bg-emerald-50 text-emerald-950'
+}
+
 /**
- * Columna derecha — métricas del día (llamadas + correos si CORREO_CC) y lista.
+ * Columna derecha — métricas del día (llamadas + correos si CORREO_CC) y ranking de gestiones.
  */
 export function PanelHistorialAgenteCc({
   agenteEmail,
@@ -93,53 +94,50 @@ export function PanelHistorialAgenteCc({
 }: Props) {
   const auth = useAuth()
   const showCorreos = canAccessBuzonesCc(auth.profile?.roles)
-  const [items, setItems] = useState<GestionCcDoc[]>([])
+  const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(fechaSvHoy()))
   const [resumenLlamadas, setResumenLlamadas] = useState<ResumenLlamadasDiaCc>({
     contestadas: 0,
     noContestadas: 0,
     perdidas: 0,
     total: 0,
   })
-  const [loading, setLoading] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
+  const [rankingErr, setRankingErr] = useState<string | null>(null)
   const hoy = fechaSvHoy()
   const cero = conteoCeroBuzon()
   const pend = buzonDia?.pendientes ?? cero
+  const yo = agenteEmail.trim().toLowerCase()
 
-  const load = useCallback(async () => {
+  const loadLlamadas = useCallback(async () => {
     if (!agenteEmail.trim()) {
-      setItems([])
       setResumenLlamadas({ contestadas: 0, noContestadas: 0, perdidas: 0, total: 0 })
       return
     }
-    setLoading(true)
-    setErr(null)
     try {
-      const [all, llamadas] = await Promise.all([
-        fetchGestionesCcAgente(agenteEmail, 80),
-        fetchLlamadasDiaAgente(agenteEmail, hoy, 100).catch(() => []),
-      ])
-      const delDia = all.filter((g) => fechaDeRegistro(g.registradoEn) === hoy)
-      setItems(delDia)
+      const llamadas = await fetchLlamadasDiaAgente(agenteEmail, hoy, 100).catch(() => [])
       setResumenLlamadas(resumirLlamadasDia(llamadas))
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
+    } catch {
+      // Las llamadas son independientes del ranking.
     }
   }, [agenteEmail, hoy])
 
   useEffect(() => {
-    void load()
-  }, [load, refreshToken])
+    void loadLlamadas()
+  }, [loadLlamadas, refreshToken])
 
-  const ordenados = useMemo(
-    () =>
-      items
-        .slice()
-        .sort((a, b) => String(b.registradoEn).localeCompare(String(a.registradoEn))),
-    [items]
-  )
+  useEffect(() => {
+    return subscribeGestionesDiaCc(
+      (doc) => {
+        setRanking(doc)
+        setRankingErr(null)
+      },
+      (e) => setRankingErr(e.message),
+      hoy,
+    )
+  }, [hoy])
+
+  const filas = useMemo(() => rankingGestionesDia(ranking.porAgente), [ranking.porAgente])
+  const maxCount = filas[0]?.count ?? 0
+  const fechaLabel = etiquetaFechaRanking(hoy)
 
   return (
     <div className="flex h-full min-h-0 flex-col border border-mtps-line bg-white">
@@ -185,40 +183,64 @@ export function PanelHistorialAgenteCc({
         <Tile label="Perdidas" value={resumenLlamadas.perdidas} tone="bad" />
       </Section>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {loading ? (
-          <p className="px-1 text-[11px] text-slate-500">Cargando…</p>
-        ) : err ? (
-          <p className="border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] text-red-900">
-            {err}
-          </p>
-        ) : ordenados.length === 0 ? (
-          <p className="px-1 py-2 text-[11px] leading-snug text-slate-500">
-            Sin gestiones capturadas hoy. La fila de arriba es la carga al abrir el buzón
-            (se congela para el reporte). La de abajo sube al finalizar captura.
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {ordenados.map((g) => (
-              <li
-                key={g.gestionId}
-                className="rounded border border-mtps-line/80 bg-mtps-mist/15 px-2 py-1.5 text-[11px]"
-              >
-                <p className="font-semibold leading-snug text-mtps-navy">
-                  {g.tipoServicio}
-                  {g.prioridad === 'URGENTE' ? ' · Urgente' : ''}
-                </p>
-                <p className="text-[10px] text-slate-500">
-                  {g.estado}
-                  {g.subcanal ? ` · ${g.subcanal}` : g.canal ? ` · ${g.canal}` : ''}
-                </p>
-                <p className="mt-0.5 line-clamp-2 text-[10px] text-mtps-ink/85">
-                  {g.comentarioUsuario}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
+      <div className="mt-3 flex min-h-0 flex-1 flex-col px-2 pt-1">
+        <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+          Ranking diario
+        </p>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden border border-mtps-line">
+          <div className="flex items-center justify-between gap-2 bg-mtps-navy px-2.5 py-1.5 text-white">
+            <p className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wide">
+              Gestiones · {fechaLabel}
+            </p>
+            <p className="shrink-0 text-lg font-bold tabular-nums leading-none">{ranking.total}</p>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {rankingErr ? (
+              <p className="border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] text-red-900">
+                {rankingErr}
+              </p>
+            ) : filas.length === 0 ? (
+              <p className="px-2 py-2 text-[11px] leading-snug text-slate-500">
+                Sin gestiones del equipo hoy. El total y el ranking suben al finalizar cada captura.
+              </p>
+            ) : (
+            <table className="w-full text-left text-[11px]">
+              <thead className="sticky top-0 bg-white text-[9px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+                <tr className="border-b border-mtps-line">
+                  <th className="w-6 px-1.5 py-1 font-semibold">#</th>
+                  <th className="px-1 py-1 font-semibold">Colaborador</th>
+                  <th className="w-12 px-1.5 py-1 text-right font-semibold">Gestiones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((row, i) => {
+                  const esYo = row.email === yo
+                  return (
+                    <tr
+                      key={row.email}
+                      className={`border-b border-mtps-line/70 ${
+                        esYo ? 'bg-mtps-mist/50 font-semibold' : ''
+                      }`}
+                    >
+                      <td className="px-1.5 py-1 tabular-nums text-slate-500">{i + 1}</td>
+                      <td className="max-w-0 truncate px-1 py-1 uppercase text-mtps-ink" title={row.nombre}>
+                        {row.nombre}
+                      </td>
+                      <td className="px-1 py-0.5 text-right">
+                        <span
+                          className={`inline-block min-w-[2.25rem] rounded px-1.5 py-0.5 text-center text-[12px] font-bold tabular-nums ${tonoCount(row.count, maxCount)}`}
+                        >
+                          {row.count}
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )

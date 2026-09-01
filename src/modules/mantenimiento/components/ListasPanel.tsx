@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '@/modules/shared-ui'
 import type { ListaMaestraDoc, ListasMeta, OrgUnidad, Sede } from '@/types/siac'
-import { deleteListaMaestra, fetchOrgUnidades, upsertListaMaestra, cargarListasCallCenterInspeccion, cargarGeografiaSv, cargarListasPaisesIso } from '../api/catalog'
+import { deleteListaMaestra, fetchOrgUnidades, upsertListaMaestra, cargarListasCallCenterInspeccion, cargarGeografiaSv, cargarListasPaisesIso, cargarListasMotivosCc, cargarListasQuejasCc } from '../api/catalog'
 import { direccionesUnicas } from '@/modules/conocimiento/lib/orgKb'
 import { tituloNombreUnidad } from '../lib/ids'
 import { CC_LISTAS_CATEGORIAS } from '../lib/seedListasCallCenter'
+import { CC_LISTAS_QUEJAS_CATEGORIAS } from '../lib/seedListasQuejasCc'
+import { CC_CAT_MOTIVO } from '@/modules/callcenter/lib/motivosCc'
+import { CC_CAT_DIRECCION_DENUNCIADA, CC_CAT_SEDE } from '@/modules/callcenter/lib/catalogosCc'
 import { CC_CAT_PAIS } from '../lib/seedPaisesIso'
 import { GEO_LISTAS_CATEGORIAS, parseGeoValorExtra } from '../lib/seedGeografiaSv'
 import { EstadoLabel } from './EstadoLabel'
@@ -248,6 +251,15 @@ export function ListasPanel({
     return !listas.some((l) => l.codCategoria === CC_CAT_PAIS)
   }, [listas])
 
+  const faltanMotivos = useMemo(() => {
+    return !listas.some((l) => l.codCategoria === CC_CAT_MOTIVO)
+  }, [listas])
+
+  const faltanQuejas = useMemo(() => {
+    const presentes = new Set(listas.map((l) => l.codCategoria))
+    return CC_LISTAS_QUEJAS_CATEGORIAS.some((c) => !presentes.has(c))
+  }, [listas])
+
   async function cargarListasCc() {
     const ok = await confirm(
       '¿Cargar / actualizar las listas de inspección Call Center?\n\n' +
@@ -259,6 +271,36 @@ export function ListasPanel({
     await run(async () => {
       const { escritas } = await cargarListasCallCenterInspeccion(currentEmail)
       setMsg(`Listas Call Center listas (${escritas} ítems). Ya aparecen en filtros y en la captura CC.`)
+    })
+  }
+
+  async function cargarMotivos() {
+    const ok = await confirm(
+      '¿Cargar / actualizar LIST_MOTIV?\n\n' +
+        'Motivos de consulta del Form 130 (no son servicios STT).\n' +
+        'Se vinculan a Dirección para recortar la lista según el trámite,\n' +
+        'salvo denuncia, inspección u orientación laboral (muestran todos).\n' +
+        'No borra otras listas.',
+      { title: 'Motivos de consulta' }
+    )
+    if (!ok) return
+    await run(async () => {
+      const { escritas } = await cargarListasMotivosCc(currentEmail)
+      setMsg(`Motivos de consulta listos (${escritas} ítems en LIST_MOTIV).`)
+    })
+  }
+
+  async function cargarQuejas() {
+    const ok = await confirm(
+      '¿Cargar / actualizar listas del buzón de quejas?\n\n' +
+        `Categorías: ${CC_CAT_SEDE} (14 sedes MTPS) y ${CC_CAT_DIRECCION_DENUNCIADA} (direcciones).\n` +
+        'No borra otras listas.',
+      { title: 'Buzón de quejas' }
+    )
+    if (!ok) return
+    await run(async () => {
+      const { escritas } = await cargarListasQuejasCc(currentEmail)
+      setMsg(`Listas de quejas listas (${escritas} ítems en SEDE + DIRECCION_DENUNCIADA).`)
     })
   }
 
@@ -402,6 +444,36 @@ export function ListasPanel({
               {faltanPaises ? 'Cargar países ISO' : 'Actualizar países ISO'}
             </button>
           ) : null}
+          {canWrite ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void cargarMotivos()}
+              className={`rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                faltanMotivos
+                  ? 'bg-mtps-navy text-white hover:bg-mtps-navy-mid'
+                  : 'border border-mtps-line bg-white text-mtps-navy hover:bg-mtps-mist/40'
+              }`}
+              title="LIST_MOTIV: motivos de consulta 130 (no son servicios STT)"
+            >
+              {faltanMotivos ? 'Cargar motivos 130' : 'Actualizar motivos 130'}
+            </button>
+          ) : null}
+          {canWrite ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void cargarQuejas()}
+              className={`rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-50 ${
+                faltanQuejas
+                  ? 'bg-mtps-navy text-white hover:bg-mtps-navy-mid'
+                  : 'border border-mtps-line bg-white text-mtps-navy hover:bg-mtps-mist/40'
+              }`}
+              title="SEDE + DIRECCION_DENUNCIADA: buzón de quejas Call Center"
+            >
+              {faltanQuejas ? 'Cargar listas quejas' : 'Actualizar listas quejas'}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -425,6 +497,21 @@ export function ListasPanel({
         <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Falta <strong>LIST_PAIS</strong> (códigos ISO → nombre en español). Use{' '}
           <strong>Cargar países ISO</strong> para homologar NumLookup <code>country_code</code>.
+        </p>
+      ) : null}
+
+      {faltanMotivos && canWrite ? (
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Falta <strong>LIST_MOTIV</strong> (motivos de consulta 130). Use{' '}
+          <strong>Cargar motivos 130</strong>. Hasta entonces la captura usa la semilla local.
+        </p>
+      ) : null}
+
+      {faltanQuejas && canWrite ? (
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Faltan <strong>SEDE</strong> o <strong>DIRECCION_DENUNCIADA</strong> para el buzón de
+          quejas. Use <strong>Cargar listas quejas</strong>. Hasta entonces la captura usa la
+          semilla local (14 sedes + direcciones LIST_DIREC).
         </p>
       ) : null}
 
@@ -712,6 +799,11 @@ export function ListasPanel({
           <strong>Cargar geografía SV</strong> en este panel, o menú Sheet{' '}
           <strong>SIAC → Cargar geografía SV (distritos) → Firestore</strong>. Categorías{' '}
           <code>DEPARTAMENTO</code>, <code>MUNICIPIO</code>, <code>DISTRITO</code>.
+        </p>
+        <p>
+          Motivos de consulta Call Center: botón <strong>Cargar motivos 130</strong> (
+          <code>LIST_MOTIV</code>). No son servicios STT; se recortan por Dirección del trámite
+          salvo denuncia, inspección u orientación laboral.
         </p>
         <p>
           <code>npm run seed:atus-listas</code> es solo para TI/CI (Service Account o Actions). No es

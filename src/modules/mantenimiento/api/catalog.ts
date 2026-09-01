@@ -214,6 +214,90 @@ export async function cargarListasCallCenterInspeccion(
 }
 
 /**
+ * Carga/actualiza LIST_MOTIV (motivos de consulta 130). Merge: no borra otras categorías.
+ */
+export async function cargarListasMotivosCc(
+  actorEmail?: string
+): Promise<{ escritas: number }> {
+  const { SEED_LISTAS_MOTIVOS_CC } = await import('../lib/seedListasMotivosCc')
+  const now = new Date().toISOString()
+  let escritas = 0
+  for (const row of SEED_LISTAS_MOTIVOS_CC) {
+    const codCategoria = row.codCategoria.trim().toUpperCase()
+    const codLista = row.codLista.trim().toUpperCase()
+    const id = listaMaestraDocId(codCategoria, codLista)
+    await setDoc(
+      doc(db(), 'listasMaestras', id),
+      {
+        codCategoria,
+        categoria: row.categoria.trim() || codCategoria,
+        codLista,
+        lista: row.lista.trim(),
+        descripcion: row.descripcion?.trim() || '',
+        valorExtra: row.valorExtra?.trim().toUpperCase() || '',
+        direccionVinculada: row.direccionVinculada?.trim().toUpperCase() || '',
+        unidadId: '',
+        orden: Number.isFinite(row.orden) ? row.orden : 0,
+        activo: row.activo !== false,
+        sedeId: '',
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+    escritas += 1
+  }
+  await bumpListasMeta(actorEmail || 'siac-mant-motivos')
+  audit(actorEmail, 'actualizar', 'listaMaestra', 'LIST_MOTIV', `${escritas} motivos de consulta 130`)
+  invalidateCatalogCache()
+  return { escritas }
+}
+
+/**
+ * Carga SEDE + DIRECCION_DENUNCIADA para el buzón de quejas (Form 130).
+ */
+export async function cargarListasQuejasCc(
+  actorEmail?: string
+): Promise<{ escritas: number }> {
+  const { SEED_LISTAS_QUEJAS_CC } = await import('../lib/seedListasQuejasCc')
+  const now = new Date().toISOString()
+  let escritas = 0
+  for (const row of SEED_LISTAS_QUEJAS_CC) {
+    const codCategoria = row.codCategoria.trim().toUpperCase()
+    const codLista = row.codLista.trim().toUpperCase()
+    const id = listaMaestraDocId(codCategoria, codLista)
+    await setDoc(
+      doc(db(), 'listasMaestras', id),
+      {
+        codCategoria,
+        categoria: row.categoria.trim() || codCategoria,
+        codLista,
+        lista: row.lista.trim(),
+        descripcion: row.descripcion?.trim() || '',
+        valorExtra: '',
+        direccionVinculada: '',
+        unidadId: '',
+        orden: Number.isFinite(row.orden) ? row.orden : 0,
+        activo: row.activo !== false,
+        sedeId: '',
+        updatedAt: now,
+      },
+      { merge: true }
+    )
+    escritas += 1
+  }
+  await bumpListasMeta(actorEmail || 'siac-mant-quejas')
+  audit(
+    actorEmail,
+    'actualizar',
+    'listaMaestra',
+    'QUEJAS_CC',
+    `${escritas} ítems SEDE + DIRECCION_DENUNCIADA`
+  )
+  invalidateCatalogCache()
+  return { escritas }
+}
+
+/**
  * Carga países ISO (LIST_PAIS: codLista = country_code, lista = nombre ES).
  */
 export async function cargarListasPaisesIso(

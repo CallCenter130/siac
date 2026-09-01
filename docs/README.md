@@ -9,6 +9,8 @@
 
 Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de operación: [`manuales/`](manuales/README.md) (`tecnicos/` + `usuarios/`).
 
+**Enlaces rápidos (TV, kiosco, normativa, calculadora):** empiece por [`00-enlaces-sistema.md`](00-enlaces-sistema.md).
+
 
 ---
 
@@ -16,6 +18,7 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 
 | # | Documento | Contenido |
 |---|-----------|-----------|
+| 00 | [**Enlaces del sistema SIAC**](00-enlaces-sistema.md) | **Referencia rápida:** `/tv`, `/kiosco`, `/normativa`, `/calculadora`, dispositivos `?d=` |
 | 01 | [Análisis de requerimientos ISO](01-analisis-requerimientos-iso.md) | Fundamentos ISO 9001/37001 aplicados a atención multicanal |
 | 02 | [Inventario de prototipos](02-inventario-prototipos.md) | STT, ATUS, CallCenter, Formularios (UIMEL) — qué hay y qué se reutiliza |
 | 03 | [Matriz de módulos A–E](03-matriz-modulos-a-e.md) | Cubierto / parcial / necesario / diferido por módulo |

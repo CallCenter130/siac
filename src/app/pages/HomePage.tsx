@@ -42,7 +42,7 @@ const ACCESOS = [
     to: '/normativa',
     module: 'NORMATIVA' as const,
     title: 'Normativa',
-    desc: 'Código, LGPRLT, Crecer Juntos, buscador y Calculadora Laboral.',
+    desc: 'Código, LPA, LGPRLT, Crecer Juntos, buscador y Calculadora Laboral.',
   },
 ]
 

@@ -1148,6 +1148,37 @@ async function testAgenteCcEsStaffSinOperar() {
   )
 }
 
+async function testCcGestionesDiaRanking() {
+  await seedStaff('cc-rank', ['AGENTE_CC'], 'agente.rank@mtps.gob.sv')
+  const cc = ctxStaff('cc-rank', 'agente.rank@mtps.gob.sv')
+  const base = {
+    fecha: '2026-08-31',
+    total: 1,
+    porAgente: {
+      agente_rank_mtps_gob_sv: {
+        email: 'agente.rank@mtps.gob.sv',
+        nombre: 'RANK, AGENTE',
+        count: 1,
+      },
+    },
+    actualizadoEn: '2026-08-31T14:00:00.000Z',
+  }
+  await assertSucceeds(setDoc(doc(db(cc), 'ccGestionesDia/2026-08-31'), base))
+  await assertSucceeds(
+    updateDoc(doc(db(cc), 'ccGestionesDia/2026-08-31'), {
+      total: 2,
+      porAgente: {
+        agente_rank_mtps_gob_sv: {
+          email: 'agente.rank@mtps.gob.sv',
+          nombre: 'RANK, AGENTE',
+          count: 2,
+        },
+      },
+      actualizadoEn: '2026-08-31T15:00:00.000Z',
+    })
+  )
+}
+
 async function testCcBuzonDiaAperturaCongelada() {
   await seedStaff('cc-mail', ['CORREO_CC'], 'correo.cc@mtps.gob.sv')
   const cc = ctxStaff('cc-mail', 'correo.cc@mtps.gob.sv')
@@ -1232,13 +1263,15 @@ async function run() {
 
     await testCcBuzonDiaAperturaCongelada()
 
+    await testCcGestionesDiaRanking()
+
     await testMetricsDailyNiegaLectores()
 
     await testAuditLogAppendOnly()
 
     await testKbFichasAlcanceDireccion()
 
-    console.log('firestore rules: OK (26 pruebas)')
+    console.log('firestore rules: OK (27 pruebas)')
 
   } finally {
 

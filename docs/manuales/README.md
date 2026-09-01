@@ -23,6 +23,7 @@ manuales/
 ```
 
 **Regla:**  
+- **Enlaces del sistema (TV, kiosco, normativa…):** [`../00-enlaces-sistema.md`](../00-enlaces-sistema.md)  
 - Análisis de arquitectura para desarrollo → `docs/01`…`17`  
 - Manual técnico de operación/instalación → `manuales/tecnicos/`  
 - Manual de uso de pantallas → `manuales/usuarios/`  

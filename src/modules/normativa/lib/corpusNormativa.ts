@@ -1,6 +1,19 @@
 import { loadCodigoTrabajo } from './codigoTrabajo'
 import { loadCrecerJuntos } from './crecerJuntos'
 import { loadLgprlt } from './lgprlt'
+import { loadLpa } from './lpa'
+import { loadConstitucion } from './constitucion'
+import { loadLcam } from './lcam'
+import { loadLof682 } from './lof682'
+import {
+  loadDl209,
+  loadDl592,
+  loadDl593,
+  loadDl594,
+  loadLem286,
+  loadLsc,
+  loadRenuncias,
+} from './normasLabor'
 import { tagFuente, type CodigoNodo, type FuenteFiltro } from './parseCodigoTrabajo'
 
 const cache = new Map<string, CodigoNodo[]>()
@@ -16,6 +29,11 @@ export async function loadCorpusNormativa(filtro: FuenteFiltro = 'todos'): Promi
     cache.set(clave, nodos)
     return nodos
   }
+  if (filtro === 'lpa') {
+    const nodos = tagFuente(await loadLpa(), 'lpa')
+    cache.set(clave, nodos)
+    return nodos
+  }
   if (filtro === 'lgprlt' || filtro === 'dec86' || filtro === 'dec89') {
     const nodos = await loadLgprlt(filtro)
     cache.set(clave, nodos)
@@ -26,11 +44,55 @@ export async function loadCorpusNormativa(filtro: FuenteFiltro = 'todos'): Promi
     cache.set(clave, nodos)
     return nodos
   }
+  if (filtro === 'dl592' || filtro === 'dl593' || filtro === 'dl594') {
+    const loader = filtro === 'dl592' ? loadDl592 : filtro === 'dl593' ? loadDl593 : loadDl594
+    const nodos = await loader()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'lsc') {
+    const nodos = await loadLsc()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'lem286') {
+    const nodos = await loadLem286()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'lcam') {
+    const nodos = await loadLcam()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'dl209') {
+    const nodos = await loadDl209()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'constitucion') {
+    const nodos = await loadConstitucion()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'lof682') {
+    const nodos = await loadLof682()
+    cache.set(clave, nodos)
+    return nodos
+  }
 
   const nodos = [
     ...tagFuente(await loadCodigoTrabajo(), 'codigo'),
+    ...tagFuente(await loadLpa(), 'lpa'),
     ...(await loadLgprlt('todos')),
     ...(await loadCrecerJuntos('todos')),
+    ...(await loadRenuncias('todos')),
+    ...(await loadLsc()),
+    ...(await loadLem286()),
+    ...(await loadLcam()),
+    ...(await loadDl209()),
+    ...(await loadConstitucion()),
+    ...(await loadLof682()),
   ]
   cache.set('todos', nodos)
   return nodos

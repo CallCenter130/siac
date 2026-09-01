@@ -4,9 +4,20 @@ import { CalculadoraLaboralSection } from '../components/CalculadoraLaboralSecti
 import { CodigoTrabajoPanel } from '../components/CodigoTrabajoPanel'
 import { CrecerJuntosPanel } from '../components/CrecerJuntosPanel'
 import { LgprltPanel } from '../components/LgprltPanel'
+import { MarcoInstitucionalPanel } from '../components/MarcoInstitucionalPanel'
+import { RenunciasPanel } from '../components/RenunciasPanel'
+import { ServicioCivilPanel } from '../components/ServicioCivilPanel'
 import { BuscadorNormativaPanel } from '../components/BuscadorNormativaPanel'
 
-type SeccionNormativa = 'codigo' | 'lgprlt' | 'crecer' | 'buscador' | 'calculadora'
+type SeccionNormativa =
+  | 'codigo'
+  | 'lgprlt'
+  | 'crecer'
+  | 'renuncias'
+  | 'lsc'
+  | 'institucional'
+  | 'buscador'
+  | 'calculadora'
 
 const tabClass = (on: boolean) =>
   `px-3 py-1.5 text-[15.5px] ${
@@ -35,6 +46,19 @@ export function NormativaPage() {
           <button type="button" onClick={() => setSeccion('crecer')} className={tabClass(seccion === 'crecer')}>
             Crecer Juntos
           </button>
+          <button type="button" onClick={() => setSeccion('renuncias')} className={tabClass(seccion === 'renuncias')}>
+            Renuncias
+          </button>
+          <button type="button" onClick={() => setSeccion('lsc')} className={tabClass(seccion === 'lsc')}>
+            Servicio Civil
+          </button>
+          <button
+            type="button"
+            onClick={() => setSeccion('institucional')}
+            className={tabClass(seccion === 'institucional')}
+          >
+            Institucional
+          </button>
           <button
             type="button"
             onClick={() => setSeccion('calculadora')}
@@ -48,6 +72,9 @@ export function NormativaPage() {
         {seccion === 'codigo' ? <CodigoTrabajoPanel /> : null}
         {seccion === 'lgprlt' ? <LgprltPanel /> : null}
         {seccion === 'crecer' ? <CrecerJuntosPanel /> : null}
+        {seccion === 'renuncias' ? <RenunciasPanel /> : null}
+        {seccion === 'lsc' ? <ServicioCivilPanel /> : null}
+        {seccion === 'institucional' ? <MarcoInstitucionalPanel /> : null}
         {seccion === 'calculadora' ? <CalculadoraLaboralSection /> : null}
       </div>
     </MaintenanceGate>

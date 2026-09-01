@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '@/core'
 import type { CiudadanoDoc, SexoCiudadano } from '@/types/siac'
 import {
   TIPOS_DOCUMENTO_ATUS,
@@ -55,6 +56,7 @@ import {
   resolverOficinaCc,
   type OficinaResueltaCc,
 } from '../lib/resolverOficinaCc'
+import { nombreRankingColaborador } from '../lib/gestionesDiaCc'
 import { ModalCandidatosTelCc } from './ModalCandidatosTelCc'
 import { SeccionServicioCcForm } from './SeccionServicioCcForm'
 import { SelectGeografiaCc, type GeoVinculoCc } from './SelectGeografiaCc'
@@ -100,6 +102,7 @@ export function FormularioCapturaCc({
   onIdentificado,
   onRegistrada,
 }: Props) {
+  const auth = useAuth()
   const [modoId, setModoId] = useState<ModoId>('telefono')
   const [anonimo, setAnonimo] = useState(false)
   const [tipoDoc, setTipoDoc] = useState<TipoDocumentoAtus>('DUI-')
@@ -171,6 +174,7 @@ export function FormularioCapturaCc({
       tramites: seccion?.tramites,
       tramitesCod: seccion?.tramitesCod,
       tipoServicio,
+      solicitaInfo: seccion?.solicitaInfo,
     })
       .then((r) => {
         if (!cancelled) setOficinaResuelta(r)
@@ -184,7 +188,7 @@ export function FormularioCapturaCc({
     return () => {
       cancelled = true
     }
-  }, [estado, tipoServicio, seccion?.tramites, seccion?.tramitesCod, listasGeo])
+  }, [estado, tipoServicio, seccion?.tramites, seccion?.tramitesCod, seccion?.solicitaInfo, listasGeo])
 
   useEffect(() => {
     if (estado === 'DERIVADA_PRESENCIAL' && !citaEmail.trim() && correoUsuario.trim()) {
@@ -633,9 +637,12 @@ export function FormularioCapturaCc({
         seccionFinal.detalle = 'Sección sin campos adicionales'
       }
 
-      const serviciosResumen = seccionFinal.tramites?.length
-        ? seccionFinal.tramites.join('; ')
-        : undefined
+      const serviciosResumen = [
+        seccionFinal.tramites?.length ? seccionFinal.tramites.join('; ') : '',
+        seccionFinal.motivos?.length ? `Motivos: ${seccionFinal.motivos.join('; ')}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || undefined
 
       const sub = subcanalEfectivo()
       const telAnalisis = analizarTelefonoCc(telefonoId || telefonoLlamada)
@@ -652,6 +659,7 @@ export function FormularioCapturaCc({
             tramites: seccionFinal.tramites,
             tramitesCod: seccionFinal.tramitesCod,
             tipoServicio,
+            solicitaInfo: seccionFinal.solicitaInfo,
           }))
         oficinaCod = ofi?.oficinaCod
         oficinaNombre = ofi?.oficinaNombre
@@ -701,6 +709,11 @@ export function FormularioCapturaCc({
         estado,
         prioridad: estado === 'DERIVADA_PRESENCIAL' ? 'URGENTE' : 'NORMAL',
         agenteEmail,
+        agenteNombre: nombreRankingColaborador({
+          nombres: auth.profile?.nombres,
+          apellidos: auth.profile?.apellidos,
+          email: agenteEmail,
+        }),
         sedeId: citaPayload.citaSedeId,
         oficinaCod,
         oficinaNombre,
@@ -733,6 +746,8 @@ export function FormularioCapturaCc({
           horaMensaje: horaMensaje || undefined,
           denunciaAnonima: seccionFinal.denunciaAnonima === true,
           tramitesCod: seccionFinal.tramitesCod,
+          motivos: seccionFinal.motivos,
+          motivosCod: seccionFinal.motivosCod,
         },
       })
 

@@ -360,6 +360,17 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Ranking diario de gestiones CC por colaborador (tablero del escritorio).
+    match /ccGestionesDia/{fecha} {
+      allow read: if isStaff();
+      allow create, update: if
+        canOperarCC()
+        && fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.fecha == fecha
+        && request.resource.data.keys().hasAll(['fecha', 'total', 'porAgente']);
+      allow delete: if isMtps() && isRoot();
+    }
+
     // ── Operación (F0.11) ───────────────────────────────────────
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {

@@ -42,6 +42,8 @@ type ManualAcl = {
  * SOP de usuario: visible si el perfil tiene alguno de los módulos o roles.
  * Técnicos y `docs/*.md` (análisis) solo ROOT — no hace falta mapearlos.
  */
+const STAFF_WIDE_MANUALS = new Set(['00-enlaces-sistema.md'])
+
 const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   'manuales/usuarios/README.md': { sectionIndex: true },
 
@@ -159,6 +161,7 @@ export function manualsForRoles(roles: string[] | undefined): ManualArticle[] {
     MANUALS_CATALOG.filter((a) => matchesUserManual(a, roles)).map((a) => a.id),
   )
   return MANUALS_CATALOG.filter((a) => {
+    if (STAFF_WIDE_MANUALS.has(a.id)) return true
     if (matched.has(a.id)) return true
     const acl = USER_MANUAL_ACL[a.id]
     if (!acl?.sectionIndex) return false
