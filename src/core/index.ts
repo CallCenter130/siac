@@ -101,4 +101,12 @@ export {
 } from './fichaPersonalConfig'
 export { FichaPersonalConfigProvider } from './FichaPersonalConfigProvider'
 export { useFichaPersonalConfig } from './useFichaPersonalConfig'
+export {
+  applySiacGasAuth,
+  attachSiacGasToken,
+  siacGasConfigured,
+  siacGasMissingConfigMessage,
+  siacGasToken,
+  siacGasUrl,
+} from './siacGasClient'
 export { useAsyncCatalog, type AsyncCatalogState } from './useAsyncCatalog'

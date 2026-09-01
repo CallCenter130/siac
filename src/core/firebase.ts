@@ -22,7 +22,6 @@ const firebaseConfig = {
 }
 
 const appCheckSiteKey = String(import.meta.env.VITE_FIREBASE_APPCHECK_KEY || '').trim()
-const appCheckEnabled = String(import.meta.env.VITE_FIREBASE_APPCHECK_ENABLED || 'N').toUpperCase() === 'S'
 
 function createFirebaseApp(): FirebaseApp {
   return initializeApp(firebaseConfig)
@@ -36,7 +35,11 @@ let appCheckReady = false
 function ensureAppCheck(): void {
   if (appCheckReady || typeof window === 'undefined') return
   appCheckReady = true
-  if (!appCheckEnabled || !appCheckSiteKey) return
+  if (!appCheckSiteKey) return
+
+  const explicitOn = String(import.meta.env.VITE_FIREBASE_APPCHECK_ENABLED || 'N').toUpperCase() === 'S'
+  const prodWithKey = import.meta.env.PROD === true
+  if (!explicitOn && !prodWithKey) return
 
   if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG === 'S') {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

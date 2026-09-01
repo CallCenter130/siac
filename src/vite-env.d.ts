@@ -9,14 +9,12 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID: string
   /** URL Web App GAS SIAC (`…/exec`) — NumLookup / notify / Buzones. */
   readonly VITE_SIAC_GAS_URL?: string
-  /** Token Script Property SIAC_BUZONES_TOKEN (API JSONP buzones). */
+  /** Token Script Property SIAC_BUZONES_TOKEN (obligatorio en API JSONP GAS). */
   readonly VITE_SIAC_BUZONES_TOKEN?: string
   /** Opcional: CRM legacy solo pestaña «Sistema anterior». */
   readonly VITE_CALLCENTER_CRM_URL?: string
   /** @deprecated preferir VITE_SIAC_BUZONES_TOKEN */
   readonly VITE_CALLCENTER_BUZONES_TOKEN?: string
-  /** Evitar en prod: expone la key en el bundle. */
-  readonly VITE_NUM_LOOKUP_API_KEY?: string
 }
 
 interface ImportMeta {

@@ -1,14 +1,8 @@
 /**
  * Notificaciones CC vía Web App GAS SIAC (best-effort JSONP).
  */
+import { applySiacGasAuth, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
-
-function siacGasUrl(): string {
-  const u = String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
-  if (u) return u
-  // Fallback: mismo host CRM no aplica; vacío = skip
-  return ''
-}
 
 function jsonpNotify(urlBase: string, params: Record<string, string>): Promise<{ success: boolean; message?: string }> {
   return new Promise((resolve) => {
@@ -43,6 +37,7 @@ function jsonpNotify(urlBase: string, params: Record<string, string>): Promise<{
     u.searchParams.set('page', 'api')
     u.searchParams.set('action', 'notifyGestion')
     u.searchParams.set('callback', cb)
+    applySiacGasAuth(u)
     Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v))
     script.src = u.toString()
     document.body.appendChild(script)
@@ -56,7 +51,7 @@ export async function notificarGestionCcGas(
 ): Promise<{ success: boolean; message?: string }> {
   const base = siacGasUrl()
   if (!base || !gestionId) {
-    return { success: false, message: 'Sin VITE_SIAC_GAS_URL' }
+    return { success: false, message: siacGasMissingConfigMessage() }
   }
   return jsonpNotify(base, { gestionId, kind })
 }

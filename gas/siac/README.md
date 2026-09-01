@@ -5,8 +5,10 @@ Menú, CONFIG, Drive, Firestore, listas, citas DTIC, export turnos, **WebApi**, 
 
 El puente Sheet ATUS → espejo está en [`../atus/`](../atus/).
 
-**NumLookup:** Property `NUM_LOOKUP_API_KEY` vía `configurarNumLookupSiac('…')` · deploy Web App · `VITE_SIAC_GAS_URL=…/exec`.
+**NumLookup:** Property `NUM_LOOKUP_API_KEY` vía `configurarNumLookupSiac('…')` · nunca en `VITE_*`.
 
-**Buzones:** `BuzonesSiac.js` + actions `listCorreos|syncCorreos|detalleCorreo`. Web App como `asesorialaboral@mtps.gob.sv` + scopes gmail.* · Property opcional `SIAC_BUZONES_TOKEN`.
+**Token API (obligatorio):** `configurarSiacApiToken('…')` escribe `SIAC_API_TOKEN` + `SIAC_BUZONES_TOKEN` (mín. 16). El mismo valor va en GitHub secret `VITE_SIAC_BUZONES_TOKEN`. Sin property, `lookupPhone` / `notify*` / `productividadHist` / buzones responden error.
 
-**Correos CC:** `notifyGestion` (kind `oficina`|`cita`) · Property opcional `SIAC_PUBLIC_ORIGIN` · menú **Instalar trigger citas CC**.
+**Buzones:** `BuzonesSiac.js` + actions `listCorreos|syncCorreos|detalleCorreo|pingBuzones`. Web App como `asesorialaboral@mtps.gob.sv` + scopes gmail.* · token obligatorio.
+
+**Correos CC:** `notifyGestion` (kind `oficina`|`cita`) exige el mismo token.

@@ -15,6 +15,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
+import { applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
 import {
   construirKeyAtus,
   etiquetaTipoDocumento,
@@ -244,10 +245,10 @@ async function consultarTurnosProductividadHist(
   truncado: boolean
   fuente: ProductividadFuente
 }> {
-  const base = String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
+  const base = siacGasUrl()
   if (!base) {
     throw new Error(
-      'Rango > 30 días requiere SIAC_HIST_TURNOS (GAS). Configure VITE_SIAC_GAS_URL.'
+      'Rango > 30 días requiere SIAC_HIST_TURNOS (GAS). Configure VITE_SIAC_GAS_URL y VITE_SIAC_BUZONES_TOKEN.'
     )
   }
   const tipo: TipoDocumentoAtus = filtros.tipoDoc || 'DUI-'
@@ -262,6 +263,7 @@ async function consultarTurnosProductividadHist(
   u.searchParams.set('agente', (filtros.agente || '').trim())
   u.searchParams.set('tipoDoc', docNorm ? tipo : '')
   u.searchParams.set('documento', docNorm)
+  applySiacGasAuth(u)
 
   const res = await fetch(u.toString(), { method: 'GET' })
   if (!res.ok) {

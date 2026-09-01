@@ -2,6 +2,7 @@
  * Cliente JSONP Buzones → Web App GAS SIAC (Gmail como asesorialaboral@).
  * Independiente de CallCenter u otras carpetas.
  */
+import { applySiacGasAuth, siacGasConfigured, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
 import type { PrefillCorreoCc } from './prefillCorreoCc'
 
 export type FiltroBuzonCc = 'general' | 'asesoria' | 'sugerencias'
@@ -35,16 +36,8 @@ export type ListCorreosResult = {
   omitido?: boolean
 }
 
-function siacGasUrl(): string {
-  return String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
-}
-
-function buzonesToken(): string {
-  return String(import.meta.env.VITE_SIAC_BUZONES_TOKEN || '').trim()
-}
-
 export function buzonesApiConfigured(): boolean {
-  return Boolean(siacGasUrl())
+  return siacGasConfigured()
 }
 
 function jsonpBuzones<T extends Record<string, unknown>>(
@@ -52,10 +45,10 @@ function jsonpBuzones<T extends Record<string, unknown>>(
   params: Record<string, string>
 ): Promise<T> {
   const base = siacGasUrl()
-  if (!base) {
+  if (!siacGasConfigured() || !base) {
     return Promise.resolve({
       success: false,
-      message: 'Sin VITE_SIAC_GAS_URL',
+      message: siacGasMissingConfigMessage(),
       data: [],
     } as unknown as T)
   }
@@ -96,8 +89,7 @@ function jsonpBuzones<T extends Record<string, unknown>>(
     u.searchParams.set('page', 'api')
     u.searchParams.set('action', action)
     u.searchParams.set('callback', cb)
-    const tok = buzonesToken()
-    if (tok) u.searchParams.set('token', tok)
+    applySiacGasAuth(u)
     Object.entries(params).forEach(([k, v]) => {
       if (v) u.searchParams.set(k, v)
     })

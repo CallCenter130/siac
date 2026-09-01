@@ -2,9 +2,7 @@
  * Notifica acceso SIAC por correo (GAS MailApp, best-effort JSONP).
  * ?page=api&action=notifyAcceso&email=…  (varios: emails=a@…,b@…)
  */
-function siacGasUrl(): string {
-  return String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
-}
+import { applySiacGasAuth, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
 
 function jsonpNotifyAcceso(
   urlBase: string,
@@ -46,6 +44,7 @@ function jsonpNotifyAcceso(
     u.searchParams.set('page', 'api')
     u.searchParams.set('action', 'notifyAcceso')
     u.searchParams.set('callback', cb)
+    applySiacGasAuth(u)
     Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v))
     script.src = u.toString()
     document.body.appendChild(script)
@@ -57,7 +56,7 @@ export async function notificarAccesoSiac(
 ): Promise<{ success: boolean; message?: string; sent?: number }> {
   const base = siacGasUrl()
   const list = [...new Set(emails.map((e) => e.trim().toLowerCase()).filter(Boolean))]
-  if (!base) return { success: false, message: 'Sin VITE_SIAC_GAS_URL' }
+  if (!base) return { success: false, message: siacGasMissingConfigMessage() }
   if (!list.length) return { success: false, message: 'Sin correos' }
   if (list.length === 1) {
     return jsonpNotifyAcceso(base, { email: list[0] })

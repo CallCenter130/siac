@@ -4,7 +4,7 @@
  *
  * Properties:
  *   GMAIL_CUENTA_BUZONES (default asesorialaboral@mtps.gob.sv)
- *   SIAC_BUZONES_TOKEN (opcional; si existe, JSONP debe enviar token=)
+ *   SIAC_BUZONES_TOKEN / SIAC_API_TOKEN (obligatorio; JSONP debe enviar token=)
  *
  * Cuota Gmail (evitar agotar Workspace ~50k ops/día):
  *   - listCorreos: CacheService 90 s (0 Gmail si hay caché)
@@ -60,14 +60,7 @@ function assertSiacBuzonesApi_(agenteEmail, token) {
   if (!email || !/@mtps\.gob\.sv$/i.test(email)) {
     throw new Error('agenteEmail @mtps.gob.sv requerido');
   }
-  var expected = String(
-    PropertiesService.getScriptProperties().getProperty('SIAC_BUZONES_TOKEN') || ''
-  ).trim();
-  if (expected) {
-    if (String(token || '').trim() !== expected) {
-      throw new Error('Token buzones inválido (SIAC_BUZONES_TOKEN)');
-    }
-  }
+  assertSiacApiToken_({ parameter: { token: token } });
   return email;
 }
 
@@ -443,6 +436,15 @@ function handleSiacBuzonesApi_(e) {
   }
 
   if (action === 'pingBuzones') {
+    try {
+      assertSiacApiToken_(e);
+    } catch (authErr) {
+      return {
+        success: false,
+        message: String(authErr && authErr.message ? authErr.message : authErr),
+        gmailOk: false
+      };
+    }
     return {
       success: true,
       app: 'SIAC-Buzones',

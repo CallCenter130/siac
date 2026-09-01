@@ -2,11 +2,14 @@
  * SIAC — Web API mínima (JSONP) para Hosting / Mant / Call Center.
  * Proyecto: 16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou
  *
- * Deploy: Implementar → Web App → Ejecutar como Yo → Dominio / Cualquier persona
+ * Deploy: Implementar → Web App → Ejecutar como Yo → Cualquier persona
+ *         (JSONP cross-origin). Acciones sensibles EXIGEN token
+ *         (SiacApiAuth.js / SIAC_BUZONES_TOKEN).
  * Buzones Gmail: ejecutar Web App como asesorialaboral@mtps.gob.sv + scopes gmail.*
  *
  * NumLookup: Property NUM_LOOKUP_API_KEY (nunca en VITE_* ni Firestore).
  *   configurarNumLookupSiac('clave')
+ * Token API: configurarSiacApiToken('…')  — mismo valor que VITE_SIAC_BUZONES_TOKEN
  */
 
 function jsonpOrJson_(e, obj) {
@@ -33,13 +36,19 @@ function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
 
   if (page === 'api' && action === 'ping') {
-    return jsonpOrJson_(e, {
-      success: true,
-      app: 'SIAC',
-      numLookupConfigured: !!String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim(),
-      gmailCuentaBuzones: typeof siacGmailCuentaBuzones_ === 'function' ? siacGmailCuentaBuzones_() : '',
-      gmailBuzonesOk: typeof siacGmailServicioOk_ === 'function' ? siacGmailServicioOk_() : false
-    });
+    try {
+      assertSiacApiToken_(e);
+      return jsonpOrJson_(e, {
+        success: true,
+        app: 'SIAC',
+        authenticated: true,
+        numLookupConfigured: !!String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim(),
+        gmailCuentaBuzones: typeof siacGmailCuentaBuzones_ === 'function' ? siacGmailCuentaBuzones_() : '',
+        gmailBuzonesOk: typeof siacGmailServicioOk_ === 'function' ? siacGmailServicioOk_() : false
+      });
+    } catch (authErr) {
+      return jsonpOrJson_(e, { success: true, app: 'SIAC', authenticated: false });
+    }
   }
 
   if (
@@ -53,6 +62,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'lookupPhone') {
     try {
+      assertSiacApiToken_(e);
       const phone = (e.parameter && (e.parameter.phone || e.parameter.telefono)) || '';
       const out = lookupPhoneSiac_(phone);
       return jsonpOrJson_(e, out);
@@ -67,6 +77,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'notifyGestion') {
     try {
+      assertSiacApiToken_(e);
       const gestionId = (e.parameter && e.parameter.gestionId) || '';
       const kind = (e.parameter && e.parameter.kind) || '';
       const out = notifyGestionCc(gestionId, kind);
@@ -81,6 +92,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'notifyAcceso') {
     try {
+      assertSiacApiToken_(e);
       const one = (e.parameter && e.parameter.email) || '';
       const many = (e.parameter && e.parameter.emails) || '';
       const out = notifyAccesoSiac(many || one);
@@ -95,6 +107,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'productividadHist') {
     try {
+      assertSiacApiToken_(e);
       const out = siacProductividadHist_({
         sedeId: (e.parameter && e.parameter.sedeId) || '',
         desde: (e.parameter && e.parameter.desde) || '',

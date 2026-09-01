@@ -2,9 +2,10 @@
  * Teléfono Call Center — formatos SV + internacional.
  *
  * Local: 8 dígitos, o inicia con 503 (E.164 SV).
- * Otros: internacional → NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY) o fallbacks.
+ * Otros: internacional → NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY en Script Properties).
  */
 
+import { applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
 
 export type TipoTelefonoCc = 'LOCAL_SV' | 'LOCAL_503' | 'INTERNACIONAL' | 'INVALIDO'
@@ -105,7 +106,7 @@ export type LookupPaisTelCc = {
   location?: string
 }
 
-function jsonpLookup(urlBase: string, phone: string): Promise<LookupPaisTelCc> {
+function jsonpLookup(urlBase: string, phone: string, withSiacToken: boolean): Promise<LookupPaisTelCc> {
   return new Promise((resolve, reject) => {
     const cb = `_mtpsPhoneCb_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
     const script = document.createElement('script')
@@ -150,16 +151,17 @@ function jsonpLookup(urlBase: string, phone: string): Promise<LookupPaisTelCc> {
     u.searchParams.set('action', 'lookupPhone')
     u.searchParams.set('phone', phone)
     u.searchParams.set('callback', cb)
+    if (withSiacToken) applySiacGasAuth(u)
     script.src = u.toString()
     document.body.appendChild(script)
   })
 }
 
 async function lookupViaSiacGas(phoneDisplay: string): Promise<LookupPaisTelCc | null> {
-  const url = String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
+  const url = siacGasUrl()
   if (!url) return null
   try {
-    return await jsonpLookup(url, phoneDisplay)
+    return await jsonpLookup(url, phoneDisplay, true)
   } catch {
     return null
   }
@@ -169,49 +171,17 @@ async function lookupViaCrmGas(phoneDisplay: string): Promise<LookupPaisTelCc | 
   const crm = resolveCrmBridgeConfig()
   if (!crm.enabled || !crm.legacyWebAppUrl) return null
   try {
-    return await jsonpLookup(crm.legacyWebAppUrl, phoneDisplay)
+    return await jsonpLookup(crm.legacyWebAppUrl, phoneDisplay, false)
   } catch {
     return null
   }
 }
 
-async function lookupViaNumLookupDirect(phoneDisplay: string): Promise<LookupPaisTelCc | null> {
-  const apiKey = String(import.meta.env.VITE_NUM_LOOKUP_API_KEY || '').trim()
-  if (!apiKey) return null
-
-  const encoded = encodeURIComponent(phoneDisplay)
-  const url = `https://api.numlookupapi.com/v1/validate/${encoded}?apikey=${apiKey}`
-
-  try {
-    const res = await fetch(url)
-    if (!res.ok) {
-      return { country: `Internacional (API ${res.status})`, valid: false }
-    }
-    const data = (await res.json()) as {
-      valid?: boolean
-      country_name?: string
-      country_code?: string
-      location?: string
-    }
-    if (data?.valid === true && data.country_name) {
-      return {
-        country: data.country_name,
-        valid: true,
-        countryCode: data.country_code,
-        location: data.location || '',
-      }
-    }
-    return { country: 'Internacional (No identificado)', valid: false }
-  } catch {
-    return { country: 'Internacional (Error de conexión)', valid: false }
-  }
-}
-
 /**
  * País/ubicación para números internacionales.
- * 1) GAS SIAC JSONP (NUM_LOOKUP_API_KEY en Script Properties SIAC + VITE_SIAC_GAS_URL)
- * 2) CRM legacy JSONP (solo si aún hay VITE_CALLCENTER_CRM_URL)
- * 3) NumLookup directo si hay VITE_NUM_LOOKUP_API_KEY (evitar en prod)
+ * GAS SIAC JSONP (NUM_LOOKUP_API_KEY en Script Properties + token API).
+ * Fallback: CRM legacy JSONP solo si hay VITE_CALLCENTER_CRM_URL.
+ * No hay llamada directa a NumLookup desde el navegador.
  */
 export async function lookupPaisTelefonoCc(raw: string): Promise<LookupPaisTelCc> {
   const a = analizarTelefonoCc(raw)
@@ -226,9 +196,6 @@ export async function lookupPaisTelefonoCc(raw: string): Promise<LookupPaisTelCc
 
   const viaCrm = await lookupViaCrmGas(phone)
   if (viaCrm?.country) return viaCrm
-
-  const viaDirect = await lookupViaNumLookupDirect(phone)
-  if (viaDirect?.country) return viaDirect
 
   return {
     country:
