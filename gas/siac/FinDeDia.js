@@ -29,7 +29,8 @@
  *  3. Copia CSV en ID_FOLDER_HISTORICOS
  *  4. Por defecto (FIN_DIA_PURGE_PUBLICOS_FS=S): borra turnosPublicos (links QR /consulta)
  *     Opcional (FIN_DIA_PURGE_FS=S): borra también turnos (+ gestiones/casos en HIST completo)
- *  5. logAction INFO
+ *  5. Informe ejecutivo por correo a callcenter@mtps.gob.sv (FIN_DIA_PURGE_INFORME_TO)
+ *  6. logAction INFO
  */
 
 var FIN_DIA_HIST_HEADERS = [
@@ -278,6 +279,7 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
   var purgarTurnos =
     opts.purgarFs === true || (opts.purgarFs !== false && purgarTurnosProp);
   var purged = 0;
+  var purgeError = '';
   if ((purgarPublicos || purgarTurnos) && docs.length) {
     try {
       purged = _siacFinDiaPurgarFs_(docs, {
@@ -285,7 +287,23 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
         turnos: purgarTurnos,
       });
     } catch (ePurge) {
-      logAction('ERROR', 'archivarTurnosFinDeDia', 'Purge: ' + ePurge.message, '');
+      purgeError = ePurge && ePurge.message ? ePurge.message : String(ePurge);
+      logAction('ERROR', 'archivarTurnosFinDeDia', 'Purge: ' + purgeError, '');
+      try {
+        _siacFinDiaInformePurgaEmail_({
+          ok: false,
+          fecha: fecha,
+          rows: docs.length,
+          purged: 0,
+          purgarPublicos: purgarPublicos || purgarTurnos,
+          purgarTurnos: purgarTurnos,
+          truncated: truncated,
+          error: purgeError,
+          docs: docs,
+        });
+      } catch (eMail) {
+        logAction('WARN', 'archivarTurnosFinDeDia', 'Informe purga (mail): ' + eMail.message);
+      }
       return {
         ok: false,
         fecha: fecha,
@@ -294,7 +312,7 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
           'Archivado en Sheet OK (' +
           docs.length +
           '), pero falló la purga FS: ' +
-          ePurge.message,
+          purgeError,
       };
     }
   }
@@ -312,6 +330,24 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
       : ' · sin purga FS') +
     (truncated ? ' · TRUNCADO' : '');
   logAction('INFO', 'archivarTurnosFinDeDia', msg);
+
+  if (purgarPublicos || purgarTurnos) {
+    try {
+      _siacFinDiaInformePurgaEmail_({
+        ok: true,
+        fecha: fecha,
+        rows: docs.length,
+        purged: purged,
+        purgarPublicos: purgarPublicos || purgarTurnos,
+        purgarTurnos: purgarTurnos,
+        truncated: truncated,
+        error: '',
+        docs: docs,
+      });
+    } catch (eMailOk) {
+      logAction('WARN', 'archivarTurnosFinDeDia', 'Informe purga (mail): ' + eMailOk.message);
+    }
+  }
 
   if (opts.ui) {
     try {
@@ -400,6 +436,117 @@ function _siacFinDiaPurgarFs_(docs, optsOrFecha) {
     if (doPublicos) deletes.push({ collection: 'turnosPublicos', docId: tid });
   }
   return siacFsBatchDelete(deletes).count || 0;
+}
+
+/**
+ * Informe ejecutivo por correo tras la purga de fin de día (registro operativo).
+ * Destino: FIN_DIA_PURGE_INFORME_TO o callcenter@mtps.gob.sv
+ */
+function _siacFinDiaInformePurgaEmail_(info) {
+  var to =
+    String(
+      (typeof getProp === 'function' && getProp('FIN_DIA_PURGE_INFORME_TO')) || ''
+    ).trim() || 'callcenter@mtps.gob.sv';
+  var fecha = String(info.fecha || '');
+  var rows = Number(info.rows || 0) || 0;
+  var purged = Number(info.purged || 0) || 0;
+  var ok = info.ok !== false;
+  var ahora = Utilities.formatDate(
+    new Date(),
+    'America/El_Salvador',
+    'yyyy-MM-dd HH:mm:ss'
+  );
+  var alcance = info.purgarTurnos
+    ? 'Turnos operativos + links QR (turnos + turnosPublicos)'
+    : 'Solo links QR /consulta (turnosPublicos)';
+  var porEstado = _siacFinDiaContarEstados_(info.docs || []);
+  var histId = String(
+    (typeof getProp === 'function' && getProp('ID_FILE_HIST_TURNOS')) || ''
+  ).trim();
+  var histUrl = histId
+    ? 'https://docs.google.com/spreadsheets/d/' + histId + '/edit'
+    : '(no configurado)';
+
+  var asunto =
+    (ok ? '[SIAC] Informe fin de día / purga QR' : '[SIAC][ERROR] Purga fin de día') +
+    ' · ' +
+    fecha;
+
+  var cuerpo =
+    'INFORME EJECUTIVO — Fin de día SIAC (STT)\n' +
+    '========================================\n\n' +
+    'Fecha operativa:     ' +
+    fecha +
+    '\n' +
+    'Ejecutado (SV):      ' +
+    ahora +
+    '\n' +
+    'Resultado:           ' +
+    (ok ? 'OK' : 'ERROR EN PURGA') +
+    '\n\n' +
+    '1) Archivo histórico\n' +
+    '   Turnos enviados a SIAC_HIST_TURNOS: ' +
+    rows +
+    '\n' +
+    '   Libro HIST: ' +
+    histUrl +
+    '\n' +
+    (info.truncated ? '   AVISO: consulta Firestore truncada (revisar volumen del día).\n' : '') +
+    '\n' +
+    '2) Purga Firestore\n' +
+    '   Alcance: ' +
+    alcance +
+    '\n' +
+    '   Documentos eliminados (aprox.): ' +
+    purged +
+    '\n' +
+    '   Links /consulta del día: ' +
+    (info.purgarPublicos
+      ? ok
+        ? 'desechados (ya no responden)'
+        : 'NO desechados — falló la purga'
+      : 'no aplicó') +
+    '\n' +
+    '   Colección turnos (operativa): ' +
+    (info.purgarTurnos
+      ? ok
+        ? 'también purgada'
+        : 'intento fallido'
+      : 'conservada (productividad ≤30 días)') +
+    '\n\n' +
+    '3) Resumen por estado (turnos del día)\n' +
+    porEstado +
+    '\n' +
+    (info.error
+      ? '\n4) Error\n   ' + String(info.error) + '\n'
+      : '') +
+    '\n' +
+    'Este correo es registro automático del job 23:20 (America/El_Salvador).\n' +
+    'Sistema Integral de Atención al Ciudadano (SIAC)\n' +
+    'Ministerio de Trabajo y Previsión Social\n';
+
+  MailApp.sendEmail({ to: to, subject: asunto, body: cuerpo });
+  logAction(
+    'INFO',
+    'informePurgaFinDeDia',
+    (ok ? 'OK' : 'ERROR') + ' → ' + to + ' · ' + fecha + ' · purged=' + purged
+  );
+}
+
+/** Líneas "ESTADO: n" para el informe. */
+function _siacFinDiaContarEstados_(docs) {
+  var map = {};
+  for (var i = 0; i < docs.length; i++) {
+    var est = String((docs[i] && docs[i].estado) || 'SIN_ESTADO').toUpperCase();
+    map[est] = (map[est] || 0) + 1;
+  }
+  var keys = Object.keys(map).sort();
+  if (!keys.length) return '   (sin turnos)\n';
+  var lines = '';
+  for (var k = 0; k < keys.length; k++) {
+    lines += '   ' + keys[k] + ': ' + map[keys[k]] + '\n';
+  }
+  return lines;
 }
 
 /**
