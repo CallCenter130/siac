@@ -11,6 +11,32 @@
     ],
     "headers": [
       {
+        "source": "/extensiones/**/*.zip",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/zip"
+          },
+          {
+            "key": "Content-Disposition",
+            "value": "attachment"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public,max-age=300,must-revalidate"
+          }
+        ]
+      },
+      {
+        "source": "/extensiones/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public,max-age=300,must-revalidate"
+          }
+        ]
+      },
+      {
         "source": "/identity.json",
         "headers": [
           {

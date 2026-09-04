@@ -30,3 +30,12 @@ Thumbs.db
 
 # TypeScript
 *.tsbuildinfo
+
+# Temporales / exports locales (no subir)
+export/*.pdf
+export/*_tmp*
+scripts/_tmp_*
+scripts/diag-out.txt
+scripts/out-homologacion.json
+*.pdf
+!docs/**/*.pdf

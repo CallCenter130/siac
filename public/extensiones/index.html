@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MTPS Bridge DMS — Extensión Call Center</title>
+  <style>
+    body { font-family: "Segoe UI", system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #1a2332; line-height: 1.5; }
+    h1 { color: #1a3a6b; font-size: 1.35rem; margin-bottom: 0.25rem; }
+    .ver { color: #666; font-size: 0.9rem; margin-bottom: 1.25rem; }
+    a.btn { display: inline-block; background: #1a3a6b; color: #fff; text-decoration: none; padding: 0.75rem 1.25rem; border-radius: 6px; font-weight: 600; }
+    a.btn:hover { background: #0f2847; }
+    ol { padding-left: 1.25rem; }
+    li { margin: 0.4rem 0; }
+    code { background: #f0f4ff; padding: 0.1rem 0.35rem; border-radius: 3px; font-size: 0.9em; }
+    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem; margin: 1.25rem 0; }
+    .warn { background: #fff8e1; border-color: #ffe082; }
+  </style>
+</head>
+<body>
+  <h1>Extensión MTPS Bridge DMS</h1>
+  <p class="ver">Call Center 130 · v1.3.5 · SIAC + planta telefónica</p>
+
+  <p>
+    <a class="btn" href="./MTPS-Chrome-Bridge.zip" download>Descargar MTPS-Chrome-Bridge.zip</a>
+  </p>
+
+  <div class="box">
+    <strong>Instalación en Edge / Chrome (cada PC de agente)</strong>
+    <ol>
+      <li>Descargue el ZIP y <strong>descomprímalo</strong> en una carpeta fija (ej. <code>C:\MTPS\MTPS-Chrome-Bridge</code>).</li>
+      <li>Abra <code>edge://extensions</code> o <code>chrome://extensions</code>.</li>
+      <li>Active <strong>Modo de desarrollador</strong>.</li>
+      <li><strong>Cargar extensión sin empaquetar</strong> → elija la carpeta descomprimida.</li>
+      <li>Debe mostrar versión <strong>1.3.5</strong>.</li>
+      <li>Abra SIAC <code>/callcenter</code> · use Vista dividida · inicie sesión en DMS.</li>
+    </ol>
+  </div>
+
+  <div class="box warn">
+    <strong>¿Se puede instalar sola en todos los agentes?</strong>
+    <p>
+      No de forma automática solo con un ZIP: Chrome/Edge bloquean la instalación silenciosa
+      de extensiones «sin empaquetar» por seguridad.
+    </p>
+    <p><strong>Opciones institucionales (DTIC):</strong></p>
+    <ul>
+      <li><strong>Microsoft Edge / Intune</strong> o <strong>Google Admin</strong>: política
+        <code>ExtensionInstallForcelist</code> (instala y mantiene la extensión en todos los PCs).</li>
+      <li>Publicar en <strong>Chrome Web Store</strong> (privada/unlisted) o
+        <strong>Edge Add-ons</strong> y forzar por política con el ID de la tienda.</li>
+    </ul>
+    <p>
+      Mientras tanto: descargar este ZIP + «Cargar sin empaquetar» (o actualizar recargando
+      la misma carpeta tras reemplazar archivos).
+    </p>
+  </div>
+
+  <p><a href="https://siac-mtps.web.app/callcenter">Ir a SIAC Call Center</a></p>
+</body>
+</html>
