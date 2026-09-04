@@ -73,6 +73,10 @@ import { ModalCandidatosTelCc } from './ModalCandidatosTelCc'
 import { SeccionServicioCcForm } from './SeccionServicioCcForm'
 import { type GeoVinculoCc } from '../lib/geografiaCc'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
+import {
+  esAsesoriaInspeccion,
+  partirMotivosInspeccion,
+} from '../lib/inspeccionCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -678,6 +682,32 @@ export function FormularioCapturaCc({
 
   function validarSeccion(): string | null {
     const panel = panelParaTipoServicio(tipoServicio)
+    const motivosInsp = partirMotivosInspeccion(
+      seccion?.motivos || [],
+      seccion?.motivosCod || []
+    )
+    const requiereMotivosInsp =
+      panel === 'inspeccion' ||
+      esAsesoriaInspeccion(tipoServicio, seccion?.tramitesCod, seccion?.tramites)
+
+    if (requiereMotivosInsp) {
+      if (!(seccion?.tramites || []).some((t) => String(t || '').trim())) {
+        return panel === 'inspeccion'
+          ? 'Inspección: el trámite es obligatorio'
+          : 'Asesoría (inspección): seleccione el trámite'
+      }
+      if (!motivosInsp.tipo.motivos.length) {
+        return panel === 'inspeccion'
+          ? 'Inspección: seleccione el tipo de solicitud (Denuncia anónima / Inspección especial)'
+          : 'Asesoría (inspección): seleccione el tipo de solicitud'
+      }
+      if (!motivosInsp.justifican.motivos.length) {
+        return panel === 'inspeccion'
+          ? 'Inspección: indique al menos un motivo que justifique la solicitud'
+          : 'Asesoría (inspección): indique al menos un motivo que justifique la solicitud'
+      }
+    }
+
     if (panel === 'inspeccion') {
       if (!datosEmpresa?.personeria?.trim()) {
         return 'Inspección: seleccione personería (NATURAL / JURÍDICA)'

@@ -196,8 +196,8 @@ export function SeccionServicioCcForm({
     () => filtrarMotivosJustificanInspeccionCc(opcionesMotBase),
     [opcionesMotBase]
   )
-  const mostrarMotivosJustifican =
-    (inspeccionFormal || asesoriaInsp) && motivosInsp.tipo.motivos.length > 0
+  /** Tipo + justifican siempre visibles (ambos obligatorios al guardar). */
+  const mostrarMotivosJustifican = inspeccionFormal || asesoriaInsp
   const emp = datosEmpresa || {}
   const du: DatosDenuncianteCc = sec.datosUsuario || {}
   const denunciaAnonima =
@@ -318,7 +318,11 @@ export function SeccionServicioCcForm({
       {panel === 'asesoria' ? (
         <div className="space-y-3">
           <SelectTramitesCc
-            label="Trámites (LIST_TRAM + catálogo Conocimiento)"
+            label={
+              asesoriaInsp
+                ? 'Trámites (LIST_TRAM + catálogo Conocimiento) *'
+                : 'Trámites (LIST_TRAM + catálogo Conocimiento)'
+            }
             tramites={sec.tramites || []}
             tramitesCod={sec.tramitesCod || []}
             opciones={opcionesTram}
@@ -329,35 +333,34 @@ export function SeccionServicioCcForm({
           {asesoriaInsp ? (
             <>
               <SelectTramitesCc
-                label="Tipo de solicitud de inspección"
+                label="Tipo de solicitud de inspección *"
                 tramites={motivosInsp.tipo.motivos}
                 tramitesCod={motivosInsp.tipo.motivosCod}
                 opciones={opcionesMot}
                 max={CC_MOTIVOS_TIPO_INSPE_MAX}
                 placeholder="Posicione para ver motivos o escriba para filtrar…"
-                emptyHint="Seleccione Denuncia anónima y/o Solicitud de inspección especial."
+                emptyHint="Obligatorio: Denuncia anónima y/o Solicitud de inspección especial."
                 catalogoVacioHint="Escriba motivo y Enter"
                 mostrarFichaTramite
                 onChange={patchMotivosTipoInspeccion}
               />
               {mostrarMotivosJustifican ? (
                 <SelectTramitesCc
-                  label="Motivos que justifican la solicitud"
+                  label="Motivos que justifican la solicitud *"
                   tramites={motivosInsp.justifican.motivos}
                   tramitesCod={motivosInsp.justifican.motivosCod}
                   opciones={opcionesMotJustifican}
                   max={CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}
-                  placeholder="Agregue motivos adicionales (adeudo, despido, etc.)…"
-                  emptyHint={`Opcional: hasta ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX} motivos que justifiquen la inspección.`}
+                  placeholder="Agregue motivos (adeudo, despido, etc.)…"
+                  emptyHint={`Obligatorio: al menos 1 motivo (máx. ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}).`}
                   catalogoVacioHint="Escriba motivo y Enter"
                   mostrarFichaTramite
                   onChange={patchMotivosJustificanInspeccion}
                 />
               ) : null}
               <p className="text-[11px] text-slate-500">
-                Asesoría sobre inspección: elija el tipo (Denuncia anónima / Inspección especial) y,
-                si aplica, motivos adicionales que justifiquen. Detalle en comentarios (sin captura
-                empresa).
+                Asesoría sobre inspección: trámite, tipo de solicitud y motivos que justifican son
+                obligatorios. Detalle en comentarios (sin captura empresa).
               </p>
             </>
           ) : (
@@ -387,42 +390,41 @@ export function SeccionServicioCcForm({
       {panel === 'inspeccion' ? (
         <div className="space-y-3">
           <div className="text-sm">
-            <span className="siac-field-label">Trámite</span>
+            <span className="siac-field-label">Trámite *</span>
             <p className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-mtps-navy">
               {sec.tramites?.[0] || CC_TRAMITE_INSPECCION_NOMBRE}
             </p>
           </div>
           <SelectTramitesCc
-            label="Tipo de solicitud de inspección"
+            label="Tipo de solicitud de inspección *"
             tramites={motivosInsp.tipo.motivos}
             tramitesCod={motivosInsp.tipo.motivosCod}
             opciones={opcionesMot}
             max={CC_MOTIVOS_TIPO_INSPE_MAX}
             placeholder="Posicione para ver motivos o escriba para filtrar…"
-            emptyHint="Seleccione Denuncia anónima y/o Solicitud de inspección especial."
+            emptyHint="Obligatorio: Denuncia anónima y/o Solicitud de inspección especial."
             catalogoVacioHint="Escriba motivo y Enter"
             mostrarFichaTramite
             onChange={patchMotivosTipoInspeccion}
           />
           {mostrarMotivosJustifican ? (
             <SelectTramitesCc
-              label="Motivos que justifican la solicitud"
+              label="Motivos que justifican la solicitud *"
               tramites={motivosInsp.justifican.motivos}
               tramitesCod={motivosInsp.justifican.motivosCod}
               opciones={opcionesMotJustifican}
               max={CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}
-              placeholder="Agregue motivos adicionales (adeudo, despido, etc.)…"
-              emptyHint={`Opcional: hasta ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX} motivos que justifiquen la inspección.`}
+              placeholder="Agregue motivos (adeudo, despido, etc.)…"
+              emptyHint={`Obligatorio: al menos 1 motivo (máx. ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}).`}
               catalogoVacioHint="Escriba motivo y Enter"
               mostrarFichaTramite
               onChange={patchMotivosJustificanInspeccion}
             />
           ) : null}
           <p className="text-[11px] text-slate-500">
-            Elija el tipo (Denuncia anónima / Inspección especial). Con <strong>Denuncia anónima</strong>{' '}
-            no se captura denunciante (queda anónima). Con <strong>Inspección especial</strong> debe
-            completar la pestaña Denunciante. Luego puede agregar motivos que justifiquen y los datos
-            de empresa.
+            Trámite, tipo de solicitud y motivos que justifican son obligatorios. Con{' '}
+            <strong>Denuncia anónima</strong> no se captura denunciante. Con{' '}
+            <strong>Inspección especial</strong> complete la pestaña Denunciante y los datos de empresa.
           </p>
 
           {mostrarDatosInspeccion ? (
