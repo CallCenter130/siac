@@ -17,6 +17,7 @@ function onOpen() {
       .addItem('Export turnos del día → BQ (Drive)', 'exportFactTurnosSiacDia')
       .addItem('Fin de día → HIST turnos (ayer…)', 'archivarTurnosFinDeDiaUi')
       .addItem('Fin de día → HIST completo turnos+gestiones+casos', 'archivarHistoricoFinDeDiaUi')
+      .addItem('Activar descarte links QR (/consulta) al fin de día', 'activarPurgaLinksConsultaFinDeDia')
       .addItem('Inyectar turnos FS → HIST (demo, sin purgar)', 'inyectarHistTurnosExistentesUi')
       .addItem('Preparar estructura Log_Agente (histórico CC)', 'asegurarEstructuraLogAgenteUi')
       .addItem('Instalar trigger fin de día (23:20)', 'instalarTriggerFinDeDia')

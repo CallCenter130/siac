@@ -27,7 +27,8 @@
  *  1. Lee turnos de la fecha (America/El_Salvador)
  *  2. Append a hoja DATOS de ID_FILE_HIST_TURNOS
  *  3. Copia CSV en ID_FOLDER_HISTORICOS
- *  4. Si FIN_DIA_PURGE_FS=S: borra turnos + turnosPublicos de esa fecha
+ *  4. Por defecto (FIN_DIA_PURGE_PUBLICOS_FS=S): borra turnosPublicos (links QR /consulta)
+ *     Opcional (FIN_DIA_PURGE_FS=S): borra también turnos (+ gestiones/casos en HIST completo)
  *  5. logAction INFO
  */
 
@@ -268,12 +269,21 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
     logAction('WARN', 'archivarTurnosFinDeDia', 'CSV: ' + eCsv.message);
   }
 
-  var purgarProp = String(getProp('FIN_DIA_PURGE_FS') || 'N').toUpperCase() === 'S';
-  var purgar = opts.purgarFs === true || (opts.purgarFs !== false && purgarProp);
+  var purgarPublicosProp =
+    String(getProp('FIN_DIA_PURGE_PUBLICOS_FS') || 'S').toUpperCase() !== 'N';
+  var purgarTurnosProp = String(getProp('FIN_DIA_PURGE_FS') || 'N').toUpperCase() === 'S';
+  var purgarPublicos =
+    opts.purgarPublicos === true ||
+    (opts.purgarPublicos !== false && purgarPublicosProp);
+  var purgarTurnos =
+    opts.purgarFs === true || (opts.purgarFs !== false && purgarTurnosProp);
   var purged = 0;
-  if (purgar && docs.length) {
+  if ((purgarPublicos || purgarTurnos) && docs.length) {
     try {
-      purged = _siacFinDiaPurgarFs_(docs, fecha);
+      purged = _siacFinDiaPurgarFs_(docs, {
+        publicos: purgarPublicos || purgarTurnos,
+        turnos: purgarTurnos,
+      });
     } catch (ePurge) {
       logAction('ERROR', 'archivarTurnosFinDeDia', 'Purge: ' + ePurge.message, '');
       return {
@@ -295,7 +305,11 @@ function _archivarTurnosFinDeDiaCore_(fechaYmd, opts) {
     ': ' +
     docs.length +
     ' turnos → SIAC_HIST_TURNOS' +
-    (purgar ? ' · purga FS=' + purged : ' · sin purga FS (FIN_DIA_PURGE_FS=N)') +
+    (purgarPublicos || purgarTurnos
+      ? ' · purga FS=' +
+        purged +
+        (purgarTurnos ? ' (turnos+QR)' : ' (solo QR/turnosPublicos)')
+      : ' · sin purga FS') +
     (truncated ? ' · TRUNCADO' : '');
   logAction('INFO', 'archivarTurnosFinDeDia', msg);
 
@@ -362,22 +376,48 @@ function _siacHistWriteCsv_(fecha, dataRows) {
 }
 
 /**
- * Borra turnos + turnosPublicos del día.
+ * Purga FS tras archivar a HIST.
+ * - publicos: turnosPublicos (links QR /consulta) — default del fin de día
+ * - turnos: colección operativa `turnos` (opcional; productividad ≤30d lee FS)
  * No toca `colaState`: el primer turno del día siguiente reinicia por cambio de `fecha`.
+ * @param {object[]} docs
+ * @param {{ publicos?: boolean, turnos?: boolean }|string} optsOrFecha
  * @returns {number} documentos borrados aprox.
  */
-function _siacFinDiaPurgarFs_(docs, fecha) {
+function _siacFinDiaPurgarFs_(docs, optsOrFecha) {
+  var opts =
+    optsOrFecha && typeof optsOrFecha === 'object'
+      ? optsOrFecha
+      : { publicos: true, turnos: true };
+  var doPublicos = opts.publicos !== false;
+  var doTurnos = opts.turnos === true;
   var deletes = [];
   for (var i = 0; i < docs.length; i++) {
     var t = docs[i];
     var tid = t.turnoId || '';
-    if (tid) {
-      deletes.push({ collection: 'turnos', docId: tid });
-      deletes.push({ collection: 'turnosPublicos', docId: tid });
-    }
+    if (!tid) continue;
+    if (doTurnos) deletes.push({ collection: 'turnos', docId: tid });
+    if (doPublicos) deletes.push({ collection: 'turnosPublicos', docId: tid });
   }
-  void fecha;
   return siacFsBatchDelete(deletes).count || 0;
+}
+
+/**
+ * Activa descarte de links QR al fin de día + asegura trigger 23:20 SV.
+ * Conserva turnos en FS (reportes). Purga completa: FIN_DIA_PURGE_FS=S aparte.
+ */
+function activarPurgaLinksConsultaFinDeDia() {
+  if (typeof saveConfigProperty === 'function') {
+    saveConfigProperty('FIN_DIA_PURGE_PUBLICOS_FS', 'S');
+  } else {
+    PropertiesService.getScriptProperties().setProperty('FIN_DIA_PURGE_PUBLICOS_FS', 'S');
+  }
+  var trig = instalarTriggerFinDeDia();
+  var msg =
+    'FIN_DIA_PURGE_PUBLICOS_FS=S (borra turnosPublicos tras HIST). ' +
+    (trig && trig.message ? trig.message : 'Trigger 23:20');
+  logAction('AUDIT', 'activarPurgaLinksConsultaFinDeDia', msg);
+  return { ok: true, message: msg };
 }
 
 /** batchWrite deletes. Máx ~400 por request. */
