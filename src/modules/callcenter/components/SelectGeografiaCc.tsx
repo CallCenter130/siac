@@ -27,7 +27,9 @@ type Props = {
 
 /**
  * Distrito con búsqueda agrupada: Departamento → Municipio → Distrito.
- * UX acordada: al posicionarse abre la lista; al elegir se cierra.
+ * UX: al posicionarse abre la lista; al elegir se cierra.
+ * Scroll: línea 1 departamento sticky; línea 2 municipio sticky debajo (se sustituye
+ * al pasar al siguiente municipio / departamento).
  * Al guardar gestiones usar geoId + nombre corto (ver geografiaCc.ts).
  */
 export function SelectGeografiaCc({
@@ -158,12 +160,14 @@ export function SelectGeografiaCc({
             <ul className="max-h-56 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
               {grupos.map((g) => (
                 <li key={g.departamento}>
-                  <p className="sticky top-0 z-10 border-b border-mtps-line bg-mtps-mist/80 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-mtps-navy">
+                  {/* Línea 1: departamento fijo al hacer scroll dentro de la lista */}
+                  <p className="sticky top-0 z-20 border-b border-mtps-line bg-mtps-mist px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-mtps-navy shadow-sm">
                     {g.departamento}
                   </p>
                   {g.municipios.map((m) => (
                     <div key={`${g.departamento}|${m.municipio}`}>
-                      <p className="bg-slate-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                      {/* Línea 2: municipio fijo debajo del departamento; se sustituye al pasar al siguiente */}
+                      <p className="sticky top-8 z-10 border-b border-slate-200 bg-slate-100 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-700 shadow-sm">
                         {m.municipio}
                       </p>
                       {m.distritos.map((d) => (
