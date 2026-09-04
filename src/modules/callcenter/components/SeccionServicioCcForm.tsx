@@ -56,7 +56,6 @@ import {
   modoDenuncianteInspeccion,
   partirMotivosInspeccion,
   seccionDefaultInspeccion,
-  tipoServicioEsAsesoria,
   tipoServicioEsInspeccionFormal,
   tramiteSeleccionEsInspeccion,
   unirMotivosInspeccion,
@@ -161,19 +160,11 @@ export function SeccionServicioCcForm({
 
   useEffect(() => {
     if (!opcionesTram.length) return
+    // Solo tipo de servicio «Solicitud de inspección»: trámite fijo SOL_INSPE.
+    // En Asesoría el agente elige el trámite; si elige SOL_INSPE aparecen los campos secundarios.
     if (inspeccionFormal && !tramiteSeleccionEsInspeccion(sec.tramitesCod, sec.tramites)) {
       const d = seccionDefaultInspeccion(tipoServicio, opcionesTram)
       onChange(d, emp)
-      return
-    }
-    if (
-      panel === 'asesoria' &&
-      tipoServicioEsAsesoria(tipoServicio) &&
-      !tramiteSeleccionEsInspeccion(sec.tramitesCod, sec.tramites) &&
-      !(sec.tramites?.length || sec.tramitesCod?.length)
-    ) {
-      const d = seccionDefaultInspeccion(tipoServicio, opcionesTram)
-      onChange(d, null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- defaults al cambiar tipo / catálogo
   }, [tipoServicio, panel, inspeccionFormal, opcionesTram.length])
@@ -777,6 +768,15 @@ export function SeccionServicioCcForm({
                 required
               />
             </label>
+          ) : null}
+          {(sec.tipoLlamada || '').toUpperCase() === 'OTRO' ? (
+            <p className="text-[11px] text-slate-600 sm:col-span-2">
+              Opción OTRO: complete abajo el comentario del usuario y del agente.
+            </p>
+          ) : sec.tipoLlamada ? (
+            <p className="text-[11px] text-slate-500 sm:col-span-2">
+              Sin comentarios: solo OTRO habilita los campos de comentario.
+            </p>
           ) : null}
         </div>
       ) : null}

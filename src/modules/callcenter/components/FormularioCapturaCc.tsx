@@ -168,6 +168,14 @@ export function FormularioCapturaCc({
   const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
   const [err, setErr] = useState<string | null>(null)
 
+  /** CONMUTADOR: comentarios solo si tipo de llamada = OTRO. */
+  const panelServicio = panelParaTipoServicio(tipoServicio)
+  const tipoLlamadaConmutador = String(seccion?.tipoLlamada || '')
+    .trim()
+    .toUpperCase()
+  const conmutadorPideComentario =
+    panelServicio !== 'conmutador' || tipoLlamadaConmutador === 'OTRO'
+
   const formRef = useRef<HTMLFormElement>(null)
   const ultimoAniBuscado = useRef('')
   const ultimoPrefillId = useRef('')
@@ -706,6 +714,9 @@ export function FormularioCapturaCc({
     }
     if (panel === 'conmutador') {
       const tipo = (seccion?.tipoLlamada || '').toUpperCase()
+      if (!tipo) {
+        return 'Conmutador: seleccione el tipo de llamada'
+      }
       if (tipo === 'TRANSFERENCIA INTERNA' && !String(seccion?.extensionDestino || '').trim()) {
         return 'Conmutador: indique la extensión destino de la transferencia'
       }
@@ -774,7 +785,9 @@ export function FormularioCapturaCc({
       )
       return
     }
-    if (!comentarioUsuario.trim() || !respuestaColaborador.trim()) {
+    if (!conmutadorPideComentario) {
+      /* CONMUTADOR (no OTRO): sin comentario obligatorio */
+    } else if (!comentarioUsuario.trim() || !respuestaColaborador.trim()) {
       setErr('Complete comentario del usuario y comentario del agente')
       return
     }
@@ -899,14 +912,24 @@ export function FormularioCapturaCc({
         }
       }
 
+      const textoConmutador =
+        seccionFinal.tipoLlamada?.trim() ||
+        'CONMUTADOR'
+      const comentarioUsuarioFinal = conmutadorPideComentario
+        ? comentarioUsuario
+        : `Conmutador · ${textoConmutador}`
+      const respuestaColaboradorFinal = conmutadorPideComentario
+        ? respuestaColaborador
+        : `Conmutador · ${textoConmutador}`
+
       const docG = await registrarGestionCc({
         keyAtus: civ.keyAtus,
         canal,
         subcanal: sub || undefined,
         tipoServicio,
         servicios: serviciosResumen,
-        comentarioUsuario,
-        respuestaColaborador,
+        comentarioUsuario: comentarioUsuarioFinal,
+        respuestaColaborador: respuestaColaboradorFinal,
         telefonoLlamada: telefonoLlamada || telefonoId || undefined,
         callId: callId || undefined,
         emailThreadId: emailThreadId || undefined,
@@ -1033,7 +1056,7 @@ export function FormularioCapturaCc({
             marcarLeido: estado === 'CERRADA' || estado === 'DERIVADA_PRESENCIAL',
             respuesta:
               estado === 'CERRADA'
-                ? respuestaColaborador
+                ? respuestaColaboradorFinal
                 : undefined,
           })
           if (cierre.success) {
@@ -1477,28 +1500,49 @@ export function FormularioCapturaCc({
         onChange={(s, emp) => {
           setSeccion(s)
           setDatosEmpresa(emp)
+          // CONMUTADOR: al salir de OTRO, limpiar comentarios (no aplican)
+          const t = String(s.tipoLlamada || '')
+            .trim()
+            .toUpperCase()
+          if (
+            panelParaTipoServicio(tipoServicio) === 'conmutador' &&
+            t &&
+            t !== 'OTRO'
+          ) {
+            setComentarioUsuario('')
+            setRespuestaColaborador('')
+          }
         }}
       />
 
-      <label className="text-sm">
-        <span className="siac-field-label">Comentario del usuario *</span>
-        <textarea
-          className={`${field} min-h-[4rem]`}
-          value={comentarioUsuario}
-          onChange={(e) => setComentarioUsuario(e.target.value)}
-          required
-        />
-      </label>
-      <label className="text-sm">
-        <span className="siac-field-label">Comentario del agente *</span>
-        <textarea
-          className={`${field} min-h-[4rem]`}
-          value={respuestaColaborador}
-          onChange={(e) => setRespuestaColaborador(e.target.value)}
-          required
-          placeholder="Texto que se envía al remitente al cerrar (CERRADA) o al área en traslados"
-        />
-      </label>
+      {conmutadorPideComentario ? (
+        <>
+          <label className="text-sm">
+            <span className="siac-field-label">Comentario del usuario *</span>
+            <textarea
+              className={`${field} min-h-[4rem]`}
+              value={comentarioUsuario}
+              onChange={(e) => setComentarioUsuario(e.target.value)}
+              required
+            />
+          </label>
+          <label className="text-sm">
+            <span className="siac-field-label">Comentario del agente *</span>
+            <textarea
+              className={`${field} min-h-[4rem]`}
+              value={respuestaColaborador}
+              onChange={(e) => setRespuestaColaborador(e.target.value)}
+              required
+              placeholder="Texto que se envía al remitente al cerrar (CERRADA) o al área en traslados"
+            />
+          </label>
+        </>
+      ) : (
+        <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+          Conmutador: no se piden comentarios para «{seccion?.tipoLlamada || '…'}». Solo la opción{' '}
+          <strong>OTRO</strong> habilita comentario del usuario y del agente.
+        </p>
+      )}
 
       <label className="text-sm">
         <span className="siac-field-label">Estado al cerrar captura</span>
