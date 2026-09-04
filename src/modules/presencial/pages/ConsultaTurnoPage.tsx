@@ -5,6 +5,8 @@ import type { ColaState, TurnoPublico } from '@/types/turnos'
 import { TURNO_ESTADOS_TERMINALES } from '@/types/turnos'
 import { MtpsLogo } from '@/modules/shared-ui'
 import { subscribeColaState, subscribeTurnoPublico } from '../api/turnos'
+import { useAlertaFilaConsulta } from '../hooks/useAlertaFilaConsulta'
+import { sonarDing } from '../hooks/useLocucion'
 
 /**
  * Fila virtual en móvil (`/consulta?t={turnoId}`), sin sesión.
@@ -38,6 +40,7 @@ export function ConsultaTurnoPage() {
   const [estadoCola, setEstadoCola] = useState<ColaState | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [alertaSonora, setAlertaSonora] = useState(false)
 
   const fase = cargando ? 'cargando' : faseDe(turno)
   const terminal = fase === 'cerrado'
@@ -88,6 +91,23 @@ export function ConsultaTurnoPage() {
   }, [turno, estadoCola])
 
   const llamandoAhora = estadoCola?.llamando?.codigo || null
+  const enFilaActiva = fase === 'espera' || fase === 'llamado'
+
+  useAlertaFilaConsulta({
+    fase,
+    posicion,
+    habilitado: alertaSonora && enFilaActiva,
+  })
+
+  function activarAlertaSonora() {
+    setAlertaSonora(true)
+    void sonarDing(0.55, 'campana', 0.4)
+    try {
+      navigator.vibrate?.(80)
+    } catch {
+      /* ignore */
+    }
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-mtps-mist">
@@ -165,6 +185,15 @@ export function ConsultaTurnoPage() {
                     {posicion === null ? '—' : posicion}
                   </p>
                 </div>
+                {posicion !== null && posicion <= 2 && posicion >= 1 ? (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                    <p className="font-semibold">Prepárese: faltan pocos turnos</p>
+                    <p className="mt-1 text-[13px] leading-snug">
+                      Quedan {posicion === 1 ? '1 persona' : `${posicion} personas`} antes que usted.
+                      Manténgase cerca de la zona de atención.
+                    </p>
+                  </div>
+                ) : null}
                 {llamandoAhora ? (
                   <p className="text-sm text-slate-600">
                     Llamando ahora: <strong className="text-mtps-navy">{llamandoAhora}</strong>
@@ -186,6 +215,34 @@ export function ConsultaTurnoPage() {
                   {turno.zonaLabel || `Edificio ${turno.edificio} · Nivel ${turno.nivel}`}
                 </strong>
               </p>
+            ) : null}
+
+            {!terminal && (fase === 'espera' || fase === 'llamado') ? (
+              <div className="mt-4 space-y-2 rounded-xl border border-mtps-line bg-slate-50 px-3 py-3 text-left text-xs leading-relaxed text-slate-600">
+                <p className="font-semibold text-mtps-navy">Alerta audible de su turno</p>
+                <p>
+                  Al activarla, recibirá un aviso sonoro (y vibración, si el teléfono lo permite)
+                  cuando falten <strong>2 turnos</strong> y otra vez al ser <strong>llamado</strong>.
+                </p>
+                <p className="text-slate-500">
+                  Si el teléfono está bloqueado, en silencio o con esta pestaña en segundo plano,
+                  es posible que <strong>no oiga</strong> el sonido. Deje esta pantalla abierta y el
+                  volumen activo.
+                </p>
+                {alertaSonora ? (
+                  <p className="rounded-lg bg-emerald-50 px-2.5 py-2 font-medium text-emerald-900">
+                    Alerta sonora activada. Escuchará el aviso al acercarse su turno.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={activarAlertaSonora}
+                    className="w-full rounded-lg bg-mtps-navy px-3 py-2.5 text-sm font-semibold text-white hover:bg-mtps-navy/90"
+                  >
+                    Activar alerta sonora
+                  </button>
+                )}
+              </div>
             ) : null}
 
             {!terminal ? (

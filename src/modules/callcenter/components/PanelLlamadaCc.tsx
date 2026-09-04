@@ -123,21 +123,6 @@ export function PanelLlamadaCc({
       ? 'bg-slate-100 text-slate-600'
       : 'bg-amber-100 text-amber-950'
 
-  function simularAni() {
-    const fake = `7${String(Math.floor(1000000 + Math.random() * 8999999))}`
-    const callId = `SIM-${Date.now().toString(36).toUpperCase()}`
-    onChange({
-      ...value,
-      telefono: fake,
-      callId,
-      enCurso: true,
-      iniciadoEn: Date.now(),
-      origen: 'SIMULACION',
-      fase: 'ENTRANTE',
-    })
-    onAplicarAni(fake)
-  }
-
   function colgar() {
     onChange({
       ...value,
@@ -201,7 +186,7 @@ export function PanelLlamadaCc({
             <p className="font-semibold">Falta la extensión de Chrome</p>
             <p className="mt-1">
               Solicite a soporte la instalación de la extensión de telefonía. Mientras tanto puede
-              digitar el teléfono o usar «Simular» solo en pruebas.
+              digitar el teléfono de la llamada.
             </p>
           </div>
         ) : null}
@@ -275,7 +260,7 @@ export function PanelLlamadaCc({
             className={`${field} font-mono text-xs`}
             value={value.callId}
             onChange={(e) => onChange({ ...value, callId: e.target.value })}
-            placeholder="DMS / sim"
+            placeholder="DMS"
           />
         </label>
       </div>
@@ -304,13 +289,6 @@ export function PanelLlamadaCc({
             Reaplicar a captura
           </button>
         ) : null}
-        <button
-          type="button"
-          className="rounded-lg border border-mtps-navy/40 px-3 py-2 text-xs font-medium text-mtps-navy/80 hover:bg-mtps-mist"
-          onClick={simularAni}
-        >
-          Simular número
-        </button>
         {value.enCurso ? (
           <button
             type="button"
@@ -330,7 +308,7 @@ export function PanelLlamadaCc({
         <p className="font-semibold text-slate-600">Resumen</p>
         <p>
           Con extensión + planta abierta, el número y la alerta de <strong>Llamada entrante</strong>{' '}
-          aparecen solos. Si falla, digite el teléfono o use «Simular» en pruebas.
+          aparecen solos. Si falla, digite el teléfono de la llamada.
         </p>
       </div>
     </div>
