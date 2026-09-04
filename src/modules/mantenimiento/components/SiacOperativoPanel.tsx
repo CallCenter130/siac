@@ -174,8 +174,9 @@ export function SiacOperativoPanel({
             />
             {key === 'dmsAgenteUrl' ? (
               <span className="block text-[10px] text-slate-500">
-                Link del botón «Abrir planta telefónica» en el escritorio CC. Si DTIC cambia IP o
-                path, actualícelo aquí (LAN).
+                Acepta <code>http://</code> o <code>https://</code>. Default LAN: HTTP. Use HTTPS
+                solo si la planta tiene certificado TLS. La extensión Bridge v1.3.4+ abre esa URL
+                en pestaña.
               </span>
             ) : null}
           </label>

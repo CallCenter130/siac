@@ -40,8 +40,8 @@ export type SiacOperativoConfig = {
   logoUrl: string
   dmsExtensionDefault: string
   /**
-   * URL del panel agente DMS (CMS planta). Editable por ROOT/DTIC si cambia la IP o path.
-   * Fallback código: http://172.16.0.1/CallCenterV2/agente.php
+   * URL del panel agente DMS (CMS planta). Editable por ROOT/DTIC.
+   * Acepta http:// o https://. Fallback: http://172.16.0.1/CallCenterV2/agente.php
    */
   dmsAgenteUrl: string
   /** Solo marca operativa: ROOT confirma que la key está en GAS SIAC Properties. */

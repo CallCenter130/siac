@@ -216,8 +216,8 @@ export function PanelLlamadaCc({
           <div className="border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-950">
             <p className="font-semibold">Abra la pantalla de la planta telefónica</p>
             <p className="mt-1">
-              Inicie sesión en el panel de la planta (a la derecha o debajo). Si no lo ve, use{' '}
-              <strong>Mostrar planta</strong> arriba, o ábrala en otra pestaña:
+              Inicie sesión en el panel DMS (pestaña al lado / vista dividida). Si no lo ve, use{' '}
+              <strong>Abrir planta telefónica</strong> arriba, o este enlace:
             </p>
             <a
               href={dmsAgenteUrl}

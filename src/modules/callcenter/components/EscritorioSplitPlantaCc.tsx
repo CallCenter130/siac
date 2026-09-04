@@ -4,20 +4,11 @@ import {
   SiacPaneLayoutProvider,
   useSiacPaneLayout,
 } from '../lib/siacPaneLayout'
+import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 
-const LS_OPEN = 'siac.cc.dmsPanel.open'
+/** Panel embebido SIAC: siempre inicia oculto. */
+const LS_OPEN = 'siac.cc.dmsPanel.open.v3'
 const LS_PCT = 'siac.cc.dmsPanel.siacPct'
-const POPUP_NAME = 'siac_dms_planta'
-
-function leerAbierto(): boolean {
-  try {
-    const v = localStorage.getItem(LS_OPEN)
-    if (v === null) return true
-    return v !== '0'
-  } catch {
-    return true
-  }
-}
 
 function leerPct(): number {
   try {
@@ -29,46 +20,27 @@ function leerPct(): number {
   return 58
 }
 
-/** Fuerza http:// en LAN; evita que el navegador “suba” a https por accidente. */
-export function normalizarUrlPlantaHttp(raw: string): string {
+/**
+ * Normaliza URL de planta. Respeta http:// o https:// si vienen explícitos.
+ * Sin esquema → http (default LAN actual).
+ */
+export function normalizarUrlPlanta(raw: string): string {
   const s = String(raw || '').trim()
   if (!s) return DMS_AGENTE_URL
   if (s.startsWith('//')) return `http:${s}`
-  if (s.startsWith('https://172.') || s.startsWith('https://10.') || s.startsWith('https://192.168.')) {
-    return `http://${s.slice('https://'.length)}`
-  }
-  return s
+  if (/^https?:\/\//i.test(s)) return s
+  return `http://${s.replace(/^\/+/, '')}`
+}
+
+/** @deprecated alias — ya no fuerza downgrade HTTPS→HTTP */
+export function normalizarUrlPlantaHttp(raw: string): string {
+  return normalizarUrlPlanta(raw)
 }
 
 function iframeBloqueadoPorHttps(dmsUrl: string): boolean {
   if (typeof window === 'undefined') return false
-  const u = normalizarUrlPlantaHttp(dmsUrl)
+  const u = normalizarUrlPlanta(dmsUrl)
   return window.location.protocol === 'https:' && u.startsWith('http:')
-}
-
-function abrirVentanaPlanta(url: string, anchoSiacPct: number): Window | null {
-  const httpUrl = normalizarUrlPlantaHttp(url)
-  const screenW = window.screen.availWidth || window.innerWidth
-  const screenH = window.screen.availHeight || window.innerHeight
-  const leftSiac = Math.round((screenW * Math.min(85, Math.max(35, anchoSiacPct))) / 100)
-  const w = Math.max(420, screenW - leftSiac)
-  const h = Math.max(500, screenH - 40)
-  const features = [
-    `popup=yes`,
-    `width=${w}`,
-    `height=${h}`,
-    `left=${leftSiac}`,
-    `top=0`,
-    'noopener=no',
-    'noreferrer=no',
-  ].join(',')
-  const win = window.open(httpUrl, POPUP_NAME, features)
-  try {
-    win?.focus()
-  } catch {
-    /* ignore */
-  }
-  return win
 }
 
 type Props = {
@@ -77,12 +49,10 @@ type Props = {
 }
 
 /**
- * Escritorio dual SIAC + planta.
- * En producción (SIAC https + planta http LAN) el iframe está bloqueado por mixed content /
- * HTTPS-First: se usa ventana acoplada HTTP (navegación de primer nivel, permitida).
- * En http local o si la planta tiene https, se usa iframe.
+ * Escritorio SIAC + controles de planta.
+ * Por defecto NO muestra panel/iframe a la derecha.
  */
-export function EscritorioSplitPlantaCc({ children, dmsUrl = DMS_AGENTE_URL }: Props) {
+export function EscritorioSplitPlantaCc({ children, dmsUrl }: Props) {
   return (
     <SiacPaneLayoutProvider>
       <EscritorioSplitPlantaCcInner dmsUrl={dmsUrl}>{children}</EscritorioSplitPlantaCcInner>
@@ -90,23 +60,51 @@ export function EscritorioSplitPlantaCc({ children, dmsUrl = DMS_AGENTE_URL }: P
   )
 }
 
-function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Props) {
-  const urlPlanta = normalizarUrlPlantaHttp(dmsUrl)
-  const soloVentana = iframeBloqueadoPorHttps(urlPlanta)
+function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
+  const [urlConfig, setUrlConfig] = useState(() =>
+    normalizarUrlPlanta(dmsUrl || DMS_AGENTE_URL)
+  )
+  const urlPlanta = normalizarUrlPlanta(dmsUrl || urlConfig)
+  const soloHttpsBloqueaIframe = iframeBloqueadoPorHttps(urlPlanta)
   const { zoom, zoomIn, zoomOut, resetZoom, cols, reportPaneWidth } = useSiacPaneLayout()
 
-  const [abierto, setAbierto] = useState(leerAbierto)
+  const [abierto, setAbierto] = useState(false)
   const [siacPct, setSiacPct] = useState(leerPct)
   const [arrastrando, setArrastrando] = useState(false)
   const [esDesktop, setEsDesktop] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches
   )
-  const [popupAbierta, setPopupAbierta] = useState(false)
+  const [hint, setHint] = useState<string | null>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const siacPaneRef = useRef<HTMLDivElement>(null)
   const iframeRef = useRef<HTMLIFrameElement>(null)
-  const popupRef = useRef<Window | null>(null)
   const labelId = useId()
+
+  useEffect(() => {
+    if (dmsUrl) {
+      setUrlConfig(normalizarUrlPlanta(dmsUrl))
+      return
+    }
+    let cancelled = false
+    void loadSiacOperativo()
+      .then((cfg) => {
+        if (cancelled) return
+        const u = String(cfg.dmsAgenteUrl || '').trim()
+        if (u) setUrlConfig(normalizarUrlPlanta(u))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [dmsUrl])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_OPEN, '0')
+    } catch {
+      /* ignore */
+    }
+  }, [])
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)')
@@ -144,18 +142,6 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
     }
   }, [siacPct])
 
-  useEffect(() => {
-    if (!soloVentana) return
-    const t = window.setInterval(() => {
-      const w = popupRef.current
-      if (!w || w.closed) {
-        popupRef.current = null
-        setPopupAbierta(false)
-      }
-    }, 1000)
-    return () => window.clearInterval(t)
-  }, [soloVentana])
-
   const onPointerMove = useCallback((clientX: number) => {
     const el = shellRef.current
     if (!el) return
@@ -189,24 +175,25 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
     }
   }, [arrastrando, onPointerMove])
 
-  function abrirOEnfocarPlanta() {
-    if (popupRef.current && !popupRef.current.closed) {
+  function abrirPlantaTelefonica() {
+    const hasBridge =
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-mtps-bridge') === '1'
+    try {
+      window.postMessage({ tipo: 'MTPS_BRIDGE_SPLIT_REQUEST', url: urlPlanta }, '*')
+    } catch {
+      /* ignore */
+    }
+    if (!hasBridge) {
       try {
-        popupRef.current.focus()
+        window.open(urlPlanta, '_blank', 'noopener,noreferrer')
       } catch {
         /* ignore */
       }
-      setPopupAbierta(true)
-      return
     }
-    const w = abrirVentanaPlanta(urlPlanta, siacPct)
-    popupRef.current = w
-    setPopupAbierta(Boolean(w && !w.closed))
-    if (!w) {
-      window.alert(
-        'El navegador bloqueó la ventana de la planta. Permita ventanas emergentes para SIAC e intente de nuevo.'
-      )
-    }
+    setHint(
+      `Planta: ${urlPlanta}. Use «Abrir pestaña en vista dividida» en la barra. HTTPS solo si hay certificado TLS.`
+    )
   }
 
   function recargarIframe() {
@@ -214,19 +201,20 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
     if (frame) frame.src = urlPlanta
   }
 
-  const mostrarPanelDerecho = abierto
+  const mostrarPanelDerecho = abierto && !soloHttpsBloqueaIframe
 
   return (
     <div className="flex flex-col gap-1">
-      {/* Toolbar dual: 3 columnas compactas (máx. ~2–3 líneas) */}
       <div
         className="grid grid-cols-1 items-center gap-x-3 gap-y-1 rounded border border-mtps-line bg-mtps-paper px-2 py-1 text-xs sm:grid-cols-3"
         aria-labelledby={labelId}
       >
         <p id={labelId} className="min-w-0 truncate font-medium text-mtps-navy">
-          Escritorio dual · SIAC + planta
-          {soloVentana ? (
-            <span className="ml-1 font-normal text-amber-800">(HTTPS→HTTP)</span>
+          Call Center · SIAC
+          {soloHttpsBloqueaIframe ? (
+            <span className="ml-1 font-normal text-slate-500">
+              (planta en pestaña / vista dividida)
+            </span>
           ) : null}
         </p>
 
@@ -271,23 +259,24 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
         <div className="flex flex-wrap items-center justify-start gap-1 sm:justify-end">
           <button
             type="button"
-            className="rounded border border-mtps-navy/30 bg-white px-2 py-0.5 font-semibold text-mtps-navy hover:bg-mtps-mist/60"
-            onClick={() => setAbierto((v) => !v)}
-            aria-pressed={abierto}
-            aria-controls="panel-planta-dms"
+            className="rounded bg-mtps-navy px-2 py-0.5 font-semibold text-white hover:bg-mtps-navy-mid"
+            onClick={abrirPlantaTelefonica}
+            title="Abre la planta en pestaña al lado; luego use Vista dividida del navegador"
           >
-            {abierto ? 'Ocultar planta' : 'Mostrar planta'}
+            Abrir planta telefónica
           </button>
-          {soloVentana ? (
+          {!soloHttpsBloqueaIframe ? (
             <button
               type="button"
-              className="rounded bg-mtps-navy px-2 py-0.5 font-semibold text-white hover:bg-mtps-navy-mid"
-              onClick={abrirOEnfocarPlanta}
+              className="rounded border border-mtps-navy/30 bg-white px-2 py-0.5 font-semibold text-mtps-navy hover:bg-mtps-mist/60"
+              onClick={() => setAbierto((v) => !v)}
+              aria-pressed={abierto}
+              aria-controls="panel-planta-dms"
             >
-              {popupAbierta ? 'Enfocar' : 'Abrir HTTP'}
+              {abierto ? 'Ocultar iframe' : 'Mostrar iframe'}
             </button>
           ) : null}
-          {abierto && !soloVentana ? (
+          {abierto && !soloHttpsBloqueaIframe ? (
             <button
               type="button"
               className="rounded border border-slate-300 bg-white px-2 py-0.5 text-slate-700 hover:bg-slate-50"
@@ -296,16 +285,17 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
               Recargar
             </button>
           ) : null}
-          <a
-            href={urlPlanta}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-mtps-navy underline-offset-2 hover:underline"
-          >
-            Pestaña
-          </a>
         </div>
       </div>
+
+      {hint ? (
+        <p className="rounded border border-sky-200 bg-sky-50 px-2 py-1.5 text-[11px] leading-snug text-sky-950">
+          {hint}{' '}
+          <button type="button" className="font-semibold underline" onClick={() => setHint(null)}>
+            Cerrar
+          </button>
+        </p>
+      ) : null}
 
       <div
         ref={shellRef}
@@ -320,10 +310,7 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
               : { flex: '1 1 auto' }
           }
         >
-          <div
-            className="flex h-full w-full min-w-0 flex-col origin-top-left"
-            style={{ zoom }}
-          >
+          <div className="flex h-full w-full min-w-0 flex-col origin-top-left" style={{ zoom }}>
             {children}
           </div>
         </div>
@@ -358,60 +345,25 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl = DMS_AGENTE_URL }: Pro
               id="panel-planta-dms"
               className="flex min-h-[45vh] min-w-0 flex-1 flex-col overflow-hidden rounded border border-mtps-line bg-white lg:min-h-[70vh]"
             >
-              {/* Header planta: exactamente 2 líneas */}
               <div className="shrink-0 border-b border-mtps-line bg-mtps-mist/50 px-2 py-1 leading-tight text-mtps-navy/90">
                 <p className="truncate text-[10px] font-semibold uppercase tracking-wide">
-                  Planta telefónica (DMS)
+                  Planta (iframe local)
                 </p>
-                <p className="truncate font-mono text-[10px] normal-case text-slate-500" title={urlPlanta}>
+                <p
+                  className="truncate font-mono text-[10px] normal-case text-slate-500"
+                  title={urlPlanta}
+                >
                   {urlPlanta}
                 </p>
               </div>
-
-              {soloVentana ? (
-                <div className="flex flex-1 flex-col items-stretch justify-center gap-3 bg-slate-50 px-4 py-6 text-sm text-slate-800">
-                  <p className="font-semibold text-mtps-navy">
-                    El navegador no permite iframe HTTP dentro de SIAC (HTTPS)
-                  </p>
-                  <p className="text-xs leading-relaxed text-slate-600">
-                    Al recargar, Chrome intenta{' '}
-                    <code className="rounded bg-white px-1">https://172.16.0.1/…</code> y falla
-                    porque la planta solo responde en{' '}
-                    <strong className="font-mono">http://</strong>. Solución: abrir la planta en{' '}
-                    <strong>ventana o pestaña</strong> (navegación completa, sí permite HTTP).
-                  </p>
-                  <button
-                    type="button"
-                    className="rounded bg-mtps-navy px-4 py-2.5 text-sm font-semibold text-white hover:bg-mtps-navy-mid"
-                    onClick={abrirOEnfocarPlanta}
-                  >
-                    {popupAbierta
-                      ? 'Enfocar ventana de la planta'
-                      : 'Abrir planta al lado (HTTP)'}
-                  </button>
-                  <a
-                    href={urlPlanta}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-center text-xs font-semibold text-mtps-navy underline underline-offset-2"
-                  >
-                    O abrir {urlPlanta} en pestaña nueva
-                  </a>
-                  <p className="text-[11px] text-slate-500">
-                    Para iframe embebido real hace falta HTTPS en la planta (certificado) o un
-                    proxy TLS. Mientras tanto use la ventana acoplada.
-                  </p>
-                </div>
-              ) : (
-                <iframe
-                  ref={iframeRef}
-                  title="Planta telefónica DMS"
-                  src={urlPlanta}
-                  className="min-h-[45vh] w-full flex-1 border-0 bg-white lg:min-h-0"
-                  referrerPolicy="no-referrer"
-                  allow="microphone; clipboard-read; clipboard-write"
-                />
-              )}
+              <iframe
+                ref={iframeRef}
+                title="Planta telefónica DMS"
+                src={urlPlanta}
+                className="min-h-[45vh] w-full flex-1 border-0 bg-white lg:min-h-0"
+                referrerPolicy="no-referrer"
+                allow="microphone; clipboard-read; clipboard-write"
+              />
             </aside>
           </>
         ) : null}
