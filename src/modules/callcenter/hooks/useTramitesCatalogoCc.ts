@@ -9,7 +9,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { hasAnyRole, useAuth, veTodasLasSedes } from '@/core'
 import type { ListaMaestraDoc } from '@/types/siac'
-import { fetchKbPublicado, type KbPublicado } from '@/modules/conocimiento/api/kbPublicado'
+import type { KbFicha } from '@/types/conocimiento'
+import {
+  fetchKbFichasPublicadasParaCc,
+  fetchKbPublicado,
+  type KbPublicado,
+} from '@/modules/conocimiento/api/kbPublicado'
 import { fetchKbFichas } from '@/modules/conocimiento/api/kbFichas'
 import {
   dedupPorNombre,
@@ -26,7 +31,7 @@ export function useTramitesCatalogoCc(listasTram: ListaMaestraDoc[]) {
   const roles = profile?.roles
   const unidadIds = profile?.unidadIds || []
   const [vigente, setVigente] = useState<KbPublicado[]>([])
-  const [fichas, setFichas] = useState<ListaMaestraDoc[]>([])
+  const [fichasRaw, setFichasRaw] = useState<KbFicha[]>([])
 
   useEffect(() => {
     let vivo = true
@@ -45,13 +50,45 @@ export function useTramitesCatalogoCc(listasTram: ListaMaestraDoc[]) {
   useEffect(() => {
     let vivo = true
     if (!puedeListarFichas(roles)) {
-      setFichas([])
+      setFichasRaw([])
       return
     }
     const nacional = veTodasLasSedes(roles)
     fetchKbFichas({ nacional, direccionIds: nacional ? undefined : unidadIds })
       .then((f) => {
-        if (vivo) setFichas(tramitesDesdeKbFichas(f))
+        if (vivo) setFichasRaw(f)
+      })
+      .catch(() => {
+        if (vivo) setFichasRaw([])
+      })
+    return () => {
+      vivo = false
+    }
+  }, [roles?.join('|'), unidadIds.join('|')])
+
+  const fichasOpciones = useMemo(
+    () => tramitesDesdeKbFichas(fichasRaw, listasTram),
+    [fichasRaw, listasTram]
+  )
+
+  return useMemo(() => {
+    const cat = [...tramitesDesdeKbPublicado(vigente, listasTram), ...fichasOpciones]
+    return dedupPorNombre([...listasTram, ...cat])
+  }, [listasTram, vigente, fichasOpciones])
+}
+
+/**
+ * Fichas VIGENTES de Conocimiento para modal Trámite/Normativa.
+ * Lee `kbPublicado` (cualquier staff); no `kbFichas` nacional (solo ROOT/ADMIN).
+ */
+export function useKbFichasCc() {
+  const [fichas, setFichas] = useState<KbFicha[]>([])
+
+  useEffect(() => {
+    let vivo = true
+    fetchKbFichasPublicadasParaCc()
+      .then((f) => {
+        if (vivo) setFichas(f)
       })
       .catch(() => {
         if (vivo) setFichas([])
@@ -59,10 +96,7 @@ export function useTramitesCatalogoCc(listasTram: ListaMaestraDoc[]) {
     return () => {
       vivo = false
     }
-  }, [roles?.join('|'), unidadIds.join('|')])
+  }, [])
 
-  return useMemo(() => {
-    const cat = [...tramitesDesdeKbPublicado(vigente), ...fichas]
-    return dedupPorNombre([...listasTram, ...cat])
-  }, [listasTram, vigente, fichas])
+  return fichas
 }

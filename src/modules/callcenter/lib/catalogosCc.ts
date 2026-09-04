@@ -58,7 +58,7 @@ export const CC_OPCIONES_CONMUTADOR = [
   'OTRO',
 ] as const
 
-/** Centros de recreación (fallback CRM; enriquecer vía listasMaestras). */
+/** Centros de recreación (fallback CRM; fuente: listasMaestras CENTRORECRE). */
 export const CC_CENTROS_RECREACION = [
   'CENTRO DE RECREACION LOS PLANES DE RENDEROS',
   'CENTRO DE RECREACION COSTA DEL SOL',
@@ -118,6 +118,8 @@ export const CC_CAT_PERSONERIA = 'PERSONERIA'
 export const CC_CAT_LUGAR_DENUNCIA = 'LUGARDENUNCIA'
 export const CC_CAT_SECTOR = 'SECTORECONOMICO'
 export const CC_CAT_CLASIFICACION = 'CLASIFICACIONEMP'
+/** Centros de recreación — tipo servicio CENTROS DE RECREACION (Dirección DA). */
+export const CC_CAT_CENTRO_RECRE = 'CENTRORECRE'
 /** Geografía SV (reforma 2023) — Sheet GEOGRAFIA / menú seedGeografiaSv. */
 export const CC_CAT_DEPARTAMENTO = 'DEPARTAMENTO'
 export const CC_CAT_MUNICIPIO = 'MUNICIPIO'

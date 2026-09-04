@@ -58,6 +58,13 @@ export type SeccionServicioCc = {
   /** Motivos de consulta 130 (LIST_MOTIV), alineados con motivosCod. */
   motivos?: string[]
   motivosCod?: string[]
+  /**
+   * Inspección: motivos adicionales que justifican la solicitud
+   * (además de Denuncia anónima / Inspección especial, que van en `motivos`).
+   * También se concatenan en `motivos` para reportes.
+   */
+  motivosJustifican?: string[]
+  motivosJustificanCod?: string[]
   tipoLlamada?: string
   /** Extensión destino cuando tipoLlamada = TRANSFERENCIA INTERNA. */
   extensionDestino?: string
@@ -113,8 +120,10 @@ export type DatosExtraCc = {
   anonimo?: boolean
   tipoContacto?: string
   lugarContacto?: string
-  /** Distrito de donde llama (F2.2c). */
+  /** Distrito de donde llama (F2.2c) — nombre corto. */
   distrito?: string
+  /** Clave geografia/{id} — ej. DIS-SAN-SALVADOR (evita repetir municipio/departamento). */
+  geoId?: string
   origenCaptura?: string
   /** Códigos LIST_TRAM (además de nombres en seccionServicio.tramites). */
   tramitesCod?: string[]
@@ -151,6 +160,12 @@ export type GestionCcInput = {
   oficinaNombre?: string
   unidadId?: string
   notificarOficina?: boolean
+  /** EN_PROCESO: correos institucionales de traslado. */
+  correosTraslado?: string[]
+  /** Correo del remitente para aviso de traslado (ABIERTA / EN_PROCESO). */
+  correoRemitenteNotify?: string
+  /** Cuerpo/resumen del correo original del remitente (buzones). */
+  cuerpoCorreoRemitente?: string
   /** Cita DERIVADA_PRESENCIAL */
   citaProgramadaAt?: string
   citaSedeId?: string
@@ -226,6 +241,11 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     oficinaNombre: input.oficinaNombre?.trim() || null,
     unidadId: input.unidadId?.trim() || null,
     notificarOficina: input.notificarOficina === true,
+    correosTraslado:
+      input.correosTraslado && input.correosTraslado.length
+        ? input.correosTraslado.map((e) => e.trim().toLowerCase()).filter(Boolean)
+        : null,
+    correoRemitenteNotify: input.correoRemitenteNotify?.trim().toLowerCase() || null,
     citaProgramadaAt: input.citaProgramadaAt || null,
     citaSedeId: input.citaSedeId || null,
     citaSedeNombre: input.citaSedeNombre || null,

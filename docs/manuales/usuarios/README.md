@@ -29,6 +29,7 @@ En la app: menú **Manuales**.
 | 15 | [Normativa](15-NORMATIVA.md) | Calculadora laboral (asesoría 130 / ventanilla) | **Vigente** |
 | 16 | [Catálogo de conocimiento](16-CATALOGO-CONOCIMIENTO.md) | Fichas DG para 130/correo; kiosco solo nombre (F8) | En construcción (F8.3) |
 | 17 | [Roles, funciones y usuarios](17-ROLES-Y-USUARIOS.md) | Catálogo de roles, alcances y alta en Mantenimiento → Usuarios | **Vigente** |
+| 18 | [Datos DataStudio](18-DATOS-DATASTUDIO.md) | Export CSV Call Center + buzones → Excel / Sheets / Looker Studio | **Vigente** |
 
 ## Criterio de un Manual de Usuario
 

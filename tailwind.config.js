@@ -1,3 +1,5 @@
+import containerQueries from '@tailwindcss/container-queries'
+
 /** @type {import('tailwindcss').Config} */
 /**
  * Tokens según Manual de marca GOES — Ministerios y dependencias (2019–2024).
@@ -48,5 +50,5 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [containerQueries],
 }

@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { CATALOGO_NORMATIVA } from '@/modules/normativa/lib/catalogoNormativa'
 import {
   KB_CANALES,
   KB_CANAL_LABELS,
@@ -171,6 +172,35 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <ul className="space-y-2">
           {ficha.legal.map((l, i) => (
             <li key={l.legalId} className="space-y-2 rounded border border-mtps-line p-2">
+              <label className="block text-xs font-semibold text-mtps-navy/80">
+                Corpus Normativa (enlace tipado)
+                <select
+                  className={`${FIELD} mt-0.5`}
+                  value={l.corpusFuente || ''}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const corpusFuente = e.target.value
+                    const cat = CATALOGO_NORMATIVA.find((c) => c.id === corpusFuente)
+                    const legal = ficha.legal.map((x, j) =>
+                      j === i
+                        ? {
+                            ...x,
+                            corpusFuente,
+                            instrumento: cat?.titulo || x.instrumento,
+                          }
+                        : x
+                    )
+                    patch({ legal })
+                  }}
+                >
+                  <option value="">— Texto libre —</option>
+                  {CATALOGO_NORMATIVA.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label} — {c.titulo}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <div className="grid gap-2 sm:grid-cols-3">
                 <input
                   className={`${FIELD} mt-0`}
@@ -251,6 +281,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                   instrumento: '',
                   articulo: '',
                   disposicion: '',
+                  corpusFuente: '',
                   relacionServicio: '',
                   driveFileId: '',
                   visibilidad: 'PUBLICO',

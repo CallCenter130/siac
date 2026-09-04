@@ -1,11 +1,12 @@
-﻿# Manual Técnico — Informes BI (BigQuery / Looker / jsPDF)
+# Manual Técnico — Informes BI (BigQuery / Looker / jsPDF)
 
 **Tipo:** Técnico  
 **Audiencia:** TI / analítica / desarrollo  
 **Versión:** 0.2  
 **Estado:** Pipeline ATUS↔SIAC por `KEY_ATUS` documentado  
 **Última actualización:** 2026-07-28  
-**Uso operativo (generar PDF / abrir tablero):** [`../usuarios/12-INFORMES-USUARIO.md`](../usuarios/12-INFORMES-USUARIO.md)
+**Uso operativo (generar PDF / abrir tablero):** [`../usuarios/12-INFORMES-USUARIO.md`](../usuarios/12-INFORMES-USUARIO.md)  
+**Export CSV Call Center + buzones (Looker Studio):** [`../usuarios/18-DATOS-DATASTUDIO.md`](../usuarios/18-DATOS-DATASTUDIO.md)
 
 ---
 

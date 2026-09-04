@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { normalizarTelefonoCc } from '../lib/identidadCc'
 
-/** URL del panel agente DMS (CMS planta telefónica). */
+/** URL del panel agente DMS (CMS planta telefónica) — siempre HTTP en LAN. */
 export const DMS_AGENTE_URL = 'http://172.16.0.1/CallCenterV2/agente.php'
 
 export type DmsCallPayload = {

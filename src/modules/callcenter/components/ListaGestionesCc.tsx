@@ -5,18 +5,29 @@ import {
   type GestionCcDoc,
 } from '../api/gestionesCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
+import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
+import {
+  correoToPrefill,
+  detalleCorreoBuzonesCc,
+} from '../lib/buzonesCcApi'
 
 type Props = {
   agenteEmail: string
   refreshToken?: number
+  onAtenderCorreo?: (prefill: PrefillCorreoCc) => void
 }
 
-export function ListaGestionesCc({ agenteEmail, refreshToken = 0 }: Props) {
+export function ListaGestionesCc({
+  agenteEmail,
+  refreshToken = 0,
+  onAtenderCorreo,
+}: Props) {
   const { opciones: estadosCierre } = useEstadosCierreCc()
   const [items, setItems] = useState<GestionCcDoc[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [abrirBusyId, setAbrirBusyId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -44,6 +55,25 @@ export function ListaGestionesCc({ agenteEmail, refreshToken = 0 }: Props) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
       setBusyId(null)
+    }
+  }
+
+  async function onAbrirCorreo(g: GestionCcDoc) {
+    if (!g.emailThreadId) return
+    if (!onAtenderCorreo) return
+    setAbrirBusyId(g.gestionId)
+    setErr(null)
+    try {
+      const det = await detalleCorreoBuzonesCc({
+        agenteEmail,
+        correoId: g.emailThreadId,
+      })
+      if (det.success && det.data) onAtenderCorreo(correoToPrefill(det.data))
+      else onAtenderCorreo({ emailThreadId: g.emailThreadId })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setAbrirBusyId(null)
     }
   }
 
@@ -95,6 +125,16 @@ export function ListaGestionesCc({ agenteEmail, refreshToken = 0 }: Props) {
                   ) : null}
                 </select>
               </label>
+              {g.emailThreadId ? (
+                <button
+                  type="button"
+                  className="ml-3 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  disabled={abrirBusyId === g.gestionId}
+                  onClick={() => void onAbrirCorreo(g)}
+                >
+                  Abrir correo
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

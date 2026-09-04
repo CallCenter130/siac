@@ -14,6 +14,7 @@ import {
 } from '@/modules/conocimiento/api/ofertaSede'
 import { KB_SEDE_CASA_DEFAULT, type KbOfertaSede } from '@/types/conocimiento'
 import { cadenaOrganica, unidadIdsAlcanceServicios, aliasDirecciones, direccionesUnicas, idsEquivalentesDireccion, ampliarUnidadesVisibles } from '@/modules/conocimiento/lib/orgKb'
+import { compararListaPorNombre } from '../lib/catalogoUnificado'
 
 type FormKind = OrgUnidad['tipo'] | 'SERVICIO'
 
@@ -185,7 +186,7 @@ export function OrgTreeEditor({
             item.activo !== false &&
             Boolean(item.unidadId)
         )
-        .sort((a, b) => a.orden - b.orden || a.lista.localeCompare(b.lista)),
+        .sort(compararListaPorNombre),
     [listas.data]
   )
 

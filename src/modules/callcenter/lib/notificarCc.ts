@@ -44,10 +44,10 @@ function jsonpNotify(urlBase: string, params: Record<string, string>): Promise<{
   })
 }
 
-/** kind: oficina | cita */
+/** kind: oficina | cita | trasladoRemitente | trasladoArea */
 export async function notificarGestionCcGas(
   gestionId: string,
-  kind: 'oficina' | 'cita'
+  kind: 'oficina' | 'cita' | 'trasladoRemitente' | 'trasladoArea'
 ): Promise<{ success: boolean; message?: string }> {
   const base = siacGasUrl()
   if (!base || !gestionId) {

@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { roleLabel, useAuth, useIdentity, useUiCopy, type SiacModuleId } from '@/core'
 import { MtpsLogo } from '@/modules/shared-ui'
 import { AlertasCintillo, AlertasProvider, HeaderAlertasBell } from '@/modules/alertas'
@@ -7,6 +7,8 @@ type NavItem = {
   to: string
   label: string
   module?: SiacModuleId
+  /** Abre fuera del shell SIAC (p.ej. Normativa standalone). */
+  openInNewTab?: boolean
 }
 
 const navItems: NavItem[] = [
@@ -18,30 +20,51 @@ const navItems: NavItem[] = [
   { to: '/ventanilla', label: 'Ventanilla', module: 'VENTANILLA' },
   { to: '/supervision', label: 'Supervisión', module: 'SUPERVISION' },
   { to: '/callcenter', label: 'Call Center', module: 'CALLCENTER' },
-  { to: '/normativa', label: 'Normativa', module: 'NORMATIVA' },
+  // Módulo independiente: no debe reemplazar Call Center / Ventanilla en la misma pestaña.
+  { to: '/normativa', label: 'Normativa', module: 'NORMATIVA', openInNewTab: true },
 ]
 
 type AppLayoutProps = {
   children?: React.ReactNode
 }
 
+const navClass = (isActive: boolean) =>
+  `px-3 py-2 text-sm transition-colors ${
+    isActive
+      ? 'bg-white/15 font-semibold text-white'
+      : 'text-white/75 hover:bg-white/10 hover:text-white'
+  }`
+
 /** Solo se monta con sesión válida (StaffAuthGate). */
 export function AppLayout({ children }: AppLayoutProps) {
   const auth = useAuth()
   const { t } = useUiCopy()
   const { identity } = useIdentity()
+  const { pathname } = useLocation()
+  const anchoAmplio = pathname.startsWith('/callcenter')
 
   const visible = navItems.filter((item) => {
     if (!item.module) return true
     return auth.canAccess(item.module)
   })
 
+  const logoTo =
+    auth.canAccess('CALLCENTER') &&
+    !auth.canAccess('MANTENIMIENTO') &&
+    !auth.canAccess('VENTANILLA')
+      ? '/callcenter'
+      : '/'
+
   return (
     <AlertasProvider>
       <div className="flex min-h-screen flex-col bg-mtps-mist">
         <header className="sticky top-0 z-40 border-b border-black/20 bg-mtps-navy text-white shadow-md">
-          <div className="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-            <Link to="/" className="flex min-w-0 items-center gap-3">
+          <div
+            className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 ${
+              anchoAmplio ? 'max-w-[100rem]' : 'max-w-shell'
+            }`}
+          >
+            <Link to={logoTo} className="flex min-w-0 items-center gap-3">
               <MtpsLogo className="h-12 sm:h-14" variant="dark" />
               <span className="hidden min-w-0 border-l border-white/25 pl-3 sm:block">
                 <span className="block font-display text-sm font-bold uppercase leading-snug tracking-wide text-white lg:text-[0.95rem]">
@@ -75,28 +98,43 @@ export function AppLayout({ children }: AppLayoutProps) {
             </div>
           </div>
           <nav className="border-t border-white/10 bg-mtps-navy-mid">
-            <div className="mx-auto flex max-w-shell flex-wrap gap-1 px-2 sm:px-4">
-              {visible.map(({ to, label }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={to === '/'}
-                  className={({ isActive }) =>
-                    `px-3 py-2 text-sm transition-colors ${
-                      isActive
-                        ? 'bg-white/15 font-semibold text-white'
-                        : 'text-white/75 hover:bg-white/10 hover:text-white'
-                    }`
-                  }
-                >
-                  {label}
-                </NavLink>
-              ))}
+            <div
+              className={`mx-auto flex flex-wrap gap-1 px-2 sm:px-4 ${
+                anchoAmplio ? 'max-w-[100rem]' : 'max-w-shell'
+              }`}
+            >
+              {visible.map(({ to, label, openInNewTab }) =>
+                openInNewTab ? (
+                  <a
+                    key={to}
+                    href={to}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={navClass(false)}
+                    title="Abre en pestaña nueva"
+                  >
+                    {label}
+                  </a>
+                ) : (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={to === '/'}
+                    className={({ isActive }) => navClass(isActive)}
+                  >
+                    {label}
+                  </NavLink>
+                )
+              )}
             </div>
           </nav>
           <AlertasCintillo />
         </header>
-        <main className="mx-auto w-full max-w-shell flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main
+          className={`mx-auto w-full flex-1 px-4 ${
+            anchoAmplio ? 'max-w-[100rem] py-3 sm:px-6 sm:py-4' : 'max-w-shell py-6 sm:px-6 sm:py-8'
+          }`}
+        >
           {children ?? <Outlet />}
         </main>
         <footer className="border-t border-mtps-line bg-mtps-paper py-3 text-center text-[11px] text-mtps-ink/70">

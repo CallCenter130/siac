@@ -40,7 +40,7 @@ import {
   lookupPaisTelefonoCc,
   normalizarTelefonoCc,
 } from '../lib/identidadCc'
-import { construirKeyMail, identificadoCapturaCc } from '../lib/identidadCorreoCc'
+import { construirKeyMail, identificadoCapturaCc, correoValidoCc, normalizarCorreoCc } from '../lib/identidadCorreoCc'
 import {
   formatearLugarIntl,
   nombrePaisDesdeListas,
@@ -54,6 +54,16 @@ import {
   urlSeguimientoCita,
 } from '../lib/citaPresencialCc'
 import { notificarGestionCcGas } from '../lib/notificarCc'
+import { cerrarCorreoBuzonesCc } from '../lib/buzonesCcApi'
+import { TEXTO_AVISO_TRASLADO_REMITENTE } from '../lib/correosPorEstadoCierreCc'
+import {
+  esCorreoInstitucionalCc,
+  normalizarListaCorreosCc,
+  recopilarCorreosInstitucionalesCc,
+  type CorreoInstitucionalOpcion,
+} from '../lib/correosInstitucionalesCc'
+import { fetchOrgUnidades } from '@/modules/mantenimiento/api/catalog'
+import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import {
   resolverOficinaCc,
   type OficinaResueltaCc,
@@ -61,7 +71,8 @@ import {
 import { nombreRankingColaborador } from '../lib/gestionesDiaCc'
 import { ModalCandidatosTelCc } from './ModalCandidatosTelCc'
 import { SeccionServicioCcForm } from './SeccionServicioCcForm'
-import { SelectGeografiaCc, type GeoVinculoCc } from './SelectGeografiaCc'
+import { type GeoVinculoCc } from '../lib/geografiaCc'
+import { SelectGeografiaCc } from './SelectGeografiaCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -130,6 +141,13 @@ export function FormularioCapturaCc({
   const [oficinaResuelta, setOficinaResuelta] = useState<OficinaResueltaCc | null>(null)
   const [oficinaBusy, setOficinaBusy] = useState(false)
   const [notificarOficina, setNotificarOficina] = useState(true)
+  const [correosTrasladoSel, setCorreosTrasladoSel] = useState<string[]>([])
+  const [correoTrasladoManual, setCorreoTrasladoManual] = useState('')
+  const [opcionesCorreoInst, setOpcionesCorreoInst] = useState<CorreoInstitucionalOpcion[]>(
+    []
+  )
+  const [dominioInst, setDominioInst] = useState('mtps.gob.sv')
+  const [cuerpoCorreoRemitente, setCuerpoCorreoRemitente] = useState('')
   const [citaFecha, setCitaFecha] = useState('')
   const [citaHora, setCitaHora] = useState('')
   const [citaSedeId, setCitaSedeId] = useState('')
@@ -195,6 +213,56 @@ export function FormularioCapturaCc({
       cancelled = true
     }
   }, [estado, tipoServicio, seccion?.tramites, seccion?.tramitesCod, seccion?.solicitaInfo, listasGeo])
+
+  useEffect(() => {
+    if (estado !== 'EN_PROCESO' && estado !== 'ABIERTA') return
+    let cancelled = false
+    void (async () => {
+      try {
+        const [unidades, cfg] = await Promise.all([fetchOrgUnidades(), loadSiacOperativo()])
+        if (cancelled) return
+        setDominioInst(cfg.allowedDomain || 'mtps.gob.sv')
+        setOpcionesCorreoInst(
+          recopilarCorreosInstitucionalesCc({
+            unidades,
+            correoCr: cfg.correoCr,
+            correoAlcaldia: cfg.correoAlcaldia,
+            correoOficinaResuelta: oficinaResuelta?.correoOficina,
+            oficinaNombre: oficinaResuelta?.oficinaNombre,
+            dominioPreferido: cfg.allowedDomain || 'mtps.gob.sv',
+          })
+        )
+      } catch {
+        if (!cancelled) setOpcionesCorreoInst([])
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [estado, oficinaResuelta?.correoOficina, oficinaResuelta?.oficinaNombre])
+
+  function toggleCorreoTraslado(email: string) {
+    const e = normalizarCorreoCc(email)
+    if (!e) return
+    setCorreosTrasladoSel((prev) =>
+      prev.includes(e) ? prev.filter((x) => x !== e) : [...prev, e]
+    )
+  }
+
+  function agregarCorreoTrasladoManual() {
+    const e = normalizarCorreoCc(correoTrasladoManual)
+    if (!correoValidoCc(e)) {
+      setErr('Indique un correo válido')
+      return
+    }
+    if (!esCorreoInstitucionalCc(e, dominioInst)) {
+      setErr(`Use un correo institucional @${dominioInst}`)
+      return
+    }
+    setErr(null)
+    setCorreosTrasladoSel((prev) => (prev.includes(e) ? prev : [...prev, e]))
+    setCorreoTrasladoManual('')
+  }
 
   useEffect(() => {
     if (estado === 'DERIVADA_PRESENCIAL' && !citaEmail.trim() && correoUsuario.trim()) {
@@ -338,6 +406,7 @@ export function FormularioCapturaCc({
       .join('\n\n')
       .slice(0, 1500)
     if (cuerpo) {
+      setCuerpoCorreoRemitente(cuerpo)
       setComentarioUsuario((prev) => prev.trim() || `Correo: ${cuerpo}`)
     }
     if (prefillCorreo.nombreRemitente?.trim()) {
@@ -436,6 +505,37 @@ export function FormularioCapturaCc({
     return `${(callId || '').trim()}|${tel}`
   }
 
+  function irInicioFormulario() {
+    const el = formRef.current
+    if (!el) return
+    const subir = () => {
+      el.scrollTo({ top: 0, behavior: 'smooth' })
+      el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      let nodo: HTMLElement | null = el.parentElement
+      while (nodo && nodo !== document.body && nodo !== document.documentElement) {
+        const stil = window.getComputedStyle(nodo)
+        const overflowY = stil.overflowY
+        if (
+          (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+          nodo.scrollHeight > nodo.clientHeight + 1
+        ) {
+          nodo.scrollTo({ top: 0, behavior: 'smooth' })
+        }
+        nodo = nodo.parentElement
+      }
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } catch {
+        /* ignore */
+      }
+    }
+    // Tras reset de estado el layout cambia; reintentar en el siguiente frame.
+    requestAnimationFrame(() => {
+      subir()
+      requestAnimationFrame(subir)
+    })
+  }
+
   function resetCapturaTrasGuardar() {
     const firma = firmaAniActual()
     if (telefonoLlamada.trim()) aniIgnoradoTrasGuardar.current = firma
@@ -464,6 +564,9 @@ export function FormularioCapturaCc({
     setEstado(estadoCierreDefault || 'CERRADA')
     setOficinaResuelta(null)
     setNotificarOficina(true)
+    setCorreosTrasladoSel([])
+    setCorreoTrasladoManual('')
+    setCuerpoCorreoRemitente('')
     setCitaFecha('')
     setCitaHora('')
     setCitaSedeId('')
@@ -479,7 +582,7 @@ export function FormularioCapturaCc({
     setUbicacionIntl('')
     setErr(null)
     setCapturaEpoch((n) => n + 1)
-    formRef.current?.scrollTo({ top: 0 })
+    irInicioFormulario()
   }
 
   function subcanalEfectivo(): string {
@@ -672,7 +775,14 @@ export function FormularioCapturaCc({
       return
     }
     if (!comentarioUsuario.trim() || !respuestaColaborador.trim()) {
-      setErr('Complete comentario del usuario y respuesta del colaborador')
+      setErr('Complete comentario del usuario y comentario del agente')
+      return
+    }
+    const correosTraslado = normalizarListaCorreosCc(correosTrasladoSel)
+    if (estado === 'EN_PROCESO' && !correosTraslado.length) {
+      setErr(
+        'En proceso: seleccione o digite al menos un correo institucional de traslado'
+      )
       return
     }
     if (
@@ -813,6 +923,8 @@ export function FormularioCapturaCc({
         oficinaNombre,
         unidadId,
         notificarOficina: notificar,
+        correosTraslado: estado === 'EN_PROCESO' ? correosTraslado : undefined,
+        correoRemitenteNotify: correoUsuario.trim().toLowerCase() || undefined,
         citaProgramadaAt: citaPayload.citaProgramadaAt,
         citaSedeId: citaPayload.citaSedeId,
         citaSedeNombre: citaPayload.citaSedeNombre,
@@ -826,15 +938,15 @@ export function FormularioCapturaCc({
           seccionServicio: seccionFinal,
           anonimo,
           tipoContacto: tipoContacto || undefined,
-          lugarContacto: distrito,
-          distrito,
-          municipio: geoVinculo?.municipio || undefined,
-          departamento: geoVinculo?.departamento || undefined,
+          lugarContacto: geoVinculo?.distrito || distrito,
+          distrito: geoVinculo?.distrito || distrito,
+          ...(geoVinculo?.geoId ? { geoId: geoVinculo.geoId } : {}),
           ...(lugarIntl ? { lugarInternacional: lugarIntl } : {}),
           ...(paisCodigo ? { paisCodigo } : {}),
           ...(ubicacionIntl ? { ubicacionInternacional: ubicacionIntl } : {}),
           telefonoTipo: telAnalisis.tipo,
           correoUsuario: correoUsuario || undefined,
+          cuerpoCorreoRemitente: cuerpoCorreoRemitente || undefined,
           origenCaptura: esModoBuzones ? 'SIAC_BUZONES' : 'SIAC_ESCRITORIO',
           fechaMensaje: fechaMensaje || undefined,
           horaMensaje: horaMensaje || undefined,
@@ -842,6 +954,8 @@ export function FormularioCapturaCc({
           tramitesCod: seccionFinal.tramitesCod,
           motivos: seccionFinal.motivos,
           motivosCod: seccionFinal.motivosCod,
+          motivosJustifican: seccionFinal.motivosJustifican,
+          motivosJustificanCod: seccionFinal.motivosJustificanCod,
         },
       })
 
@@ -874,17 +988,71 @@ export function FormularioCapturaCc({
           (mail.success
             ? ' · Correo de cita enviado'
             : ' · Gestión guardada (correo de cita pendiente)')
-      } else if (estado === 'ABIERTA' && notificar) {
-        setMsg('Gestión guardada · notificando oficina…')
-        const mail = await notificarGestionCcGas(docG.gestionId, 'oficina')
-        notifyNote = mail.success
-          ? ' · Oficina notificada'
-          : ' · Gestión guardada (aviso a oficina pendiente)'
+      } else if (estado === 'ABIERTA') {
+        if (notificar) {
+          setMsg('Gestión guardada · notificando oficina…')
+          const mail = await notificarGestionCcGas(docG.gestionId, 'oficina')
+          notifyNote = mail.success
+            ? ' · Oficina notificada'
+            : ' · Gestión guardada (aviso a oficina pendiente)'
+        }
+        if (correoUsuario.trim() && correoValidoCc(correoUsuario)) {
+          setMsg('Gestión guardada · avisando al remitente…')
+          const mailR = await notificarGestionCcGas(docG.gestionId, 'trasladoRemitente')
+          notifyNote =
+            (notifyNote || '') +
+            (mailR.success
+              ? ' · Remitente avisado'
+              : ' · Aviso al remitente pendiente')
+        }
+      } else if (estado === 'EN_PROCESO') {
+        setMsg('Gestión guardada · trasladando al área…')
+        const mailA = await notificarGestionCcGas(docG.gestionId, 'trasladoArea')
+        notifyNote = mailA.success
+          ? ' · Área notificada'
+          : ' · Traslado al área pendiente'
+        if (correoUsuario.trim() && correoValidoCc(correoUsuario)) {
+          const mailR = await notificarGestionCcGas(docG.gestionId, 'trasladoRemitente')
+          notifyNote =
+            (notifyNote || '') +
+            (mailR.success
+              ? ' · Remitente avisado'
+              : ' · Aviso al remitente pendiente')
+        }
+      }
+
+      // Cierre Gmail (buzones): marcar leído y, si CERRADA, responder con comentario del agente.
+      if (esModoBuzones && emailThreadId) {
+        try {
+          setMsg('Cerrando correo (Gmail)…')
+          const cierre = await cerrarCorreoBuzonesCc({
+            agenteEmail,
+            gestionId: docG.gestionId,
+            threadId: emailThreadId,
+            responder: estado === 'CERRADA',
+            marcarLeido: estado === 'CERRADA' || estado === 'DERIVADA_PRESENCIAL',
+            respuesta:
+              estado === 'CERRADA'
+                ? respuestaColaborador
+                : undefined,
+          })
+          if (cierre.success) {
+            notifyNote =
+              (notifyNote || '') +
+              (cierre.replied ? ' · Correo respondido al remitente' : '') +
+              (cierre.markedRead ? ' · Hilo marcado leído' : '')
+          } else {
+            notifyNote = (notifyNote || '') + ' · Cierre Gmail pendiente'
+          }
+        } catch {
+          notifyNote = (notifyNote || '') + ' · Cierre Gmail pendiente'
+        }
       }
 
       setMsg(`Gestión registrada · ${docG.gestionId} · caso ${docG.casoId}${notifyNote}`)
       resetCapturaTrasGuardar()
       onRegistrada?.(docG.gestionId, docG.casoId, civ.keyAtus)
+      irInicioFormulario()
     } catch (e) {
       setMsg(null)
       setErr(e instanceof Error ? e.message : String(e))
@@ -1116,6 +1284,7 @@ export function FormularioCapturaCc({
             key={`geo-${capturaEpoch}`}
             listas={listasGeo}
             value={distrito}
+            vinculo={geoVinculo}
             onChange={(d, v) => {
               setDistrito(d)
               setGeoVinculo(v || null)
@@ -1248,9 +1417,10 @@ export function FormularioCapturaCc({
             className={field}
             value={tipoServicio}
             onChange={(e) => {
-              setTipoServicio(e.target.value)
-              setSeccion(null)
+              const t = e.target.value
+              setTipoServicio(t)
               setDatosEmpresa(null)
+              setSeccion({ tipo: t })
             }}
           >
             {CC_TIPOS_SERVICIO.map((t) => (
@@ -1320,12 +1490,13 @@ export function FormularioCapturaCc({
         />
       </label>
       <label className="text-sm">
-        <span className="siac-field-label">Respuesta del colaborador *</span>
+        <span className="siac-field-label">Comentario del agente *</span>
         <textarea
           className={`${field} min-h-[4rem]`}
           value={respuestaColaborador}
           onChange={(e) => setRespuestaColaborador(e.target.value)}
           required
+          placeholder="Texto que se envía al remitente al cerrar (CERRADA) o al área en traslados"
         />
       </label>
 
@@ -1380,6 +1551,85 @@ export function FormularioCapturaCc({
             />
             Notificar oficina por correo
           </label>
+          <p className="text-[11px] leading-snug text-amber-950/80">
+            Además se enviará aviso al remitente ({correoUsuario || 'sin correo de contacto'})
+            informando que su caso quedó en el área correspondiente.
+          </p>
+        </div>
+      ) : null}
+
+      {estado === 'EN_PROCESO' ? (
+        <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50/70 px-3 py-2 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-violet-950/80">
+            Traslado EN_PROCESO · correos institucionales
+          </p>
+          <p className="text-[11px] leading-snug text-violet-950/80">
+            Seleccione correos ya vinculados o digite otros @{dominioInst}. Se les envía el
+            comentario del agente y la información del remitente. La gestión queda abierta hasta
+            respuesta del área. Al remitente: {TEXTO_AVISO_TRASLADO_REMITENTE.slice(0, 90)}…
+          </p>
+          <div className="max-h-40 space-y-1 overflow-y-auto rounded border border-violet-100 bg-white px-2 py-1.5">
+            {opcionesCorreoInst.length ? (
+              opcionesCorreoInst.map((op) => {
+                const checked = correosTrasladoSel.includes(op.email)
+                return (
+                  <label
+                    key={op.email}
+                    className="flex cursor-pointer items-start gap-2 text-xs text-slate-800"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={checked}
+                      onChange={() => toggleCorreoTraslado(op.email)}
+                    />
+                    <span>
+                      <span className="font-medium">{op.label}</span>
+                      <span className="ml-1 font-mono text-[10px] text-slate-500">{op.email}</span>
+                    </span>
+                  </label>
+                )
+              })
+            ) : (
+              <p className="text-[11px] text-slate-500">
+                Cargando correos vinculados… o digite uno abajo.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-[14rem] flex-1 text-xs">
+              <span className="siac-field-label">Agregar correo institucional</span>
+              <input
+                className={field}
+                type="email"
+                placeholder={`ejemplo@${dominioInst}`}
+                value={correoTrasladoManual}
+                onChange={(e) => setCorreoTrasladoManual(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    agregarCorreoTrasladoManual()
+                  }
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="rounded border border-violet-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-violet-950 hover:bg-violet-100"
+              onClick={agregarCorreoTrasladoManual}
+            >
+              Vincular
+            </button>
+          </div>
+          {correosTrasladoSel.length ? (
+            <p className="text-[10px] text-violet-900">
+              Destinatarios ({correosTrasladoSel.length}): {correosTrasladoSel.join(', ')}
+            </p>
+          ) : (
+            <p className="text-[10px] font-medium text-red-700">
+              Debe elegir o digitar al menos un correo.
+            </p>
+          )}
         </div>
       ) : null}
 

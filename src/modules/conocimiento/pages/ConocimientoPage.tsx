@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   canWriteFichaConocimiento,
   hasAnyRole,
@@ -28,6 +28,7 @@ import {
 } from '../api/ofertaSede'
 import { CompletitudPanel } from '../components/CompletitudPanel'
 import { FichaCuerpoFields } from '../components/FichaCuerpoFields'
+import { FichaOperativo130Fields } from '../components/FichaOperativo130Fields'
 import { MatrizJerarquia } from '../components/MatrizJerarquia'
 import { evaluarCompletitud } from '../lib/completitudKb'
 import { mensajePermisoCatalogo } from '../lib/catalogoMisional'
@@ -79,6 +80,12 @@ export function ConocimientoPage() {
   const [comentarioRevision, setComentarioRevision] = useState('')
   const [versiones, setVersiones] = useState<KbVersion[]>([])
   const [historial, setHistorial] = useState<KbAprobacion[]>([])
+  const syncCatalogoIntentado = useRef(false)
+
+  const fichasPendientesActivacion = useMemo(
+    () => rows.filter((r) => r.estado !== 'VIGENTE' && r.estado !== 'OBSOLETO').length,
+    [rows]
+  )
 
   const canEditBody = editing
     ? puedeEditarCuerpoFicha(editing.estado, roles, esAlta)
@@ -226,7 +233,7 @@ export function ConocimientoPage() {
 
   async function cargarCatalogoMisional() {
     const ok = window.confirm(
-      'Se cargarán o actualizarán unidades, servicios y fichas en BORRADOR del catálogo misional julio 2025 (DGIT, DGT, DGPS, DGE). El nombre del servicio queda corto e informativo; el detalle va en la ficha. No se publican ni se crean colas. ¿Continuar?'
+      'Se cargarán o actualizarán unidades, servicios y fichas del catálogo misional julio 2025 (DGIT, DGT, DGPS, DGE). Al finalizar se publican a VIGENTE y kbPublicado para el agente 130. ¿Continuar?'
     )
     if (!ok) return
     setBusy(true)
@@ -235,7 +242,7 @@ export function ConocimientoPage() {
       const r = await ingestarCatalogoMisionalJulio2025(auth.user?.email || '')
       const extra = r.errores.length ? ` Errores: ${r.errores.slice(0, 3).join(' · ')}` : ''
       setMsg(
-        `Catálogo misional: ${r.unidadesCreadas} unidades nuevas, ${r.serviciosCreados} servicios, ${r.fichasCreadas} fichas en borrador, ${r.omitidos} ya existían.${extra}`
+        `Catálogo misional: ${r.unidadesCreadas} unidades nuevas, ${r.serviciosCreados} servicios, ${r.fichasCreadas} fichas, ${r.omitidos} ya existían. CC: ${r.publicadasCc} publicadas, ${r.omitidasPublicacion} omitidas.${extra}`
       )
       await reload()
     } catch (e) {
@@ -245,13 +252,15 @@ export function ConocimientoPage() {
     }
   }
 
-  async function activarTodasLasFichas() {
-    const ok = window.confirm(
-      'Se publicarán TODAS las fichas no vigentes (BORRADOR / EN_REVISION / OBSERVADO / APROBADO) a VIGENTE. ' +
-        'Bypassa el workflow de revisión y la completitud; las fichas quedan visibles al agente 130 (kbPublicado). ' +
-        'Las fichas OBSOLETO se omiten. ¿Continuar?'
-    )
-    if (!ok) return
+  async function activarTodasLasFichas(opts?: { auto?: boolean }) {
+    if (!opts?.auto) {
+      const ok = window.confirm(
+        'Se publicarán TODAS las fichas no vigentes (BORRADOR / EN_REVISION / OBSERVADO / APROBADO) a VIGENTE. ' +
+          'Bypassa el workflow de revisión y la completitud; las fichas quedan visibles al agente 130 (kbPublicado). ' +
+          'Las fichas OBSOLETO se omiten. ¿Continuar?'
+      )
+      if (!ok) return
+    }
     setBusy(true)
     setMsg(null)
     try {
@@ -262,7 +271,7 @@ export function ConocimientoPage() {
       })
       const extra = r.errores.length ? ` Errores: ${r.errores.slice(0, 3).join(' · ')}` : ''
       setMsg(
-        `Activar catálogo: ${r.publicadas} fichas publicadas a VIGENTE, ${r.omitidas} omitidas (ya vigentes u obsoletas).${extra}`
+        `${opts?.auto ? 'Catálogo activado automáticamente' : 'Activar catálogo'}: ${r.publicadas} fichas publicadas a VIGENTE, ${r.omitidas} omitidas.${extra}`
       )
       await reload()
     } catch (e) {
@@ -271,6 +280,13 @@ export function ConocimientoPage() {
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    if (loading || busy || syncCatalogoIntentado.current) return
+    if (!nacional || !canWrite || fichasPendientesActivacion <= 0) return
+    syncCatalogoIntentado.current = true
+    void activarTodasLasFichas({ auto: true })
+  }, [loading, busy, nacional, canWrite, fichasPendientesActivacion])
 
   useEffect(() => {
     if (!editing?.servicioId || esAlta) {
@@ -478,14 +494,14 @@ export function ConocimientoPage() {
             <button
               type="button"
               className="border border-emerald-700 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 disabled:opacity-50"
-              disabled={busy || loading}
+              disabled={busy || loading || fichasPendientesActivacion <= 0}
               onClick={() => void activarTodasLasFichas()}
             >
-              Activar todas las fichas (publicar a VIGENTE)
+              Activar todas las fichas ({fichasPendientesActivacion} pendientes)
             </button>
             <p className="mt-1 max-w-3xl text-xs text-slate-500">
-              Cargar crea servicios y fichas en borrador (pendiente de validación). Activar publica masivamente todas
-              las fichas no vigentes a VIGENTE (bypass de revisión; visibles al agente 130). Las OBSOLETO se omiten.
+              El catálogo misional se publica a VIGENTE automáticamente al detectar fichas en borrador.
+              También podés usar el botón verde para forzar la sincronización con kbPublicado (agente 130).
             </p>
           </div>
         ) : null}
@@ -755,6 +771,11 @@ export function ConocimientoPage() {
                 ) : null}
               </select>
             </label>
+            <FichaOperativo130Fields
+              ficha={editing}
+              onChange={setEditing}
+              disabled={busy || !canEditBody}
+            />
             <FichaCuerpoFields
               ficha={editing}
               onChange={setEditing}

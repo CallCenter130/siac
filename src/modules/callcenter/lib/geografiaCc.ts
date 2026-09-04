@@ -1,0 +1,178 @@
+/**
+ * Geografía SV en Call Center — agrupación dept/muni/distrito y clave compacta geoId.
+ * Persistencia recomendada: geoId (ej. DIS-APOPA) + nombre corto del distrito.
+ */
+import type { ListaMaestraDoc } from '../../../types/siac'
+import { listasPorCategoria } from '../../mantenimiento/lib/catalogoUnificado'
+import { SEED_GEOGRAFIA_SV } from '../../mantenimiento/lib/seedGeografiaSv'
+import { CC_CAT_DISTRITO, CC_DISTRITOS } from './catalogosCc'
+
+export type GeoVinculoCc = {
+  /** Clave estable Firestore geografia/{id} — ej. DIS-APOPA */
+  geoId: string
+  /** Nombre del distrito (sin municipio/departamento). */
+  distrito: string
+  municipio: string
+  departamento: string
+  /** Label largo legacy (lista CRM): DISTRITO, MUNICIPIO, DEPARTAMENTO */
+  labelLista?: string
+}
+
+export type GeoDistritoCc = GeoVinculoCc & {
+  codLista: string
+  /** true si proviene del catálogo SV completo (no fallback corto). */
+  catalogoSv: boolean
+}
+
+export type GeoGrupoMunicipioCc = {
+  municipio: string
+  distritos: GeoDistritoCc[]
+}
+
+export type GeoGrupoDepartamentoCc = {
+  departamento: string
+  municipios: GeoGrupoMunicipioCc[]
+}
+
+function fold(s: string): string {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+}
+
+export function geoIdDistrito(codLista: string): string {
+  const c = String(codLista || '').trim().toUpperCase()
+  if (!c) return ''
+  return c.startsWith('DIS-') ? c : `DIS-${c}`
+}
+
+function metaDistritoRow(row: ListaMaestraDoc): { municipio: string; departamento: string } {
+  const parts = String(row.valorExtra || '').split('|')
+  return {
+    municipio: (parts[0] || '').trim(),
+    departamento: (parts[1] || row.descripcion || '').trim(),
+  }
+}
+
+function seedComoLista(row: (typeof SEED_GEOGRAFIA_SV)[number]): ListaMaestraDoc {
+  return {
+    codCategoria: row.codCategoria,
+    categoria: row.categoria,
+    codLista: row.codLista,
+    lista: row.lista,
+    descripcion: row.descripcion || '',
+    valorExtra: row.valorExtra || '',
+    orden: row.orden,
+    activo: row.activo !== false,
+  }
+}
+
+function parseDistritoRow(row: ListaMaestraDoc): GeoDistritoCc | null {
+  if (row.codCategoria !== CC_CAT_DISTRITO || row.activo === false) return null
+  const codLista = String(row.codLista || '').trim()
+  const meta = metaDistritoRow(row)
+  const distrito = String(row.descripcion || '').trim() || String(row.lista || '').split(',')[0]?.trim()
+  if (!distrito) return null
+  const departamento = meta.departamento
+  const municipio = meta.municipio
+  if (!departamento && !municipio) return null
+  const geoId = geoIdDistrito(codLista)
+  return {
+    geoId,
+    codLista,
+    distrito,
+    municipio,
+    departamento,
+    labelLista: String(row.lista || '').trim(),
+    catalogoSv: true,
+  }
+}
+
+function parseFallbackDistrito(raw: string): GeoDistritoCc {
+  const label = String(raw || '').trim()
+  const slash = label.indexOf(' / ')
+  const distrito = slash >= 0 ? label.slice(0, slash).trim() : label
+  return {
+    geoId: '',
+    codLista: '',
+    distrito,
+    municipio: '',
+    departamento: slash >= 0 ? label.slice(slash + 3).trim() : '',
+    labelLista: label,
+    catalogoSv: false,
+  }
+}
+
+/** Filas DISTRITO desde listas Firestore o semilla SV. */
+export function distritosCcDesdeListas(listas: ListaMaestraDoc[] | undefined): GeoDistritoCc[] {
+  const fromDb = listasPorCategoria(listas || [], CC_CAT_DISTRITO)
+  const rows =
+    fromDb.length > 0
+      ? fromDb
+      : SEED_GEOGRAFIA_SV.filter((r) => r.codCategoria === CC_CAT_DISTRITO).map(seedComoLista)
+  if (rows.length > 0) {
+    const out: GeoDistritoCc[] = []
+    for (const r of rows) {
+      const d = parseDistritoRow(r)
+      if (d) out.push(d)
+    }
+    return out.sort((a, b) =>
+      a.departamento.localeCompare(b.departamento, 'es') ||
+      a.municipio.localeCompare(b.municipio, 'es') ||
+      a.distrito.localeCompare(b.distrito, 'es')
+    )
+  }
+  return CC_DISTRITOS.map(parseFallbackDistrito)
+}
+
+export function filtrarDistritosCc(
+  distritos: GeoDistritoCc[],
+  query: string,
+  max = 120
+): GeoDistritoCc[] {
+  const needle = fold(query)
+  if (!needle) return distritos.slice(0, max)
+  return distritos
+    .filter(
+      (d) =>
+        fold(d.distrito).includes(needle) ||
+        fold(d.municipio).includes(needle) ||
+        fold(d.departamento).includes(needle) ||
+        fold(d.labelLista || '').includes(needle) ||
+        fold(d.geoId).includes(needle)
+    )
+    .slice(0, max)
+}
+
+export function agruparDistritosCc(distritos: GeoDistritoCc[]): GeoGrupoDepartamentoCc[] {
+  const byDept = new Map<string, Map<string, GeoDistritoCc[]>>()
+  for (const d of distritos) {
+    const dept = d.departamento || '—'
+    const mun = d.municipio || '—'
+    if (!byDept.has(dept)) byDept.set(dept, new Map())
+    const munMap = byDept.get(dept)!
+    if (!munMap.has(mun)) munMap.set(mun, [])
+    munMap.get(mun)!.push(d)
+  }
+  return Array.from(byDept.entries())
+    .sort(([a], [b]) => a.localeCompare(b, 'es'))
+    .map(([departamento, munMap]) => ({
+      departamento,
+      municipios: Array.from(munMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b, 'es'))
+        .map(([municipio, items]) => ({
+          municipio,
+          distritos: items.sort((a, b) => a.distrito.localeCompare(b.distrito, 'es')),
+        })),
+    }))
+}
+
+export function etiquetaGeoVinculo(v: GeoVinculoCc | null | undefined): string {
+  if (!v) return ''
+  if (v.municipio && v.departamento) {
+    return `${v.distrito} · ${v.municipio}, ${v.departamento}`
+  }
+  return v.distrito
+}

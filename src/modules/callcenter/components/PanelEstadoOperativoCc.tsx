@@ -1,6 +1,7 @@
 import { normalizarTelefonoCc } from '../lib/identidadCc'
 import { metaFaseLlamada, type EstadoLlamadaCc } from '../lib/faseLlamadaCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
+import { correosDeEstadoCierre } from '../lib/correosPorEstadoCierreCc'
 
 type Props = {
   llamada: EstadoLlamadaCc
@@ -9,7 +10,7 @@ type Props = {
 
 /**
  * Compacto para columna derecha (espacio sobre «Mis registros»).
- * Estado de llamada + leyenda de estados al cerrar captura (config operativa).
+ * Estado de llamada + leyenda de estados al cerrar captura (correos: cuándo / a quién / qué).
  */
 export function PanelEstadoOperativoCc({ llamada, onMarcarAtendiendo }: Props) {
   const fase = metaFaseLlamada(llamada.fase || 'DISPONIBLE')
@@ -49,13 +50,45 @@ export function PanelEstadoOperativoCc({ llamada, onMarcarAtendiendo }: Props) {
         <p className="font-semibold uppercase tracking-wide text-mtps-navy/70">
           Estados al cerrar captura
         </p>
-        <ul className="mt-1 space-y-0.5">
-          {estadosCierre.map((e) => (
-            <li key={e.codigo}>
-              <span className="font-semibold text-slate-800">{e.label}</span>
-              {e.descripcion ? ` — ${e.descripcion}` : ''}
-            </li>
-          ))}
+        <p className="mt-0.5 text-[9px] text-slate-500">
+          Correos automáticos al finalizar (cuándo · a quién · qué)
+        </p>
+        <ul className="mt-1.5 space-y-2">
+          {estadosCierre.map((e) => {
+            const mail = correosDeEstadoCierre(e.codigo)
+            return (
+              <li
+                key={e.codigo}
+                className="rounded border border-slate-100 bg-slate-50/80 px-1.5 py-1"
+              >
+                <p className="font-semibold text-slate-800">
+                  {e.label}
+                  <span className="ml-1 font-mono text-[9px] font-normal text-slate-400">
+                    {e.codigo}
+                  </span>
+                </p>
+                {e.descripcion ? (
+                  <p className="text-[9px] text-slate-500">{e.descripcion}</p>
+                ) : null}
+                {mail ? (
+                  <dl className="mt-1 space-y-0.5 text-[9px] leading-snug text-slate-700">
+                    <div>
+                      <dt className="inline font-semibold text-mtps-navy/80">Cuándo: </dt>
+                      <dd className="inline">{mail.cuando}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-semibold text-mtps-navy/80">A quién: </dt>
+                      <dd className="inline">{mail.aQuien}</dd>
+                    </div>
+                    <div>
+                      <dt className="inline font-semibold text-mtps-navy/80">Qué: </dt>
+                      <dd className="inline">{mail.que}</dd>
+                    </div>
+                  </dl>
+                ) : null}
+              </li>
+            )
+          })}
         </ul>
       </div>
     </div>

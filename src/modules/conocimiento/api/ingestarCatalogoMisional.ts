@@ -1,6 +1,6 @@
 /**
- * Carga el catálogo misional julio 2025 en org + servicios + kbFichas (BORRADOR).
- * Idempotente. No publica VIGENTE ni crea colas.
+ * Carga el catálogo misional julio 2025 en org + servicios + kbFichas.
+ * Idempotente. Tras cargar, publica fichas a VIGENTE + kbPublicado (catálogo activo CC).
  */
 import {
   fetchListasMaestras,
@@ -15,6 +15,7 @@ import { KB_SEDE_CASA_DEFAULT } from '@/types/conocimiento'
 import type { OrgUnidad, Servicio } from '@/types/siac'
 import seed from '../data/catalogoMisionalJulio2025.json'
 import { fetchKbFichas, upsertKbFichaIdentidad } from './kbFichas'
+import { publicarTodasKbFichas } from './kbWorkflow'
 import { cadenaOrganica } from '../lib/orgKb'
 import {
   buscarUnidadHija,
@@ -41,6 +42,8 @@ export type ResultadoIngestCatalogo = {
   omitidos: number
   avisos: string[]
   errores: string[]
+  publicadasCc: number
+  omitidasPublicacion: number
 }
 
 function servicioEnDireccion(
@@ -207,5 +210,23 @@ export async function ingestarCatalogoMisionalJulio2025(
     }
   }
 
-  return { unidadesCreadas, serviciosCreados, fichasCreadas, omitidos, avisos, errores }
+  const pub = await publicarTodasKbFichas({
+    actorEmail: email,
+    nacional: true,
+  }).catch((e) => {
+    errores.push(mensajePermisoCatalogo(e))
+    return { publicadas: 0, omitidas: 0, errores: [] as string[] }
+  })
+  errores.push(...pub.errores)
+
+  return {
+    unidadesCreadas,
+    serviciosCreados,
+    fichasCreadas,
+    omitidos,
+    avisos,
+    errores,
+    publicadasCc: pub.publicadas,
+    omitidasPublicacion: pub.omitidas,
+  }
 }

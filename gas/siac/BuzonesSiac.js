@@ -423,6 +423,74 @@ function siacDetalleCorreo_(threadId, agenteEmail) {
   }
 }
 
+function siacBoolParam_(v, defaultVal) {
+  var s = String(v == null ? '' : v).trim().toLowerCase();
+  if (!s) return defaultVal;
+  return s === '1' || s === 'true' || s === 'si' || s === 'yes';
+}
+
+/**
+ * Cierra hilo en Gmail:
+ * - responder: reply con respuesta del colaborador (solo si responder=true y hay texto)
+ * - marcarLeido: markRead siempre por defecto
+ */
+function siacCerrarCorreo_(opts) {
+  var threadId = String((opts && opts.threadId) || '').trim();
+  var responder = siacBoolParam_((opts && opts.responder) || '', false);
+  var marcarLeido = siacBoolParam_(
+    (opts && opts.marcarLeido) || '',
+    true
+  );
+  var respuesta = String((opts && opts.respuesta) || '').trim();
+
+  if (!threadId) {
+    return { success: false, message: 'Falta threadId' };
+  }
+  if (!siacGmailServicioOk_()) {
+    return {
+      success: false,
+      message: 'Gmail no configurado como ' + siacGmailCuentaBuzones_()
+    };
+  }
+
+  try {
+    var thread = GmailApp.getThreadById(String(threadId));
+    if (!thread) return { success: false, message: 'Hilo Gmail no encontrado' };
+
+    var replied = false;
+    if (responder) {
+      if (!respuesta) {
+        return { success: false, message: 'Sin respuesta para enviar al remitente' };
+      }
+      var footer =
+        '\n\n—\nMinisterio de Trabajo y Previsión Social\nCall Center 130';
+      var cuerpo = respuesta + footer;
+      thread.reply(cuerpo, { name: 'MTPS - Atención al Usuario' });
+      replied = true;
+    }
+
+    if (marcarLeido) {
+      thread.markRead();
+    }
+
+    siacInvalidarCachesBuzones_();
+
+    return {
+      success: true,
+      replied: replied,
+      markedRead: marcarLeido,
+      threadId: threadId,
+      message: replied
+        ? 'Respuesta enviada y hilo marcado leído'
+        : marcarLeido
+          ? 'Hilo marcado leído'
+          : 'Sin acción Gmail'
+    };
+  } catch (e) {
+    return { success: false, message: String(e.message || e) };
+  }
+}
+
 /** Router JSONP — llamado desde WebApi.js */
 function handleSiacBuzonesApi_(e) {
   var action = e && e.parameter && e.parameter.action;
@@ -430,7 +498,8 @@ function handleSiacBuzonesApi_(e) {
     action !== 'pingBuzones' &&
     action !== 'listCorreos' &&
     action !== 'syncCorreos' &&
-    action !== 'detalleCorreo'
+    action !== 'detalleCorreo' &&
+    action !== 'cerrarCorreo'
   ) {
     return null;
   }
@@ -466,6 +535,14 @@ function handleSiacBuzonesApi_(e) {
     if (action === 'syncCorreos') return siacSyncCorreos_(filtro, limite);
     if (action === 'detalleCorreo') {
       return siacDetalleCorreo_(e.parameter.id || e.parameter.correoId, agente);
+    }
+    if (action === 'cerrarCorreo') {
+      return siacCerrarCorreo_({
+        threadId: e.parameter.threadId || e.parameter.emailThreadId || e.parameter.id || '',
+        responder: e.parameter.responder,
+        marcarLeido: e.parameter.marcarLeido,
+        respuesta: e.parameter.respuesta || '',
+      });
     }
   } catch (err) {
     return {

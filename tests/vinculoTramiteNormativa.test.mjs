@@ -12,10 +12,10 @@ import {
 } from '../src/modules/callcenter/lib/vinculoTramiteNormativa.ts'
 
 describe('vinculoTramiteNormativa', () => {
-  it('cubre los 26 LIST_TRAM operativos', () => {
-    assert.equal(CODIGOS_LIST_TRAM.length, 26)
+  it('cubre los 27 LIST_TRAM operativos', () => {
+    assert.equal(CODIGOS_LIST_TRAM.length, 27)
     const inf = informeVinculosListTram()
-    assert.equal(inf.length, 26)
+    assert.equal(inf.length, 27)
   })
 
   it('CONTRATOS abre ficha y cita Código de Trabajo (corpus)', () => {
@@ -239,5 +239,92 @@ describe('vinculoTramiteNormativa', () => {
     const hoja = serviciosDeMotivo('Hoja de terminación de contrato')
     assert.equal(hoja.length, 1)
     assert.ok(/402/.test(hoja[0].nombre))
+  })
+
+  it('KB-first: ficha publicada sustituye REGLAS_MOTIVO del catálogo estático', () => {
+    const motivoNombre = 'Renuncia voluntaria — D.L. 592 (sector privado)'
+    const fichaKb = {
+      servicioId: 'REN-592-KB',
+      codigo: 'REN-592-KB',
+      nombre: motivoNombre,
+      nombreCorto: '',
+      descripcion: '',
+      descripcionCiudadano: '',
+      direccionId: 'DGIT',
+      unidadResponsableId: '',
+      sedeCasaId: 'SS-CENTRAL',
+      enlaceCentralNombre: '',
+      enlaceCentralTelefono: '',
+      enlaceCentralCelular: '',
+      enlaceCentralCorreo: 'kb-only@mtps.gob.sv',
+      enlaceCentralExtension: '',
+      publicoObjetivo: '',
+      canales: [],
+      tipoContactoCc: '',
+      taxonomiaInspeccion: '',
+      estado: 'VIGENTE',
+      visibilidadDefault: 'INTERNO',
+      servicioSttId: '',
+      tramiteCod: 'REN_VOL',
+      calculadoraKey: '',
+      keywords: [],
+      version: 1,
+      pendienteValidacion: false,
+      notasInternas: '',
+      createdAt: '',
+      createdBy: '',
+      updatedAt: '',
+      updatedBy: '',
+      requisitos: [],
+      legal: [{ corpusFuente: 'dl592', articulo: '2', instrumento: 'D.L. 592' }],
+      tiempoRespuesta: '',
+      plazoLegal: '',
+      documentos: [],
+      procesoTexto: '',
+      sistemas: [],
+      faq: [],
+      escalamiento: [],
+    }
+    const legacy = vinculoDeTramite('MOT_999', motivoNombre)
+    assert.ok(legacy.servicios.length >= 3, 'legacy expande varias fichas 592')
+
+    const kbFirst = vinculoDeTramite('MOT_999', motivoNombre, { fichasKb: [fichaKb] })
+    assert.equal(kbFirst.servicios.length, 1)
+    assert.equal(kbFirst.servicios[0].correo, 'kb-only@mtps.gob.sv')
+    assert.equal(kbFirst.fuenteKb, true)
+    assert.ok(kbFirst.citasEnCorpus.some((c) => c.fuente === 'dl592'))
+  })
+
+  it('KB-first: sin match en fichas cae al catálogo estático julio 2025', () => {
+    const fichaIrrelevante = {
+      servicioId: 'OTRO',
+      nombre: 'Otro trámite',
+      estado: 'VIGENTE',
+      tramiteCod: 'CFL',
+    }
+    const v = vinculoDeTramite('CONTRATOS', 'CONTRATOS', { fichasKb: [fichaIrrelevante] })
+    assert.ok(v.servicios.length >= 1)
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'codigo' && c.articulo === '484'))
+  })
+
+  it('KB-first: citas manuales LOF se conservan con ficha KB (SOL_INSPE)', () => {
+    const fichaKb = {
+      servicioId: 'DEN-ANON-KB',
+      nombre: 'Denuncia anónima',
+      estado: 'VIGENTE',
+      tramiteCod: 'SOL_INSPE',
+      descripcion: '',
+      procesoTexto: '',
+      legal: [],
+      requisitos: [],
+      canales: [],
+      direccionId: '',
+      enlaceCentralCorreo: '',
+    }
+    const v = vinculoDeTramite('MOT_999', 'Denuncia anónima', { fichasKb: [fichaKb] })
+    assert.equal(v.servicios.length, 1)
+    const lof = v.citasEnCorpus.filter((c) => c.fuente === 'lof682')
+    assert.ok(lof.some((c) => c.articulo === '41'))
+    assert.ok(lof.some((c) => c.articulo === '42'))
   })
 })

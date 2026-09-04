@@ -21,6 +21,7 @@ import {
   type KbEstado,
   type KbFaq,
   type KbFicha,
+  type KbOperativo130,
   type KbRequisito,
   type KbSistema,
   type KbTipoArea,
@@ -69,6 +70,7 @@ function mapLegal(raw: unknown): KbBaseLegal[] {
       instrumento: str(o.instrumento),
       articulo: str(o.articulo),
       disposicion: str(o.disposicion),
+      corpusFuente: str(o.corpusFuente),
       relacionServicio: str(o.relacionServicio),
       driveFileId: str(o.driveFileId),
       visibilidad: vis(o.visibilidad),
@@ -132,6 +134,23 @@ function mapEscalamiento(raw: unknown): KbEscalamiento[] {
   })
 }
 
+function mapOperativo130(raw: unknown): KbOperativo130 | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  const patrones = strArr(o.patronesKb)
+  const out: KbOperativo130 = {}
+  if (o.esTramiteParaguas === true) out.esTramiteParaguas = true
+  if (o.esMotivoConsulta === true) out.esMotivoConsulta = true
+  if (str(o.tituloListTram)) out.tituloListTram = str(o.tituloListTram)
+  if (str(o.motivoCod)) out.motivoCod = str(o.motivoCod).toUpperCase()
+  if (str(o.tramitePadreCod)) out.tramitePadreCod = str(o.tramitePadreCod).toUpperCase()
+  if (str(o.direccionVinculada)) out.direccionVinculada = str(o.direccionVinculada).toUpperCase()
+  if (o.cubreKb === false) out.cubreKb = false
+  else if (o.cubreKb === true) out.cubreKb = true
+  if (patrones.length) out.patronesKb = patrones
+  return Object.keys(out).length ? out : undefined
+}
+
 export function mapKbFicha(id: string, data: Record<string, unknown>): KbFicha {
   const canales = strArr(data.canales).filter((c): c is KbCanal =>
     ['PRESENCIAL', 'TELEFONO', 'CORREO', 'WEB'].includes(c)
@@ -165,6 +184,7 @@ export function mapKbFicha(id: string, data: Record<string, unknown>): KbFicha {
     visibilidadDefault: vis(data.visibilidadDefault),
     servicioSttId: str(data.servicioSttId) || str(data.servicioId) || id,
     tramiteCod: str(data.tramiteCod),
+    operativo130: mapOperativo130(data.operativo130),
     calculadoraKey: str(data.calculadoraKey),
     keywords: strArr(data.keywords),
     version: typeof data.version === 'number' ? data.version : 1,
@@ -187,7 +207,7 @@ export function mapKbFicha(id: string, data: Record<string, unknown>): KbFicha {
 }
 
 function payloadIdentidad(ficha: KbFicha): Record<string, unknown> {
-  return {
+  const base: Record<string, unknown> = {
     servicioId: ficha.servicioId,
     codigo: ficha.codigo,
     nombre: ficha.nombre,
@@ -229,6 +249,10 @@ function payloadIdentidad(ficha: KbFicha): Record<string, unknown> {
     faq: ficha.faq,
     escalamiento: ficha.escalamiento,
   }
+  if (ficha.operativo130 && Object.keys(ficha.operativo130).length) {
+    base.operativo130 = ficha.operativo130
+  }
+  return base
 }
 
 /**

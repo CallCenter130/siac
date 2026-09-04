@@ -874,6 +874,7 @@ service cloud.firestore {
         'enlaceCentralCorreo', 'enlaceCentralExtension',
         'publicoObjetivo', 'canales', 'tipoContactoCc', 'taxonomiaInspeccion',
         'estado', 'visibilidadDefault', 'servicioSttId', 'tramiteCod',
+        'operativo130',
         'calculadoraKey', 'keywords',
         'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
         'version', 'pendienteValidacion', 'notasInternas',

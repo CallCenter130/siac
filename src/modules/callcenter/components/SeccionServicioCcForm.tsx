@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useListasMaestras } from '@/modules/mantenimiento/hooks/useCatalog'
 import {
   listasPorCategoria,
@@ -7,6 +7,7 @@ import {
 } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import { useTramitesCatalogoCc } from '../hooks/useTramitesCatalogoCc'
 import {
+  CC_CAT_CENTRO_RECRE,
   CC_CAT_CLASIFICACION,
   CC_CAT_DIRECCION_DENUNCIADA,
   CC_CAT_LUGAR_DENUNCIA,
@@ -46,29 +47,23 @@ import {
   seleccionEsAmpliaMotivo,
 } from '../lib/motivosCc'
 import { SEED_LISTAS_MOTIVOS_CC } from '@/modules/mantenimiento/lib/seedListasMotivosCc'
+import {
+  CC_MOTIVOS_JUSTIFICAN_INSPE_MAX,
+  CC_MOTIVOS_TIPO_INSPE_MAX,
+  CC_TRAMITE_INSPECCION_NOMBRE,
+  esAsesoriaInspeccion,
+  filtrarMotivosJustificanInspeccionCc,
+  modoDenuncianteInspeccion,
+  partirMotivosInspeccion,
+  seccionDefaultInspeccion,
+  tipoServicioEsAsesoria,
+  tipoServicioEsInspeccionFormal,
+  tramiteSeleccionEsInspeccion,
+  unirMotivosInspeccion,
+} from '../lib/inspeccionCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
-
-function foldInspeccion(s: string): string {
-  return String(s || '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .trim()
-}
-
-/** Motivos del trámite SOL_INSPE que requieren captura de empresa + denunciante. */
-const MOTIVOS_INSPECCION_CON_DATOS = new Set([
-  'solicitud de inspeccion especial',
-  'denuncia anonima',
-])
-
-/** true si alguno de los motivos seleccionados requiere captura de datos. */
-function motivoRequiereDatosInspeccion(motivos: string[] | undefined): boolean {
-  if (!motivos || !motivos.length) return false
-  return motivos.some((m) => MOTIVOS_INSPECCION_CON_DATOS.has(foldInspeccion(m)))
-}
 
 type Props = {
   tipoServicio: string
@@ -136,6 +131,10 @@ export function SeccionServicioCcForm({
     () => opcionesListaConFallback(listas || [], CC_CAT_CLASIFICACION, CC_CLASIFICACION_EMP),
     [listas]
   )
+  const opcCentrosRecre = useMemo(
+    () => opcionesListaConFallback(listas || [], CC_CAT_CENTRO_RECRE, CC_CENTROS_RECREACION),
+    [listas]
+  )
   const opcSedeQueja = useMemo(
     () => opcionesListaConFallback(listas || [], CC_CAT_SEDE, CC_SEDES_QUEJAS_FALLBACK),
     [listas]
@@ -157,6 +156,28 @@ export function SeccionServicioCcForm({
 
   const panel = panelParaTipoServicio(tipoServicio)
   const sec = value || { tipo: tipoServicio }
+  const inspeccionFormal = panel === 'inspeccion' || tipoServicioEsInspeccionFormal(tipoServicio)
+  const asesoriaInsp = esAsesoriaInspeccion(tipoServicio, sec.tramitesCod, sec.tramites)
+
+  useEffect(() => {
+    if (!opcionesTram.length) return
+    if (inspeccionFormal && !tramiteSeleccionEsInspeccion(sec.tramitesCod, sec.tramites)) {
+      const d = seccionDefaultInspeccion(tipoServicio, opcionesTram)
+      onChange(d, emp)
+      return
+    }
+    if (
+      panel === 'asesoria' &&
+      tipoServicioEsAsesoria(tipoServicio) &&
+      !tramiteSeleccionEsInspeccion(sec.tramitesCod, sec.tramites) &&
+      !(sec.tramites?.length || sec.tramitesCod?.length)
+    ) {
+      const d = seccionDefaultInspeccion(tipoServicio, opcionesTram)
+      onChange(d, null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- defaults al cambiar tipo / catálogo
+  }, [tipoServicio, panel, inspeccionFormal, opcionesTram.length])
+
   const amplioMotivo = seleccionEsAmpliaMotivo({
     tipoServicio,
     tramites: sec.tramites,
@@ -171,16 +192,77 @@ export function SeccionServicioCcForm({
       }),
     [opcionesMotBase, opcionesTram, tipoServicio, sec.tramites, sec.tramitesCod]
   )
+  const motivosInsp = useMemo(
+    () => partirMotivosInspeccion(sec.motivos || [], sec.motivosCod || []),
+    [sec.motivos, sec.motivosCod]
+  )
+  const modoDenunciante = useMemo(
+    () => modoDenuncianteInspeccion(motivosInsp.tipo.motivos),
+    [motivosInsp.tipo.motivos]
+  )
+  const ocultarPestanaDenunciante = modoDenunciante === 'anonimo' || modoDenunciante === 'indefinido'
+  const opcionesMotJustifican = useMemo(
+    () => filtrarMotivosJustificanInspeccionCc(opcionesMotBase),
+    [opcionesMotBase]
+  )
+  const mostrarMotivosJustifican =
+    (inspeccionFormal || asesoriaInsp) && motivosInsp.tipo.motivos.length > 0
   const emp = datosEmpresa || {}
   const du: DatosDenuncianteCc = sec.datosUsuario || {}
-  const denunciaAnonima = Boolean(sec.denunciaAnonima)
+  const denunciaAnonima =
+    modoDenunciante === 'anonimo' ? true : Boolean(sec.denunciaAnonima)
   const esTransferencia =
     (sec.tipoLlamada || '').toUpperCase() === 'TRANSFERENCIA INTERNA'
-  const mostrarDatosInspeccion = motivoRequiereDatosInspeccion(sec.motivos)
+  const mostrarDatosInspeccion = inspeccionFormal
+
+  useEffect(() => {
+    if (!inspeccionFormal) return
+    if (modoDenunciante === 'anonimo') {
+      if (sec.denunciaAnonima !== true || sec.datosUsuario) {
+        patchSec({ denunciaAnonima: true, datosUsuario: null })
+      }
+      if (inspTab === 'denunciante') setInspTab('empresa')
+      return
+    }
+    if (modoDenunciante === 'identificado' && sec.denunciaAnonima === true) {
+      patchSec({
+        denunciaAnonima: false,
+        datosUsuario: du.nombre || du.dui ? du : prefillDenunciante || null,
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sincroniza con motivo de tipo
+  }, [inspeccionFormal, modoDenunciante, motivosInsp.tipo.motivos.join('|')])
 
   function patchSec(partial: Partial<SeccionServicioCc>) {
     const next = { ...sec, tipo: tipoServicio, ...partial }
     onChange(next, panel === 'inspeccion' || panel === 'quejas' ? emp : null)
+  }
+
+  function patchMotivosTipoInspeccion(motivos: string[], motivosCod: string[]) {
+    const justifican =
+      motivos.length > 0
+        ? motivosInsp.justifican
+        : { motivos: [] as string[], motivosCod: [] as string[] }
+    const unidos = unirMotivosInspeccion({ motivos, motivosCod }, justifican)
+    const modo = modoDenuncianteInspeccion(motivos)
+    if (modo === 'anonimo') {
+      patchSec({ ...unidos, denunciaAnonima: true, datosUsuario: null })
+      setInspTab('empresa')
+      return
+    }
+    if (modo === 'identificado') {
+      patchSec({
+        ...unidos,
+        denunciaAnonima: false,
+        datosUsuario: du.nombre || du.dui ? du : prefillDenunciante || sec.datosUsuario || null,
+      })
+      return
+    }
+    patchSec(unidos)
+  }
+
+  function patchMotivosJustificanInspeccion(motivos: string[], motivosCod: string[]) {
+    patchSec(unirMotivosInspeccion(motivosInsp.tipo, { motivos, motivosCod }))
   }
 
   function patchTramites(tramites: string[], tramitesCod: string[]) {
@@ -194,7 +276,23 @@ export function SeccionServicioCcForm({
       sec.motivosCod || [],
       visibles
     )
-    patchSec({ tramites, tramitesCod, ...recorte })
+    if (tramiteSeleccionEsInspeccion(tramitesCod, tramites)) {
+      const previos = partirMotivosInspeccion(sec.motivos || [], sec.motivosCod || [])
+      const tipoRecortado = partirMotivosInspeccion(recorte.motivos, recorte.motivosCod).tipo
+      patchSec({
+        tramites,
+        tramitesCod,
+        ...unirMotivosInspeccion(tipoRecortado, previos.justifican),
+      })
+      return
+    }
+    patchSec({
+      tramites,
+      tramitesCod,
+      ...recorte,
+      motivosJustifican: undefined,
+      motivosJustificanCod: undefined,
+    })
   }
 
   function patchEmp(partial: Partial<DatosEmpresaCc>) {
@@ -237,67 +335,123 @@ export function SeccionServicioCcForm({
             onChange={patchTramites}
             mostrarFichaTramite
           />
-          <SelectTramitesCc
-            label="Motivos de la consulta"
-            tramites={sec.motivos || []}
-            tramitesCod={sec.motivosCod || []}
-            opciones={opcionesMot}
-            max={5}
-            placeholder="Buscar motivo (enfoque para ver la lista)…"
-            emptyHint={`Ningún motivo seleccionado (máx. 5).`}
-            catalogoVacioHint="Escriba motivo y Enter"
-            mostrarFichaTramite
-            onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
-          />
-          <p className="text-[11px] text-slate-500">
-            {amplioMotivo
-              ? 'Denuncia, inspección u orientación laboral: se listan todos los motivos.'
-              : 'Los motivos se recortan según la Dirección del trámite elegido.'}
-          </p>
+          {asesoriaInsp ? (
+            <>
+              <SelectTramitesCc
+                label="Tipo de solicitud de inspección"
+                tramites={motivosInsp.tipo.motivos}
+                tramitesCod={motivosInsp.tipo.motivosCod}
+                opciones={opcionesMot}
+                max={CC_MOTIVOS_TIPO_INSPE_MAX}
+                placeholder="Posicione para ver motivos o escriba para filtrar…"
+                emptyHint="Seleccione Denuncia anónima y/o Solicitud de inspección especial."
+                catalogoVacioHint="Escriba motivo y Enter"
+                mostrarFichaTramite
+                onChange={patchMotivosTipoInspeccion}
+              />
+              {mostrarMotivosJustifican ? (
+                <SelectTramitesCc
+                  label="Motivos que justifican la solicitud"
+                  tramites={motivosInsp.justifican.motivos}
+                  tramitesCod={motivosInsp.justifican.motivosCod}
+                  opciones={opcionesMotJustifican}
+                  max={CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}
+                  placeholder="Agregue motivos adicionales (adeudo, despido, etc.)…"
+                  emptyHint={`Opcional: hasta ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX} motivos que justifiquen la inspección.`}
+                  catalogoVacioHint="Escriba motivo y Enter"
+                  mostrarFichaTramite
+                  onChange={patchMotivosJustificanInspeccion}
+                />
+              ) : null}
+              <p className="text-[11px] text-slate-500">
+                Asesoría sobre inspección: elija el tipo (Denuncia anónima / Inspección especial) y,
+                si aplica, motivos adicionales que justifiquen. Detalle en comentarios (sin captura
+                empresa).
+              </p>
+            </>
+          ) : (
+            <>
+              <SelectTramitesCc
+                label="Motivos de la consulta"
+                tramites={sec.motivos || []}
+                tramitesCod={sec.motivosCod || []}
+                opciones={opcionesMot}
+                max={5}
+                placeholder="Posicione para ver motivos o escriba para filtrar…"
+                emptyHint={`Ningún motivo seleccionado (máx. 5).`}
+                catalogoVacioHint="Escriba motivo y Enter"
+                mostrarFichaTramite
+                onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
+              />
+              <p className="text-[11px] text-slate-500">
+                {amplioMotivo
+                  ? 'Denuncia, inspección u orientación laboral: se listan todos los motivos.'
+                  : 'Los motivos se recortan según la Dirección del trámite elegido.'}
+              </p>
+            </>
+          )}
         </div>
       ) : null}
 
       {panel === 'inspeccion' ? (
         <div className="space-y-3">
+          <div className="text-sm">
+            <span className="siac-field-label">Trámite</span>
+            <p className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-mtps-navy">
+              {sec.tramites?.[0] || CC_TRAMITE_INSPECCION_NOMBRE}
+            </p>
+          </div>
           <SelectTramitesCc
-            label="Servicios / trámites de la inspección"
-            tramites={sec.tramites || []}
-            tramitesCod={sec.tramitesCod || []}
-            opciones={opcionesTram}
-            max={5}
-            onChange={patchTramites}
-            mostrarFichaTramite
-          />
-          <SelectTramitesCc
-            label="Motivos de la consulta"
-            tramites={sec.motivos || []}
-            tramitesCod={sec.motivosCod || []}
+            label="Tipo de solicitud de inspección"
+            tramites={motivosInsp.tipo.motivos}
+            tramitesCod={motivosInsp.tipo.motivosCod}
             opciones={opcionesMot}
-            max={5}
-            placeholder="Buscar motivo (enfoque para ver la lista)…"
-            emptyHint="Ningún motivo seleccionado (máx. 5)."
+            max={CC_MOTIVOS_TIPO_INSPE_MAX}
+            placeholder="Posicione para ver motivos o escriba para filtrar…"
+            emptyHint="Seleccione Denuncia anónima y/o Solicitud de inspección especial."
             catalogoVacioHint="Escriba motivo y Enter"
             mostrarFichaTramite
-            onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
+            onChange={patchMotivosTipoInspeccion}
           />
+          {mostrarMotivosJustifican ? (
+            <SelectTramitesCc
+              label="Motivos que justifican la solicitud"
+              tramites={motivosInsp.justifican.motivos}
+              tramitesCod={motivosInsp.justifican.motivosCod}
+              opciones={opcionesMotJustifican}
+              max={CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}
+              placeholder="Agregue motivos adicionales (adeudo, despido, etc.)…"
+              emptyHint={`Opcional: hasta ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX} motivos que justifiquen la inspección.`}
+              catalogoVacioHint="Escriba motivo y Enter"
+              mostrarFichaTramite
+              onChange={patchMotivosJustificanInspeccion}
+            />
+          ) : null}
           <p className="text-[11px] text-slate-500">
-            Solicitud de inspección: se listan todos los motivos. Escriba para buscar.
+            Elija el tipo (Denuncia anónima / Inspección especial). Con <strong>Denuncia anónima</strong>{' '}
+            no se captura denunciante (queda anónima). Con <strong>Inspección especial</strong> debe
+            completar la pestaña Denunciante. Luego puede agregar motivos que justifiquen y los datos
+            de empresa.
           </p>
 
           {mostrarDatosInspeccion ? (
             <>
               <div className="flex border-b border-mtps-line text-sm">
                 {(
-                  [
-                    ['empresa', 'Empresa'],
-                    ['denunciante', 'Denunciante'],
-                  ] as const
+                  (
+                    ocultarPestanaDenunciante
+                      ? ([['empresa', 'Empresa']] as const)
+                      : ([
+                          ['empresa', 'Empresa'],
+                          ['denunciante', 'Denunciante'],
+                        ] as const)
+                  )
                 ).map(([id, label]) => (
                   <button
                     key={id}
                     type="button"
                     className={`px-3 py-1.5 ${
-                      inspTab === id
+                      (ocultarPestanaDenunciante ? 'empresa' : inspTab) === id
                         ? 'border-b-2 border-mtps-navy font-semibold text-mtps-navy'
                         : 'text-slate-600'
                     }`}
@@ -323,8 +477,14 @@ export function SeccionServicioCcForm({
                   </button>
                 ))}
               </div>
+              {modoDenunciante === 'anonimo' ? (
+                <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-700">
+                  Motivo <strong>Denuncia anónima</strong>: la casilla «Denuncia anónima (no actualiza
+                  la captura)» queda activa y no se registra información en Denunciante.
+                </p>
+              ) : null}
 
-          {inspTab === 'empresa' ? (
+          {(ocultarPestanaDenunciante || inspTab === 'empresa') ? (
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-sm">
                 <span className="siac-field-label">Personería *</span>
@@ -574,13 +734,7 @@ export function SeccionServicioCcForm({
             </div>
           )}
             </>
-          ) : (
-            <p className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-              Seleccione un motivo (<strong>Denuncia anónima</strong> o{' '}
-              <strong>Solicitud de inspección especial</strong>) para capturar los
-              datos de la empresa y del denunciante.
-            </p>
-          )}
+          ) : null}
         </div>
       ) : null}
 
@@ -637,9 +791,9 @@ export function SeccionServicioCcForm({
               onChange={(e) => patchSec({ centroRecreacion: e.target.value })}
             >
               <option value="">— Seleccione —</option>
-              {CC_CENTROS_RECREACION.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {opcCentrosRecre.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
                 </option>
               ))}
             </select>

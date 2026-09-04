@@ -2,7 +2,7 @@
  * SIAC — Notificaciones Call Center (oficina / cita) + auto-cierre no-show.
  * Depende de: Firestore.js, MailApp, Config (getProp opcional).
  *
- * Web API: ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita
+ * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * Trigger: instalarTriggerCitasCc() → cerrarDerivadasNoPresentadas cada hora
  */
 
@@ -35,25 +35,178 @@ function _ccFmtFechaSv_(iso) {
 
 /**
  * @param {string} gestionId
- * @param {'oficina'|'cita'} kind
+ * @param {'oficina'|'cita'|'trasladoRemitente'|'trasladoArea'} kind
  * @returns {{ success: boolean, message?: string }}
  */
 function notifyGestionCc(gestionId, kind) {
   var id = String(gestionId || '').trim();
   var k = String(kind || '').trim().toLowerCase();
   if (!id) return { success: false, message: 'Falta gestionId' };
-  if (k !== 'oficina' && k !== 'cita') {
-    return { success: false, message: 'kind debe ser oficina|cita' };
+  if (
+    k !== 'oficina' &&
+    k !== 'cita' &&
+    k !== 'trasladoremitente' &&
+    k !== 'trasladoarea'
+  ) {
+    return {
+      success: false,
+      message: 'kind debe ser oficina|cita|trasladoRemitente|trasladoArea',
+    };
   }
   try {
     if (k === 'oficina') return enviarCorreoOficinaGestion(id);
-    return enviarCorreoCitaCiudadano(id);
+    if (k === 'cita') return enviarCorreoCitaCiudadano(id);
+    if (k === 'trasladoremitente') return enviarCorreoTrasladoRemitente(id);
+    return enviarCorreoTrasladoArea(id);
   } catch (err) {
     return {
       success: false,
       message: String(err && err.message ? err.message : err),
     };
   }
+}
+
+function _ccCorreoRemitenteGestion_(g) {
+  var extra = g.datosExtra || {};
+  return String(
+    g.correoRemitenteNotify ||
+      extra.correoUsuario ||
+      g.citaEmailSeguimiento ||
+      ''
+  )
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Aviso al ciudadano/remitente: caso trasladado al área correspondiente.
+ */
+function enviarCorreoTrasladoRemitente(gestionId) {
+  var got = siacFsGetDocument('gestiones', gestionId);
+  if (!got.success || !got.data) {
+    return { success: false, message: 'Gestión no encontrada' };
+  }
+  var g = got.data;
+  var to = _ccCorreoRemitenteGestion_(g);
+  if (!to) return { success: false, message: 'Sin correo del remitente' };
+
+  var asunto =
+    '[MTPS] Su caso fue trasladado al área correspondiente · ' +
+    String(g.casoId || gestionId);
+  var cuerpo =
+    'Estimado/a ciudadano/a,\n\n' +
+    'Le informamos que su caso se ha trasladado al área correspondiente. ' +
+    'Solicitamos estar pendiente de la respuesta que le hagan llegar por este medio ' +
+    'o por los canales institucionales del Ministerio de Trabajo y Previsión Social.\n\n' +
+    'Caso: ' +
+    String(g.casoId || '') +
+    '\n' +
+    'Gestión: ' +
+    gestionId +
+    '\n' +
+    'Estado: ' +
+    String(g.estado || '') +
+    '\n' +
+    'Tipo de servicio: ' +
+    String(g.tipoServicio || '') +
+    '\n\n' +
+    'Ministerio de Trabajo y Previsión Social\n';
+
+  MailApp.sendEmail({ to: to, subject: asunto, body: cuerpo });
+
+  var ahora = new Date().toISOString();
+  siacFsPatchDocument('gestiones', gestionId, {
+    notificadoRemitenteTrasladoAt: ahora,
+    notificadoRemitenteTrasladoA: to,
+    actualizadoEn: ahora,
+  });
+
+  return { success: true, message: 'Aviso de traslado enviado a ' + to };
+}
+
+/**
+ * Traslado a correos institucionales (EN_PROCESO): comentario agente + info del remitente.
+ */
+function enviarCorreoTrasladoArea(gestionId) {
+  var got = siacFsGetDocument('gestiones', gestionId);
+  if (!got.success || !got.data) {
+    return { success: false, message: 'Gestión no encontrada' };
+  }
+  var g = got.data;
+  var lista = g.correosTraslado;
+  var tos = [];
+  if (lista && typeof lista.length === 'number') {
+    for (var i = 0; i < lista.length; i++) {
+      var e = String(lista[i] || '')
+        .trim()
+        .toLowerCase();
+      if (e && tos.indexOf(e) < 0) tos.push(e);
+    }
+  }
+  if (!tos.length) {
+    return { success: false, message: 'Sin correos de traslado en la gestión' };
+  }
+
+  var extra = g.datosExtra || {};
+  var seccion = extra.seccionServicio || {};
+  var cuerpoRemitente = String(
+    extra.cuerpoCorreoRemitente ||
+      (seccion && seccion.detalle) ||
+      g.comentarioUsuario ||
+      ''
+  );
+  var remitente = _ccCorreoRemitenteGestion_(g);
+
+  var asunto =
+    '[SIAC Call Center] Traslado EN_PROCESO · ' +
+    String(g.tipoServicio || '') +
+    ' · ' +
+    String(g.casoId || gestionId);
+  var cuerpo =
+    'Se traslada una gestión Call Center para seguimiento del área.\n\n' +
+    'Caso: ' +
+    String(g.casoId || '') +
+    '\n' +
+    'Gestión: ' +
+    gestionId +
+    '\n' +
+    'Estado: EN_PROCESO (queda abierta hasta respuesta del área)\n' +
+    'Tipo de servicio: ' +
+    String(g.tipoServicio || '') +
+    '\n' +
+    'Agente: ' +
+    String(g.agenteEmail || '') +
+    '\n' +
+    'Remitente / contacto: ' +
+    (remitente || String(g.telefonoLlamada || '') || '—') +
+    '\n\n' +
+    '— Comentario del agente —\n' +
+    String(g.respuestaColaborador || '') +
+    '\n\n' +
+    '— Información recibida del remitente —\n' +
+    cuerpoRemitente +
+    '\n\n' +
+    '— Comentario del usuario (captura) —\n' +
+    String(g.comentarioUsuario || '') +
+    '\n';
+
+  MailApp.sendEmail({
+    to: tos.join(','),
+    subject: asunto,
+    body: cuerpo,
+  });
+
+  var ahora2 = new Date().toISOString();
+  siacFsPatchDocument('gestiones', gestionId, {
+    notificadoTrasladoAreaAt: ahora2,
+    notificadoTrasladoAreaA: tos.join(','),
+    actualizadoEn: ahora2,
+  });
+
+  return {
+    success: true,
+    message: 'Traslado enviado a ' + tos.length + ' correo(s)',
+  };
 }
 
 /**

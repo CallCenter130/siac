@@ -21,7 +21,9 @@ import {
   type KbVersion,
 } from '@/types/conocimiento'
 import { upsertKbFichaIdentidad, fetchKbFichas } from './kbFichas'
+import { fetchKbPublicado } from './kbPublicado'
 import { evaluarCompletitud } from '../lib/completitudKb'
+import { syncOperativo130DesdeFicha } from '../lib/syncOperativo130'
 import type { KbAccionWorkflow } from '../lib/workflowKb'
 import { fetchOrgUnidades } from '@/modules/mantenimiento/api/catalog'
 
@@ -41,12 +43,20 @@ function nombreNorm(nombre: string): string {
 function snapshotFicha(ficha: KbFicha): Record<string, unknown> {
   return {
     servicioId: ficha.servicioId,
+    codigo: ficha.codigo,
     nombre: ficha.nombre,
     nombreCorto: ficha.nombreCorto,
     descripcion: ficha.descripcion,
     descripcionCiudadano: ficha.descripcionCiudadano,
     direccionId: ficha.direccionId,
     unidadResponsableId: ficha.unidadResponsableId,
+    tramiteCod: ficha.tramiteCod,
+    enlaceCentralNombre: ficha.enlaceCentralNombre,
+    enlaceCentralTelefono: ficha.enlaceCentralTelefono,
+    enlaceCentralCelular: ficha.enlaceCentralCelular,
+    enlaceCentralCorreo: ficha.enlaceCentralCorreo,
+    enlaceCentralExtension: ficha.enlaceCentralExtension,
+    publicoObjetivo: ficha.publicoObjetivo,
     canales: ficha.canales,
     visibilidadDefault: ficha.visibilidadDefault,
     requisitos: ficha.requisitos,
@@ -153,6 +163,15 @@ export async function ejecutarAccionKb(input: {
     next = { ...next, estado: 'VIGENTE' }
     await upsertKbFichaIdentidad(next, email, false)
     await escribirPublicado(next, input.direccionNombre || next.direccionId, email, ts)
+    try {
+      await syncOperativo130DesdeFicha(next, email)
+    } catch (syncErr) {
+      throw new Error(
+        syncErr instanceof Error
+          ? `Publicada en KB pero falló sync LIST_TRAM/MOTIV: ${syncErr.message}`
+          : 'Publicada en KB pero falló sync operativo 130'
+      )
+    }
     await registrarAprobacion({
       ficha: next,
       deEstado: de,
@@ -273,6 +292,9 @@ export async function publicarTodasKbFichas(input: {
     nacional: input.nacional,
     direccionIds: input.direccionIds,
   })
+  const publicadosCc = new Set(
+    (await fetchKbPublicado().catch(() => [])).map((p) => p.servicioId)
+  )
   const org = await fetchOrgUnidades().catch(() => [])
   const nombreDir = (id: string) => org.find((u) => u.unidadId === id)?.nombre || id
 
@@ -281,18 +303,36 @@ export async function publicarTodasKbFichas(input: {
   const errores: string[] = []
 
   for (const ficha of fichas) {
-    if (ficha.estado === 'VIGENTE') {
-      omitidas += 1
-      continue
-    }
     if (ficha.estado === 'OBSOLETO') {
       omitidas += 1
       continue
     }
+
+    if (ficha.estado === 'VIGENTE') {
+      if (!publicadosCc.has(ficha.servicioId)) {
+        try {
+          await escribirPublicado(ficha, nombreDir(ficha.direccionId), email, ts)
+          publicadas += 1
+        } catch (e) {
+          errores.push(`${ficha.servicioId}: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      } else {
+        omitidas += 1
+      }
+      continue
+    }
+
     try {
-      const next: KbFicha = { ...ficha, estado: 'VIGENTE' }
+      const next: KbFicha = { ...ficha, estado: 'VIGENTE', pendienteValidacion: false }
       await upsertKbFichaIdentidad(next, email, false)
       await escribirPublicado(next, nombreDir(next.direccionId), email, ts)
+      try {
+        await syncOperativo130DesdeFicha(next, email)
+      } catch (syncErr) {
+        errores.push(
+          `${ficha.servicioId}: sync operativo — ${syncErr instanceof Error ? syncErr.message : String(syncErr)}`
+        )
+      }
       await registrarAprobacion({
         ficha: next,
         deEstado: ficha.estado,

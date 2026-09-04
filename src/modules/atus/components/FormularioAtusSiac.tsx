@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CiudadanoDoc, ListaMaestraDoc } from '@/types/siac'
 import type { Turno } from '@/types/turnos'
 import { fetchListasMaestras } from '@/modules/mantenimiento/api/catalog'
+import { listasPorCategoria } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import { BotoneraServicios } from '@/modules/presencial/components/BotoneraServicios'
 import { QrConsultaTurno } from '@/modules/presencial/components/QrConsultaTurno'
 import {
@@ -63,12 +64,6 @@ export type FormularioAtusSiacProps = {
 }
 
 type Pestana = 'atencion' | 'visitante' | 'historial'
-
-function listasPorCategoria(listas: ListaMaestraDoc[], cat: string) {
-  return listas
-    .filter((l) => l.codCategoria === cat && l.activo !== false)
-    .sort((a, b) => a.orden - b.orden || a.lista.localeCompare(b.lista))
-}
 
 /**
  * Formulario ATUS-SIAC (componente autónomo).

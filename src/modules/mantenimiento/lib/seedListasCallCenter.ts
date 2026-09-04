@@ -162,6 +162,42 @@ export const SEED_LISTAS_CALLCENTER_INSPECCION: ListaMaestraDoc[] = [
     orden: 5,
     activo: true,
   },
+  {
+    codCategoria: 'CENTRORECRE',
+    categoria: 'CENTRO DE RECREACION',
+    codLista: 'CR_RENDEROS',
+    lista: 'CENTRO DE RECREACION LOS PLANES DE RENDEROS',
+    direccionVinculada: 'DA',
+    orden: 1,
+    activo: true,
+  },
+  {
+    codCategoria: 'CENTRORECRE',
+    categoria: 'CENTRO DE RECREACION',
+    codLista: 'CR_COSTA_SOL',
+    lista: 'CENTRO DE RECREACION COSTA DEL SOL',
+    direccionVinculada: 'DA',
+    orden: 2,
+    activo: true,
+  },
+  {
+    codCategoria: 'CENTRORECRE',
+    categoria: 'CENTRO DE RECREACION',
+    codLista: 'CR_BOQUERON',
+    lista: 'CENTRO DE RECREACION EL BOQUERON',
+    direccionVinculada: 'DA',
+    orden: 3,
+    activo: true,
+  },
+  {
+    codCategoria: 'CENTRORECRE',
+    categoria: 'CENTRO DE RECREACION',
+    codLista: 'CR_OTRO',
+    lista: 'OTRO / CONSULTAR',
+    direccionVinculada: 'DA',
+    orden: 4,
+    activo: true,
+  },
 ]
 
 export const CC_LISTAS_CATEGORIAS = [
@@ -169,4 +205,5 @@ export const CC_LISTAS_CATEGORIAS = [
   'LUGARDENUNCIA',
   'SECTORECONOMICO',
   'CLASIFICACIONEMP',
+  'CENTRORECRE',
 ] as const

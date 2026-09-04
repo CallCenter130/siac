@@ -58,28 +58,31 @@ export const ESTADOS_CIERRE_DEFAULTS: SiacEstadoCierreItem[] = [
   {
     codigo: 'CERRADA',
     label: 'Cerrada (atendida)',
-    descripcion: 'Atendida y cerrada por el agente',
+    descripcion:
+      'Atendida. Buzones: responde al remitente con el comentario del agente. Sin aviso a oficina.',
     activo: true,
     orden: 1,
   },
   {
     codigo: 'ABIERTA',
     label: 'Abierta (seguir en oficina)',
-    descripcion: 'Queda abierta en la oficina vinculada al trámite',
+    descripcion:
+      'Oficina (opcional) + aviso al remitente de que su caso quedó en el área correspondiente.',
     activo: true,
     orden: 2,
   },
   {
     codigo: 'DERIVADA_PRESENCIAL',
     label: 'Derivada presencial (cita)',
-    descripcion: 'Cita presencial + correo de seguimiento',
+    descripcion: 'Cita presencial: correo de seguimiento al ciudadano con enlace.',
     activo: true,
     orden: 3,
   },
   {
     codigo: 'EN_PROCESO',
     label: 'En proceso',
-    descripcion: 'Seguimiento manual del agente',
+    descripcion:
+      'Traslado a correos institucionales + aviso al remitente. Queda abierta hasta respuesta del área.',
     activo: true,
     orden: 4,
   },

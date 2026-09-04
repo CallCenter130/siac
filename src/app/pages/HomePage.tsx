@@ -1,5 +1,5 @@
-import { Link } from 'react-router-dom'
-import { roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
+import { Link, Navigate } from 'react-router-dom'
+import { hasAnyRole, roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
 
 const ACCESOS = [
   {
@@ -43,6 +43,8 @@ const ACCESOS = [
     module: 'NORMATIVA' as const,
     title: 'Normativa',
     desc: 'Código, LPA, LGPRLT, Crecer Juntos, buscador y Calculadora Laboral.',
+    /** Se usa sola (como /tv); no debe sacar al agente del módulo actual. */
+    openInNewTab: true,
   },
 ]
 
@@ -51,6 +53,16 @@ export function HomePage() {
   const { t } = useUiCopy()
   const { identity } = useIdentity()
   const name = auth.profile?.email?.split('@')[0] || auth.user?.email?.split('@')[0] || 'colaborador'
+
+  // Agentes 130: SIAC abre directo en Call Center (no pasan por Inicio).
+  const roles = auth.profile?.roles
+  const esOperativoCc =
+    auth.canAccess('CALLCENTER') &&
+    hasAnyRole(roles, ['AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC']) &&
+    !hasAnyRole(roles, ['ROOT', 'ADMIN'])
+  if (esOperativoCc) {
+    return <Navigate to="/callcenter" replace />
+  }
 
   const accesos = ACCESOS.filter((a) => !a.module || auth.canAccess(a.module))
 
@@ -84,13 +96,28 @@ export function HomePage() {
           <ul className="grid gap-3 sm:grid-cols-2">
             {accesos.map((a) => (
               <li key={a.to}>
-                <Link
-                  to={a.to}
-                  className="block border border-mtps-line bg-white p-5 transition hover:border-mtps-navy/40 hover:bg-white"
-                >
-                  <p className="font-semibold text-mtps-navy">{a.title}</p>
-                  <p className="mt-1 text-sm text-slate-600">{a.desc}</p>
-                </Link>
+                {a.openInNewTab ? (
+                  <a
+                    href={a.to}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block border border-mtps-line bg-white p-5 transition hover:border-mtps-navy/40 hover:bg-white"
+                  >
+                    <p className="font-semibold text-mtps-navy">{a.title}</p>
+                    <p className="mt-1 text-sm text-slate-600">{a.desc}</p>
+                    <p className="mt-2 text-[11px] font-medium text-mtps-navy/70">
+                      Abre en pestaña nueva
+                    </p>
+                  </a>
+                ) : (
+                  <Link
+                    to={a.to}
+                    className="block border border-mtps-line bg-white p-5 transition hover:border-mtps-navy/40 hover:bg-white"
+                  >
+                    <p className="font-semibold text-mtps-navy">{a.title}</p>
+                    <p className="mt-1 text-sm text-slate-600">{a.desc}</p>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

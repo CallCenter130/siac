@@ -34,6 +34,7 @@ import {
 } from '../lib/persistenciaEscritorioCc'
 import { useDmsBridge } from '../hooks/useDmsBridge'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
+import { useSiacPaneLayoutOptional, type SiacCols } from '../lib/siacPaneLayout'
 
 type Vista = 'escritorio' | 'mis' | 'legacy'
 
@@ -93,6 +94,8 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const auth = useAuth()
   const puedeBuzones = canAccessBuzonesCc(auth.profile?.roles)
   const crmLegacy = resolveCrmBridgeConfig()
+  const paneLayout = useSiacPaneLayoutOptional()
+  const cols: SiacCols = paneLayout?.cols ?? 3
   const init = useRef(estadoInicialEscritorio()).current
   const [vista, setVista] = useState<Vista>('escritorio')
   const [omniTab, setOmniTab] = useState<OmniTabCc>('llamada')
@@ -415,8 +418,18 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       </div>
 
       {vista === 'escritorio' ? (
-        <div className="grid min-h-[70vh] gap-3 lg:grid-cols-12">
-          <div className="lg:col-span-3">
+        <div
+          className={
+            cols === 1
+              ? 'grid min-h-[70vh] grid-cols-1 gap-3'
+              : 'grid min-h-[70vh] grid-cols-12 gap-3'
+          }
+        >
+          <div
+            className={
+              cols === 3 ? 'col-span-3' : cols === 2 ? 'col-span-4' : 'col-span-1'
+            }
+          >
             <PanelOmniIzqCc
               tab={omniTab}
               onTabChange={setOmniTab}
@@ -432,7 +445,15 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               onConteoPendientes={onConteoPendientes}
             />
           </div>
-          <div className="lg:col-span-6 min-h-[32rem]">
+          <div
+            className={
+              cols === 3
+                ? 'col-span-6 min-h-[32rem]'
+                : cols === 2
+                  ? 'col-span-8 min-h-[32rem]'
+                  : 'col-span-1 min-h-[32rem]'
+            }
+          >
             <FormularioCapturaCc
               agenteEmail={agenteEmail}
               telefonoLlamada={telefonoCaptura || llamada.telefono}
@@ -486,19 +507,37 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               }}
             />
           </div>
-          <div className="flex flex-col gap-3 lg:col-span-3">
-            <PanelEstadoOperativoCc
-              llamada={llamada}
-              onMarcarAtendiendo={marcarAtendiendo}
-            />
-            <div className="min-h-[14rem] flex-1">
+          <div
+            className={
+              cols === 3
+                ? 'col-span-3 flex flex-col gap-3'
+                : cols === 2
+                  ? 'col-span-12 flex flex-col gap-3 sm:flex-row sm:items-start'
+                  : 'col-span-1 flex flex-col gap-3'
+            }
+          >
+            <div className={cols === 2 ? 'min-w-0 flex-1' : undefined}>
+              <PanelEstadoOperativoCc
+                llamada={llamada}
+                onMarcarAtendiendo={marcarAtendiendo}
+              />
+            </div>
+            <div
+              className={
+                cols === 2 ? 'min-h-[14rem] min-w-0 flex-1' : 'min-h-[14rem] flex-1'
+              }
+            >
               <PanelHistorialAgenteCc
                 agenteEmail={agenteEmail}
                 refreshToken={refreshLista}
                 buzonDia={buzonDia}
               />
             </div>
-            <div className="min-h-[10rem]">
+            <div
+              className={
+                cols === 2 ? 'min-h-[10rem] min-w-0 flex-1' : 'min-h-[10rem]'
+              }
+            >
               <PanelAlertasCc />
             </div>
           </div>
@@ -506,7 +545,11 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       ) : null}
 
       {vista === 'mis' ? (
-        <ListaGestionesCc agenteEmail={agenteEmail} refreshToken={refreshLista} />
+        <ListaGestionesCc
+          agenteEmail={agenteEmail}
+          refreshToken={refreshLista}
+          onAtenderCorreo={onAtenderCorreo}
+        />
       ) : null}
 
       {vista === 'legacy' ? (

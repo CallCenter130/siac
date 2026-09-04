@@ -29,6 +29,8 @@ type Props = {
 
 /**
  * Multi-select de trámites con filtro (LIST_TRAM / catálogo CC).
+ * UX acordada: al posicionarse abre la lista; al elegir una opción se cierra;
+ * hay que volver a enfocar el campo para agregar otra.
  * Persiste nombre + código para resolver oficina (LIST_TRAM → LIST_DIREC).
  */
 export function SelectTramitesCc({
@@ -48,6 +50,7 @@ export function SelectTramitesCc({
   const [modal, setModal] = useState<'tramite' | 'normativa' | null>(null)
   const [focused, setFocused] = useState(false)
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const codes = useMemo(() => {
     const out = [...tramitesCod]
     while (out.length < tramites.length) out.push('')
@@ -69,9 +72,22 @@ export function SelectTramitesCc({
     }
   }, [])
 
+  const seleccionados = useMemo(() => {
+    const names = new Set(tramites.map((t) => t.toUpperCase()))
+    const cods = new Set(codes.map((c) => c.toUpperCase()).filter(Boolean))
+    return { names, cods }
+  }, [tramites, codes])
+
   const filtradas = useMemo(() => {
     const needle = foldBusqueda(q)
-    const base = opciones.filter((o) => o.activo !== false)
+    const base = opciones.filter((o) => {
+      if (o.activo === false) return false
+      const n = String(o.lista || '').toUpperCase()
+      const c = String(o.codLista || '').toUpperCase()
+      if (seleccionados.names.has(n)) return false
+      if (c && seleccionados.cods.has(c)) return false
+      return true
+    })
     if (!needle) return base.slice(0, 100)
     return base
       .filter((o) => {
@@ -79,9 +95,18 @@ export function SelectTramitesCc({
         return foldBusqueda(hay).includes(needle)
       })
       .slice(0, 100)
-  }, [opciones, q])
+  }, [opciones, q, seleccionados])
 
   const mostrarLista = focused && filtradas.length > 0
+
+  function cerrarLista() {
+    if (blurTimer.current) {
+      clearTimeout(blurTimer.current)
+      blurTimer.current = null
+    }
+    setFocused(false)
+    inputRef.current?.blur()
+  }
 
   function onFocusCampo() {
     if (blurTimer.current) {
@@ -102,12 +127,14 @@ export function SelectTramitesCc({
     if (!n) return
     if (tramites.map((t) => t.toUpperCase()).includes(n)) {
       setQ('')
+      cerrarLista()
       return
     }
     if (tramites.length >= max) return
     onChange([...tramites, n], [...codes, c])
     setActivo(tramites.length)
     setQ('')
+    cerrarLista()
   }
 
   function remove(idx: number) {
@@ -122,12 +149,19 @@ export function SelectTramitesCc({
       <label className="block text-sm">
         <span className="siac-field-label">{label}</span>
         <input
+          ref={inputRef}
           className={field}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onFocus={onFocusCampo}
           onBlur={onBlurCampo}
           onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setQ('')
+              cerrarLista()
+              return
+            }
             if (e.key === 'Enter') {
               e.preventDefault()
               if (filtradas[0]) add(filtradas[0].lista, filtradas[0].codLista)
@@ -137,7 +171,7 @@ export function SelectTramitesCc({
           placeholder={
             placeholder ||
             (opciones.length
-              ? 'Buscar trámite (enfoque para ver la lista)…'
+              ? 'Posicione para ver la lista o escriba para filtrar…'
               : catalogoVacioHint || 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)')
           }
           disabled={tramites.length >= max}
@@ -183,6 +217,15 @@ export function SelectTramitesCc({
             )
           })}
         </ul>
+      ) : null}
+      {focused && filtradas.length === 0 ? (
+        <p className="text-[11px] text-slate-500">
+          {q.trim()
+            ? 'Sin coincidencias. Pruebe otra palabra.'
+            : tramites.length >= max
+              ? `Máximo ${max} seleccionados.`
+              : 'No hay más opciones disponibles.'}
+        </p>
       ) : null}
       {tramites.length > 0 ? (
         <ul className="flex flex-wrap gap-1.5">

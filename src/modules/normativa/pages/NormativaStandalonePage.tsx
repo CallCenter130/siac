@@ -1,5 +1,4 @@
 import { type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
 import { RequireAuth, roleLabel, useAuth, useIdentity } from '@/core'
 import { LoginPage } from '@/app/pages/LoginPage'
 import { StaffNotRegisteredPage } from '@/app/pages/StaffNotRegisteredPage'
@@ -57,7 +56,7 @@ export function NormativaStandalonePage({
         <div className="flex min-h-screen flex-col bg-mtps-mist">
           <header className="border-b border-black/20 bg-mtps-navy text-white shadow-md">
             <div className="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-              <Link to="/" className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <MtpsLogo className="h-10 sm:h-12" variant="dark" />
                 <span className="hidden min-w-0 border-l border-white/25 pl-3 sm:block">
                   <span className="block font-display text-sm font-bold uppercase tracking-wide text-white">
@@ -67,7 +66,7 @@ export function NormativaStandalonePage({
                     {kicker}
                   </span>
                 </span>
-              </Link>
+              </div>
               <div className="flex items-center gap-3 sm:gap-4">
                 <HeaderAlertasBell />
                 <div className="text-right text-sm">
@@ -80,12 +79,6 @@ export function NormativaStandalonePage({
                     </p>
                   ) : null}
                   <div className="mt-0.5 flex flex-wrap justify-end gap-3 text-xs">
-                    <Link
-                      to="/normativa"
-                      className="text-white/70 underline-offset-2 hover:text-white hover:underline"
-                    >
-                      Abrir en Normativa
-                    </Link>
                     <button
                       type="button"
                       onClick={() => void auth.logout()}

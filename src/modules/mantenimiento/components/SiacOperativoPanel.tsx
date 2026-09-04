@@ -5,6 +5,7 @@ import {
   loadSiacOperativo,
   saveSiacOperativo,
 } from '../api/siacOperativo'
+import { correosDeEstadoCierre } from '@/modules/callcenter/lib/correosPorEstadoCierreCc'
 
 type Props = {
   canRoot: boolean
@@ -296,6 +297,26 @@ export function SiacOperativoPanel({
                   }}
                 />
               </label>
+              {(() => {
+                const mail = correosDeEstadoCierre(est.codigo)
+                if (!mail) return null
+                return (
+                  <div className="rounded bg-slate-50 px-2 py-1.5 text-[10px] leading-snug text-slate-700 sm:col-span-12">
+                    <p className="font-semibold uppercase tracking-wide text-mtps-navy/70">
+                      Correos al finalizar
+                    </p>
+                    <p>
+                      <span className="font-semibold">Cuándo:</span> {mail.cuando}
+                    </p>
+                    <p>
+                      <span className="font-semibold">A quién:</span> {mail.aQuien}
+                    </p>
+                    <p>
+                      <span className="font-semibold">Qué:</span> {mail.que}
+                    </p>
+                  </div>
+                )
+              })()}
             </li>
           ))}
         </ul>

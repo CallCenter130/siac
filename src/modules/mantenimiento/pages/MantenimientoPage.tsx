@@ -155,6 +155,7 @@ export function MantenimientoPage() {
             canWrite={auth.canWrite}
             currentEmail={currentEmail}
             onReload={() => {
+              // Soft reload vía useAsyncCatalog: no desmonta el panel ni re-carga KB.
               meta.reload()
               listas.reload()
             }}

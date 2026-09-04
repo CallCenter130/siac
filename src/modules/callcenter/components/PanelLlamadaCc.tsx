@@ -216,8 +216,8 @@ export function PanelLlamadaCc({
           <div className="border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-950">
             <p className="font-semibold">Abra la pantalla de la planta telefónica</p>
             <p className="mt-1">
-              Debe estar abierta y con sesión iniciada en{' '}
-              <strong>otra pestaña del mismo Chrome</strong>:
+              Inicie sesión en el panel de la planta (a la derecha o debajo). Si no lo ve, use{' '}
+              <strong>Mostrar planta</strong> arriba, o ábrala en otra pestaña:
             </p>
             <a
               href={dmsAgenteUrl}
@@ -229,8 +229,8 @@ export function PanelLlamadaCc({
             </a>
             <p className="mt-1 break-all font-mono text-[10px] text-amber-900/70">{dmsAgenteUrl}</p>
             <p className="mt-1.5 text-amber-900/90">
-              No se embebe dentro de SIAC: hacen falta <strong>dos pestañas</strong> (CMS + Call
-              Center).
+              Con la planta embebida o en otra pestaña del mismo Chrome, el número puede cargarse
+              solo (extensión de telefonía).
             </p>
           </div>
         ) : null}

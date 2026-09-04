@@ -1,24 +1,23 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { ListaMaestraDoc } from '@/types/siac'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ListaMaestraDoc } from '../../../types/siac'
 import {
-  opcionesListaConFallback,
-  listasPorCategoria,
-} from '@/modules/mantenimiento/lib/catalogoUnificado'
-import { CC_CAT_DISTRITO, CC_DISTRITOS } from '../lib/catalogosCc'
+  agruparDistritosCc,
+  distritosCcDesdeListas,
+  etiquetaGeoVinculo,
+  filtrarDistritosCc,
+  type GeoDistritoCc,
+  type GeoVinculoCc,
+} from '../lib/geografiaCc'
 
 const fieldDefault =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 
-export type GeoVinculoCc = {
-  distrito: string
-  municipio: string
-  departamento: string
-  label: string
-}
+export type { GeoVinculoCc }
 
 type Props = {
   value: string
-  onChange: (distritoLabel: string, vinculo?: GeoVinculoCc) => void
+  vinculo?: GeoVinculoCc | null
+  onChange: (distrito: string, vinculo?: GeoVinculoCc) => void
   listas: ListaMaestraDoc[] | undefined
   label?: string
   required?: boolean
@@ -26,28 +25,14 @@ type Props = {
   fieldClassName?: string
 }
 
-function metaDistrito(row: ListaMaestraDoc): { municipio: string; departamento: string } {
-  const parts = (row.valorExtra || '').split('|')
-  return {
-    municipio: (parts[0] || '').trim(),
-    departamento: (parts[1] || row.descripcion || '').trim(),
-  }
-}
-
-function normalizar(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .trim()
-}
-
 /**
- * Distrito con búsqueda tipo trámite: al escribir muestra coincidencias y se elige una.
- * Municipio/departamento salen de valorExtra (sin mostrarlos).
+ * Distrito con búsqueda agrupada: Departamento → Municipio → Distrito.
+ * UX acordada: al posicionarse abre la lista; al elegir se cierra.
+ * Al guardar gestiones usar geoId + nombre corto (ver geografiaCc.ts).
  */
 export function SelectGeografiaCc({
   value,
+  vinculo = null,
   onChange,
   listas,
   label = 'Distrito *',
@@ -57,54 +42,33 @@ export function SelectGeografiaCc({
 }: Props) {
   const [q, setQ] = useState('')
   const [abierto, setAbierto] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const opcDistritos = useMemo(
-    () => opcionesListaConFallback(listas || [], CC_CAT_DISTRITO, CC_DISTRITOS),
-    [listas]
-  )
-  const disRows = useMemo(
-    () => listasPorCategoria(listas || [], CC_CAT_DISTRITO),
-    [listas]
-  )
+  const distritos = useMemo(() => distritosCcDesdeListas(listas), [listas])
+  const catalogoSv = distritos.length > 0 && distritos[0]?.catalogoSv === true
 
   useEffect(() => {
     if (!value) setQ('')
   }, [value])
 
-  const filtradas = useMemo(() => {
-    const needle = normalizar(q)
-    if (!needle) return opcDistritos.slice(0, 100)
-    return opcDistritos
-      .filter(
-        (o) =>
-          normalizar(o.label).includes(needle) ||
-          normalizar(o.value).includes(needle)
-      )
-      .slice(0, 100)
-  }, [opcDistritos, q])
+  const filtrados = useMemo(() => filtrarDistritosCc(distritos, q), [distritos, q])
+  const grupos = useMemo(
+    () => (catalogoSv ? agruparDistritosCc(filtrados) : []),
+    [catalogoSv, filtrados]
+  )
 
-  function emitir(labelDistrito: string) {
-    const hit = disRows.find(
-      (r) => r.lista === labelDistrito || r.descripcion === labelDistrito
-    )
-    if (hit) {
-      const m = metaDistrito(hit)
-      onChange(labelDistrito, {
-        distrito: hit.descripcion || labelDistrito,
-        municipio: m.municipio,
-        departamento: m.departamento,
-        label: hit.lista,
-      })
-    } else {
-      onChange(labelDistrito, {
-        distrito: labelDistrito,
-        municipio: '',
-        departamento: '',
-        label: labelDistrito,
-      })
+  function emitir(item: GeoDistritoCc) {
+    const vinculoOut: GeoVinculoCc = {
+      geoId: item.geoId,
+      distrito: item.distrito,
+      municipio: item.municipio,
+      departamento: item.departamento,
+      labelLista: item.labelLista,
     }
+    onChange(item.distrito, item.catalogoSv ? vinculoOut : undefined)
     setQ('')
     setAbierto(false)
+    inputRef.current?.blur()
   }
 
   function limpiar() {
@@ -114,30 +78,44 @@ export function SelectGeografiaCc({
   }
 
   const mostrarSugerencias = abierto && !value
+  const subtituloSeleccion = vinculo
+    ? [vinculo.municipio, vinculo.departamento].filter(Boolean).join(' · ')
+    : ''
 
   return (
     <div className={`space-y-1.5 text-sm ${className}`}>
       <span className="siac-field-label">{label}</span>
       {value ? (
         <div className="mt-1 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full border border-mtps-navy/30 bg-mtps-mist/40 px-2.5 py-1 text-xs font-medium text-mtps-navy">
-            {value}
-            <button
-              type="button"
-              className="font-bold text-slate-500 hover:text-red-700"
-              aria-label={`Quitar ${value}`}
-              onClick={limpiar}
-            >
-              ×
-            </button>
+          <span
+            className="inline-flex max-w-full flex-col gap-0.5 rounded-full border border-mtps-navy/30 bg-mtps-mist/40 px-2.5 py-1 text-xs font-medium text-mtps-navy"
+            title={vinculo?.geoId || etiquetaGeoVinculo(vinculo)}
+          >
+            <span className="flex items-center gap-1">
+              {value}
+              <button
+                type="button"
+                className="font-bold text-slate-500 hover:text-red-700"
+                aria-label={`Quitar ${value}`}
+                onClick={limpiar}
+              >
+                ×
+              </button>
+            </span>
+            {subtituloSeleccion ? (
+              <span className="text-[10px] font-normal leading-tight text-slate-600">
+                {subtituloSeleccion}
+              </span>
+            ) : null}
           </span>
           <button
             type="button"
             className="text-[11px] font-medium text-mtps-navy hover:underline"
             onClick={() => {
               setQ('')
-              setAbierto(true)
+              setAbierto(false)
               onChange('', undefined)
+              window.setTimeout(() => inputRef.current?.focus(), 0)
             }}
           >
             Cambiar
@@ -146,6 +124,7 @@ export function SelectGeografiaCc({
       ) : (
         <>
           <input
+            ref={inputRef}
             className={fieldClassName}
             value={q}
             required={required && !value}
@@ -155,44 +134,75 @@ export function SelectGeografiaCc({
             }}
             onFocus={() => setAbierto(true)}
             onBlur={() => {
-              // Delay para permitir click en sugerencia
               window.setTimeout(() => setAbierto(false), 150)
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
-                if (filtradas[0]) emitir(filtradas[0].label)
+                if (filtrados[0]) emitir(filtrados[0])
               }
               if (e.key === 'Escape') {
                 setAbierto(false)
                 setQ('')
+                inputRef.current?.blur()
               }
             }}
             placeholder={
-              opcDistritos.length
-                ? 'Escriba el distrito (enfoque para ver la lista)…'
-                : 'Escriba distrito (catálogo vacío)'
+              catalogoSv
+                ? 'Posicione para ver la lista o escriba para filtrar…'
+                : 'Posicione o escriba el distrito…'
             }
             autoComplete="off"
           />
-          {mostrarSugerencias && filtradas.length > 0 ? (
+          {mostrarSugerencias && catalogoSv && grupos.length > 0 ? (
+            <ul className="max-h-56 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
+              {grupos.map((g) => (
+                <li key={g.departamento}>
+                  <p className="sticky top-0 z-10 border-b border-mtps-line bg-mtps-mist/80 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-mtps-navy">
+                    {g.departamento}
+                  </p>
+                  {g.municipios.map((m) => (
+                    <div key={`${g.departamento}|${m.municipio}`}>
+                      <p className="bg-slate-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                        {m.municipio}
+                      </p>
+                      {m.distritos.map((d) => (
+                        <button
+                          key={d.geoId || d.distrito}
+                          type="button"
+                          className="block w-full border-b border-slate-100 px-3 py-2 text-left last:border-b-0 hover:bg-mtps-mist/50"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => emitir(d)}
+                        >
+                          <span className="font-medium text-mtps-ink">{d.distrito}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {mostrarSugerencias && !catalogoSv && filtrados.length > 0 ? (
             <ul className="max-h-44 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
-              {filtradas.map((o) => (
-                <li key={o.value}>
+              {filtrados.map((d) => (
+                <li key={d.labelLista || d.distrito}>
                   <button
                     type="button"
                     className="w-full px-3 py-2 text-left hover:bg-mtps-mist/50"
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => emitir(o.label)}
+                    onClick={() => emitir(d)}
                   >
-                    <span className="font-medium">{o.label}</span>
+                    <span className="font-medium">{d.labelLista || d.distrito}</span>
                   </button>
                 </li>
               ))}
             </ul>
           ) : null}
-          {mostrarSugerencias && filtradas.length === 0 && q.trim().length >= 1 ? (
-            <p className="text-[11px] text-slate-500">Sin coincidencias. Pruebe otra palabra.</p>
+          {mostrarSugerencias && filtrados.length === 0 ? (
+            <p className="text-[11px] text-slate-500">
+              {q.trim() ? 'Sin coincidencias. Pruebe otra palabra.' : 'Catálogo de distritos vacío.'}
+            </p>
           ) : null}
         </>
       )}

@@ -6,7 +6,8 @@
 **Estado:** Borrador  
 **Última actualización:** 2026-07-24  
 
-> Uso de botones PDF y tableros. La configuración BQ/Looker está en `../tecnicos/03-INFORMES-BI.md`.
+> Uso de botones PDF y tableros. La configuración BQ/Looker está en `../tecnicos/03-INFORMES-BI.md`.  
+> Export CSV Call Center / buzones para Looker Studio: [`18-DATOS-DATASTUDIO.md`](18-DATOS-DATASTUDIO.md).
 
 ## 1. ¿Para qué sirve?
 

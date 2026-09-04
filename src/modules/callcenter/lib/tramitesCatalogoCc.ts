@@ -3,8 +3,10 @@
  * mapeados a ListaMaestraDoc para el selector del Call Center.
  */
 import type { ListaMaestraDoc } from '@/types/siac'
+import { ordenarListasMaestras } from '../../mantenimiento/lib/catalogoUnificado'
 import type { KbPublicado } from '@/modules/conocimiento/api/kbPublicado'
 import type { KbFicha } from '@/types/conocimiento'
+import { esNombreCubiertoPorTramParaguas, tramiteEsParaguasMotivos, tramitesListTram } from './catalogoOperativo130'
 
 export const CC_CAT_KB_VIGENTE = 'KB_VIGENTE'
 export const CC_CAT_KB_BORRADOR = 'KB_BORRADOR'
@@ -55,12 +57,7 @@ function fold(s: string): string {
     .toLowerCase()
 }
 
-/**
- * Fichas del catálogo de Conocimiento ya cubiertas por un LIST_TRAM puente
- * (REN_VOL, RNCAM, ORG_SOCIALES). No se muestran como trámite separado para
- * evitar fragmentar el trámite único; el agente las ve como motivos bajo el
- * LIST_TRAM correspondiente y el modal "Trámite" resuelve la ficha rica.
- */
+/** Legacy — usado si Firestore no tiene patrones #OP130#. */
 const PATRONES_CUBIERTOS_LIST_TRAM: RegExp[] = [
   /renuncia voluntaria|preaviso.*renuncia|pagos diferidos.*renuncia|notificacion de renuncia/,
   /rncam/,
@@ -68,18 +65,32 @@ const PATRONES_CUBIERTOS_LIST_TRAM: RegExp[] = [
   /denuncia anonima|solicitud de inspeccion especial/,
 ]
 
-export function esTramiteCubiertoPorListTram(nombre: string): boolean {
+/**
+ * Fichas del catálogo de Conocimiento ya cubiertas por un LIST_TRAM puente.
+ * Patrones desde `#OP130#` en Firestore o legacy en catalogoOperativo130.ts.
+ */
+export function esTramiteCubiertoPorListTram(
+  nombre: string,
+  listasTram?: ListaMaestraDoc[]
+): boolean {
+  if (listasTram?.length) {
+    return tramitesListTram(listasTram)
+      .filter((t) => tramiteEsParaguasMotivos(listasTram, t.codLista))
+      .some((t) => esNombreCubiertoPorTramParaguas(nombre, [t]))
+  }
   const f = fold(nombre)
   if (!f) return false
-  // Renuncia sindical se excluye del cubierto por REN_VOL (es ORG_SOCIALES).
   if (/sindical/.test(f) && !/renuncia sindical|descuento sindical/.test(f)) return false
   return PATRONES_CUBIERTOS_LIST_TRAM.some((re) => re.test(f))
 }
 
 /** Trámites VIGENTES del catálogo de Conocimiento (kbPublicado). */
-export function tramitesDesdeKbPublicado(publicados: KbPublicado[]): ListaMaestraDoc[] {
+export function tramitesDesdeKbPublicado(
+  publicados: KbPublicado[],
+  listasTram?: ListaMaestraDoc[]
+): ListaMaestraDoc[] {
   return publicados
-    .filter((p) => !esTramiteCubiertoPorListTram(p.nombre))
+    .filter((p) => !esTramiteCubiertoPorListTram(p.nombre, listasTram))
     .map((p) => ({
       codCategoria: CC_CAT_KB_VIGENTE,
       categoria: 'Catálogo (vigente)',
@@ -94,10 +105,13 @@ export function tramitesDesdeKbPublicado(publicados: KbPublicado[]): ListaMaestr
 
 /** Trámites del catálogo de Conocimiento (kbFichas) en cualquier estado
  *  excepto OBSOLETO. Incluye BORRADOR, EN_REVISION, OBSERVADO, APROBADO, VIGENTE. */
-export function tramitesDesdeKbFichas(fichas: KbFicha[]): ListaMaestraDoc[] {
+export function tramitesDesdeKbFichas(
+  fichas: KbFicha[],
+  listasTram?: ListaMaestraDoc[]
+): ListaMaestraDoc[] {
   return fichas
     .filter((f) => f.estado !== 'OBSOLETO')
-    .filter((f) => !esTramiteCubiertoPorListTram(f.nombre))
+    .filter((f) => !esTramiteCubiertoPorListTram(f.nombre, listasTram))
     .map((f) => ({
       codCategoria: catSegunEstado(f.estado),
       categoria: `Catálogo (${etiquetaEstadoKb(f.estado)})`,
@@ -125,5 +139,5 @@ export function dedupPorNombre(opciones: ListaMaestraDoc[]): ListaMaestraDoc[] {
     seen.add(k)
     out.push(o)
   }
-  return out
+  return ordenarListasMaestras(out)
 }

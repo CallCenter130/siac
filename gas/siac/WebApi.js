@@ -27,9 +27,9 @@ function jsonpOrJson_(e, obj) {
  * Punto de entrada HTTP del Web App SIAC.
  * ?page=api&action=lookupPhone&phone=+1…
  * ?page=api&action=ping
- * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita
+ * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
- * ?page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo (BuzonesSiac.js)
+ * ?page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo|cerrarCorreo (BuzonesSiac.js)
  */
 function doGet(e) {
   const page = e && e.parameter && e.parameter.page;
@@ -129,7 +129,7 @@ function doGet(e) {
   return jsonpOrJson_(e, {
     success: false,
     message:
-      'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones'
+      'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo'
   });
 }
 

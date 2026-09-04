@@ -5,16 +5,22 @@
  */
 import type { ListaMaestraDoc } from '../../../types/siac'
 import {
+  compararListaPorNombre,
   listasPorCategoria,
   normalizarTramiteCod,
 } from '../../mantenimiento/lib/catalogoUnificado'
+import { tramiteEsParaguasMotivos } from './catalogoOperativo130'
+import {
+  filtrarMotivosInspeccionCc,
+  tipoServicioEsInspeccionFormal,
+  tramiteSeleccionEsInspeccion,
+} from './inspeccionCc'
 
 export const CC_CAT_MOTIVO = 'LIST_MOTIV'
 
 const AMPLIO_COD = new Set(['AUDI_INSPE', 'ORI_LABORAL'])
 
-/** Trámites con motivos propios vinculados vía valorExtra (no son "amplios"):
- *  REN_VOL, RNCAM, ORG_SOCIALES, SOL_INSPE. */
+/** @deprecated usar tramiteEsParaguasMotivos(listas, cod) — fallback sin Firestore */
 const MOTIVOS_PROPIOS_COD = new Set(['REN_VOL', 'RNCAM', 'ORG_SOCIALES', 'SOL_INSPE'])
 
 function fold(s: string): string {
@@ -27,11 +33,18 @@ function fold(s: string): string {
 }
 
 /** Denuncia, inspección u orientación: el agente ve todos los motivos.
- *  Excepción: trámites con motivos propios (REN_VOL, RNCAM, ORG_SOCIALES, SOL_INSPE)
- *  que se recortan por valorExtra = codLista del trámite. */
-export function tramiteEsAmplioMotivo(cod: string, nombre = ''): boolean {
+ *  Excepción: trámites paraguas (paraguasMotivos en #OP130# o legacy). */
+export function tramiteEsAmplioMotivo(
+  cod: string,
+  nombre = '',
+  listasTram?: ListaMaestraDoc[]
+): boolean {
   const c = normalizarTramiteCod(cod)
-  if (MOTIVOS_PROPIOS_COD.has(c)) return false
+  if (listasTram?.length) {
+    if (tramiteEsParaguasMotivos(listasTram, c)) return false
+  } else if (MOTIVOS_PROPIOS_COD.has(c)) {
+    return false
+  }
   if (AMPLIO_COD.has(c)) return true
   const f = `${fold(c)} ${fold(nombre)}`
   return /denuncia|inspeccion|orientacion laboral/.test(f)
@@ -51,13 +64,14 @@ export function seleccionEsAmpliaMotivo(opts: {
   tipoServicio: string
   tramites?: string[]
   tramitesCod?: string[]
+  listasTram?: ListaMaestraDoc[]
 }): boolean {
   if (tipoServicioEsAmplioMotivo(opts.tipoServicio)) return true
   const nombres = opts.tramites || []
   const codes = opts.tramitesCod || []
   const n = Math.max(nombres.length, codes.length)
   for (let i = 0; i < n; i++) {
-    if (tramiteEsAmplioMotivo(codes[i] || '', nombres[i] || '')) return true
+    if (tramiteEsAmplioMotivo(codes[i] || '', nombres[i] || '', opts.listasTram)) return true
   }
   return false
 }
@@ -90,11 +104,23 @@ export function filtrarMotivosPorTramite(
   tramites: ListaMaestraDoc[],
   opts: { tipoServicio: string; tramites?: string[]; tramitesCod?: string[] }
 ): ListaMaestraDoc[] {
-  const activos = motivos.filter((m) => m.activo !== false && m.codCategoria === CC_CAT_MOTIVO)
+  const activos = motivos
+    .filter((m) => m.activo !== false && m.codCategoria === CC_CAT_MOTIVO)
+    .slice()
+    .sort(compararListaPorNombre)
   if (!activos.length) return []
-  if (seleccionEsAmpliaMotivo(opts)) return activos
   const nombres = (opts.tramites || []).filter((t) => t.trim())
   const codes = (opts.tramitesCod || []).filter((t) => t.trim())
+
+  if (
+    tramiteSeleccionEsInspeccion(codes, nombres) ||
+    (tipoServicioEsInspeccionFormal(opts.tipoServicio) && !nombres.length && !codes.length)
+  ) {
+    const insp = filtrarMotivosInspeccionCc(activos)
+    if (insp.length) return insp
+  }
+
+  if (seleccionEsAmpliaMotivo({ ...opts, listasTram: tramites })) return activos
   if (!nombres.length && !codes.length) return activos
   const dirs = dirsDeTramites(tramites, codes, nombres)
   const codesN = new Set(codes.map(normalizarTramiteCod))
@@ -123,7 +149,11 @@ export function motivosDesdeListas(
   fallback: ListaMaestraDoc[]
 ): ListaMaestraDoc[] {
   const fromDb = listasPorCategoria(listas, CC_CAT_MOTIVO)
-  return fromDb.length ? fromDb : fallback.filter((m) => m.activo !== false)
+  if (fromDb.length) return fromDb
+  return fallback
+    .filter((m) => m.activo !== false)
+    .slice()
+    .sort(compararListaPorNombre)
 }
 
 /** Quita motivos que ya no aplican al recortar la lista por trámite. */

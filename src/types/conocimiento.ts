@@ -104,6 +104,8 @@ export interface KbFicha {
   /** Si el trámite presencial ya existe en STT y el id coincide, igual a `servicioId`. */
   servicioSttId: string
   tramiteCod: string
+  /** Proyección Call Center 130 (LIST_TRAM / LIST_MOTIV) al publicar. */
+  operativo130?: KbOperativo130
   calculadoraKey: string
   keywords: string[]
   version: number
@@ -125,6 +127,24 @@ export interface KbFicha {
   escalamiento: KbEscalamiento[]
 }
 
+/** Flags para sincronizar ficha KB → listasMaestras (#OP130#) al publicar. */
+export type KbOperativo130 = {
+  /** Crea/actualiza LIST_TRAM paraguas (requiere tramiteCod). */
+  esTramiteParaguas?: boolean
+  /** Crea/actualiza LIST_MOTIV motivo de consulta. */
+  esMotivoConsulta?: boolean
+  /** Título en selector 130 si difiere de ficha.nombre. */
+  tituloListTram?: string
+  /** Código LIST_MOTIV estable (ej. MOT_042); si vacío se asigna al publicar. */
+  motivoCod?: string
+  /** Trámite paraguas padre del motivo (REN_VOL, RNCAM…). */
+  tramitePadreCod?: string
+  /** LIST_DIREC para motivo/trámite. */
+  direccionVinculada?: string
+  cubreKb?: boolean
+  patronesKb?: string[]
+}
+
 /** `kbFichas/{id}/requisitos/{reqId}` — F8.4 */
 export interface KbRequisito {
   requisitoId: string
@@ -140,6 +160,8 @@ export interface KbBaseLegal {
   instrumento: string
   articulo: string
   disposicion: string
+  /** Id corpus Normativa (`codigo`, `lof682`, …) — enlace tipado al agente 130. */
+  corpusFuente?: string
   relacionServicio: string
   driveFileId: string
   visibilidad: KbVisibilidad

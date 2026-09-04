@@ -1,5 +1,8 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { vinculoDeTramite, type VinculoTramite } from '../lib/vinculoTramiteNormativa'
+import { useKbFichasCc } from '../hooks/useTramitesCatalogoCc'
+import { useListasMaestras } from '@/modules/mantenimiento/hooks/useCatalog'
 import { loadCorpusNormativa } from '@/modules/normativa/lib/corpusNormativa'
 import {
   articulosDesdeNodos,
@@ -60,16 +63,51 @@ function Overlay({
   )
 }
 
+function FuenteVinculo({ v }: { v: VinculoTramite }) {
+  if (v.fuenteKb) {
+    const ids = v.fichasKbIds || []
+    return (
+      <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-950">
+        <p className="font-medium">Fuente: Catálogo de Conocimiento (ficha publicada VIGENTE)</p>
+        {ids.length ? (
+          <p className="mt-1 font-mono text-xs">
+            Ficha{ids.length > 1 ? 's' : ''}: {ids.join(' · ')}
+            {' · '}
+            <Link to="/conocimiento" className="font-sans font-medium underline hover:text-emerald-800">
+              Abrir Conocimiento
+            </Link>
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+  if (v.servicios.length) {
+    return (
+      <div className="mb-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-700">
+        <p>
+          Fuente: catálogo misional julio 2025 (respaldo). Para usar Conocimiento, publique la ficha
+          como VIGENTE con operativo 130 y metadatos #OP130# en listas.
+        </p>
+      </div>
+    )
+  }
+  return null
+}
+
 function CuerpoTramite({ v }: { v: VinculoTramite }) {
   if (v.sinFichaMotivo) {
     return (
-      <p className="text-slate-700">
-        {v.sinFichaMotivo} No se muestran indicaciones inventadas.
-      </p>
+      <>
+        <FuenteVinculo v={v} />
+        <p className="text-slate-700">
+          {v.sinFichaMotivo} No se muestran indicaciones inventadas.
+        </p>
+      </>
     )
   }
   return (
     <div className="space-y-5">
+      <FuenteVinculo v={v} />
       {v.servicios.map((s) => (
         <section key={`${s.dir}-${s.num}`} className="space-y-2 border-b border-mtps-line/70 pb-4 last:border-0">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/80">
@@ -186,6 +224,7 @@ function CuerpoNormativa({ v }: { v: VinculoTramite }) {
 
   return (
     <div className="space-y-4">
+      <FuenteVinculo v={v} />
       {v.citasFuera.length ? (
         <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
           <p className="font-medium">Citas del catálogo que no se pueden abrir aquí</p>
@@ -254,7 +293,12 @@ function CuerpoNormativa({ v }: { v: VinculoTramite }) {
 }
 
 export function ModalFichaTramiteCc({ modo, codigo, nombre, onCerrar }: Props) {
-  const v = vinculoDeTramite(codigo, nombre)
+  const fichasKb = useKbFichasCc()
+  const { data: listas } = useListasMaestras(true)
+  const v = useMemo(
+    () => vinculoDeTramite(codigo, nombre, { fichasKb, listas }),
+    [codigo, nombre, fichasKb, listas]
+  )
   const titulo =
     modo === 'tramite'
       ? `Trámite · ${nombre || codigo}`

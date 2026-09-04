@@ -124,7 +124,7 @@ export function listaMaestraDocId(codCategoria: string, codLista: string): strin
   return `${codCategoria.trim().toUpperCase()}_${codLista.trim().toUpperCase()}`
 }
 
-async function bumpListasMeta(publishedBy = 'siac-mant'): Promise<void> {
+export async function bumpListasMeta(publishedBy = 'siac-mant'): Promise<void> {
   const metaRef = doc(db(), 'listasMeta', 'config')
   const snap = await getDoc(metaRef)
   const prev = snap.exists() ? Number(snap.data()?.version || 0) : 0
@@ -139,7 +139,11 @@ async function bumpListasMeta(publishedBy = 'siac-mant'): Promise<void> {
   )
 }
 
-export async function upsertListaMaestra(row: ListaMaestraDoc, actorEmail?: string): Promise<void> {
+export async function upsertListaMaestra(
+  row: ListaMaestraDoc,
+  actorEmail?: string,
+  opts?: { skipBump?: boolean }
+): Promise<void> {
   const codCategoria = row.codCategoria.trim().toUpperCase()
   const codLista = row.codLista.trim().toUpperCase()
   if (!codCategoria || !codLista) throw new Error('Categoría y código de lista son requeridos')
@@ -163,7 +167,7 @@ export async function upsertListaMaestra(row: ListaMaestraDoc, actorEmail?: stri
     },
     { merge: true }
   )
-  await bumpListasMeta()
+  if (!opts?.skipBump) await bumpListasMeta()
   audit(actorEmail, 'actualizar', 'listaMaestra', id, row.lista)
 }
 
@@ -207,7 +211,7 @@ export async function cargarListasCallCenterInspeccion(
     'actualizar',
     'listaMaestra',
     'CALLCENTER_INSPECCION',
-    `${escritas} ítems PERSONERIA/LUGARDENUNCIA/SECTORECONOMICO/CLASIFICACIONEMP`
+    `${escritas} ítems PERSONERIA/LUGARDENUNCIA/SECTORECONOMICO/CLASIFICACIONEMP/CENTRORECRE`
   )
   invalidateCatalogCache()
   return { escritas }

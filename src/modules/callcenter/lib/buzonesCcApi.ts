@@ -147,3 +147,26 @@ export function correoToPrefill(item: CorreoBuzonItem): PrefillCorreoCc {
     horaRecibido: horaRecibido || undefined,
   }
 }
+
+export async function cerrarCorreoBuzonesCc(opts: {
+  agenteEmail: string
+  gestionId: string
+  threadId?: string
+  responder: boolean
+  marcarLeido: boolean
+  respuesta?: string
+}): Promise<{
+  success: boolean
+  message?: string
+  replied?: boolean
+  markedRead?: boolean
+}> {
+  return jsonpBuzones('cerrarCorreo', {
+    agenteEmail: opts.agenteEmail,
+    gestionId: opts.gestionId,
+    threadId: opts.threadId || '',
+    responder: opts.responder ? '1' : '0',
+    marcarLeido: opts.marcarLeido ? '1' : '0',
+    respuesta: opts.respuesta || '',
+  })
+}

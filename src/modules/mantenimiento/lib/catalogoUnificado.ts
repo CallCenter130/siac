@@ -4,6 +4,26 @@
  */
 import type { ListaMaestraDoc, Servicio } from '@/types/siac'
 
+const LOCALE_COLLATOR = { sensitivity: 'base' } as const satisfies Intl.CollatorOptions
+
+/** Orden A→Z por nombre visible (`lista`). */
+export function compararListaPorNombre(a: ListaMaestraDoc, b: ListaMaestraDoc): number {
+  return a.lista.localeCompare(b.lista, 'es', LOCALE_COLLATOR)
+}
+
+/** Orden A→Z por categoría visible y luego por nombre. */
+export function compararListaPorCategoriaYNombre(a: ListaMaestraDoc, b: ListaMaestraDoc): number {
+  const catA = (a.categoria || a.codCategoria).trim()
+  const catB = (b.categoria || b.codCategoria).trim()
+  const byCat = catA.localeCompare(catB, 'es', LOCALE_COLLATOR)
+  if (byCat !== 0) return byCat
+  return compararListaPorNombre(a, b)
+}
+
+export function ordenarListasMaestras(listas: ListaMaestraDoc[]): ListaMaestraDoc[] {
+  return listas.slice().sort(compararListaPorCategoriaYNombre)
+}
+
 export function normalizarTramiteCod(cod: string | undefined | null): string {
   return String(cod || '')
     .trim()
@@ -56,7 +76,7 @@ export function listasPorCategoria(
   const cat = codCategoria.trim().toUpperCase()
   return listas
     .filter((r) => r.codCategoria === cat && r.activo !== false)
-    .sort((a, b) => a.orden - b.orden || a.lista.localeCompare(b.lista, 'es'))
+    .sort(compararListaPorNombre)
 }
 
 export type OpcionLista = { value: string; label: string }
@@ -74,9 +94,10 @@ export function opcionesListaConFallback(
   if (fromDb.length) {
     return fromDb.map((r) => ({ value: r.lista, label: r.lista }))
   }
-  return fallback.map((item) =>
+  const opts = fallback.map((item) =>
     typeof item === 'string' ? { value: item, label: item } : { value: item.value, label: item.label }
   )
+  return opts.sort((a, b) => a.label.localeCompare(b.label, 'es', LOCALE_COLLATOR))
 }
 
 /**

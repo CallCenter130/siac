@@ -1,8 +1,11 @@
 /**
- * Puente LIST_TRAM → ficha del catálogo misional (indicaciones) y citas
- * hacia el corpus de Normativa. No inventa articulado: solo extrae lo que
- * el Excel julio 2025 ya escribió.
+ * Puente LIST_TRAM → indicaciones y citas hacia el corpus de Normativa.
+ * Ruta KB-first: fichas VIGENTE/APROBADO + metadatos #OP130# en listas.
+ * Fallback: catálogo misional julio 2025 (JSON) con ALIAS_NOMBRE y REGLAS_MOTIVO.
  */
+import type { KbFicha } from '@/types/conocimiento'
+import type { ListaMaestraDoc } from '@/types/siac'
+import { vinculoDesdeKbFichas } from './vinculoKbCc'
 import seed from '../../conocimiento/data/catalogoMisionalJulio2025.json'
 import type { CatalogoMisionalSeed, CatalogoMisionalServicio } from '../../conocimiento/lib/catalogoMisional.types'
 import type { NormaFuente } from '../../normativa/lib/parseCodigoTrabajo'
@@ -37,6 +40,10 @@ export type VinculoTramite = {
   citasEnCorpus: CitaLegalTramite[]
   citasFuera: CitaLegalTramite[]
   sinFichaMotivo?: string
+  /** true cuando la ficha proviene de Conocimiento (kbPublicado), no del JSON julio 2025. */
+  fuenteKb?: boolean
+  /** servicioId de fichas KB usadas (para enlace a Conocimiento). */
+  fichasKbIds?: string[]
 }
 
 function fold(s: string): string {
@@ -372,6 +379,7 @@ function fichaCertificacionesOrgSociales(s: CatalogoMisionalServicio): boolean {
   return esUnidadOrgSociales(s) && /certificaciones de diligencias/.test(fold(s.nombre))
 }
 
+/** Fallback julio 2025 — reglas regex de motivo; omitidas cuando KB resuelve la ficha. */
 const REGLAS_MOTIVO: ReglaMotivo[] = [
   {
     test: (n) => /renuncia voluntaria.*592.*593.*594/.test(n),
@@ -462,7 +470,7 @@ const REGLAS_MOTIVO: ReglaMotivo[] = [
   },
 ]
 
-/** Servicios del catálogo cuyo nombre encaja con un LIST_TRAM sin tramiteCod en el JSON. */
+/** Fallback julio 2025 — alias por LIST_TRAM; omitidos cuando KB resuelve el trámite. */
 const ALIAS_NOMBRE: Record<string, (s: CatalogoMisionalServicio) => boolean> = {
   REG_INTERNO: (s) => /reglamentos? internos?/.test(fold(s.nombre)),
   ORI_LABORAL: (s) => /orientacion laboral/.test(fold(s.nombre)) || fold(s.nombre) === 'asesoria laboral',
@@ -724,7 +732,45 @@ function fusionarServicios(
   return out
 }
 
-export function vinculoDeTramite(codigo: string, nombre = ''): VinculoTramite {
+function dedupeCitas(citas: CitaLegalTramite[]): CitaLegalTramite[] {
+  const seen = new Set<string>()
+  const out: CitaLegalTramite[] = []
+  for (const c of citas) {
+    const k = `${c.instrumento}|${c.articulo}|${c.fuente || ''}`
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(c)
+  }
+  return out
+}
+
+function citasManualesDeTramite(codigo: string, nombre: string): CitaLegalTramite[] {
+  const c = String(codigo || '').trim().toUpperCase()
+  const nombreFold = fold(nombre)
+  return [
+    ...(CITAS_MANUALES_TRAMITE[c] || []),
+    ...CITAS_MANUALES_MOTIVO.filter((r) => r.test(nombreFold)).flatMap((r) => r.citas),
+  ]
+}
+
+/** Citas manuales (p. ej. LOF SOL_INSPE) sobre vínculo KB; sin mezclar servicios del JSON estático. */
+function enriquecerVinculoKb(
+  kb: VinculoTramite,
+  codigo: string,
+  nombre: string
+): VinculoTramite {
+  const citas = dedupeCitas([...kb.citas, ...citasManualesDeTramite(codigo, nombre)])
+  return {
+    ...kb,
+    citas,
+    citasEnCorpus: citas.filter((x) => x.enCorpus),
+    citasFuera: citas.filter((x) => !x.enCorpus),
+    sinFichaMotivo: undefined,
+  }
+}
+
+/** Catálogo misional julio 2025 (ALIAS_NOMBRE + REGLAS_MOTIVO). Solo cuando KB no resuelve. */
+function vinculoEstaticoJulio2025(codigo: string, nombre: string): VinculoTramite {
   const c = String(codigo || '').trim().toUpperCase()
   const motivo = esCodigoMotivo(c)
   const porTramite = serviciosDeTramite(c, nombre)
@@ -733,16 +779,12 @@ export function vinculoDeTramite(codigo: string, nombre = ''): VinculoTramite {
   const serviciosRaw = fusionarServicios(porTramite, porMotivo)
   const blobMotivo = motivo || (!porTramite.length && nombre.trim()) ? nombre : ''
   const servicios = serviciosRaw.map(toIndicacion)
-  const manuales = CITAS_MANUALES_TRAMITE[c] || []
-  const nombreFold = fold(nombre)
-  const manualesMotivo = CITAS_MANUALES_MOTIVO.filter((r) => r.test(nombreFold)).flatMap((r) => r.citas)
-  const citas = [
-    ...manuales,
-    ...manualesMotivo,
+  const citas = dedupeCitas([
+    ...citasManualesDeTramite(codigo, nombre),
     ...extraerCitasLegales(
       [serviciosRaw.map(blobServicio).join('\n'), blobMotivo].filter(Boolean).join('\n')
     ),
-  ]
+  ])
   const citasEnCorpus = citas.filter((x) => x.enCorpus)
   const citasFuera = citas.filter((x) => !x.enCorpus)
   const sinFichaMotivo = servicios.length
@@ -761,7 +803,22 @@ export function vinculoDeTramite(codigo: string, nombre = ''): VinculoTramite {
     citasEnCorpus,
     citasFuera,
     sinFichaMotivo,
+    fuenteKb: false,
   }
+}
+
+export function vinculoDeTramite(
+  codigo: string,
+  nombre = '',
+  opts?: { fichasKb?: KbFicha[]; listas?: ListaMaestraDoc[] }
+): VinculoTramite {
+  if (opts?.fichasKb?.length) {
+    const kb = vinculoDesdeKbFichas(codigo, nombre, opts.fichasKb, opts.listas)
+    if (kb?.servicios.length) {
+      return enriquecerVinculoKb(kb, codigo, nombre)
+    }
+  }
+  return vinculoEstaticoJulio2025(codigo, nombre)
 }
 
 export const CODIGOS_LIST_TRAM = [
@@ -791,6 +848,7 @@ export const CODIGOS_LIST_TRAM = [
   'CSSO_DOCS',
   'CSSO_CONST',
   'DGPS_ORI',
+  'SOL_INSPE',
 ] as const
 
 export function informeVinculosListTram(): VinculoTramite[] {
