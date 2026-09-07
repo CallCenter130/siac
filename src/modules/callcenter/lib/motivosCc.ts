@@ -32,6 +32,35 @@ function fold(s: string): string {
     .trim()
 }
 
+/** Motivo «Renuncia art. 54» (variantes de nombre en catálogo). */
+export function esMotivoRenunciaArt54(m: Pick<ListaMaestraDoc, 'lista' | 'descripcion'>): boolean {
+  const f = fold(`${m.lista || ''} ${m.descripcion || ''}`)
+  return f.includes('renuncia') && /\bart\s*54\b/.test(f)
+}
+
+/** En Renuncia voluntaria, Art. 54 va primero; el resto conserva su orden. */
+export function priorizarMotivoRenunciaArt54(motivos: ListaMaestraDoc[]): ListaMaestraDoc[] {
+  if (motivos.length < 2) return motivos
+  const first: ListaMaestraDoc[] = []
+  const rest: ListaMaestraDoc[] = []
+  for (const m of motivos) {
+    ;(esMotivoRenunciaArt54(m) ? first : rest).push(m)
+  }
+  return first.length ? [...first, ...rest] : motivos
+}
+
+function seleccionIncluyeRenunciaVoluntaria(opts: {
+  tramites?: string[]
+  tramitesCod?: string[]
+}): boolean {
+  const codes = (opts.tramitesCod || []).map(normalizarTramiteCod)
+  if (codes.includes('REN_VOL')) return true
+  return (opts.tramites || []).some((t) => {
+    const f = fold(t)
+    return f.includes('renuncia voluntaria') || f === 'renuncia voluntaria'
+  })
+}
+
 /** Denuncia, inspección u orientación: el agente ve todos los motivos.
  *  Excepción: trámites paraguas (paraguasMotivos en #OP130# o legacy). */
 export function tramiteEsAmplioMotivo(
@@ -112,36 +141,47 @@ export function filtrarMotivosPorTramite(
   const nombres = (opts.tramites || []).filter((t) => t.trim())
   const codes = (opts.tramitesCod || []).filter((t) => t.trim())
 
+  let out: ListaMaestraDoc[] = activos
+
   if (
     tramiteSeleccionEsInspeccion(codes, nombres) ||
     (tipoServicioEsInspeccionFormal(opts.tipoServicio) && !nombres.length && !codes.length)
   ) {
     const insp = filtrarMotivosInspeccionCc(activos)
-    if (insp.length) return insp
+    if (insp.length) out = insp
+  } else if (seleccionEsAmpliaMotivo({ ...opts, listasTram: tramites })) {
+    out = activos
+  } else if (!nombres.length && !codes.length) {
+    out = activos
+  } else {
+    const dirs = dirsDeTramites(tramites, codes, nombres)
+    const codesN = new Set(codes.map(normalizarTramiteCod))
+    function motivoVinculado(m: ListaMaestraDoc): boolean {
+      const extra = String(m.valorExtra || '')
+        .split(/[,\s]+/)
+        .map(normalizarTramiteCod)
+        .filter(Boolean)
+      if (extra.some((c) => codesN.has(c))) return true
+      const d = normalizarTramiteCod(m.direccionVinculada)
+      return Boolean(d && dirs.has(d))
+    }
+    if (!dirs.size) {
+      if (codesN.size) {
+        const porCodigo = activos.filter(motivoVinculado)
+        out = porCodigo.length ? porCodigo : activos
+      } else {
+        out = activos
+      }
+    } else {
+      const filtrados = activos.filter(motivoVinculado)
+      out = filtrados.length ? filtrados : activos
+    }
   }
 
-  if (seleccionEsAmpliaMotivo({ ...opts, listasTram: tramites })) return activos
-  if (!nombres.length && !codes.length) return activos
-  const dirs = dirsDeTramites(tramites, codes, nombres)
-  const codesN = new Set(codes.map(normalizarTramiteCod))
-  function motivoVinculado(m: ListaMaestraDoc): boolean {
-    const extra = String(m.valorExtra || '')
-      .split(/[,\s]+/)
-      .map(normalizarTramiteCod)
-      .filter(Boolean)
-    if (extra.some((c) => codesN.has(c))) return true
-    const d = normalizarTramiteCod(m.direccionVinculada)
-    return Boolean(d && dirs.has(d))
+  if (seleccionIncluyeRenunciaVoluntaria(opts)) {
+    out = priorizarMotivoRenunciaArt54(out)
   }
-  if (!dirs.size) {
-    if (codesN.size) {
-      const porCodigo = activos.filter(motivoVinculado)
-      return porCodigo.length ? porCodigo : activos
-    }
-    return activos
-  }
-  const filtrados = activos.filter(motivoVinculado)
-  return filtrados.length ? filtrados : activos
+  return out
 }
 
 export function motivosDesdeListas(

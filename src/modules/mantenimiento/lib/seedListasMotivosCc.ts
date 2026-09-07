@@ -138,7 +138,7 @@ const FILAS: Array<[string, string] | [string, string, string]> = [
   ['Registro RNCAM', 'RNCAM'],
   ['Reglamento interno de trabajo', 'DGT'],
   ['Reinstalación por sentencia judicial', 'DGIT'],
-  ['Renuncia (art. 54 CT)', 'DGIT'],
+  ['Renuncia (art. 54 CT)', 'DGIT', 'REN_VOL'],
   ['Renuncia voluntaria — D.L. 592 (sector privado)', 'DGIT', 'REN_VOL'],
   ['Renuncia voluntaria — D.L. 593 (empleados públicos)', 'DGIT', 'REN_VOL'],
   ['Renuncia voluntaria — D.L. 594 (empleados municipales)', 'DGIT', 'REN_VOL'],

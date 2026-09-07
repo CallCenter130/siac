@@ -8,6 +8,14 @@ import {
   geoIdDistrito,
 } from '../src/modules/callcenter/lib/geografiaCc.ts'
 
+function fold(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+}
+
 describe('geografiaCc', () => {
   it('geoIdDistrito prefija DIS-', () => {
     assert.equal(geoIdDistrito('APOPA'), 'DIS-APOPA')
@@ -44,6 +52,16 @@ describe('geografiaCc', () => {
     assert.ok(porMuni.some((r) => r.distrito === 'APOPA'))
     const porDept = filtrarDistritosCc(rows, 'SAN SALVADOR', 50)
     assert.ok(porDept.length > 0)
+  })
+
+  it('distrito San Salvador es la primera opción al abrir / filtrar vacío', () => {
+    const rows = distritosCcDesdeListas(undefined)
+    assert.equal(fold(rows[0].distrito), 'san salvador')
+    const abiertos = filtrarDistritosCc(rows, '', 20)
+    assert.equal(fold(abiertos[0].distrito), 'san salvador')
+    const grupos = agruparDistritosCc(abiertos)
+    assert.equal(fold(grupos[0].departamento), 'san salvador')
+    assert.equal(fold(grupos[0].municipios[0].distritos[0].distrito), 'san salvador')
   })
 
   it('persistencia compacta: geoId + nombre corto vs label largo', () => {

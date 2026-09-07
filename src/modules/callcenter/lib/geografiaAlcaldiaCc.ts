@@ -73,5 +73,11 @@ export function distritosPorMunicipioAlcaldia(
       const label = r.lista.trim()
       return { value: label, label }
     })
-    .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+    .sort((a, b) => {
+      const aSs = fold(a.label.split(',')[0] || a.label) === 'san salvador'
+      const bSs = fold(b.label.split(',')[0] || b.label) === 'san salvador'
+      if (aSs && !bSs) return -1
+      if (bSs && !aSs) return 1
+      return a.label.localeCompare(b.label, 'es')
+    })
 }

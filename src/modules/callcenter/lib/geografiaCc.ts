@@ -42,6 +42,31 @@ function fold(s: string): string {
     .trim()
 }
 
+/** Distrito cuyo nombre corto es exactamente «San Salvador» (no el departamento). */
+export function esDistritoSanSalvador(d: Pick<GeoDistritoCc, 'distrito' | 'codLista'>): boolean {
+  if (fold(d.distrito) === 'san salvador') return true
+  return fold(d.codLista).replace(/_/g, '-') === 'san-salvador'
+}
+
+/** Mantiene el resto del orden; pone San Salvador al inicio. */
+export function priorizarDistritoSanSalvador(rows: GeoDistritoCc[]): GeoDistritoCc[] {
+  if (rows.length < 2) return rows
+  const first: GeoDistritoCc[] = []
+  const rest: GeoDistritoCc[] = []
+  for (const d of rows) {
+    ;(esDistritoSanSalvador(d) ? first : rest).push(d)
+  }
+  return first.length ? [...first, ...rest] : rows
+}
+
+function compararDepartamentoPrioridad(a: string, b: string): number {
+  const fa = fold(a)
+  const fb = fold(b)
+  if (fa === 'san salvador' && fb !== 'san salvador') return -1
+  if (fb === 'san salvador' && fa !== 'san salvador') return 1
+  return a.localeCompare(b, 'es')
+}
+
 export function geoIdDistrito(codLista: string): string {
   const c = String(codLista || '').trim().toUpperCase()
   if (!c) return ''
@@ -118,13 +143,16 @@ export function distritosCcDesdeListas(listas: ListaMaestraDoc[] | undefined): G
       const d = parseDistritoRow(r)
       if (d) out.push(d)
     }
-    return out.sort((a, b) =>
-      a.departamento.localeCompare(b.departamento, 'es') ||
-      a.municipio.localeCompare(b.municipio, 'es') ||
-      a.distrito.localeCompare(b.distrito, 'es')
+    return priorizarDistritoSanSalvador(
+      out.sort(
+        (a, b) =>
+          a.departamento.localeCompare(b.departamento, 'es') ||
+          a.municipio.localeCompare(b.municipio, 'es') ||
+          a.distrito.localeCompare(b.distrito, 'es'),
+      ),
     )
   }
-  return CC_DISTRITOS.map(parseFallbackDistrito)
+  return priorizarDistritoSanSalvador(CC_DISTRITOS.map(parseFallbackDistrito))
 }
 
 export function filtrarDistritosCc(
@@ -133,17 +161,17 @@ export function filtrarDistritosCc(
   max = 120
 ): GeoDistritoCc[] {
   const needle = fold(query)
-  if (!needle) return distritos.slice(0, max)
-  return distritos
-    .filter(
-      (d) =>
-        fold(d.distrito).includes(needle) ||
-        fold(d.municipio).includes(needle) ||
-        fold(d.departamento).includes(needle) ||
-        fold(d.labelLista || '').includes(needle) ||
-        fold(d.geoId).includes(needle)
-    )
-    .slice(0, max)
+  const base = !needle
+    ? distritos
+    : distritos.filter(
+        (d) =>
+          fold(d.distrito).includes(needle) ||
+          fold(d.municipio).includes(needle) ||
+          fold(d.departamento).includes(needle) ||
+          fold(d.labelLista || '').includes(needle) ||
+          fold(d.geoId).includes(needle),
+      )
+  return priorizarDistritoSanSalvador(base).slice(0, max)
 }
 
 export function agruparDistritosCc(distritos: GeoDistritoCc[]): GeoGrupoDepartamentoCc[] {
@@ -157,14 +185,23 @@ export function agruparDistritosCc(distritos: GeoDistritoCc[]): GeoGrupoDepartam
     munMap.get(mun)!.push(d)
   }
   return Array.from(byDept.entries())
-    .sort(([a], [b]) => a.localeCompare(b, 'es'))
+    .sort(([a], [b]) => compararDepartamentoPrioridad(a, b))
     .map(([departamento, munMap]) => ({
       departamento,
       municipios: Array.from(munMap.entries())
-        .sort(([a], [b]) => a.localeCompare(b, 'es'))
+        .sort(([a], [b]) => {
+          // Municipio que contiene el distrito San Salvador primero
+          const aHas = (munMap.get(a) || []).some(esDistritoSanSalvador)
+          const bHas = (munMap.get(b) || []).some(esDistritoSanSalvador)
+          if (aHas && !bHas) return -1
+          if (bHas && !aHas) return 1
+          return a.localeCompare(b, 'es')
+        })
         .map(([municipio, items]) => ({
           municipio,
-          distritos: items.sort((a, b) => a.distrito.localeCompare(b.distrito, 'es')),
+          distritos: priorizarDistritoSanSalvador(
+            items.slice().sort((a, b) => a.distrito.localeCompare(b.distrito, 'es')),
+          ),
         })),
     }))
 }
