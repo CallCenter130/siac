@@ -70,13 +70,22 @@ export function BuscadorNormativaPanel() {
   const hayTexto = nodos.length > 0
   const filtrando = hayTexto && query.trim().length > 0
   const seleccionado = resultados.find((r) => r.id === activo) ?? null
+  const indiceSeleccionado = resultados.findIndex((r) => r.id === activo)
   const mostrados = resultados.slice(0, 120)
 
   async function ejecutarBusqueda() {
     if (!query.trim()) return
-    const data = await asegurar(fuente)
-    const hallados = buscarEnNormativa(filtrarPorFuente(data, fuente), query)
-    if (hallados[0]) setActivo(hallados[0].id)
+    await asegurar(fuente)
+    setActivo(null)
+  }
+
+  function moverSeleccion(delta: -1 | 1) {
+    if (indiceSeleccionado < 0) return
+    const siguiente = Math.min(
+      resultados.length - 1,
+      Math.max(0, indiceSeleccionado + delta),
+    )
+    setActivo(resultados[siguiente]?.id ?? null)
   }
 
   function onBuscarTecla(e: KeyboardEvent<HTMLInputElement>) {
@@ -119,7 +128,6 @@ export function BuscadorNormativaPanel() {
             </p>
           ) : filtrando ? (
             <>
-              {seleccionado ? <HallazgoCompleto hallazgo={seleccionado} query={query} /> : null}
               <ul className="space-y-2">
                 {mostrados.map((h, i) => (
                   <li key={`${h.id}-${i}`}>
@@ -229,26 +237,111 @@ export function BuscadorNormativaPanel() {
           </ul>
         </nav>
       </aside>
+
+      {filtrando && seleccionado && indiceSeleccionado >= 0 ? (
+        <ModalHallazgo
+          hallazgo={seleccionado}
+          query={query}
+          indice={indiceSeleccionado}
+          total={resultados.length}
+          onAnterior={() => moverSeleccion(-1)}
+          onSiguiente={() => moverSeleccion(1)}
+          onCerrar={() => setActivo(null)}
+        />
+      ) : null}
     </div>
   )
 }
 
-function HallazgoCompleto({ hallazgo, query }: { hallazgo: HallazgoNormativa; query: string }) {
+function ModalHallazgo({
+  hallazgo,
+  query,
+  indice,
+  total,
+  onAnterior,
+  onSiguiente,
+  onCerrar,
+}: {
+  hallazgo: HallazgoNormativa
+  query: string
+  indice: number
+  total: number
+  onAnterior: () => void
+  onSiguiente: () => void
+  onCerrar: () => void
+}) {
   const paras = (hallazgo.body ?? '').split('\n').filter(Boolean)
   return (
-    <article className="border border-black/30 bg-white px-4 py-3 text-black">
-      <p className="text-[12.5px] font-semibold uppercase tracking-wide text-black">
-        {etiquetaFuente(hallazgo.fuente)}
-        {tituloFuente(hallazgo.fuente) ? ` · ${tituloFuente(hallazgo.fuente)}` : null}
-      </p>
-      <h3 className="mt-1 font-display text-[17.5px] font-bold text-black">{hallazgo.titulo}</h3>
-      <div className="mt-2 space-y-2 text-[15.5px] leading-relaxed text-black">
-        {paras.map((p, i) => (
-          <p key={i} className={p.startsWith('- ') ? 'pl-4' : undefined}>
-            {resaltar(p.replace(/^-\s*/, ''), query)}
-          </p>
-        ))}
-      </div>
-    </article>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Resultado ${indice + 1} de ${total}: ${hallazgo.titulo}`}
+      onClick={onCerrar}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onCerrar()
+        if (e.key === 'ArrowLeft' && indice > 0) onAnterior()
+        if (e.key === 'ArrowRight' && indice < total - 1) onSiguiente()
+      }}
+    >
+      <article
+        className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-black/25 bg-white text-black shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-mtps-line bg-mtps-paper px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-semibold uppercase tracking-wide text-black">
+              {etiquetaFuente(hallazgo.fuente)}
+              {tituloFuente(hallazgo.fuente) ? ` · ${tituloFuente(hallazgo.fuente)}` : null}
+            </p>
+            <h3 className="mt-1 font-display text-[19.5px] font-bold text-black">
+              {hallazgo.titulo}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onCerrar}
+            autoFocus
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-mtps-line bg-white text-xl font-bold text-black hover:bg-mtps-mist"
+            aria-label="Cerrar lectura"
+            title="Cerrar"
+          >
+            ×
+          </button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <div className="space-y-2 text-[15.5px] leading-relaxed text-black">
+            {paras.map((p, i) => (
+              <p key={i} className={p.startsWith('- ') ? 'pl-4' : undefined}>
+                {resaltar(p.replace(/^-\s*/, ''), query)}
+              </p>
+            ))}
+          </div>
+        </div>
+
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-mtps-line bg-white px-5 py-3">
+          <button
+            type="button"
+            onClick={onAnterior}
+            disabled={indice === 0}
+            className="rounded-lg border border-mtps-navy px-4 py-2 text-sm font-semibold text-mtps-navy hover:bg-mtps-mist disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            ← Anterior
+          </button>
+          <span className="text-sm font-semibold text-mtps-navy">
+            Resultado {indice + 1} de {total}
+          </span>
+          <button
+            type="button"
+            onClick={onSiguiente}
+            disabled={indice === total - 1}
+            className="rounded-lg bg-mtps-navy px-4 py-2 text-sm font-semibold text-white hover:bg-mtps-navy/90 disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            Siguiente →
+          </button>
+        </footer>
+      </article>
+    </div>
   )
 }
