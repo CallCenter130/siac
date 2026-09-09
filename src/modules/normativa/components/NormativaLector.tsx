@@ -122,14 +122,23 @@ export function NormativaLector({
   const listaPintada = buscando
     ? visibles.filter((n) => resultados.some((r) => r.id === n.id) || n.id === activo)
     : visibles
+  const indiceActivo = resultados.findIndex((r) => r.id === activo)
 
   function irA(id: string) {
     setActivo(id)
     requestAnimationFrame(() => {
       const root = lectorRef.current
       const el = root?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     })
+  }
+
+  function moverResultado(delta: -1 | 1) {
+    if (!resultados.length) return
+    const actual = indiceActivo >= 0 ? indiceActivo : 0
+    const siguiente = Math.min(resultados.length - 1, Math.max(0, actual + delta))
+    const hallazgo = resultados[siguiente]
+    if (hallazgo) irA(hallazgo.id)
   }
 
   async function ejecutarBusqueda() {
@@ -200,15 +209,50 @@ export function NormativaLector({
           ) : filtrando && listaPintada.length === 0 ? (
             <p className={tx.body}>Sin coincidencias. Pruebe otra frase o el número de artículo.</p>
           ) : (
-            listaPintada.map((n, i) => (
-              <NormaBloque
-                key={`${n.id}-${i}`}
-                nodo={n}
-                query={buscando ? query : ''}
-                activo={activo === n.id}
-                mostrarFuente={mostrarBadge}
-              />
-            ))
+            listaPintada.map((n, i) => {
+              const esActivo = activo === n.id
+              return (
+                <div key={`${n.id}-${i}`} className="relative">
+                  <NormaBloque
+                    nodo={n}
+                    query={buscando ? query : ''}
+                    activo={esActivo}
+                    mostrarFuente={mostrarBadge}
+                  />
+                  {buscando && esActivo && indiceActivo >= 0 ? (
+                    <div
+                      className="absolute right-2 top-2 z-20 flex items-center gap-1 rounded-full border border-mtps-navy/30 bg-white/95 p-1 shadow-lg backdrop-blur-sm"
+                      role="group"
+                      aria-label="Navegar coincidencias"
+                    >
+                      <span className="px-2 text-[12.5px] font-semibold text-mtps-navy">
+                        {indiceActivo + 1} de {resultados.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => moverResultado(-1)}
+                        disabled={indiceActivo === 0}
+                        className="grid h-8 w-8 place-items-center rounded-full text-lg font-bold text-mtps-navy hover:bg-mtps-mist disabled:cursor-not-allowed disabled:opacity-30"
+                        aria-label="Coincidencia anterior"
+                        title="Coincidencia anterior"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moverResultado(1)}
+                        disabled={indiceActivo === resultados.length - 1}
+                        className="grid h-8 w-8 place-items-center rounded-full bg-mtps-navy text-lg font-bold text-white hover:bg-mtps-navy/90 disabled:cursor-not-allowed disabled:opacity-30"
+                        aria-label="Siguiente coincidencia"
+                        title="Siguiente coincidencia"
+                      >
+                        →
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })
           )}
         </div>
       </div>
