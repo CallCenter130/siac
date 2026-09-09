@@ -9,10 +9,11 @@ import {
   buscarEnNormativa,
   etiquetaFuente,
   filtrarPorFuente,
+  recorteCoincidencia,
   type CodigoNodo,
   type HallazgoNormativa,
 } from '@/modules/normativa/lib/parseCodigoTrabajo'
-import { NormaBloque } from '@/modules/normativa/components/NormativaLector'
+import { ModalHallazgoNormativa } from '@/modules/normativa/components/ModalHallazgoNormativa'
 
 type Modo = 'tramite' | 'normativa'
 
@@ -94,6 +95,60 @@ function FuenteVinculo({ v }: { v: VinculoTramite }) {
   return null
 }
 
+const PALABRAS_BUSQUEDA_OMITIR = new Set([
+  'para',
+  'como',
+  'sobre',
+  'desde',
+  'hasta',
+  'entre',
+  'solicitud',
+  'tramite',
+  'motivo',
+  'consulta',
+])
+
+/** Consultas ordenadas: etiqueta seleccionada, singular simple y nombres de fichas vinculadas. */
+function consultasTextoNormativa(v: VinculoTramite): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+
+  function add(raw: string) {
+    const q = String(raw || '')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const key = q.toLocaleLowerCase('es')
+    if (q.length < 3 || seen.has(key)) return
+    seen.add(key)
+    out.push(q)
+  }
+
+  function addVariantes(raw: string) {
+    add(raw)
+    const palabras = String(raw || '').trim().split(/\s+/)
+    const singular = palabras
+      .map((p) => (/[^s]s$/i.test(p) ? p.slice(0, -1) : p))
+      .join(' ')
+    add(singular)
+    if (palabras.length > 1) {
+      for (const palabra of palabras) {
+        const limpia = palabra.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '')
+        if (
+          limpia.length >= 5 &&
+          !PALABRAS_BUSQUEDA_OMITIR.has(limpia.toLocaleLowerCase('es'))
+        ) {
+          add(limpia)
+        }
+      }
+    }
+  }
+
+  addVariantes(v.nombre)
+  for (const servicio of v.servicios.slice(0, 6)) addVariantes(servicio.nombre)
+  return out.slice(0, 16)
+}
+
 function CuerpoTramite({ v }: { v: VinculoTramite }) {
   if (v.sinFichaMotivo) {
     return (
@@ -159,10 +214,41 @@ function CuerpoTramite({ v }: { v: VinculoTramite }) {
   )
 }
 
+function BotonHallazgo({
+  hallazgo,
+  consulta,
+  onClick,
+}: {
+  hallazgo: HallazgoNormativa
+  consulta: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="block w-full border border-mtps-line/80 bg-white px-3 py-2 text-left hover:border-mtps-navy/50 hover:bg-mtps-mist/30"
+    >
+      <p className="text-xs font-semibold uppercase text-mtps-navy">
+        {etiquetaFuente(hallazgo.fuente)}
+        {hallazgo.num ? ` · Art. ${hallazgo.num}` : ''}
+      </p>
+      <p className="mt-1 font-medium">{hallazgo.titulo}</p>
+      <p className="mt-1 whitespace-pre-wrap leading-relaxed">
+        {recorteCoincidencia(hallazgo.body, consulta)}
+      </p>
+      <span className="mt-2 inline-block text-xs font-semibold text-mtps-navy">
+        Leer texto completo →
+      </span>
+    </button>
+  )
+}
+
 function CuerpoNormativa({ v }: { v: VinculoTramite }) {
   const [estado, setEstado] = useState<'carga' | 'ok' | 'error'>('carga')
   const [nodos, setNodos] = useState<CodigoNodo[]>([])
   const [error, setError] = useState('')
+  const [lecturaId, setLecturaId] = useState<string | null>(null)
 
   useEffect(() => {
     let vivo = true
@@ -218,13 +304,73 @@ function CuerpoNormativa({ v }: { v: VinculoTramite }) {
     return hallados
   }, [nodos, v.citasEnCorpus, v.servicios, v.nombre])
 
-  if (v.sinFichaMotivo && !v.citas.length) {
-    return <p>{v.sinFichaMotivo} No hay normativa vinculada en el corpus de SIAC.</p>
+  const busquedaTexto = useMemo(() => {
+    if (!nodos.length) {
+      return {
+        consultas: [] as string[],
+        total: 0,
+        hallazgos: [] as Array<{ hallazgo: HallazgoNormativa; consulta: string }>,
+      }
+    }
+    const consultas = consultasTextoNormativa(v)
+    const vistos = new Set([
+      ...resueltos.map((r) => r.nodo.id),
+      ...busquedaInstrumento.map((h) => h.id),
+    ])
+    const hallazgos: Array<{ hallazgo: HallazgoNormativa; consulta: string }> = []
+    let total = 0
+    for (const consulta of consultas) {
+      for (const hallazgo of buscarEnNormativa(nodos, consulta)) {
+        if (vistos.has(hallazgo.id)) continue
+        vistos.add(hallazgo.id)
+        total += 1
+        if (hallazgos.length < 20) hallazgos.push({ hallazgo, consulta })
+      }
+    }
+    return { consultas, total, hallazgos }
+  }, [nodos, v, resueltos, busquedaInstrumento])
+
+  const lecturas = useMemo(() => {
+    const out: Array<{ hallazgo: HallazgoNormativa; consulta: string }> = []
+    const seen = new Set<string>()
+    function add(hallazgo: HallazgoNormativa, consulta: string) {
+      if (seen.has(hallazgo.id)) return
+      seen.add(hallazgo.id)
+      out.push({ hallazgo, consulta })
+    }
+    for (const { nodo } of resueltos) {
+      add(
+        {
+          id: nodo.id,
+          fuente: nodo.fuente,
+          num: nodo.kind === 'article' ? nodo.num : undefined,
+          titulo: nodo.kind === 'article' ? `Art. ${nodo.num}` : 'Normativa vinculada',
+          body: nodo.kind === 'article' || nodo.kind === 'prose' ? nodo.body ?? '' : nodo.label,
+        },
+        '',
+      )
+    }
+    for (const hallazgo of busquedaInstrumento) add(hallazgo, v.nombre)
+    for (const item of busquedaTexto.hallazgos) add(item.hallazgo, item.consulta)
+    return out
+  }, [resueltos, busquedaInstrumento, busquedaTexto.hallazgos, v.nombre])
+  const indiceLectura = lecturas.findIndex((item) => item.hallazgo.id === lecturaId)
+  const lectura = indiceLectura >= 0 ? lecturas[indiceLectura] : null
+
+  function moverLectura(delta: -1 | 1) {
+    if (indiceLectura < 0) return
+    const siguiente = Math.min(lecturas.length - 1, Math.max(0, indiceLectura + delta))
+    setLecturaId(lecturas[siguiente]?.hallazgo.id ?? null)
   }
 
   return (
     <div className="space-y-4">
       <FuenteVinculo v={v} />
+      {v.sinFichaMotivo && !v.citas.length ? (
+        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
+          {v.sinFichaMotivo} Se buscará el texto de la opción seleccionada en toda la normativa.
+        </p>
+      ) : null}
       {v.citasFuera.length ? (
         <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-amber-950">
           <p className="font-medium">Citas del catálogo que no se pueden abrir aquí</p>
@@ -243,7 +389,8 @@ function CuerpoNormativa({ v }: { v: VinculoTramite }) {
       {!v.citas.length && v.servicios.length ? (
         <p>
           El catálogo describe este trámite, pero no cita un artículo ni un instrumento que SIAC
-          tenga cargado (Código de Trabajo, LPA, LGPRLT o Crecer Juntos). No se inventa la base legal.
+          tenga cargado. A continuación se muestran coincidencias textuales del corpus, separadas de
+          la base legal vinculada.
         </p>
       ) : null}
 
@@ -255,9 +402,17 @@ function CuerpoNormativa({ v }: { v: VinculoTramite }) {
           <p className="text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/80">
             Artículos en el corpus
           </p>
-          {resueltos.map(({ nodo }) => (
-            <NormaBloque key={nodo.id} nodo={nodo} query="" activo={false} mostrarFuente />
-          ))}
+          {resueltos.map(({ nodo }) => {
+            const item = lecturas.find((l) => l.hallazgo.id === nodo.id)
+            return item ? (
+              <BotonHallazgo
+                key={nodo.id}
+                hallazgo={item.hallazgo}
+                consulta={item.consulta}
+                onClick={() => setLecturaId(nodo.id)}
+              />
+            ) : null
+          })}
         </div>
       ) : null}
 
@@ -267,26 +422,66 @@ function CuerpoNormativa({ v }: { v: VinculoTramite }) {
             Coincidencias del instrumento (sin artículo en el catálogo)
           </p>
           {busquedaInstrumento.map((h) => (
-            <article key={h.id} className="border border-mtps-line/80 bg-white px-3 py-2">
-              <p className="text-xs font-semibold uppercase text-mtps-navy">
-                {etiquetaFuente(h.fuente)}
-                {h.num ? ` · Art. ${h.num}` : ''}
-              </p>
-              <p className="mt-1 font-medium">{h.titulo}</p>
-              <p className="mt-1 whitespace-pre-wrap leading-relaxed">{h.body}</p>
-            </article>
+            <BotonHallazgo
+              key={h.id}
+              hallazgo={h}
+              consulta={v.nombre}
+              onClick={() => setLecturaId(h.id)}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {estado === 'ok' && busquedaTexto.hallazgos.length ? (
+        <div className="space-y-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/80">
+              Resultados encontrados por texto
+            </p>
+            <p className="text-xs text-slate-600">
+              {busquedaTexto.total} coincidencia{busquedaTexto.total === 1 ? '' : 's'} para{' '}
+              «{v.nombre}». Se muestran las primeras {busquedaTexto.hallazgos.length}.
+            </p>
+          </div>
+          {busquedaTexto.hallazgos.map(({ hallazgo: h, consulta }) => (
+            <BotonHallazgo
+              key={h.id}
+              hallazgo={h}
+              consulta={consulta}
+              onClick={() => setLecturaId(h.id)}
+            />
           ))}
         </div>
       ) : null}
 
       {estado === 'ok' &&
+      !resueltos.length &&
+      !busquedaInstrumento.length &&
+      !busquedaTexto.hallazgos.length ? (
+        <p>No se encontraron coincidencias normativas para «{v.nombre}».</p>
+      ) : null}
+
+      {estado === 'ok' &&
       v.citasEnCorpus.length > 0 &&
       !resueltos.length &&
-      !busquedaInstrumento.length ? (
+      !busquedaInstrumento.length &&
+      !busquedaTexto.hallazgos.length ? (
         <p>
           El catálogo cita normativa del corpus, pero no coincidió el número de artículo en el
           texto cargado.
         </p>
+      ) : null}
+
+      {lectura ? (
+        <ModalHallazgoNormativa
+          hallazgo={lectura.hallazgo}
+          query={lectura.consulta}
+          indice={indiceLectura}
+          total={lecturas.length}
+          onAnterior={() => moverLectura(-1)}
+          onSiguiente={() => moverLectura(1)}
+          onCerrar={() => setLecturaId(null)}
+        />
       ) : null}
     </div>
   )

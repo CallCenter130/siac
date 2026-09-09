@@ -56,13 +56,13 @@ function citasDeFicha(f: KbFicha): CitaLegalTramite[] {
   for (const l of f.legal || []) {
     const fuente = String(l.corpusFuente || '').trim() as NormaFuente
     const art = String(l.articulo || '').trim()
-    if (fuente && art) {
+    if (fuente) {
       const cat = CATALOGO_NORMATIVA.find((c) => c.id === fuente)
       fromTyped.push({
         instrumento: cat?.titulo || l.instrumento || fuente,
         articulo: art,
         fuente,
-        enCorpus: true,
+        enCorpus: Boolean(cat),
         motivo: l.relacionServicio || l.disposicion || undefined,
       })
     }
@@ -215,5 +215,7 @@ export function fusionarVinculoTramite(base: VinculoTramite, kb: VinculoTramite 
     citasEnCorpus: citas.filter((x) => x.enCorpus),
     citasFuera: citas.filter((x) => !x.enCorpus),
     sinFichaMotivo: servicios.length ? undefined : base.sinFichaMotivo,
+    fuenteKb: kb.fuenteKb,
+    fichasKbIds: kb.fichasKbIds,
   }
 }

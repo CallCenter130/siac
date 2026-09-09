@@ -5,7 +5,7 @@
  */
 import type { KbFicha } from '@/types/conocimiento'
 import type { ListaMaestraDoc } from '@/types/siac'
-import { vinculoDesdeKbFichas } from './vinculoKbCc'
+import { fusionarVinculoTramite, vinculoDesdeKbFichas } from './vinculoKbCc'
 import seed from '../../conocimiento/data/catalogoMisionalJulio2025.json'
 import type { CatalogoMisionalSeed, CatalogoMisionalServicio } from '../../conocimiento/lib/catalogoMisional.types'
 import type { NormaFuente } from '../../normativa/lib/parseCodigoTrabajo'
@@ -812,13 +812,14 @@ export function vinculoDeTramite(
   nombre = '',
   opts?: { fichasKb?: KbFicha[]; listas?: ListaMaestraDoc[] }
 ): VinculoTramite {
+  const base = vinculoEstaticoJulio2025(codigo, nombre)
   if (opts?.fichasKb?.length) {
     const kb = vinculoDesdeKbFichas(codigo, nombre, opts.fichasKb, opts.listas)
     if (kb?.servicios.length) {
-      return enriquecerVinculoKb(kb, codigo, nombre)
+      return fusionarVinculoTramite(base, enriquecerVinculoKb(kb, codigo, nombre))
     }
   }
-  return vinculoEstaticoJulio2025(codigo, nombre)
+  return base
 }
 
 export const CODIGOS_LIST_TRAM = [

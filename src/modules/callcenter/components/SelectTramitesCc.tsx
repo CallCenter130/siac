@@ -24,6 +24,8 @@ type Props = {
   catalogoVacioHint?: string
   /** Botones Trámite / Normativa (LIST_TRAM y motivos de consulta). */
   mostrarFichaTramite?: boolean
+  /** Selección fija: oculta buscador y quitar, pero conserva Trámite / Normativa. */
+  soloLectura?: boolean
   onChange: (tramites: string[], tramitesCod: string[]) => void
 }
 
@@ -43,6 +45,7 @@ export function SelectTramitesCc({
   emptyHint,
   catalogoVacioHint,
   mostrarFichaTramite = false,
+  soloLectura = false,
   onChange,
 }: Props) {
   const [q, setQ] = useState('')
@@ -146,38 +149,44 @@ export function SelectTramitesCc({
 
   return (
     <div className="space-y-2">
-      <label className="block text-sm">
-        <span className="siac-field-label">{label}</span>
-        <input
-          ref={inputRef}
-          className={field}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onFocus={onFocusCampo}
-          onBlur={onBlurCampo}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              setQ('')
-              cerrarLista()
-              return
+      {soloLectura ? (
+        <p className="text-sm">
+          <span className="siac-field-label">{label}</span>
+        </p>
+      ) : (
+        <label className="block text-sm">
+          <span className="siac-field-label">{label}</span>
+          <input
+            ref={inputRef}
+            className={field}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onFocus={onFocusCampo}
+            onBlur={onBlurCampo}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setQ('')
+                cerrarLista()
+                return
+              }
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                if (filtradas[0]) add(filtradas[0].lista, filtradas[0].codLista)
+                else if (q.trim()) add(q, '')
+              }
+            }}
+            placeholder={
+              placeholder ||
+              (opciones.length
+                ? 'Posicione para ver la lista o escriba para filtrar…'
+                : catalogoVacioHint || 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)')
             }
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              if (filtradas[0]) add(filtradas[0].lista, filtradas[0].codLista)
-              else if (q.trim()) add(q, '')
-            }
-          }}
-          placeholder={
-            placeholder ||
-            (opciones.length
-              ? 'Posicione para ver la lista o escriba para filtrar…'
-              : catalogoVacioHint || 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)')
-          }
-          disabled={tramites.length >= max}
-        />
-      </label>
-      {mostrarLista ? (
+            disabled={tramites.length >= max}
+          />
+        </label>
+      )}
+      {!soloLectura && mostrarLista ? (
         <ul className="max-h-40 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
           {filtradas.map((o) => {
             const estado = (o.descripcion || '').toLowerCase()
@@ -218,7 +227,7 @@ export function SelectTramitesCc({
           })}
         </ul>
       ) : null}
-      {focused && filtradas.length === 0 ? (
+      {!soloLectura && focused && filtradas.length === 0 ? (
         <p className="text-[11px] text-slate-500">
           {q.trim()
             ? 'Sin coincidencias. Pruebe otra palabra.'
@@ -253,14 +262,16 @@ export function SelectTramitesCc({
                   ) : null}
                 </>
               )}
-              <button
-                type="button"
-                className="font-bold text-slate-500 hover:text-red-700"
-                aria-label={`Quitar ${t}`}
-                onClick={() => remove(i)}
-              >
-                ×
-              </button>
+              {!soloLectura ? (
+                <button
+                  type="button"
+                  className="font-bold text-slate-500 hover:text-red-700"
+                  aria-label={`Quitar ${t}`}
+                  onClick={() => remove(i)}
+                >
+                  ×
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

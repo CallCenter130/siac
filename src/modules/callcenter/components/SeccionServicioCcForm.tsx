@@ -50,6 +50,7 @@ import { SEED_LISTAS_MOTIVOS_CC } from '@/modules/mantenimiento/lib/seedListasMo
 import {
   CC_MOTIVOS_JUSTIFICAN_INSPE_MAX,
   CC_MOTIVOS_TIPO_INSPE_MAX,
+  CC_TRAMITE_INSPECCION_COD,
   CC_TRAMITE_INSPECCION_NOMBRE,
   esAsesoriaInspeccion,
   filtrarMotivosJustificanInspeccionCc,
@@ -389,12 +390,16 @@ export function SeccionServicioCcForm({
 
       {panel === 'inspeccion' ? (
         <div className="space-y-3">
-          <div className="text-sm">
-            <span className="siac-field-label">Trámite *</span>
-            <p className="mt-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-mtps-navy">
-              {sec.tramites?.[0] || CC_TRAMITE_INSPECCION_NOMBRE}
-            </p>
-          </div>
+          <SelectTramitesCc
+            label="Trámite *"
+            tramites={[sec.tramites?.[0] || CC_TRAMITE_INSPECCION_NOMBRE]}
+            tramitesCod={[sec.tramitesCod?.[0] || CC_TRAMITE_INSPECCION_COD]}
+            opciones={[]}
+            max={1}
+            mostrarFichaTramite
+            soloLectura
+            onChange={() => undefined}
+          />
           <SelectTramitesCc
             label="Tipo de solicitud de inspección *"
             tramites={motivosInsp.tipo.motivos}

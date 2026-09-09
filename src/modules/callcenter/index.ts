@@ -19,5 +19,5 @@ export type {
 export { resolverCiudadanoCc } from './api/ciudadanosCc'
 export { construirKeyTel, normalizarTelefonoCc } from './lib/identidadCc'
 export { construirKeyMail, identificadoCapturaCc } from './lib/identidadCorreoCc'
-export { useDmsBridge, parseDmsMessage, bridgeListo, DMS_AGENTE_URL } from './hooks/useDmsBridge'
+export { useDmsBridge, parseDmsMessage, bridgeListo, esAniDePrueba, DMS_AGENTE_URL } from './hooks/useDmsBridge'
 export type { DmsBridgeStatus, DmsCallPayload } from './hooks/useDmsBridge'

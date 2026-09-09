@@ -307,6 +307,48 @@ describe('vinculoTramiteNormativa', () => {
     assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'codigo' && c.articulo === '484'))
   })
 
+  it('KB-first: ficha CONTRATOS sin Base legal conserva citas del respaldo', () => {
+    const fichaKb = {
+      servicioId: 'SRV-CONTRATOS-KB',
+      nombre: 'Cancelación de contratos',
+      estado: 'VIGENTE',
+      tramiteCod: 'CONTRATOS',
+      descripcion: 'Ficha operativa sin Base legal estructurada.',
+      procesoTexto: '',
+      legal: [],
+      requisitos: [],
+      canales: [],
+      direccionId: 'DGT',
+      enlaceCentralCorreo: '',
+    }
+    const v = vinculoDeTramite('CONTRATOS', 'CONTRATOS', { fichasKb: [fichaKb] })
+    assert.equal(v.fuenteKb, true)
+    assert.equal(v.servicios.length, 1, 'la indicación continúa viniendo de Conocimiento')
+    assert.ok(v.citasEnCorpus.length > 0, 'las citas estáticas no deben desaparecer')
+    assert.ok(v.citasEnCorpus.some((c) => c.fuente === 'codigo'))
+  })
+
+  it('KB-first: vínculo a instrumento sin artículo se conserva para búsqueda textual', () => {
+    const fichaKb = {
+      servicioId: 'SRV-INSTRUMENTO-KB',
+      nombre: 'Consulta preventiva especial',
+      estado: 'VIGENTE',
+      tramiteCod: '',
+      descripcion: '',
+      procesoTexto: '',
+      legal: [{ corpusFuente: 'lgprlt', articulo: '', instrumento: 'LGPRLT' }],
+      requisitos: [],
+      canales: [],
+      direccionId: 'DGPS',
+      enlaceCentralCorreo: '',
+    }
+    const v = vinculoDeTramite('MOT_999', fichaKb.nombre, { fichasKb: [fichaKb] })
+    assert.ok(
+      v.citasEnCorpus.some((c) => c.fuente === 'lgprlt' && c.articulo === ''),
+      'el instrumento debe llegar al buscador aunque no tenga artículo'
+    )
+  })
+
   it('KB-first: citas manuales LOF se conservan con ficha KB (SOL_INSPE)', () => {
     const fichaKb = {
       servicioId: 'DEN-ANON-KB',

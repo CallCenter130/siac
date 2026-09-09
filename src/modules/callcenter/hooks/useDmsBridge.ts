@@ -63,6 +63,29 @@ function esFin(evento: string): boolean {
   return evento === 'FIN' || evento === 'HANGUP' || evento === 'FIN_LLAMADA'
 }
 
+/** Números / orígenes de prueba (5555555, 77770001, etc.) — no deben abrir llamada en SIAC. */
+export function esAniDePrueba(
+  telefono: string,
+  origen = ''
+): boolean {
+  const o = String(origen || '').toUpperCase()
+  if (
+    o === 'BRIDGE_TEST' ||
+    o === 'SIMULACION' ||
+    o.startsWith('BRIDGE-TEST') ||
+    o.startsWith('SIM-')
+  ) {
+    return true
+  }
+  const d = String(telefono || '').replace(/\D/g, '')
+  if (!d) return false
+  if (d === '77770001' || d === '5555555' || d === '555555' || d === '55555555') {
+    return true
+  }
+  if (/^5{6,}$/.test(d)) return true
+  return false
+}
+
 function esLlamada(d: Record<string, unknown>): boolean {
   const tipo = String(d.tipo || '')
   return (
@@ -122,13 +145,16 @@ export function parseDmsMessage(raw: unknown): {
   )
   if (!telefono || telefono.length < 7) return null
 
+  const origen = String(d.origen || 'POSTMESSAGE')
+  if (esAniDePrueba(telefono, origen)) return null
+
   return {
     call: {
       telefono,
       callId: String(d.callId || d.codigo || d.txtCodigo || d.call_id || ''),
       extension: String(d.extension || d.valExtension || d.ext || ''),
       tipoNumero: String(d.tipoNumero || d.tipo_numero || ''),
-      origen: String(d.origen || 'POSTMESSAGE'),
+      origen,
       evento: evento || 'INICIO',
     },
   }
