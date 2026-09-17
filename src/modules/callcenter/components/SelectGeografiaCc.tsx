@@ -153,7 +153,7 @@ export function SelectGeografiaCc({
             placeholder={
               catalogoSv
                 ? 'Posicione para ver la lista o escriba para filtrar…'
-                : 'Posicione o escriba el distrito…'
+                : 'Posicione o filtre un distrito del catálogo…'
             }
             autoComplete="off"
           />
@@ -206,7 +206,9 @@ export function SelectGeografiaCc({
           ) : null}
           {mostrarSugerencias && filtrados.length === 0 ? (
             <p className="text-[11px] text-slate-500">
-              {q.trim() ? 'Sin coincidencias. Pruebe otra palabra.' : 'Catálogo de distritos vacío.'}
+              {q.trim()
+                ? 'Sin coincidencias en el catálogo. Elija un distrito de la lista.'
+                : 'Catálogo de distritos vacío.'}
             </p>
           ) : null}
         </>

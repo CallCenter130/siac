@@ -337,7 +337,7 @@ export function SeccionServicioCcForm({
                 max={CC_MOTIVOS_TIPO_INSPE_MAX}
                 placeholder="Posicione para ver motivos o escriba para filtrar…"
                 emptyHint="Obligatorio: Denuncia anónima y/o Solicitud de inspección especial."
-                catalogoVacioHint="Escriba motivo y Enter"
+                catalogoVacioHint="Catálogo de motivos vacío"
                 mostrarFichaTramite
                 onChange={patchMotivosTipoInspeccion}
               />
@@ -350,7 +350,7 @@ export function SeccionServicioCcForm({
                   max={CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}
                   placeholder="Agregue motivos (adeudo, despido, etc.)…"
                   emptyHint={`Obligatorio: al menos 1 motivo (máx. ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}).`}
-                  catalogoVacioHint="Escriba motivo y Enter"
+                  catalogoVacioHint="Catálogo de motivos vacío"
                   mostrarFichaTramite
                   onChange={patchMotivosJustificanInspeccion}
                 />
@@ -370,7 +370,7 @@ export function SeccionServicioCcForm({
                 max={5}
                 placeholder="Posicione para ver motivos o escriba para filtrar…"
                 emptyHint={`Ningún motivo seleccionado (máx. 5).`}
-                catalogoVacioHint="Escriba motivo y Enter"
+                catalogoVacioHint="Catálogo de motivos vacío"
                 mostrarFichaTramite
                 onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
               />
@@ -404,7 +404,7 @@ export function SeccionServicioCcForm({
             max={CC_MOTIVOS_TIPO_INSPE_MAX}
             placeholder="Posicione para ver motivos o escriba para filtrar…"
             emptyHint="Obligatorio: Denuncia anónima y/o Solicitud de inspección especial."
-            catalogoVacioHint="Escriba motivo y Enter"
+            catalogoVacioHint="Catálogo de motivos vacío"
             mostrarFichaTramite
             onChange={patchMotivosTipoInspeccion}
           />
@@ -417,7 +417,7 @@ export function SeccionServicioCcForm({
               max={CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}
               placeholder="Agregue motivos (adeudo, despido, etc.)…"
               emptyHint={`Obligatorio: al menos 1 motivo (máx. ${CC_MOTIVOS_JUSTIFICAN_INSPE_MAX}).`}
-              catalogoVacioHint="Escriba motivo y Enter"
+              catalogoVacioHint="Catálogo de motivos vacío"
               mostrarFichaTramite
               onChange={patchMotivosJustificanInspeccion}
             />

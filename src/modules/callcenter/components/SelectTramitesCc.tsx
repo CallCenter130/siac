@@ -128,6 +128,19 @@ export function SelectTramitesCc({
     const n = nombre.trim().toUpperCase()
     const c = cod.trim().toUpperCase()
     if (!n) return
+    const enCatalogo = opciones.some((o) => {
+      if (o.activo === false) return false
+      const lista = String(o.lista || '')
+        .trim()
+        .toUpperCase()
+      const codigo = String(o.codLista || '')
+        .trim()
+        .toUpperCase()
+      if (lista === n) return true
+      if (c && codigo === c) return true
+      return false
+    })
+    if (!enCatalogo) return
     if (tramites.map((t) => t.toUpperCase()).includes(n)) {
       setQ('')
       cerrarLista()
@@ -172,17 +185,17 @@ export function SelectTramitesCc({
               }
               if (e.key === 'Enter') {
                 e.preventDefault()
+                // Solo opciones del catálogo (Enter = primera coincidencia filtrada).
                 if (filtradas[0]) add(filtradas[0].lista, filtradas[0].codLista)
-                else if (q.trim()) add(q, '')
               }
             }}
             placeholder={
               placeholder ||
               (opciones.length
                 ? 'Posicione para ver la lista o escriba para filtrar…'
-                : catalogoVacioHint || 'Escriba trámite y Enter (catálogo LIST_TRAM vacío)')
+                : catalogoVacioHint || 'Catálogo vacío: no hay opciones para seleccionar')
             }
-            disabled={tramites.length >= max}
+            disabled={tramites.length >= max || opciones.length === 0}
           />
         </label>
       )}
@@ -229,11 +242,13 @@ export function SelectTramitesCc({
       ) : null}
       {!soloLectura && focused && filtradas.length === 0 ? (
         <p className="text-[11px] text-slate-500">
-          {q.trim()
-            ? 'Sin coincidencias. Pruebe otra palabra.'
-            : tramites.length >= max
-              ? `Máximo ${max} seleccionados.`
-              : 'No hay más opciones disponibles.'}
+          {opciones.length === 0
+            ? 'Catálogo sin opciones. No se puede agregar texto libre.'
+            : q.trim()
+              ? 'Sin coincidencias en el catálogo. Elija un valor de la lista.'
+              : tramites.length >= max
+                ? `Máximo ${max} seleccionados.`
+                : 'No hay más opciones disponibles.'}
         </p>
       ) : null}
       {tramites.length > 0 ? (
