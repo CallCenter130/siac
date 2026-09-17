@@ -1,9 +1,14 @@
 /**
  * Seed geografía SV (reforma 2023) para Mantenimiento → Listas.
  * Datos: misma fuente que gas/siac/GeografiaData.js
+ * valorExtra DEPARTAMENTO: lat|lng|SV-XX (ISO 3166-2)
  * valorExtra DISTRITO: municipio|departamento|lat|lng
  */
 import seedJson from './seedGeografiaSv.json'
+import {
+  regionIsoDeDepartamento,
+  regionIsoDesdeValorExtraDepartamento,
+} from '../../callcenter/lib/regionIsoSv'
 
 export type SeedGeografiaRow = {
   codCategoria: 'DEPARTAMENTO' | 'MUNICIPIO' | 'DISTRITO'
@@ -22,6 +27,7 @@ export type SeedGeografiaRow = {
   latitud: number | null
   longitud: number | null
   label: string
+  regionIso?: string
 }
 
 export const SEED_GEOGRAFIA_SV = seedJson as SeedGeografiaRow[]
@@ -46,4 +52,15 @@ export function parseGeoValorExtra(
     return { lat: parts[2], lng: parts[3] }
   }
   return null
+}
+
+/** Extrae Region ISO Code desde valorExtra DEPARTAMENTO o por nombre. */
+export function parseRegionIsoValorExtra(
+  valorExtra?: string,
+  departamento?: string
+): string {
+  return (
+    regionIsoDesdeValorExtraDepartamento(valorExtra, departamento) ||
+    regionIsoDeDepartamento(departamento)
+  )
 }

@@ -6,6 +6,7 @@ import type { ListaMaestraDoc } from '../../../types/siac'
 import { listasPorCategoria } from '../../mantenimiento/lib/catalogoUnificado'
 import { SEED_GEOGRAFIA_SV } from '../../mantenimiento/lib/seedGeografiaSv'
 import { CC_CAT_DISTRITO, CC_DISTRITOS } from './catalogosCc'
+import { regionIsoDeDepartamento } from './regionIsoSv'
 
 export type GeoVinculoCc = {
   /** Clave estable Firestore geografia/{id} — ej. DIS-APOPA */
@@ -14,6 +15,8 @@ export type GeoVinculoCc = {
   distrito: string
   municipio: string
   departamento: string
+  /** ISO 3166-2:SV del departamento (ej. SV-SS). */
+  regionIso?: string
   /** Label largo legacy (lista CRM): DISTRITO, MUNICIPIO, DEPARTAMENTO */
   labelLista?: string
 }
@@ -110,6 +113,7 @@ function parseDistritoRow(row: ListaMaestraDoc): GeoDistritoCc | null {
     distrito,
     municipio,
     departamento,
+    regionIso: regionIsoDeDepartamento(departamento) || undefined,
     labelLista: String(row.lista || '').trim(),
     catalogoSv: true,
   }
@@ -125,6 +129,7 @@ function parseFallbackDistrito(raw: string): GeoDistritoCc {
     distrito,
     municipio: '',
     departamento: slash >= 0 ? label.slice(slash + 3).trim() : '',
+    regionIso: regionIsoDeDepartamento(slash >= 0 ? label.slice(slash + 3).trim() : '') || undefined,
     labelLista: label,
     catalogoSv: false,
   }

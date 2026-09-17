@@ -33,6 +33,137 @@ const DESDE = process.env.DESDE || '2026-01-01'
 const HASTA = process.env.HASTA || new Date().toISOString().slice(0, 10)
 const LIMIT = Number(process.env.LIMIT) || 10000
 
+const REGION_ISO_BY_DEPT = {
+  ahuachapan: 'SV-AH',
+  cabanas: 'SV-CA',
+  chalatenango: 'SV-CH',
+  cuscatlan: 'SV-CU',
+  'la libertad': 'SV-LI',
+  'la paz': 'SV-PA',
+  'la union': 'SV-UN',
+  morazan: 'SV-MO',
+  'san miguel': 'SV-SM',
+  'san salvador': 'SV-SS',
+  'san vicente': 'SV-SV',
+  'santa ana': 'SV-SA',
+  sonsonate: 'SV-SO',
+  usulutan: 'SV-US',
+}
+
+function foldDept(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim()
+}
+
+function regionIsoDeDepartamento(departamento) {
+  return REGION_ISO_BY_DEPT[foldDept(departamento)] || ''
+}
+
+function buildGeoMetaById() {
+  const map = {}
+  try {
+    const seed = JSON.parse(
+      readFileSync(join(root, 'src/modules/mantenimiento/lib/seedGeografiaSv.json'), 'utf8')
+    )
+    for (const row of seed) {
+      if (row.codCategoria !== 'DISTRITO' && row.tipo !== 'DISTRITO') continue
+      const geoId = String(row.geoId || '').toUpperCase()
+      if (!geoId) continue
+      map[geoId] = {
+        geoId,
+        distrito: row.distrito || row.descripcion || row.lista || '',
+        municipio: row.municipio || '',
+        departamento: row.departamento || '',
+        regionIso: row.regionIso || regionIsoDeDepartamento(row.departamento),
+      }
+    }
+  } catch {
+    /* seed opcional */
+  }
+  return map
+}
+
+function parseLabelGeo(raw) {
+  const s = String(raw || '').trim()
+  if (!s || !s.includes(',')) return null
+  const parts = s.split(',').map((p) => p.trim())
+  if (parts.length < 3) return null
+  return {
+    distrito: parts[0],
+    municipio: parts[1],
+    departamento: parts.slice(2).join(', ').trim(),
+  }
+}
+
+function resolverGeo(extra, geoMetaById) {
+  const geoId = String(extra?.geoId || '')
+    .trim()
+    .toUpperCase()
+  const meta = geoId ? geoMetaById[geoId] : null
+  let distrito = String(extra?.distrito || '').trim()
+  let municipio = String(extra?.municipio || '').trim()
+  let departamento = String(extra?.departamento || '').trim()
+  const lugar = String(extra?.lugarContacto || '').trim()
+  const parsed = parseLabelGeo(distrito) || parseLabelGeo(lugar)
+  if (parsed) {
+    if (!distrito || distrito.includes(',')) distrito = parsed.distrito
+    if (!municipio) municipio = parsed.municipio
+    if (!departamento) departamento = parsed.departamento
+  }
+  if (meta) {
+    if (!distrito || distrito.includes(',')) distrito = meta.distrito || distrito
+    if (!municipio) municipio = meta.municipio || ''
+    if (!departamento) departamento = meta.departamento || ''
+  }
+  let lugarCorto = distrito
+  if (lugarCorto.includes(',')) {
+    lugarCorto = (parsed && parsed.distrito) || lugarCorto.split(',')[0].trim()
+  }
+  let regionIso = String(extra?.regionIso || '')
+    .trim()
+    .toUpperCase()
+  if (!/^SV-[A-Z]{2}$/.test(regionIso)) {
+    regionIso = (meta && meta.regionIso) || regionIsoDeDepartamento(departamento) || ''
+  }
+  return {
+    lugarContacto: lugarCorto,
+    distrito: lugarCorto,
+    municipio,
+    departamento,
+    geoId: geoId || '',
+    regionIso,
+  }
+}
+
+function registradoEnFmt(val) {
+  const hm = horaLocal(val)
+  const f = fechaSv(val)
+  if (!f) return ''
+  return hm ? `${f} ${hm}` : f
+}
+
+function buildGeoIdToRegionIso() {
+  const map = {}
+  const meta = buildGeoMetaById()
+  for (const [id, m] of Object.entries(meta)) {
+    if (m.regionIso) map[id] = m.regionIso
+  }
+  return map
+}
+
+function regionIsoDesdeExtra(extra, geoIdToIso) {
+  const geo = resolverGeo(extra, {})
+  if (geo.regionIso) return geo.regionIso
+  const geoId = String(extra?.geoId || '')
+    .trim()
+    .toUpperCase()
+  if (geoId && geoIdToIso?.[geoId]) return geoIdToIso[geoId]
+  return ''
+}
+
 // ── Admin SDK ───────────────────────────────────────────────────────────────
 
 function initAdmin() {
@@ -191,47 +322,70 @@ async function exportarGestiones() {
     'subcanal',
     'tipoServicio',
     'tramiteNombre',
-    'tramitesCod',
     'motivos',
-    'motivosCod',
     'estado',
     'prioridad',
     'keyAtus',
     'casoId',
     'tipoContacto',
+    'contactoNombre',
+    'sexo',
+    'telefonoContacto',
+    'paisCodigo',
     'lugarContacto',
-    'distrito',
-    'geoId',
-    'sedeId',
-    'oficinaCod',
-    'oficinaNombre',
+    'distritoLlamada',
+    'municipioLlamada',
+    'departamentoLlamada',
+    'region_iso_code',
     'tipoLlamada',
     'extensionDestino',
     'personeria',
     'sectorEmpresa',
-    'tieneEmailThread',
-    'emailThreadId',
-    'callId',
+    'empresaNombre',
+    'empresaPatrono',
+    'empresaDireccion',
+    'empresaTelefono',
+    'empresaEmail',
+    'denuncianteNombre',
+    'denuncianteDui',
+    'denuncianteTelefono',
+    'denuncianteCorreo',
+    'denuncianteDistrito',
     'cierreMotivo',
-    'sexo',
   ]
+
+  const geoMeta = buildGeoMetaById()
 
   const rows = snap.docs.map((d) => {
     const g = d.data()
     const extra = g.datosExtra || {}
     const sec = extra.seccionServicio || g.seccionServicio || {}
     const empresa = g.datosEmpresa || {}
+    const du = sec.datosUsuario || extra.datosUsuario || {}
+    const geo = resolverGeo(extra, geoMeta)
 
     const fechaStr = fechaSv(g.registradoEn)
     const fecha = new Date(fechaStr + 'T12:00:00Z')
     const diasSemana = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
     const diaSemana = diasSemana[fecha.getUTCDay()] || ''
 
-    const tramitesCod = (
-      sec.tramitesCod || extra.tramitesCod || (g.tramiteCod ? [g.tramiteCod] : [])
-    ).join(' | ')
-    const motivos = (sec.motivos || []).join(' | ')
-    const motivosCod = (sec.motivosCod || []).join(' | ')
+    const motivos = (sec.motivos || extra.motivos || []).join(' | ')
+
+    const anonimo =
+      extra.anonimo === true ||
+      String(extra.contactoNombres || '').toUpperCase() === 'ANÓNIMO' ||
+      String(extra.contactoNombres || '').toUpperCase() === 'ANONIMO'
+    let contactoNombre = String(
+      extra.contactoNombre ||
+        [extra.contactoNombres, extra.contactoApellidos].filter(Boolean).join(' ') ||
+        ''
+    ).trim()
+    if (anonimo) contactoNombre = 'ANÓNIMO'
+
+    const denunciaAnon =
+      extra.denunciaAnonima === true || sec.denunciaAnonima === true || anonimo
+    let denuncianteNombre = String(du.nombre || '').trim()
+    if (!denuncianteNombre && denunciaAnon) denuncianteNombre = 'ANÓNIMO'
 
     return [
       d.id,
@@ -239,36 +393,43 @@ async function exportarGestiones() {
       horaLocal(g.registradoEn),
       horaEntero(g.registradoEn),
       diaSemana,
-      g.registradoEn || '',
+      registradoEnFmt(g.registradoEn),
       g.agenteEmail || '',
       g.agenteNombre || '',
       g.canal || '',
       g.subcanal || '',
       g.tipoServicio || g.tramiteCod || '',
       sec.tramites?.[0] || g.tramiteNombre || '',
-      tramitesCod,
       motivos,
-      motivosCod,
       g.estado || '',
       g.prioridad || '',
       g.keyAtus || '',
       g.casoId || '',
       extra.tipoContacto || '',
-      extra.lugarContacto || '',
-      extra.distrito || '',
-      extra.geoId || '',
-      g.sedeId || '',
-      g.oficinaCod || '',
-      g.oficinaNombre || '',
+      contactoNombre,
+      sexoDesdeGestion(g) || sexoPorKey.get(String(g.keyAtus || '').trim().toUpperCase()) || '',
+      g.telefonoLlamada || extra.telefonoContacto || '',
+      extra.paisCodigo || '',
+      geo.lugarContacto || '',
+      geo.distrito || '',
+      geo.municipio || '',
+      geo.departamento || '',
+      geo.regionIso || '',
       sec.tipoLlamada || '',
       sec.extensionDestino || '',
       empresa.personeria || '',
       empresa.sector || '',
-      g.emailThreadId ? 'SI' : 'NO',
-      g.emailThreadId || '',
-      g.callId || '',
+      empresa.nombre || '',
+      empresa.patrono || '',
+      empresa.direccion || '',
+      empresa.telefonoEmpresa || '',
+      empresa.emailEmpresa || '',
+      denuncianteNombre,
+      du.dui || '',
+      du.celular || du.fijo || '',
+      du.correo || extra.correoUsuario || '',
+      du.distritoResidencia || '',
       g.cierreMotivo || '',
-      sexoDesdeGestion(g) || sexoPorKey.get(String(g.keyAtus || '').trim().toUpperCase()) || '',
     ]
   })
 

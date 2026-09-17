@@ -34,10 +34,16 @@ export function normalizarCamposRequeridos(
   return out.length ? out : undefined
 }
 
+/**
+ * Campos efectivos del servicio. `sexo` siempre es obligatorio
+ * aunque el catálogo del servicio lo omita.
+ */
 export function camposEfectivosServicio(
   camposRequeridos?: CampoVisitanteId[] | null
 ): CampoVisitanteId[] {
-  return camposRequeridos?.length ? camposRequeridos : CAMPOS_VISITANTE_DEFAULT
+  const base = camposRequeridos?.length ? [...camposRequeridos] : [...CAMPOS_VISITANTE_DEFAULT]
+  if (!base.includes('sexo')) base.push('sexo')
+  return base
 }
 
 export type DatosVisitanteParcial = {

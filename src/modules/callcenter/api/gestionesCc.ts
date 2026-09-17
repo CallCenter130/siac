@@ -119,11 +119,30 @@ export type DatosExtraCc = {
   seccionServicio?: SeccionServicioCc
   anonimo?: boolean
   tipoContacto?: string
+  /** Nombre(s) del contacto al inicio de la captura. */
+  contactoNombres?: string
+  contactoApellidos?: string
+  /** Nombre completo o ANÓNIMO. */
+  contactoNombre?: string
   lugarContacto?: string
   /** Distrito de donde llama (F2.2c) — nombre corto. */
   distrito?: string
-  /** Clave geografia/{id} — ej. DIS-SAN-SALVADOR (evita repetir municipio/departamento). */
+  /** Municipio (reforma 2023) del lugar de contacto / llamada. */
+  municipio?: string
+  /** Departamento (SV) del lugar de contacto / llamada. */
+  departamento?: string
+  /** ISO 3166-2:SV — ej. SV-SS. */
+  regionIso?: string
+  /** Clave geografia/{id} — ej. DIS-SAN-SALVADOR. */
   geoId?: string
+  /** Prefijo planta 50300 detectado. */
+  troncalIntl?: boolean
+  paisCodigo?: string
+  lugarInternacional?: string
+  ubicacionInternacional?: string
+  telefonoTipo?: string
+  telefonoContacto?: string
+  denunciaAnonima?: boolean
   origenCaptura?: string
   /** Códigos LIST_TRAM (además de nombres en seccionServicio.tramites). */
   tramitesCod?: string[]

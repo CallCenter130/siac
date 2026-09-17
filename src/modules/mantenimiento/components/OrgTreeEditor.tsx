@@ -537,9 +537,15 @@ export function OrgTreeEditor({
     setSrvNombre(s.nombre)
     setSrvTramiteCod(s.tramiteCod || '')
     setSrvCampos(
-      s.camposRequeridos?.length
-        ? [...s.camposRequeridos]
-        : ['documento', 'nombres', 'apellidos', 'sexo']
+      (() => {
+        const base = s.camposRequeridos?.length
+          ? [...s.camposRequeridos]
+          : (['documento', 'nombres', 'apellidos', 'sexo'] as Array<
+              'documento' | 'nombres' | 'apellidos' | 'sexo'
+            >)
+        if (!base.includes('sexo')) base.push('sexo')
+        return base
+      })()
     )
     setSrvSedeIds(sedeIdsActivosDeServicio(s.servicioId, ofertas))
     setLastCreatedId(null)
@@ -668,7 +674,15 @@ export function OrgTreeEditor({
             nombre: srvNombre.trim(),
             descripcion: existing?.descripcion,
             tramiteCod: srvTramiteCod.trim().toUpperCase() || undefined,
-            camposRequeridos: srvCampos.length ? srvCampos : undefined,
+            camposRequeridos: (() => {
+              const c = srvCampos.length
+                ? [...srvCampos]
+                : (['documento', 'nombres', 'apellidos', 'sexo'] as Array<
+                    'documento' | 'nombres' | 'apellidos' | 'sexo'
+                  >)
+              if (!c.includes('sexo')) c.push('sexo')
+              return c
+            })(),
             activo: existing ? existing.activo !== false : true,
           },
           currentEmail
@@ -1120,11 +1134,15 @@ export function OrgTreeEditor({
                         type="checkbox"
                         className="accent-mtps-navy"
                         checked={checked}
-                        disabled={busy || (id === 'documento' && checked && srvCampos.length === 1)}
+                        disabled={
+                          busy ||
+                          (id === 'documento' && checked && srvCampos.length === 1) ||
+                          (id === 'sexo' && checked)
+                        }
                         onChange={() => {
                           setSrvCampos((prev) => {
                             if (prev.includes(id)) {
-                              if (id === 'documento') return prev
+                              if (id === 'documento' || id === 'sexo') return prev
                               const next = prev.filter((x) => x !== id)
                               return next.length ? next : prev
                             }
@@ -1133,6 +1151,9 @@ export function OrgTreeEditor({
                         }}
                       />
                       {label}
+                      {id === 'sexo' ? (
+                        <span className="text-[10px] text-slate-500">(siempre)</span>
+                      ) : null}
                     </label>
                   )
                 })}

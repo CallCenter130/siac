@@ -86,9 +86,12 @@ export function mapSexoLegacy(raw: string | undefined | null): SexoCiudadano | u
   return undefined
 }
 
-export function assertSexo(sexo: string | undefined): SexoCiudadano | undefined {
-  if (!sexo) return undefined
-  if (sexo === 'H' || sexo === 'M') return sexo
+export function assertSexo(sexo: string | undefined): SexoCiudadano {
+  if (!sexo) throw new Error('Sexo es obligatorio (Hombre o Mujer)')
+  const mapped = mapSexoLegacy(sexo)
+  if (mapped) return mapped
+  const v = String(sexo).trim().toUpperCase()
+  if (v === 'H' || v === 'M') return v
   throw new Error('Sexo inválido: use H (Hombre) o M (Mujer)')
 }
 

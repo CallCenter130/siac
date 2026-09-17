@@ -65,6 +65,7 @@ export function SelectGeografiaCc({
       distrito: item.distrito,
       municipio: item.municipio,
       departamento: item.departamento,
+      regionIso: item.regionIso,
       labelLista: item.labelLista,
     }
     onChange(item.distrito, item.catalogoSv ? vinculoOut : undefined)

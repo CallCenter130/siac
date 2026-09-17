@@ -377,7 +377,7 @@ export function FormularioCapturaCc({
     if (!raw) return
     if (firmaAniActual() === aniIgnoradoTrasGuardar.current) return
     const analisis = analizarTelefonoCc(raw)
-    // Solo aplicar ANI completo (SV 8 / 503… / internacional ≥8 dígitos)
+    // Solo aplicar ANI completo (SV 8 / 503… / 50300+intl / internacional ≥8 dígitos)
     if (analisis.tipo === 'INVALIDO') return
     const tel = normalizarTelefonoCc(raw)
     // Siempre sincronizar desde el panel Llamada (antes `prev || tel` dejaba
@@ -387,6 +387,13 @@ export function FormularioCapturaCc({
     if (!emailThreadId && origenOmni === 'llamada') {
       setCanal('LLAMADA ENTRANTE')
       setSubcanal('')
+    }
+    if (analisis.troncalIntl || analisis.tipo === 'INTERNACIONAL') {
+      setMsg(
+        analisis.troncalIntl
+          ? 'Llamada internacional (troncal 50300). Identificando país…'
+          : 'Llamada internacional. Identificando país…'
+      )
     }
     if (ultimoAniBuscado.current === tel) return
     ultimoAniBuscado.current = tel
@@ -635,7 +642,7 @@ export function FormularioCapturaCc({
         telefono: telefonoId || telefonoLlamada || du?.celular,
         nombres: (du?.nombre || `${nombres} ${apellidos}`).trim() || nombres,
         apellidos: apellidos || 'CC',
-        sexo: sexo || undefined,
+        sexo: sexo as SexoCiudadano,
         correo: correoUsuario || du?.correo,
         altaSiFalta: true,
         agenteEmail,
@@ -658,7 +665,7 @@ export function FormularioCapturaCc({
         telefono: telRaw || undefined,
         nombres: anonimo ? 'ANÓNIMO' : nombres.trim() || 'CONTACTO',
         apellidos: anonimo ? 'CC' : apellidos.trim() || 'CORREO',
-        sexo: sexo || undefined,
+        sexo: sexo as SexoCiudadano,
         altaSiFalta: true,
         agenteEmail,
       })
@@ -671,7 +678,7 @@ export function FormularioCapturaCc({
       telefono: telRaw,
       nombres: anonimo ? 'ANÓNIMO' : nombres.trim() || 'CONTACTO',
       apellidos: anonimo ? 'CC' : apellidos.trim() || 'TELEFONICO',
-      sexo: sexo || undefined,
+      sexo: sexo as SexoCiudadano,
       correo: correoUsuario || undefined,
       altaSiFalta: true,
       agenteEmail,
@@ -813,6 +820,10 @@ export function FormularioCapturaCc({
           ? 'Indique el distrito de donde llama'
           : 'Indique el lugar / país de contacto'
       )
+      return
+    }
+    if (sexo !== 'H' && sexo !== 'M') {
+      setErr('Indique el sexo del contacto')
       return
     }
     if (!conmutadorPideComentario) {
@@ -991,13 +1002,24 @@ export function FormularioCapturaCc({
           seccionServicio: seccionFinal,
           anonimo,
           tipoContacto: tipoContacto || undefined,
+          contactoNombres: anonimo ? 'ANÓNIMO' : nombres.trim() || undefined,
+          contactoApellidos: anonimo ? '' : apellidos.trim() || undefined,
+          contactoNombre: anonimo
+            ? 'ANÓNIMO'
+            : [nombres, apellidos].filter(Boolean).join(' ').trim() || undefined,
           lugarContacto: geoVinculo?.distrito || distrito,
           distrito: geoVinculo?.distrito || distrito,
+          ...(geoVinculo?.municipio ? { municipio: geoVinculo.municipio } : {}),
+          ...(geoVinculo?.departamento
+            ? { departamento: geoVinculo.departamento }
+            : {}),
+          ...(geoVinculo?.regionIso ? { regionIso: geoVinculo.regionIso } : {}),
           ...(geoVinculo?.geoId ? { geoId: geoVinculo.geoId } : {}),
           ...(lugarIntl ? { lugarInternacional: lugarIntl } : {}),
           ...(paisCodigo ? { paisCodigo } : {}),
           ...(ubicacionIntl ? { ubicacionInternacional: ubicacionIntl } : {}),
           telefonoTipo: telAnalisis.tipo,
+          ...(telAnalisis.troncalIntl ? { troncalIntl: true } : {}),
           correoUsuario: correoUsuario || undefined,
           cuerpoCorreoRemitente: cuerpoCorreoRemitente || undefined,
           origenCaptura: esModoBuzones ? 'SIAC_BUZONES' : 'SIAC_ESCRITORIO',
@@ -1166,11 +1188,13 @@ export function FormularioCapturaCc({
 
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
-            <span className="siac-field-label">Sexo contacto</span>
+            <span className="siac-field-label">Sexo contacto *</span>
             <select
               className={field}
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoCiudadano | '')}
+              required
+              aria-required="true"
             >
               <option value="">— Seleccione —</option>
               <option value="H">Hombre</option>

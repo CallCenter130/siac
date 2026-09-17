@@ -395,13 +395,17 @@ export function FormularioAtusSiac({
     )
   }
 
-  /** Mínimo para guardar ficha: documento + nombres + apellidos (sexo según servicio). */
+  /** Mínimo para guardar ficha: documento + nombres + apellidos + sexo. */
   const datosVisitanteMinimos = Boolean(
-    numero.trim() && nombres.trim() && apellidos.trim()
+    numero.trim() && nombres.trim() && apellidos.trim() && String(sexo || '').trim()
   )
   /** Ficha en padrón + documento; campos restantes se validan por servicio. */
   const visitanteListo = Boolean(
-    ciudadano && origenBusqueda === 'padron' && numero.trim() && nombres.trim()
+    ciudadano &&
+      origenBusqueda === 'padron' &&
+      numero.trim() &&
+      nombres.trim() &&
+      String(sexo || '').trim()
   )
 
   const puedeGestionColectiva = Boolean(
@@ -470,11 +474,12 @@ export function FormularioAtusSiac({
     if (!numero.trim()) faltan.push('documento')
     if (!nombres.trim()) faltan.push('nombres')
     if (!apellidos.trim()) faltan.push('apellidos')
+    if (!String(sexo || '').trim()) faltan.push('sexo')
     if (faltan.length) {
       return `Complete ${faltan.join(', ')} y pulse «Guardar datos del visitante» para habilitar los servicios.`
     }
     return 'Pulse «Guardar datos del visitante» para habilitar los servicios.'
-  }, [visitanteListo, numero, nombres, apellidos])
+  }, [visitanteListo, numero, nombres, apellidos, sexo])
 
   /** Qué le falta para poder emitir el turno / registrar la gestión. */
   const pendienteGestion = useMemo(() => {
@@ -503,7 +508,7 @@ export function FormularioAtusSiac({
     setMsg(null)
     try {
       if (!datosVisitanteMinimos) {
-        throw new Error('Complete documento, nombres y apellidos')
+        throw new Error('Complete documento, nombres, apellidos y sexo')
       }
       const docNorm = normalizarNumeroDocumento(tipoDoc, numero)
       if (!numeroDocumentoValido(tipoDoc, docNorm)) {

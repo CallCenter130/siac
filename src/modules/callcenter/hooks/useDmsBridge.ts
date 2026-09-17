@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
-import { normalizarTelefonoCc } from '../lib/identidadCc'
+import { normalizarTelefonoCc, analizarTelefonoCc } from '../lib/identidadCc'
 
 /** URL del panel agente DMS (CMS planta telefónica). Default HTTP en LAN; puede ser HTTPS si hay TLS. */
 export const DMS_AGENTE_URL = 'http://172.16.0.1/CallCenterV2/agente.php'
@@ -140,9 +140,12 @@ export function parseDmsMessage(raw: unknown): {
 
   if (!esLlamada(d)) return null
 
-  const telefono = normalizarTelefonoCc(
-    String(d.telefono || d.numero || d.ani || '')
-  )
+  const rawTel = String(d.telefono || d.numero || d.ani || '')
+  const analisis = analizarTelefonoCc(rawTel)
+  // Prefijo planta 50300 sin dígitos suficientes aún → esperar ANI completo
+  if (analisis.tipo === 'INVALIDO') return null
+
+  const telefono = normalizarTelefonoCc(rawTel)
   if (!telefono || telefono.length < 7) return null
 
   const origen = String(d.origen || 'POSTMESSAGE')
@@ -153,7 +156,9 @@ export function parseDmsMessage(raw: unknown): {
       telefono,
       callId: String(d.callId || d.codigo || d.txtCodigo || d.call_id || ''),
       extension: String(d.extension || d.valExtension || d.ext || ''),
-      tipoNumero: String(d.tipoNumero || d.tipo_numero || ''),
+      tipoNumero:
+        String(d.tipoNumero || d.tipo_numero || '') ||
+        (analisis.troncalIntl || analisis.tipo === 'INTERNACIONAL' ? 'INTERNACIONAL' : ''),
       origen,
       evento: evento || 'INICIO',
     },

@@ -19,6 +19,7 @@ var GEOGRAFIA_HEADERS = [
   'longitud',
   'activo',
   'label',
+  'regionIso',
 ];
 
 function seedGeografiaSvUi() {
@@ -80,6 +81,11 @@ function seedGeografiaSv() {
     var matrix = [GEOGRAFIA_HEADERS.slice()];
     for (var i = 0; i < rows.length; i++) {
       var g = rows[i];
+      var regionIso =
+        g.regionIso ||
+        (typeof regionIsoDeDepartamento_ === 'function'
+          ? regionIsoDeDepartamento_(g.departamento || '')
+          : '');
       matrix.push([
         g.id || '',
         g.tipo || '',
@@ -90,6 +96,7 @@ function seedGeografiaSv() {
         g.longitud != null ? g.longitud : '',
         g.activo || 'S',
         g.label || '',
+        regionIso || '',
       ]);
     }
     shGeo.getRange(1, 1, matrix.length, GEOGRAFIA_HEADERS.length).setValues(matrix);
@@ -193,6 +200,7 @@ function publicarGeografia() {
       longitud: headers.indexOf('longitud'),
       activo: headers.indexOf('activo'),
       label: headers.indexOf('label'),
+      regioniso: headers.indexOf('regioniso'),
     };
     if (col.id < 0 || col.tipo < 0) {
       return { success: false, error: 'Faltan columnas id / tipo en GEOGRAFIA' };
@@ -218,6 +226,14 @@ function publicarGeografia() {
           ? Number(row[col.longitud])
           : null;
 
+      var departamento =
+        col.departamento >= 0 ? String(row[col.departamento] || '').trim() : '';
+      var regionIso =
+        col.regioniso >= 0 ? String(row[col.regioniso] || '').trim().toUpperCase() : '';
+      if (!regionIso && typeof regionIsoDeDepartamento_ === 'function') {
+        regionIso = regionIsoDeDepartamento_(departamento);
+      }
+
       writes.push({
         collection: 'geografia',
         docId: id.substring(0, 1500),
@@ -226,11 +242,12 @@ function publicarGeografia() {
           tipo: col.tipo >= 0 ? String(row[col.tipo] || '').trim().toUpperCase() : '',
           distrito: col.distrito >= 0 ? String(row[col.distrito] || '').trim() : '',
           municipio: col.municipio >= 0 ? String(row[col.municipio] || '').trim() : '',
-          departamento: col.departamento >= 0 ? String(row[col.departamento] || '').trim() : '',
+          departamento: departamento,
           latitud: lat,
           longitud: lng,
           activo: activo,
           label: col.label >= 0 ? String(row[col.label] || '').trim() : '',
+          regionIso: regionIso || '',
           publishedAt: new Date().toISOString(),
         },
       });
@@ -346,13 +363,19 @@ function _siacGeoRowsToListas_(geoRows, hoy) {
 
     if (tipo === 'DEPARTAMENTO') {
       ordenDep++;
+      var regionIso =
+        g.regionIso ||
+        (typeof regionIsoDeDepartamento_ === 'function'
+          ? regionIsoDeDepartamento_(g.departamento || '')
+          : '');
       out.push({
         codCategoria: 'DEPARTAMENTO',
         categoria: 'DEPARTAMENTO',
         codLista: String(g.id || '').replace(/^DEP-/, ''),
         lista: g.departamento || g.label,
         descripcion: g.departamento || '',
-        valorExtra: lat + '|' + lng,
+        // lat|lng|Region ISO Code (ISO 3166-2:SV)
+        valorExtra: lat + '|' + lng + (regionIso ? '|' + regionIso : ''),
         orden: ordenDep,
         activo: 'S',
         fechaAgregado: hoy,

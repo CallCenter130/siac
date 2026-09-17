@@ -1,103 +1,34 @@
 /**
- * Teléfono Call Center — formatos SV + internacional.
+ * Teléfono Call Center — formatos SV + internacional + lookup país.
  *
- * Local: 8 dígitos, o inicia con 503 (E.164 SV).
- * Otros: internacional → NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY en Script Properties).
+ * Formato puro: telefonoFmtCc.ts
+ * Lookup: NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY en Script Properties).
  */
 
 import { applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
+import {
+  analizarTelefonoCc,
+  construirKeyTel,
+  esKeyTel,
+  esTelefonoLocalSv,
+  normalizarTelefonoCc,
+  PREFIJO_TRONCAL_INTL_CC,
+  stripPrefijoTroncalIntl,
+  type AnalisisTelefonoCc,
+  type TipoTelefonoCc,
+} from './telefonoFmtCc'
 
-export type TipoTelefonoCc = 'LOCAL_SV' | 'LOCAL_503' | 'INTERNACIONAL' | 'INVALIDO'
-
-export type AnalisisTelefonoCc = {
-  tipo: TipoTelefonoCc
-  /** Solo dígitos (sin +). */
-  digits: string
-  /** Últimos 8 para SV (KEY TEL- / índice). */
-  local8: string
-  display: string
+export {
+  analizarTelefonoCc,
+  construirKeyTel,
+  esKeyTel,
+  esTelefonoLocalSv,
+  normalizarTelefonoCc,
+  PREFIJO_TRONCAL_INTL_CC,
+  stripPrefijoTroncalIntl,
 }
-
-export function analizarTelefonoCc(raw: string): AnalisisTelefonoCc {
-  const trimmed = String(raw || '').trim()
-  const digits = trimmed.replace(/\D/g, '')
-  if (digits.length < 7) {
-    return { tipo: 'INVALIDO', digits, local8: digits.slice(-8), display: trimmed }
-  }
-
-  // 503 + 8 dígitos nacionales (11) o 503 + más
-  if (digits.startsWith('503') && digits.length >= 11) {
-    const local8 = digits.slice(-8)
-    return {
-      tipo: 'LOCAL_503',
-      digits,
-      local8,
-      display: `+503 ${local8}`,
-    }
-  }
-
-  // Exactamente 8 dígitos → nacional SV
-  if (digits.length === 8) {
-    return {
-      tipo: 'LOCAL_SV',
-      digits,
-      local8: digits,
-      display: digits,
-    }
-  }
-
-  // 7 dígitos: incompleto (no tratar como SV definitivo; evita truncar ANI intl al tipear)
-  if (digits.length < 8) {
-    return {
-      tipo: 'INVALIDO',
-      digits,
-      local8: digits,
-      display: digits,
-    }
-  }
-
-  return {
-    tipo: 'INTERNACIONAL',
-    digits,
-    local8: digits.slice(-8),
-    display: trimmed.startsWith('+') ? `+${digits}` : `+${digits}`,
-  }
-}
-
-/**
- * Normaliza para búsqueda / KEY local: últimos 8 si es SV; dígitos completos si internacional.
- * (Compat: ANI local sigue siendo 8 dígitos.)
- */
-export function normalizarTelefonoCc(raw: string): string {
-  const a = analizarTelefonoCc(raw)
-  if (a.tipo === 'LOCAL_SV' || a.tipo === 'LOCAL_503') return a.local8
-  if (a.tipo === 'INTERNACIONAL') return a.digits
-  // Incompleto / inválido: devolver dígitos tal cual (no cortar a 8)
-  return a.digits
-}
-
-/** KEY_ATUS telefónica local `TEL-########` o internacional `TEL-INT-…`. */
-export function construirKeyTel(telefono: string): string | null {
-  const a = analizarTelefonoCc(telefono)
-  if (a.tipo === 'LOCAL_SV' || a.tipo === 'LOCAL_503') {
-    if (a.local8.length < 7) return null
-    return `TEL-${a.local8}`
-  }
-  if (a.tipo === 'INTERNACIONAL' && a.digits.length >= 8) {
-    return `TEL-INT-${a.digits.slice(-14)}`
-  }
-  return null
-}
-
-export function esKeyTel(keyAtus: string): boolean {
-  return /^TEL-(\d{7,8}|INT-\d{8,14})$/i.test(keyAtus.trim())
-}
-
-export function esTelefonoLocalSv(raw: string): boolean {
-  const t = analizarTelefonoCc(raw).tipo
-  return t === 'LOCAL_SV' || t === 'LOCAL_503'
-}
+export type { AnalisisTelefonoCc, TipoTelefonoCc }
 
 export type LookupPaisTelCc = {
   country: string
@@ -181,7 +112,6 @@ async function lookupViaCrmGas(phoneDisplay: string): Promise<LookupPaisTelCc | 
  * País/ubicación para números internacionales.
  * GAS SIAC JSONP (NUM_LOOKUP_API_KEY en Script Properties + token API).
  * Fallback: CRM legacy JSONP solo si hay VITE_CALLCENTER_CRM_URL.
- * No hay llamada directa a NumLookup desde el navegador.
  */
 export async function lookupPaisTelefonoCc(raw: string): Promise<LookupPaisTelCc> {
   const a = analizarTelefonoCc(raw)
