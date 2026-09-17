@@ -588,6 +588,16 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
   var tramites = sec.tramites || [];
   if (!Array.isArray(tramites)) tramites = [];
 
+  var tipoServicio = String(g.tipoServicio || g.tramiteCod || '')
+    .trim()
+    .toUpperCase();
+  var tipoLlamada = String(sec.tipoLlamada || '').trim();
+  /** Conmutador: el trámite es fijo; el tipo de llamada actúa como motivo. */
+  var motivosTexto =
+    tipoServicio === 'CONMUTADOR' && tipoLlamada
+      ? tipoLlamada
+      : motivosArr.join(' | ');
+
   var keyAtus = String(g.keyAtus || '').trim();
   var civ = (ciudadanoMap && ciudadanoMap[keyAtus.toUpperCase()]) || {};
   var sexo =
@@ -633,7 +643,7 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
     g.subcanal || '',
     g.tipoServicio || g.tramiteCod || '',
     tramites[0] || g.tramiteNombre || '',
-    motivosArr.join(' | '),
+    motivosTexto,
     g.prioridad || '',
     extra.tipoContacto || '',
     contactoNombre,
@@ -645,7 +655,7 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
     geo.municipio || '',
     geo.departamento || '',
     geo.regionIso || '',
-    sec.tipoLlamada || '',
+    tipoLlamada,
     sec.extensionDestino || '',
     empresa.personeria || '',
     empresa.sector || '',

@@ -369,7 +369,16 @@ async function exportarGestiones() {
     const diasSemana = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
     const diaSemana = diasSemana[fecha.getUTCDay()] || ''
 
-    const motivos = (sec.motivos || extra.motivos || []).join(' | ')
+    const motivosArr = sec.motivos || extra.motivos || []
+    const tipoServicio = String(g.tipoServicio || g.tramiteCod || '')
+      .trim()
+      .toUpperCase()
+    const tipoLlamada = String(sec.tipoLlamada || '').trim()
+    /** Conmutador: trámite fijo → tipo de llamada como motivo. */
+    const motivos =
+      tipoServicio === 'CONMUTADOR' && tipoLlamada
+        ? tipoLlamada
+        : (Array.isArray(motivosArr) ? motivosArr : []).join(' | ')
 
     const anonimo =
       extra.anonimo === true ||
