@@ -74,6 +74,7 @@ import {
 } from '../lib/resolverOficinaCc'
 import { nombreRankingColaborador } from '../lib/gestionesDiaCc'
 import { ModalCandidatosTelCc } from './ModalCandidatosTelCc'
+import { ModalNoContestaCc } from './ModalNoContestaCc'
 import { SeccionServicioCcForm } from './SeccionServicioCcForm'
 import { type GeoVinculoCc } from '../lib/geografiaCc'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
@@ -86,6 +87,37 @@ const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
 
 type ModoId = 'documento' | 'telefono'
+
+type SnapshotAntesNoContesta = {
+  tipoServicio: string
+  seccion: SeccionServicioCc | null
+  datosEmpresa: DatosEmpresaCc | null
+  modoId: ModoId
+  anonimo: boolean
+  tipoDoc: TipoDocumentoAtus
+  numero: string
+  nombres: string
+  apellidos: string
+  sexo: SexoCiudadano | ''
+  tipoContacto: string
+  distrito: string
+  geoVinculo: GeoVinculoCc | null
+  lugarIntl: string
+  paisCodigo: string
+  ubicacionIntl: string
+  ciudadano: CiudadanoDoc | null
+  comentarioUsuario: string
+  respuestaColaborador: string
+  correoUsuario: string
+  subcanal: string
+  subcanalOtro: string
+  correosTrasladoSel: string[]
+  citaFecha: string
+  citaHora: string
+  citaSedeId: string
+  citaEmail: string
+  citaNotas: string
+}
 
 type Props = {
   agenteEmail: string
@@ -175,6 +207,8 @@ export function FormularioCapturaCc({
   const { data: sedes } = useSedes(true)
   const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
   const [err, setErr] = useState<string | null>(null)
+  const [modalNoContesta, setModalNoContesta] = useState(false)
+  const [noContestaConfirmado, setNoContestaConfirmado] = useState(false)
 
   /** CONMUTADOR: comentarios solo si tipo de llamada = OTRO. */
   const panelServicio = panelParaTipoServicio(tipoServicio)
@@ -182,6 +216,8 @@ export function FormularioCapturaCc({
     .trim()
     .toUpperCase()
   const conmutadorNoContesta = esConmutadorNoContesta(tipoServicio, tipoLlamadaConmutador)
+  /** Solo tras «De acuerdo»: anónimo forzado y campos de agente limpios. */
+  const forzarNoContesta = conmutadorNoContesta && noContestaConfirmado
   const conmutadorPideComentario =
     panelServicio !== 'conmutador' || tipoLlamadaConmutador === 'OTRO'
 
@@ -191,6 +227,7 @@ export function FormularioCapturaCc({
   const estadoDefaultAplicado = useRef(false)
   /** Tras guardar, no rellenar el teléfono de la misma llamada/ANI. */
   const aniIgnoradoTrasGuardar = useRef('')
+  const snapAntesNoContesta = useRef<SnapshotAntesNoContesta | null>(null)
   const [capturaEpoch, setCapturaEpoch] = useState(0)
   /** Solo llamada activa DMS/simulada fuerza canal; no bloquear captura de correo. */
   const canalBloqueadoPorAni = llamadaEnCurso && origenOmni === 'llamada'
@@ -447,13 +484,164 @@ export function FormularioCapturaCc({
   }, [prefillCorreo, onPrefillConsumido])
 
   useEffect(() => {
-    if (!conmutadorNoContesta) return
+    if (conmutadorNoContesta) return
+    setNoContestaConfirmado(false)
+    setModalNoContesta(false)
+    snapAntesNoContesta.current = {
+      tipoServicio,
+      seccion,
+      datosEmpresa,
+      modoId,
+      anonimo,
+      tipoDoc,
+      numero,
+      nombres,
+      apellidos,
+      sexo,
+      tipoContacto,
+      distrito,
+      geoVinculo,
+      lugarIntl,
+      paisCodigo,
+      ubicacionIntl,
+      ciudadano,
+      comentarioUsuario,
+      respuestaColaborador,
+      correoUsuario,
+      subcanal,
+      subcanalOtro,
+      correosTrasladoSel,
+      citaFecha,
+      citaHora,
+      citaSedeId,
+      citaEmail,
+      citaNotas,
+    }
+  }, [
+    conmutadorNoContesta,
+    tipoServicio,
+    seccion,
+    datosEmpresa,
+    modoId,
+    anonimo,
+    tipoDoc,
+    numero,
+    nombres,
+    apellidos,
+    sexo,
+    tipoContacto,
+    distrito,
+    geoVinculo,
+    lugarIntl,
+    paisCodigo,
+    ubicacionIntl,
+    ciudadano,
+    comentarioUsuario,
+    respuestaColaborador,
+    correoUsuario,
+    subcanal,
+    subcanalOtro,
+    correosTrasladoSel,
+    citaFecha,
+    citaHora,
+    citaSedeId,
+    citaEmail,
+    citaNotas,
+  ])
+
+  useEffect(() => {
+    if (conmutadorNoContesta && !noContestaConfirmado) {
+      setModalNoContesta(true)
+    }
+  }, [conmutadorNoContesta, noContestaConfirmado])
+
+  function aplicarNoContestaDeAcuerdo() {
+    setNoContestaConfirmado(true)
+    setModalNoContesta(false)
     setAnonimo(true)
     setNombres('ANÓNIMO')
     setApellidos('CC')
-    setTipoContacto('')
     setSexo('')
-  }, [conmutadorNoContesta])
+    setTipoContacto('')
+    setModoId('telefono')
+    setTipoDoc('DUI-')
+    setNumero('')
+    setDistrito('')
+    setGeoVinculo(null)
+    setLugarIntl('')
+    setPaisCodigo('')
+    setUbicacionIntl('')
+    setCiudadano(null)
+    setModalCandidatos(null)
+    setDatosEmpresa(null)
+    setComentarioUsuario('')
+    setRespuestaColaborador('')
+    setCorreoUsuario('')
+    setCorreosTrasladoSel([])
+    setCorreoTrasladoManual('')
+    setCitaFecha('')
+    setCitaHora('')
+    setCitaSedeId('')
+    setCitaEmail('')
+    setCitaNotas('')
+    setOficinaResuelta(null)
+    // Conservar teléfono (telefonoId / telefonoLlamada), canal, tipo servicio y tipo llamada.
+    setTipoServicio('CONMUTADOR')
+    setSeccion({
+      tipo: 'CONMUTADOR',
+      tipoLlamada: 'NO CONTESTA',
+    })
+    setCapturaEpoch((n) => n + 1)
+    setMsg('No contesta: registro anónimo. Se conservó el teléfono.')
+    setErr(null)
+  }
+
+  function cancelarNoContesta() {
+    setModalNoContesta(false)
+    setNoContestaConfirmado(false)
+    const snap = snapAntesNoContesta.current
+    if (snap) {
+      setTipoServicio(snap.tipoServicio || CC_TIPOS_SERVICIO[0])
+      setSeccion(
+        snap.seccion
+          ? { ...snap.seccion, tipo: snap.tipoServicio || snap.seccion.tipo }
+          : { tipo: snap.tipoServicio || CC_TIPOS_SERVICIO[0] }
+      )
+      setDatosEmpresa(snap.datosEmpresa)
+      setModoId(snap.modoId)
+      setAnonimo(snap.anonimo)
+      setTipoDoc(snap.tipoDoc)
+      setNumero(snap.numero)
+      setNombres(snap.nombres)
+      setApellidos(snap.apellidos)
+      setSexo(snap.sexo)
+      setTipoContacto(snap.tipoContacto)
+      setDistrito(snap.distrito)
+      setGeoVinculo(snap.geoVinculo)
+      setLugarIntl(snap.lugarIntl)
+      setPaisCodigo(snap.paisCodigo)
+      setUbicacionIntl(snap.ubicacionIntl)
+      setCiudadano(snap.ciudadano)
+      setComentarioUsuario(snap.comentarioUsuario)
+      setRespuestaColaborador(snap.respuestaColaborador)
+      setCorreoUsuario(snap.correoUsuario)
+      setSubcanal(snap.subcanal)
+      setSubcanalOtro(snap.subcanalOtro)
+      setCorreosTrasladoSel(snap.correosTrasladoSel)
+      setCitaFecha(snap.citaFecha)
+      setCitaHora(snap.citaHora)
+      setCitaSedeId(snap.citaSedeId)
+      setCitaEmail(snap.citaEmail)
+      setCitaNotas(snap.citaNotas)
+    } else {
+      const fallback = CC_TIPOS_SERVICIO[0]
+      setTipoServicio(fallback)
+      setSeccion({ tipo: fallback })
+    }
+    setCapturaEpoch((n) => n + 1)
+    setMsg(null)
+    setErr(null)
+  }
 
   useEffect(() => {
     if (!anonimo) return
@@ -614,6 +802,9 @@ export function FormularioCapturaCc({
     setPaisCodigo('')
     setUbicacionIntl('')
     setErr(null)
+    setModalNoContesta(false)
+    setNoContestaConfirmado(false)
+    snapAntesNoContesta.current = null
     setCapturaEpoch((n) => n + 1)
     irInicioFormulario()
   }
@@ -703,7 +894,11 @@ export function FormularioCapturaCc({
 
   function validarSeccion(): string | null {
     const panel = panelParaTipoServicio(tipoServicio)
-    const noContesta = esConmutadorNoContesta(tipoServicio, seccion?.tipoLlamada)
+    const noContesta =
+      esConmutadorNoContesta(tipoServicio, seccion?.tipoLlamada) && noContestaConfirmado
+    if (esConmutadorNoContesta(tipoServicio, seccion?.tipoLlamada) && !noContestaConfirmado) {
+      return 'Confirme o cancele la opción NO CONTESTA'
+    }
     const motivosInsp = partirMotivosInspeccion(
       seccion?.motivos || [],
       seccion?.motivosCod || []
@@ -839,7 +1034,7 @@ export function FormularioCapturaCc({
       setErr('Sesión de agente no disponible. Vuelva a iniciar sesión.')
       return
     }
-    if (!distrito.trim() && !conmutadorNoContesta) {
+    if (!distrito.trim() && !forzarNoContesta) {
       setErr(
         esTelefonoLocalSv(telefonoId || telefonoLlamada)
           ? 'Indique el distrito de donde llama'
@@ -847,7 +1042,7 @@ export function FormularioCapturaCc({
       )
       return
     }
-    if (!conmutadorNoContesta && sexo !== 'H' && sexo !== 'M') {
+    if (!forzarNoContesta && sexo !== 'H' && sexo !== 'M') {
       setErr('Indique el sexo del contacto')
       return
     }
@@ -1183,6 +1378,12 @@ export function FormularioCapturaCc({
           onCerrar={() => setModalCandidatos(null)}
         />
       ) : null}
+      {modalNoContesta ? (
+        <ModalNoContestaCc
+          onDeAcuerdo={aplicarNoContestaDeAcuerdo}
+          onCancelar={cancelarNoContesta}
+        />
+      ) : null}
 
       <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
         Formulario de captura de datos
@@ -1214,15 +1415,15 @@ export function FormularioCapturaCc({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">
-              Sexo contacto{conmutadorNoContesta ? '' : ' *'}
+              Sexo contacto{forzarNoContesta ? '' : ' *'}
             </span>
             <select
               className={field}
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoCiudadano | '')}
-              required={!conmutadorNoContesta}
-              aria-required={!conmutadorNoContesta}
-              disabled={conmutadorNoContesta}
+              required={!forzarNoContesta}
+              aria-required={!forzarNoContesta}
+              disabled={forzarNoContesta}
             >
               <option value="">— Seleccione —</option>
               <option value="H">Hombre</option>
@@ -1232,8 +1433,8 @@ export function FormularioCapturaCc({
           <label className="flex items-end gap-2 pb-2 text-sm font-medium">
             <input
               type="checkbox"
-              checked={anonimo || conmutadorNoContesta}
-              disabled={conmutadorNoContesta}
+              checked={anonimo || forzarNoContesta}
+              disabled={forzarNoContesta}
               onChange={(e) => {
                 const on = e.target.checked
                 setAnonimo(on)
@@ -1248,7 +1449,7 @@ export function FormularioCapturaCc({
               }}
             />
             Anónimo
-            {conmutadorNoContesta ? (
+            {forzarNoContesta ? (
               <span className="text-[11px] font-normal text-slate-500">
                 (fijo: No contesta)
               </span>
@@ -1376,14 +1577,14 @@ export function FormularioCapturaCc({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">
-              Tipo contacto{conmutadorNoContesta ? '' : ' *'}
+              Tipo contacto{forzarNoContesta ? '' : ' *'}
             </span>
             <select
               className={field}
               value={tipoContacto}
               onChange={(e) => setTipoContacto(e.target.value)}
-              required={!conmutadorNoContesta}
-              disabled={conmutadorNoContesta}
+              required={!forzarNoContesta}
+              disabled={forzarNoContesta}
             >
               <option value="">—</option>
               {CC_TIPOS_CONTACTO.map((t) => (
