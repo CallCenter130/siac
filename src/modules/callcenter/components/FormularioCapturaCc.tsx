@@ -31,6 +31,10 @@ import {
   panelParaTipoServicio,
   requiereSubcanalMedios,
 } from '../lib/catalogosCc'
+import {
+  esConmutadorNoContesta,
+  panelRequiereTramitesMotivos,
+} from '../lib/validacionCapturaCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 import {
   analizarTelefonoCc,
@@ -177,6 +181,7 @@ export function FormularioCapturaCc({
   const tipoLlamadaConmutador = String(seccion?.tipoLlamada || '')
     .trim()
     .toUpperCase()
+  const conmutadorNoContesta = esConmutadorNoContesta(tipoServicio, tipoLlamadaConmutador)
   const conmutadorPideComentario =
     panelServicio !== 'conmutador' || tipoLlamadaConmutador === 'OTRO'
 
@@ -442,6 +447,15 @@ export function FormularioCapturaCc({
   }, [prefillCorreo, onPrefillConsumido])
 
   useEffect(() => {
+    if (!conmutadorNoContesta) return
+    setAnonimo(true)
+    setNombres('ANÓNIMO')
+    setApellidos('CC')
+    setTipoContacto('')
+    setSexo('')
+  }, [conmutadorNoContesta])
+
+  useEffect(() => {
     if (!anonimo) return
     setNombres('ANÓNIMO')
     setApellidos('CC')
@@ -689,6 +703,7 @@ export function FormularioCapturaCc({
 
   function validarSeccion(): string | null {
     const panel = panelParaTipoServicio(tipoServicio)
+    const noContesta = esConmutadorNoContesta(tipoServicio, seccion?.tipoLlamada)
     const motivosInsp = partirMotivosInspeccion(
       seccion?.motivos || [],
       seccion?.motivosCod || []
@@ -697,21 +712,31 @@ export function FormularioCapturaCc({
       panel === 'inspeccion' ||
       esAsesoriaInspeccion(tipoServicio, seccion?.tramitesCod, seccion?.tramites)
 
-    if (requiereMotivosInsp) {
+    if (!tipoServicio.trim()) {
+      return 'Seleccione el tipo de servicio'
+    }
+
+    if (!noContesta && !tipoContacto.trim()) {
+      return 'Seleccione el tipo de contacto'
+    }
+
+    if (!noContesta && panelRequiereTramitesMotivos(tipoServicio)) {
       if (!(seccion?.tramites || []).some((t) => String(t || '').trim())) {
-        return panel === 'inspeccion'
-          ? 'Inspección: el trámite es obligatorio'
-          : 'Asesoría (inspección): seleccione el trámite'
+        return 'Seleccione al menos un trámite'
       }
-      if (!motivosInsp.tipo.motivos.length) {
-        return panel === 'inspeccion'
-          ? 'Inspección: seleccione el tipo de solicitud (Denuncia anónima / Inspección especial)'
-          : 'Asesoría (inspección): seleccione el tipo de solicitud'
-      }
-      if (!motivosInsp.justifican.motivos.length) {
-        return panel === 'inspeccion'
-          ? 'Inspección: indique al menos un motivo que justifique la solicitud'
-          : 'Asesoría (inspección): indique al menos un motivo que justifique la solicitud'
+      if (requiereMotivosInsp) {
+        if (!motivosInsp.tipo.motivos.length) {
+          return panel === 'inspeccion'
+            ? 'Inspección: seleccione el tipo de solicitud (Denuncia anónima / Inspección especial)'
+            : 'Asesoría (inspección): seleccione el tipo de solicitud'
+        }
+        if (!motivosInsp.justifican.motivos.length) {
+          return panel === 'inspeccion'
+            ? 'Inspección: indique al menos un motivo que justifique la solicitud'
+            : 'Asesoría (inspección): indique al menos un motivo que justifique la solicitud'
+        }
+      } else if (!(seccion?.motivos || []).some((m) => String(m || '').trim())) {
+        return 'Seleccione al menos un motivo'
       }
     }
 
@@ -814,7 +839,7 @@ export function FormularioCapturaCc({
       setErr('Sesión de agente no disponible. Vuelva a iniciar sesión.')
       return
     }
-    if (!distrito.trim()) {
+    if (!distrito.trim() && !conmutadorNoContesta) {
       setErr(
         esTelefonoLocalSv(telefonoId || telefonoLlamada)
           ? 'Indique el distrito de donde llama'
@@ -822,7 +847,7 @@ export function FormularioCapturaCc({
       )
       return
     }
-    if (sexo !== 'H' && sexo !== 'M') {
+    if (!conmutadorNoContesta && sexo !== 'H' && sexo !== 'M') {
       setErr('Indique el sexo del contacto')
       return
     }
@@ -1188,13 +1213,16 @@ export function FormularioCapturaCc({
 
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
-            <span className="siac-field-label">Sexo contacto *</span>
+            <span className="siac-field-label">
+              Sexo contacto{conmutadorNoContesta ? '' : ' *'}
+            </span>
             <select
               className={field}
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoCiudadano | '')}
-              required
-              aria-required="true"
+              required={!conmutadorNoContesta}
+              aria-required={!conmutadorNoContesta}
+              disabled={conmutadorNoContesta}
             >
               <option value="">— Seleccione —</option>
               <option value="H">Hombre</option>
@@ -1204,7 +1232,8 @@ export function FormularioCapturaCc({
           <label className="flex items-end gap-2 pb-2 text-sm font-medium">
             <input
               type="checkbox"
-              checked={anonimo}
+              checked={anonimo || conmutadorNoContesta}
+              disabled={conmutadorNoContesta}
               onChange={(e) => {
                 const on = e.target.checked
                 setAnonimo(on)
@@ -1219,6 +1248,11 @@ export function FormularioCapturaCc({
               }}
             />
             Anónimo
+            {conmutadorNoContesta ? (
+              <span className="text-[11px] font-normal text-slate-500">
+                (fijo: No contesta)
+              </span>
+            ) : null}
           </label>
         </div>
 
@@ -1341,11 +1375,15 @@ export function FormularioCapturaCc({
 
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
-            <span className="siac-field-label">Tipo contacto</span>
+            <span className="siac-field-label">
+              Tipo contacto{conmutadorNoContesta ? '' : ' *'}
+            </span>
             <select
               className={field}
               value={tipoContacto}
               onChange={(e) => setTipoContacto(e.target.value)}
+              required={!conmutadorNoContesta}
+              disabled={conmutadorNoContesta}
             >
               <option value="">—</option>
               {CC_TIPOS_CONTACTO.map((t) => (
@@ -1489,10 +1527,11 @@ export function FormularioCapturaCc({
           </label>
         ) : null}
         <label className="text-sm sm:col-span-2">
-          <span className="siac-field-label">Tipo de servicio</span>
+          <span className="siac-field-label">Tipo de servicio *</span>
           <select
             className={field}
             value={tipoServicio}
+            required
             onChange={(e) => {
               const t = e.target.value
               setTipoServicio(t)

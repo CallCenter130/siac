@@ -12,7 +12,7 @@ var GESTIONES_CC_DRIVE_HOJA_DEFAULT = 'DB_DatosCCSIAC';
 var GESTIONES_CC_DRIVE_MAX_FILAS = 15000;
 var GESTIONES_CC_DRIVE_PROP_INICIAL = 'GESTIONES_CC_DRIVE_INICIAL_HECHO';
 
-/** Columnas informe CC — geografía de la llamada ≠ empresa; sin IDs técnicos vacíos */
+/** Columnas informe CC — geo llamada ≠ empresa; sin estado/keyAtus/casoId */
 var GESTIONES_CC_DRIVE_HEADERS = [
   'gestionId',
   'fecha_sv',
@@ -27,10 +27,7 @@ var GESTIONES_CC_DRIVE_HEADERS = [
   'tipoServicio',
   'tramiteNombre',
   'motivos',
-  'estado',
   'prioridad',
-  'keyAtus',
-  'casoId',
   'tipoContacto',
   'contactoNombre',
   'sexo',
@@ -48,6 +45,9 @@ var GESTIONES_CC_DRIVE_HEADERS = [
   'empresaNombre',
   'empresaPatrono',
   'empresaDireccion',
+  'empresaDistrito',
+  'empresaMunicipio',
+  'empresaDepartamento',
   'empresaTelefono',
   'empresaEmail',
   'denuncianteNombre',
@@ -283,8 +283,8 @@ function _gestCcDriveExportarRango_(desde, hasta) {
 }
 
 /**
- * Actualiza encabezados al esquema vigente y rellena columnas nuevas
- * (municipio, departamento, region_iso_code) parseando geografía amalgamada.
+ * Actualiza encabezados al esquema vigente, remapea filas si cambió el orden
+ * de columnas, y rellena geo de llamada (municipio/departamento/region_iso).
  * También normaliza lugarContacto/distrito a nombre corto y registradoEn a yyyy-MM-dd HH:mm.
  */
 function _gestCcDriveAsegurarHeadersYRegionIso_(sh) {
@@ -298,18 +298,60 @@ function _gestCcDriveAsegurarHeadersYRegionIso_(sh) {
   }
 
   var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
-  var oldLower = data[0].map(function (h) {
-    return String(h || '')
-      .trim()
-      .toLowerCase();
+  var oldHeaders = data[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  var oldLower = oldHeaders.map(function (h) {
+    return h.toLowerCase();
   });
 
-  sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-  if (lastRow < 2) return { backfilled: 0 };
+  var schemaChanged = false;
+  if (oldHeaders.length !== headers.length) {
+    schemaChanged = true;
+  } else {
+    for (var c = 0; c < headers.length; c++) {
+      if (String(oldHeaders[c] || '').toLowerCase() !== String(headers[c] || '').toLowerCase()) {
+        schemaChanged = true;
+        break;
+      }
+    }
+  }
+
+  if (schemaChanged && lastRow >= 2) {
+    var remapped = [];
+    for (var r = 1; r < data.length; r++) {
+      var row = data[r];
+      var out = [];
+      for (var h = 0; h < headers.length; h++) {
+        var name = headers[h];
+        var iOld = oldLower.indexOf(String(name).toLowerCase());
+        // Alias legacy
+        if (iOld < 0 && name === 'distritoLlamada') iOld = oldLower.indexOf('distrito');
+        if (iOld < 0 && name === 'municipioLlamada') iOld = oldLower.indexOf('municipio');
+        if (iOld < 0 && name === 'departamentoLlamada') iOld = oldLower.indexOf('departamento');
+        out.push(iOld >= 0 && iOld < row.length ? row[iOld] : '');
+      }
+      remapped.push(out);
+    }
+    var clearCols = Math.max(lastCol, headers.length);
+    if (clearCols > headers.length) {
+      sh.getRange(1, headers.length + 1, lastRow, clearCols - headers.length).clearContent();
+    }
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.getRange(2, 1, remapped.length, headers.length).setValues(remapped);
+    data = [headers].concat(remapped);
+    oldLower = headers.map(function (h) {
+      return String(h).toLowerCase();
+    });
+  } else {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+  }
+
+  if (lastRow < 2 && !schemaChanged) return { backfilled: 0 };
+  if (data.length < 2) return { backfilled: 0 };
 
   var idx = function (name) {
-    var i = headers.indexOf(name);
-    return i;
+    return headers.indexOf(name);
   };
   var idxOld = function (name) {
     return oldLower.indexOf(String(name).toLowerCase());
@@ -348,11 +390,11 @@ function _gestCcDriveAsegurarHeadersYRegionIso_(sh) {
   var colDep = [];
   var colIso = [];
 
-  for (var r = 1; r < data.length; r++) {
-    var row = data[r];
+  for (var r2 = 1; r2 < data.length; r2++) {
+    var row2 = data[r2];
     var cell = function (iNew, iOld) {
-      if (iOld >= 0 && iOld < row.length) return String(row[iOld] || '').trim();
-      if (iNew >= 0 && iNew < row.length) return String(row[iNew] || '').trim();
+      if (iOld >= 0 && iOld < row2.length) return String(row2[iOld] || '').trim();
+      if (iNew >= 0 && iNew < row2.length) return String(row2[iNew] || '').trim();
       return '';
     };
 
@@ -394,7 +436,6 @@ function _gestCcDriveAsegurarHeadersYRegionIso_(sh) {
 
   function writeCol(i, values) {
     if (i < 0 || !values.length) return;
-    // getRange(row, column, numRows, numColumns)
     sh.getRange(2, i + 1, values.length, 1).setValues(values);
   }
 
@@ -593,10 +634,7 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
     g.tipoServicio || g.tramiteCod || '',
     tramites[0] || g.tramiteNombre || '',
     motivosArr.join(' | '),
-    g.estado || '',
     g.prioridad || '',
-    keyAtus,
-    g.casoId || '',
     extra.tipoContacto || '',
     contactoNombre,
     sexo,
@@ -614,6 +652,9 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
     empresa.nombre || '',
     empresa.patrono || '',
     empresa.direccion || '',
+    empresa.distritoDenuncia || '',
+    empresa.municipioDenuncia || '',
+    empresa.departamentoDenuncia || '',
     empresa.telefonoEmpresa || '',
     empresa.emailEmpresa || '',
     denuncianteNombre,

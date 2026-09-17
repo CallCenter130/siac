@@ -225,8 +225,28 @@ export function PanelEmpresaDenuncianteCc({
             <SelectGeografiaCc
               listas={listas}
               value={emp.distritoDenuncia || ''}
-              onChange={(v) => patchEmp({ distritoDenuncia: v })}
+              vinculo={
+                emp.distritoDenuncia
+                  ? {
+                      distrito: emp.distritoDenuncia,
+                      municipio: emp.municipioDenuncia || '',
+                      departamento: emp.departamentoDenuncia || '',
+                      regionIso: emp.regionIsoDenuncia || '',
+                      geoId: emp.geoIdDenuncia || '',
+                    }
+                  : null
+              }
+              onChange={(v, vinculo) =>
+                patchEmp({
+                  distritoDenuncia: v,
+                  municipioDenuncia: vinculo?.municipio || '',
+                  departamentoDenuncia: vinculo?.departamento || '',
+                  regionIsoDenuncia: vinculo?.regionIso || '',
+                  geoIdDenuncia: vinculo?.geoId || '',
+                })
+              }
               label="Distrito del lugar de denuncia *"
+              required
             />
           </div>
           {(emp.tipoLugarDenuncia || emp.lugarDenuncia) === 'SUCURSAL' ? (

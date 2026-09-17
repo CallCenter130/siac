@@ -108,8 +108,16 @@ export type DatosEmpresaCc = {
   direccionDenuncia?: string
   /** CASA MATRIZ | SUCURSAL */
   tipoLugarDenuncia?: string
-  /** Distrito nacional del lugar de la denuncia. */
+  /** Distrito nacional del lugar de la denuncia (nombre corto). */
   distritoDenuncia?: string
+  /** Municipio del lugar de denuncia (reforma 2023). */
+  municipioDenuncia?: string
+  /** Departamento del lugar de denuncia. */
+  departamentoDenuncia?: string
+  /** ISO 3166-2 del departamento de denuncia. */
+  regionIsoDenuncia?: string
+  /** geoId del distrito de denuncia. */
+  geoIdDenuncia?: string
   quejaOficina?: string
   quejaArea?: string
   [key: string]: unknown
