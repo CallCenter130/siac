@@ -7,7 +7,7 @@ import { useAlertasSiac } from '../hooks/useAlertasSiac'
 /** Cintillos apilados (manuales con flag + automáticas elegidas). */
 export function AlertasCintillo() {
   const auth = useAuth()
-  const { cintillo, markAtendida } = useAlertasSiac()
+  const { cintillo, markAtendida, solicitarConfirmacion } = useAlertasSiac()
   const [fichaOpen, setFichaOpen] = useState(false)
 
   if (!cintillo.length) return null
@@ -22,7 +22,19 @@ export function AlertasCintillo() {
             role="status"
           >
             <span className="font-semibold">{a.titulo}</span>
-            {a.mensaje ? <span> — {a.mensaje}</span> : null}
+            {a.mensaje && !a.requireAck ? <span> — {a.mensaje}</span> : null}
+            {a.requireAck || a.accion.tipo === 'confirmar_lectura' ? (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="font-bold underline underline-offset-2"
+                  onClick={() => solicitarConfirmacion(a.id)}
+                >
+                  Leer y confirmar
+                </button>
+              </>
+            ) : null}
             {a.accion.tipo === 'ficha' ? (
               <>
                 {' '}

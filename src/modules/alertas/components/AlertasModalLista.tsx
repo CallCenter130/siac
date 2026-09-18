@@ -12,12 +12,13 @@ type Props = {
 export function AlertasModalLista({ onClose }: Props) {
   const auth = useAuth()
   const nav = useNavigate()
-  const { alertas, markAllVistas, markVista, markAtendida } = useAlertasSiac()
+  const { alertas, markAllVistas, markVista, markAtendida, solicitarConfirmacion } = useAlertasSiac()
   const [fichaOpen, setFichaOpen] = useState(false)
 
   function onSelect(a: SiacAlertaVista) {
     if (a.requireAck || a.accion.tipo === 'confirmar_lectura') {
-      // El acuse lo gestiona el modal bloqueante; no marcar como leída aquí.
+      solicitarConfirmacion(a.id)
+      onClose()
       return
     }
     if (a.accion.tipo === 'ficha') {

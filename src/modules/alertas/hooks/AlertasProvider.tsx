@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth, useFichaPersonalConfig, useSystemStatus } from '@/core'
 import {
   ACCION_CONFIRMAR_LECTURA,
@@ -11,6 +11,7 @@ import {
   alertasPendientesAck,
   buildAlertasAutomaticas,
   countAlertasNoVistas,
+  loadAlertasVistas,
   manualesAVista,
   markAlertasVistas,
   mergeAlertas,
@@ -25,14 +26,20 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
   const { config: fichaConfig } = useFichaPersonalConfig()
   const [manuales, setManuales] = useState<SiacAlertaManual[]>([])
   const [acksConfirmados, setAcksConfirmados] = useState<Set<string>>(() => new Set())
+  /** Evita mostrar/ocultar el modal antes de saber si ya hay acuse en Firestore. */
+  const [acksHydrated, setAcksHydrated] = useState(false)
+  const [ackFocusId, setAckFocusId] = useState<string | null>(null)
   const [vistasTick, setVistasTick] = useState(0)
   const [ready, setReady] = useState(false)
   const [ackBusy, setAckBusy] = useState(false)
+  const ackFetchGen = useRef(0)
 
   useEffect(() => {
     if (!auth.isStaffRegistered) {
       setManuales([])
       setReady(true)
+      setAcksHydrated(true)
+      setAcksConfirmados(new Set())
       return
     }
     const unsub = subscribeAlertasManualesActivas(
@@ -56,22 +63,37 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
     [auth.profile?.uid, auth.profile?.email, auth.user?.uid, auth.user?.email]
   )
 
-  // Cargar acuses de lectura del usuario para mensajes requireAck activos.
+  // Clave estable: solo ids requireAck (evita refetch en cada snapshot de objeto nuevo).
+  const requireAckKey = useMemo(
+    () =>
+      manuales
+        .filter((m) => m.requireAck && m.activa)
+        .map((m) => m.alertaId)
+        .sort()
+        .join('|'),
+    [manuales]
+  )
+
   useEffect(() => {
     if (!auth.isStaffRegistered || !actor.uid) {
       setAcksConfirmados(new Set())
+      setAcksHydrated(true)
       return
     }
-    const requireKeys = manuales.filter((m) => m.requireAck && m.activa).map((m) => m.alertaId)
+    const requireKeys = requireAckKey ? requireAckKey.split('|').filter(Boolean) : []
     if (!requireKeys.length) {
       setAcksConfirmados(new Set())
+      setAcksHydrated(true)
       return
     }
+
+    const gen = ++ackFetchGen.current
+    setAcksHydrated(false)
     let cancelled = false
     void (async () => {
       try {
         const eventos = await fetchAlertasEventos({ max: 500 })
-        if (cancelled) return
+        if (cancelled || gen !== ackFetchGen.current) return
         const byAlerta = uidsConAcuseLectura(eventos, requireKeys)
         const mine = new Set<string>()
         for (const key of requireKeys) {
@@ -79,13 +101,15 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
         }
         setAcksConfirmados(mine)
       } catch {
-        if (!cancelled) setAcksConfirmados(new Set())
+        if (!cancelled && gen === ackFetchGen.current) setAcksConfirmados(new Set())
+      } finally {
+        if (!cancelled && gen === ackFetchGen.current) setAcksHydrated(true)
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [auth.isStaffRegistered, actor.uid, manuales])
+  }, [auth.isStaffRegistered, actor.uid, requireAckKey])
 
   const alertas = useMemo(() => {
     const auto = buildAlertasAutomaticas({
@@ -100,14 +124,47 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
   const cintillo = useMemo(() => alertas.filter((a) => a.mostrarCintillo), [alertas])
 
   const pendientesAck = useMemo(
-    () => alertasPendientesAck(alertas, acksConfirmados),
-    [alertas, acksConfirmados]
+    () => (acksHydrated ? alertasPendientesAck(alertas, acksConfirmados) : []),
+    [alertas, acksConfirmados, acksHydrated]
   )
 
   const noVistas = useMemo(() => {
     void vistasTick
+    if (!acksHydrated) {
+      const vistasLs = loadAlertasVistas()
+      return (
+        alertas.filter((a) => a.requireAck).length +
+        alertas.filter((a) => !a.requireAck && !vistasLs.has(a.id)).length
+      )
+    }
     return countAlertasNoVistas(alertas, acksConfirmados)
-  }, [alertas, acksConfirmados, vistasTick])
+  }, [alertas, acksConfirmados, acksHydrated, vistasTick])
+
+  const confirmLectura = useCallback(
+    async (vistaId: string) => {
+      const a = alertas.find((x) => x.id === vistaId)
+      const alertaKey = a?.alertaId || vistaId.replace(/^manual:/, '')
+      if (!alertaKey || !actor.uid) return
+      await registrarAlertaEvento({
+        alertaKey,
+        tipo: 'atendido',
+        uid: actor.uid,
+        email: actor.email,
+        accion: ACCION_CONFIRMAR_LECTURA,
+        detalle: 'Confirmó lectura del mensaje Call Center',
+      })
+      setAcksConfirmados((prev) => new Set(prev).add(alertaKey))
+      markAlertasVistas([vistaId.startsWith('manual:') ? vistaId : `manual:${alertaKey}`])
+      setAckFocusId((cur) => (cur === vistaId || cur === `manual:${alertaKey}` ? null : cur))
+      setVistasTick((n) => n + 1)
+    },
+    [alertas, actor]
+  )
+
+  const solicitarConfirmacion = useCallback((vistaId: string) => {
+    const id = vistaId.startsWith('manual:') ? vistaId : `manual:${vistaId}`
+    setAckFocusId(id)
+  }, [])
 
   const value = useMemo<AlertasContextValue>(
     () => ({
@@ -116,6 +173,7 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
       noVistas,
       ready,
       pendientesAck,
+      ackFocusId,
       refreshVistas: () => setVistasTick((n) => n + 1),
       markAllVistas: () => {
         const ids = alertas.filter((a) => !a.requireAck).map((a) => a.id)
@@ -136,7 +194,10 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
       },
       markVista: (id: string) => {
         const a = alertas.find((x) => x.id === id)
-        if (a?.requireAck) return
+        if (a?.requireAck) {
+          solicitarConfirmacion(id)
+          return
+        }
         markAlertasVistas([id])
         setVistasTick((n) => n + 1)
         if (actor.uid) {
@@ -151,7 +212,10 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
       },
       markAtendida: (id: string, detalle?: string) => {
         const a = alertas.find((x) => x.id === id)
-        if (a?.requireAck) return
+        if (a?.requireAck) {
+          solicitarConfirmacion(id)
+          return
+        }
         markAlertasVistas([id])
         setVistasTick((n) => n + 1)
         if (actor.uid) {
@@ -165,33 +229,42 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
           })
         }
       },
-      confirmLectura: async (vistaId: string) => {
-        const a = alertas.find((x) => x.id === vistaId)
-        const alertaKey = a?.alertaId
-        if (!alertaKey || !actor.uid) return
-        await registrarAlertaEvento({
-          alertaKey,
-          tipo: 'atendido',
-          uid: actor.uid,
-          email: actor.email,
-          accion: ACCION_CONFIRMAR_LECTURA,
-          detalle: 'Confirmó lectura del mensaje Call Center',
-        })
-        setAcksConfirmados((prev) => new Set(prev).add(alertaKey))
-        markAlertasVistas([vistaId])
-        setVistasTick((n) => n + 1)
-      },
+      confirmLectura,
+      solicitarConfirmacion,
     }),
-    [alertas, cintillo, noVistas, ready, pendientesAck, actor]
+    [
+      alertas,
+      cintillo,
+      noVistas,
+      ready,
+      pendientesAck,
+      ackFocusId,
+      actor,
+      confirmLectura,
+      solicitarConfirmacion,
+    ]
   )
 
-  const pendienteActual = pendientesAck[0] || null
+  const pendienteActual = useMemo(() => {
+    if (ackFocusId) {
+      const focused =
+        alertas.find((a) => a.id === ackFocusId && a.requireAck) ||
+        pendientesAck.find((a) => a.id === ackFocusId)
+      if (focused) {
+        const key = focused.alertaId
+        if (key && acksConfirmados.has(key)) return null
+        return focused
+      }
+    }
+    if (!acksHydrated) return null
+    return pendientesAck[0] || null
+  }, [ackFocusId, alertas, pendientesAck, acksConfirmados, acksHydrated])
 
   async function onConfirmAck() {
     if (!pendienteActual || ackBusy) return
     setAckBusy(true)
     try {
-      await value.confirmLectura(pendienteActual.id)
+      await confirmLectura(pendienteActual.id)
     } finally {
       setAckBusy(false)
     }
@@ -203,7 +276,7 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
       {pendienteActual ? (
         <MensajeCcAckModal
           alerta={pendienteActual}
-          pendientesCount={pendientesAck.length}
+          pendientesCount={Math.max(pendientesAck.length, 1)}
           busy={ackBusy}
           onConfirm={() => void onConfirmAck()}
         />
