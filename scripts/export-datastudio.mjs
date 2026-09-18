@@ -4,7 +4,10 @@
  * importar en Excel y luego alimentar Google Data Studio / Looker Studio.
  *
  * Genera 3 archivos:
- *   export/ds_gestiones_cc.csv   — 1 fila por gestión Call Center
+ *   export/ds_gestiones_cc.csv         — 1 fila por gestión Call Center
+ *   export/ds_informe_cc_mensual.csv   — misma base + dims Looker (informe PDF)
+ *   export/ds_buzones_dia.csv          — 1 fila por día de buzón
+ *   export/ds_productividad.csv        — 1 fila por agente/día
  *   export/ds_buzones_dia.csv    — 1 fila por día de buzón
  *   export/ds_productividad.csv  — 1 fila por agente/día
  *
@@ -338,6 +341,7 @@ async function exportarGestiones() {
     'extensionDestino',
     'personeria',
     'sectorEmpresa',
+    'clasificacionEmpresa',
     'empresaNombre',
     'empresaPatrono',
     'empresaDireccion',
@@ -352,6 +356,22 @@ async function exportarGestiones() {
     'denuncianteCorreo',
     'denuncianteDistrito',
     'cierreMotivo',
+    // Dimensiones Looker — informe mensual PDF
+    'periodo',
+    'anio',
+    'mes',
+    'mesNombre',
+    'sexoLabel',
+    'canalGrupo',
+    'motivoPrincipal',
+    'categoriaAsesoria',
+    'categoriaInspeccion',
+    'esConmutador',
+    'esAsesoria',
+    'esInspeccion',
+    'esQuejas',
+    'esGestionCanal',
+    'ticket',
   ]
 
   const geoMeta = buildGeoMetaById()
@@ -379,6 +399,71 @@ async function exportarGestiones() {
       tipoServicio === 'CONMUTADOR' && tipoLlamada
         ? tipoLlamada
         : (Array.isArray(motivosArr) ? motivosArr : []).join(' | ')
+
+    const sexoRaw =
+      sexoDesdeGestion(g) ||
+      sexoPorKey.get(String(g.keyAtus || '').trim().toUpperCase()) ||
+      ''
+    const sexoU = String(sexoRaw).trim().toUpperCase()
+    const sexoLabel =
+      sexoU === 'H' || sexoU === 'HOMBRE' || sexoU.startsWith('HOMBRE')
+        ? 'HOMBRE'
+        : sexoU === 'M' || sexoU === 'MUJER' || sexoU.startsWith('MUJER')
+          ? 'MUJER'
+          : 'SIN DATO'
+
+    const canalU = String(g.canal || '')
+      .trim()
+      .toUpperCase()
+    let canalGrupo = 'Otros canales'
+    if (
+      canalU.includes('LLAMADA') ||
+      canalU.includes('CORREO DE VOZ') ||
+      canalU.includes('TELEFON')
+    ) {
+      canalGrupo = 'Llamadas atendidas'
+    } else if (
+      canalU.includes('CORREO') ||
+      canalU === 'EMAIL' ||
+      canalU.includes('BUZON') ||
+      canalU.includes('REDES')
+    ) {
+      canalGrupo = 'Correos atendidos'
+    }
+
+    const motivoPrincipal =
+      tipoServicio === 'CONMUTADOR' && tipoLlamada
+        ? tipoLlamada
+        : motivos
+          ? String(motivos).split('|')[0].trim()
+          : ''
+    const esConmutador = tipoServicio === 'CONMUTADOR' ? 'S' : 'N'
+    const esAsesoria =
+      tipoServicio === 'ASESORIA' || tipoServicio === 'SOLICITUD DE TRAMITE' ? 'S' : 'N'
+    const esInspeccion =
+      tipoServicio.includes('INSPECCION') || tipoServicio.includes('INSPECCIÓN') ? 'S' : 'N'
+    const esQuejas = tipoServicio.includes('QUEJA') ? 'S' : 'N'
+    const esGestionCanal =
+      canalGrupo === 'Llamadas atendidas' || canalGrupo === 'Correos atendidos' ? 'S' : 'N'
+    const periodo = fechaStr.slice(0, 7)
+    const anio = fechaStr.slice(0, 4)
+    const mes = fechaStr.slice(5, 7)
+    const mesNombres = [
+      '',
+      'enero',
+      'febrero',
+      'marzo',
+      'abril',
+      'mayo',
+      'junio',
+      'julio',
+      'agosto',
+      'septiembre',
+      'octubre',
+      'noviembre',
+      'diciembre',
+    ]
+    const mesNombre = mesNombres[Number(mes)] || ''
 
     const anonimo =
       extra.anonimo === true ||
@@ -413,7 +498,7 @@ async function exportarGestiones() {
       g.prioridad || '',
       extra.tipoContacto || '',
       contactoNombre,
-      sexoDesdeGestion(g) || sexoPorKey.get(String(g.keyAtus || '').trim().toUpperCase()) || '',
+      sexoRaw,
       g.telefonoLlamada || extra.telefonoContacto || '',
       extra.paisCodigo || '',
       geo.lugarContacto || '',
@@ -425,6 +510,7 @@ async function exportarGestiones() {
       sec.extensionDestino || '',
       empresa.personeria || '',
       empresa.sector || '',
+      empresa.clasificacion || '',
       empresa.nombre || '',
       empresa.patrono || '',
       empresa.direccion || '',
@@ -439,10 +525,26 @@ async function exportarGestiones() {
       du.correo || extra.correoUsuario || '',
       du.distritoResidencia || '',
       g.cierreMotivo || '',
+      periodo,
+      anio,
+      mes,
+      mesNombre,
+      sexoLabel,
+      canalGrupo,
+      motivoPrincipal,
+      esAsesoria === 'S' ? motivoPrincipal || 'Otras asesorías' : '',
+      esInspeccion === 'S' ? motivoPrincipal || 'Otras causas' : '',
+      esConmutador,
+      esAsesoria,
+      esInspeccion,
+      esQuejas,
+      esGestionCanal,
+      1,
     ]
   })
 
   writeCsv('ds_gestiones_cc.csv', headers, rows)
+  writeCsv('ds_informe_cc_mensual.csv', headers, rows)
   return rows.length
 }
 
@@ -660,8 +762,9 @@ async function exportarProductividad() {
 
   console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
   console.log(`  Listo. Archivos en:  ${join(root, 'export')}`)
-  console.log(`  ds_gestiones_cc.csv    : ${g} filas`)
-  console.log(`  ds_buzones_dia.csv     : ${b} filas`)
-  console.log(`  ds_productividad.csv   : ${p} filas`)
+  console.log(`  ds_gestiones_cc.csv         : ${g} filas`)
+  console.log(`  ds_informe_cc_mensual.csv   : ${g} filas`)
+  console.log(`  ds_buzones_dia.csv          : ${b} filas`)
+  console.log(`  ds_productividad.csv        : ${p} filas`)
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
 })()

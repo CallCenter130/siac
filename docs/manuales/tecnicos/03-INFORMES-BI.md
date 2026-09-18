@@ -6,7 +6,8 @@
 **Estado:** Pipeline ATUS↔SIAC por `KEY_ATUS` documentado  
 **Última actualización:** 2026-07-28  
 **Uso operativo (generar PDF / abrir tablero):** [`../usuarios/12-INFORMES-USUARIO.md`](../usuarios/12-INFORMES-USUARIO.md)  
-**Export CSV Call Center + buzones (Looker Studio):** [`../usuarios/18-DATOS-DATASTUDIO.md`](../usuarios/18-DATOS-DATASTUDIO.md)
+**Export CSV Call Center + buzones (Looker Studio):** [`../usuarios/18-DATOS-DATASTUDIO.md`](../usuarios/18-DATOS-DATASTUDIO.md)  
+**Informe mensual CC → Sheet `DB_InformeCCSIAC` + Looker:** [`../usuarios/19-INFORME-MENSUAL-LOOKER.md`](../usuarios/19-INFORME-MENSUAL-LOOKER.md)
 
 ---
 
