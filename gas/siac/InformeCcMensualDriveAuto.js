@@ -242,6 +242,7 @@ function _informeCcMensualLeerDocs_(desde, hasta) {
 /**
  * Consolida gestiones → filas PDF.
  * Clave: periodo|seccion|categoria|agenteEmail
+ * Asesoría / inspección: si la gestión tiene N motivos, suma 1 en cada categoría.
  */
 function _informeCcMensualConsolidar_(docs, desde) {
   var periodo = String(desde || '').slice(0, 7);
@@ -294,18 +295,16 @@ function _informeCcMensualConsolidar_(docs, desde) {
       bump('CONMUTADOR', 'CONMUTADOR', dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
 
-    // 3) Asesorías (por motivo / tipo)
+    // 3) Asesorías: cada motivo de la gestión cuenta (multi-select)
     if (dims.esAsesoria) {
-      bump(
-        'ASESORIA',
-        dims.categoriaAsesoria || 'Otras asesorías',
-        dims.agenteNombre,
-        dims.agenteEmail,
-        dims.sexoLabel
-      );
+      var catsA = dims.motivosAsesoria || [];
+      if (!catsA.length) catsA = ['Otras asesorías'];
+      for (var a = 0; a < catsA.length; a++) {
+        bump('ASESORIA', catsA[a], dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+      }
     }
 
-    // 4–6) Inspección: sector, clasificación, motivos
+    // 4–6) Inspección: sector, clasificación, y cada motivo que justifica
     if (dims.esInspeccion) {
       if (dims.sector) {
         bump(
@@ -325,13 +324,17 @@ function _informeCcMensualConsolidar_(docs, desde) {
           dims.sexoLabel
         );
       }
-      bump(
-        'SOLICITUD_INSPECCION',
-        dims.categoriaInspeccion || 'Otras causas',
-        dims.agenteNombre,
-        dims.agenteEmail,
-        dims.sexoLabel
-      );
+      var catsI = dims.motivosInspeccion || [];
+      if (!catsI.length) catsI = ['Otras causas'];
+      for (var b = 0; b < catsI.length; b++) {
+        bump(
+          'SOLICITUD_INSPECCION',
+          catsI[b],
+          dims.agenteNombre,
+          dims.agenteEmail,
+          dims.sexoLabel
+        );
+      }
     }
 
     // 7) Quejas
@@ -416,15 +419,6 @@ function _informeCcMensualDimsDesdeGestion_(g) {
     .trim()
     .toUpperCase();
   var tipoLlamada = String(sec.tipoLlamada || '').trim();
-  var motivosArr = sec.motivos || extra.motivos || [];
-  if (!Array.isArray(motivosArr)) motivosArr = [];
-  var motivosTexto =
-    tipoServicio === 'CONMUTADOR' && tipoLlamada
-      ? tipoLlamada
-      : motivosArr.join(' | ');
-  var motivoPrincipal = '';
-  if (tipoServicio === 'CONMUTADOR' && tipoLlamada) motivoPrincipal = tipoLlamada;
-  else if (motivosTexto) motivoPrincipal = String(motivosTexto).split('|')[0].trim();
 
   var esConmutador = tipoServicio === 'CONMUTADOR';
   var esAsesoria =
@@ -432,6 +426,33 @@ function _informeCcMensualDimsDesdeGestion_(g) {
   var esInspeccion =
     tipoServicio.indexOf('INSPECCION') >= 0 || tipoServicio.indexOf('INSPECCIÓN') >= 0;
   var esQuejas = tipoServicio.indexOf('QUEJA') >= 0;
+
+  /** Todos los motivos de la gestión (asesoría / denuncia pueden ser varios). */
+  var motivosTodos = _informeCcMensualExtraerMotivos_(sec, extra);
+  var motivosAsesoria = [];
+  var motivosInspeccion = [];
+
+  if (esConmutador && tipoLlamada) {
+    motivosAsesoria = []; // conmutador no usa lista de asesoría
+  } else if (esAsesoria) {
+    motivosAsesoria = motivosTodos.length ? motivosTodos : [];
+  }
+
+  if (esInspeccion) {
+    // Preferir motivosJustifican; si no hay, todos menos tipo (Denuncia anónima / Insp. especial)
+    var just = _informeCcMensualNormalizarLista_(
+      sec.motivosJustifican || extra.motivosJustifican || []
+    );
+    if (just.length) {
+      motivosInspeccion = just;
+    } else {
+      for (var m = 0; m < motivosTodos.length; m++) {
+        if (!_informeCcMensualEsMotivoTipoInspeccion_(motivosTodos[m])) {
+          motivosInspeccion.push(motivosTodos[m]);
+        }
+      }
+    }
+  }
 
   return {
     sexoLabel: sexoLabel,
@@ -442,11 +463,56 @@ function _informeCcMensualDimsDesdeGestion_(g) {
     esAsesoria: esAsesoria,
     esInspeccion: esInspeccion,
     esQuejas: esQuejas,
-    categoriaAsesoria: esAsesoria ? motivoPrincipal || 'Otras asesorías' : '',
-    categoriaInspeccion: esInspeccion ? motivoPrincipal || 'Otras causas' : '',
+    motivosAsesoria: motivosAsesoria,
+    motivosInspeccion: motivosInspeccion,
     sector: String(empresa.sector || '').trim(),
     clasificacion: String(empresa.clasificacion || '').trim(),
   };
+}
+
+/**
+ * Extrae lista de motivos desde array o texto "A | B | C".
+ * Deduplica (case-insensitive) conservando el primer label.
+ */
+function _informeCcMensualExtraerMotivos_(sec, extra) {
+  var raw = [];
+  var a = sec && sec.motivos;
+  var b = extra && extra.motivos;
+  if (Array.isArray(a)) raw = raw.concat(a);
+  else if (a) raw.push(a);
+  if (Array.isArray(b)) raw = raw.concat(b);
+  else if (b && !a) raw.push(b);
+  return _informeCcMensualNormalizarLista_(raw);
+}
+
+function _informeCcMensualNormalizarLista_(raw) {
+  var out = [];
+  var seen = {};
+  var list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  for (var i = 0; i < list.length; i++) {
+    var parts = String(list[i] || '').split('|');
+    for (var p = 0; p < parts.length; p++) {
+      var n = parts[p].replace(/\s+/g, ' ').trim();
+      if (!n) continue;
+      var k = n.toUpperCase();
+      if (seen[k]) continue;
+      seen[k] = true;
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/** Tipo de solicitud de inspección (no es “causa” del PDF). */
+function _informeCcMensualEsMotivoTipoInspeccion_(nombre) {
+  var f = String(nombre || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  if (f.indexOf('DENUNCIA') >= 0 && f.indexOf('ANONIM') >= 0) return true;
+  if (f.indexOf('INSPECCION ESPECIAL') >= 0) return true;
+  if (f.indexOf('SOLICITUD DE INSPECCION ESPECIAL') >= 0) return true;
+  return false;
 }
 
 function _informeCcMensualCanalGrupo_(canalUpper) {

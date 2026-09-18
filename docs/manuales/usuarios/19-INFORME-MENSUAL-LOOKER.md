@@ -65,7 +65,7 @@ Pegar menú reducido: [`docs/gas-bound/DB_DatosSIAC_Code.gs`](../../gas-bound/DB
 | `periodo` | `yyyy-MM` |
 | `anio` / `mes` / `mesNombre` | Tiempo |
 | `seccion` | Bloque del PDF |
-| `categoria` | Fila del cuadro |
+| `categoria` | Fila del cuadro (**un valor por motivo**; multi-motivo = varias filas) |
 | `agenteNombre` / `agenteEmail` | Filtro COLABORADOR |
 | `hombre` / `mujer` / `sinDato` / `total` | Conteos |
 | `generadoEn` | Auditoría del export |
