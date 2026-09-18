@@ -14,6 +14,8 @@ export type SiacEstadoPublicacion =
   | 'publicado'
   | 'rechazado'
 
+export type SiacAudienceMode = 'todos' | 'uids'
+
 export type SiacAudienceSnapshotRow = {
   uid: string
   email: string
@@ -62,6 +64,10 @@ export type SiacAlertaManual = {
   createdByUid?: string
   /** Mensaje Call Center con acuse obligatorio. */
   requireAck?: boolean
+  /** `todos` = roles CC; `uids` = solo audienceUids. */
+  audienceMode?: SiacAudienceMode
+  /** Destinatarios concretos cuando audienceMode === 'uids'. */
+  audienceUids?: string[]
   estadoPublicacion?: SiacEstadoPublicacion
   aprobadoPor?: string
   aprobadoAt?: string

@@ -18,6 +18,7 @@ import {
   ACCION_CONFIRMAR_LECTURA,
   type SiacAlertaEvento,
   type SiacAlertaManual,
+  type SiacAudienceMode,
   type SiacAudienceSnapshotRow,
   type SiacEstadoPublicacion,
 } from '../types'
@@ -60,6 +61,10 @@ function mapEstado(v: unknown): SiacEstadoPublicacion | undefined {
   return undefined
 }
 
+function mapAudienceMode(v: unknown): SiacAudienceMode | undefined {
+  return v === 'uids' ? 'uids' : v === 'todos' ? 'todos' : undefined
+}
+
 function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
   return {
     alertaId: String(data.alertaId || id),
@@ -79,6 +84,8 @@ function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
     createdBy: data.createdBy ? String(data.createdBy) : undefined,
     createdByUid: data.createdByUid ? String(data.createdByUid) : undefined,
     requireAck: data.requireAck === true,
+    audienceMode: mapAudienceMode(data.audienceMode),
+    audienceUids: asStrArr(data.audienceUids),
     estadoPublicacion: mapEstado(data.estadoPublicacion),
     aprobadoPor: data.aprobadoPor ? String(data.aprobadoPor) : undefined,
     aprobadoAt: data.aprobadoAt ? String(data.aprobadoAt) : undefined,
@@ -87,11 +94,20 @@ function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
   }
 }
 
-/** Destinatarios activos CC para congelar al publicar. */
-export function buildAudienceSnapshotCc(users: SiacUserProfile[]): SiacAudienceSnapshotRow[] {
+/** Destinatarios activos CC para congelar al publicar. Si `uids` tiene valores, solo esos. */
+export function buildAudienceSnapshotCc(
+  users: SiacUserProfile[],
+  uids?: string[] | null
+): SiacAudienceSnapshotRow[] {
   const roles = new Set<string>(ROLES_AUDIENCE_MENSAJE_CC)
+  const uidFilter = uids?.length ? new Set(uids) : null
   return users
-    .filter((u) => u.activo !== false && (u.roles || []).some((r) => roles.has(r)))
+    .filter((u) => {
+      if (u.activo === false) return false
+      if (!(u.roles || []).some((r) => roles.has(r))) return false
+      if (uidFilter && !uidFilter.has(u.uid)) return false
+      return true
+    })
     .map((u) => {
       const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
       return {
@@ -101,6 +117,11 @@ export function buildAudienceSnapshotCc(users: SiacUserProfile[]): SiacAudienceS
       }
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre) || a.email.localeCompare(b.email))
+}
+
+/** Usuarios CC activos (para selector de destinatarios). */
+export function listUsuariosCcActivos(users: SiacUserProfile[]): SiacAudienceSnapshotRow[] {
+  return buildAudienceSnapshotCc(users)
 }
 
 export async function fetchAlertasManuales(): Promise<SiacAlertaManual[]> {
@@ -142,6 +163,8 @@ export type UpsertAlertaInput = {
   jefaturaIds?: string[]
   prioridad?: number
   requireAck?: boolean
+  audienceMode?: SiacAudienceMode
+  audienceUids?: string[]
   estadoPublicacion?: SiacEstadoPublicacion
   createdByUid?: string
   aprobadoPor?: string | null
@@ -186,6 +209,8 @@ export async function upsertAlertaManual(
   }
 
   if (createdByUid) payload.createdByUid = createdByUid
+  if (input.audienceMode) payload.audienceMode = input.audienceMode
+  if (input.audienceUids !== undefined) payload.audienceUids = input.audienceUids
   if (input.estadoPublicacion) payload.estadoPublicacion = input.estadoPublicacion
   if (input.aprobadoPor !== undefined) payload.aprobadoPor = input.aprobadoPor
   if (input.aprobadoAt !== undefined) payload.aprobadoAt = input.aprobadoAt

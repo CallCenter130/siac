@@ -196,3 +196,4 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 | 2026-08-18 | Biblioteca in-app: ROOT ve Documentación + Usuario + Técnico; el resto solo Usuario por módulo |
 | 2026-08-24 | Matriz: `ciudadanos` / `atusEspejo` escritura también `operadorCC` (captura 130); prueba CC alineada |
 | 2026-09-18 | Rol `JEFE_CC`: aprueba mensajes Call Center con acuse de lectura; `SUPERVISOR_CC` propone |
+| 2026-09-18 | Mensajes CC: destinatarios Todos o UIDs; pestaña Mensajes en Call Center; `SUPERVISOR_CC` lee directorio users |

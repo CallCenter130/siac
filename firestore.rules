@@ -448,7 +448,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR') || hasRole('JEFE_CC'));
+      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR') || hasRole('JEFE_CC') || hasRole('SUPERVISOR_CC'));
       // OWNER alta directa, ADMIN nacional (sin tocar OWNER), o el propio usuario reclamando invitación.
       allow create: if isMtps() && (
         isRoot()

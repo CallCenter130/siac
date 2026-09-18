@@ -6,6 +6,7 @@ import { PanelHistorialAgenteCc } from './PanelHistorialAgenteCc'
 import { PanelAlertasCc } from './PanelAlertasCc'
 import { ListaGestionesCc } from './ListaGestionesCc'
 import { PanelOmniIzqCc, type OmniTabCc } from './PanelOmniIzqCc'
+import { PanelMensajesCc } from './PanelMensajesCc'
 import { PanelEstadoOperativoCc } from './PanelEstadoOperativoCc'
 import { resolveCrmBridgeConfig } from '../lib/crmBridge'
 import { normalizarTelefonoCc } from '../lib/identidadCc'
@@ -36,7 +37,7 @@ import { useDmsBridge } from '../hooks/useDmsBridge'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { useSiacPaneLayoutOptional, type SiacCols } from '../lib/siacPaneLayout'
 
-type Vista = 'escritorio' | 'mis' | 'legacy'
+type Vista = 'escritorio' | 'mis' | 'mensajes' | 'legacy'
 
 type Props = {
   agenteEmail: string
@@ -399,6 +400,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
           [
             ['escritorio', 'Escritorio'],
             ['mis', 'Mis gestiones'],
+            ['mensajes', 'Mensajes'],
             ['legacy', 'Sistema anterior'],
           ] as const
         ).map(([id, label]) => (
@@ -551,6 +553,8 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
           onAtenderCorreo={onAtenderCorreo}
         />
       ) : null}
+
+      {vista === 'mensajes' ? <PanelMensajesCc agenteEmail={agenteEmail} /> : null}
 
       {vista === 'legacy' ? (
         crmLegacy.enabled ? (

@@ -17,6 +17,22 @@ function audienceOk(rolesAudience: string[], userRoles: string[] | undefined): b
   return rolesAudience.some((r) => userRoles.includes(r))
 }
 
+/** Mensajes CC: todos (por rol) o UIDs concretos. */
+export function mensajeCcAudienceOk(
+  alerta: SiacAlertaManual,
+  profile: SiacUserProfile | null | undefined
+): boolean {
+  if (!alerta.requireAck) return true
+  const mode = alerta.audienceMode || 'todos'
+  if (mode === 'uids') {
+    const uids = alerta.audienceUids || []
+    if (!uids.length) return false
+    const uid = profile?.uid || ''
+    return Boolean(uid && uids.includes(uid))
+  }
+  return audienceOk(alerta.rolesAudience, profile?.roles)
+}
+
 function listIntersect(filterIds: string[], userIds: string[]): boolean {
   if (!filterIds.length) return true
   if (!userIds.length) return false
@@ -93,7 +109,14 @@ export function manualesAVista(
   profile: SiacUserProfile | null | undefined
 ): SiacAlertaVista[] {
   return rows
-    .filter((a) => a.activa && audienceOk(a.rolesAudience, profile?.roles) && scopeOk(a, profile))
+    .filter(
+      (a) =>
+        a.activa &&
+        (a.requireAck
+          ? mensajeCcAudienceOk(a, profile)
+          : audienceOk(a.rolesAudience, profile?.roles)) &&
+        scopeOk(a, profile)
+    )
     .map((a) => ({
       id: `manual:${a.alertaId}`,
       origen: 'manual' as const,

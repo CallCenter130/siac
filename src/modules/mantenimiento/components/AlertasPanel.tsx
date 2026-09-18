@@ -7,6 +7,7 @@ import {
   deleteAlertaManual,
   fetchAlertasEventos,
   fetchAlertasManuales,
+  listUsuariosCcActivos,
   uidsConAcuseLectura,
   upsertAlertaManual,
 } from '@/modules/alertas/api/alertasSiac'
@@ -14,11 +15,13 @@ import {
   ALERTA_SECCIONES,
   type SiacAlertaEvento,
   type SiacAlertaManual,
+  type SiacAudienceMode,
+  type SiacAudienceSnapshotRow,
 } from '@/modules/alertas/types'
 import { fetchOrgUnidades, fetchSedes } from '../api/catalog'
 import { fetchUsers } from '../api/usersDevices'
 import { aliasDirecciones, direccionesUnicas, idsEquivalentesDireccion } from '@/modules/conocimiento/lib/orgKb'
-import type { OrgUnidad, Sede } from '@/types/siac'
+import type { OrgUnidad, Sede, SiacUserProfile } from '@/types/siac'
 
 type Props = {
   canWrite: boolean
@@ -78,6 +81,10 @@ export function AlertasPanel({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formMode, setFormMode] = useState<FormMode>('general')
   const [form, setForm] = useState({ ...emptyForm })
+  const [audienceMode, setAudienceMode] = useState<SiacAudienceMode>('todos')
+  const [audienceUids, setAudienceUids] = useState<string[]>([])
+  const [usuariosCc, setUsuariosCc] = useState<SiacAudienceSnapshotRow[]>([])
+  const [usersCcFull, setUsersCcFull] = useState<SiacUserProfile[]>([])
   const [histFilter, setHistFilter] = useState('')
   const [acusesAlertaId, setAcusesAlertaId] = useState<string | null>(null)
 
@@ -152,6 +159,18 @@ export function AlertasPanel({
       setEventos(e)
       setSedes(s.filter((x) => x.activo !== false).sort((x, y) => x.nombre.localeCompare(y.nombre)))
       setOrg(o.filter((u) => u.activo !== false))
+      try {
+        const users = await fetchUsers()
+        const roles = new Set<string>(ROLES_AUDIENCE_MENSAJE_CC)
+        const cc = users.filter(
+          (u) => u.activo !== false && (u.roles || []).some((r) => roles.has(r))
+        )
+        setUsersCcFull(cc)
+        setUsuariosCc(listUsuariosCcActivos(users))
+      } catch {
+        setUsersCcFull([])
+        setUsuariosCc([])
+      }
     } catch (err: unknown) {
       setMsg(err instanceof Error ? err.message : 'Error al cargar')
     } finally {
@@ -180,6 +199,8 @@ export function AlertasPanel({
       mostrarCintillo: mode === 'mensajeCc',
       prioridad: mode === 'mensajeCc' ? 30 : 100,
     })
+    setAudienceMode('todos')
+    setAudienceUids([])
     setMsg(null)
   }
 
@@ -198,7 +219,41 @@ export function AlertasPanel({
       direccionIds: a.direccionIds || [],
       jefaturaIds: a.jefaturaIds || [],
     })
+    setAudienceMode(a.audienceMode === 'uids' ? 'uids' : 'todos')
+    setAudienceUids(a.audienceUids || [])
     setMsg(null)
+  }
+
+  function resolveCcAudience(): {
+    mode: SiacAudienceMode
+    uids: string[]
+    snapshot: SiacAudienceSnapshotRow[] | null
+    error?: string
+  } {
+    if (audienceMode === 'uids') {
+      if (!audienceUids.length) {
+        return { mode: 'uids', uids: [], snapshot: null, error: 'Seleccione al menos un destinatario.' }
+      }
+      if (!usersCcFull.length) {
+        return {
+          mode: 'uids',
+          uids: audienceUids,
+          snapshot: null,
+          error:
+            'No se pudo cargar el directorio CC. Use «Todos» o pida a JEFE CC / ADMIN publicar.',
+        }
+      }
+      return {
+        mode: 'uids',
+        uids: audienceUids,
+        snapshot: buildAudienceSnapshotCc(usersCcFull, audienceUids),
+      }
+    }
+    return {
+      mode: 'todos',
+      uids: [],
+      snapshot: usersCcFull.length ? buildAudienceSnapshotCc(usersCcFull) : null,
+    }
   }
 
   async function save() {
@@ -216,14 +271,13 @@ export function AlertasPanel({
       }
 
       if (isCc && canPublicar) {
-        let snapshot = undefined as ReturnType<typeof buildAudienceSnapshotCc> | undefined
-        try {
-          const users = await fetchUsers()
-          snapshot = buildAudienceSnapshotCc(users)
-        } catch {
-          setMsg(
-            'No se pudo armar la lista de destinatarios (lectura de usuarios). Pedí a OWNER/ADMIN publicar el mensaje.'
-          )
+        const dest = resolveCcAudience()
+        if (dest.error) {
+          setMsg(dest.error)
+          return
+        }
+        if (!dest.snapshot?.length) {
+          setMsg('No hay destinatarios CC activos para publicar.')
           return
         }
         await upsertAlertaManual(
@@ -241,17 +295,24 @@ export function AlertasPanel({
             direccionIds: [],
             jefaturaIds: [],
             requireAck: true,
+            audienceMode: dest.mode,
+            audienceUids: dest.uids,
             estadoPublicacion: 'publicado',
             createdByUid: currentUid,
             aprobadoPor: currentEmail || null,
             aprobadoAt: new Date().toISOString(),
             rechazoMotivo: null,
-            audienceSnapshot: snapshot,
+            audienceSnapshot: dest.snapshot,
           },
           currentEmail
         )
         setMsg(editingId ? 'Mensaje CC actualizado y publicado' : 'Mensaje CC publicado')
       } else if (isCc) {
+        const dest = resolveCcAudience()
+        if (dest.error && audienceMode === 'uids') {
+          setMsg(dest.error)
+          return
+        }
         await upsertAlertaManual(
           {
             alertaId: editingId || undefined,
@@ -267,6 +328,8 @@ export function AlertasPanel({
             direccionIds: [],
             jefaturaIds: [],
             requireAck: true,
+            audienceMode: dest.mode,
+            audienceUids: dest.uids,
             estadoPublicacion: 'pendiente_aprobacion',
             createdByUid: currentUid,
             audienceSnapshot: null,
@@ -306,8 +369,21 @@ export function AlertasPanel({
     setBusy(true)
     setMsg(null)
     try {
-      const users = await fetchUsers()
-      const snapshot = buildAudienceSnapshotCc(users)
+      const mode = a.audienceMode === 'uids' ? 'uids' : 'todos'
+      const uids = mode === 'uids' ? a.audienceUids || [] : []
+      if (mode === 'uids' && !uids.length) {
+        setMsg('El mensaje pendiente no tiene destinatarios. Edítelo antes de aprobar.')
+        return
+      }
+      let users = usersCcFull
+      if (!users.length) {
+        users = await fetchUsers()
+      }
+      const snapshot = buildAudienceSnapshotCc(users, mode === 'uids' ? uids : null)
+      if (!snapshot.length) {
+        setMsg('No hay destinatarios CC activos para publicar.')
+        return
+      }
       await upsertAlertaManual(
         {
           alertaId: a.alertaId,
@@ -323,6 +399,8 @@ export function AlertasPanel({
           direccionIds: [],
           jefaturaIds: [],
           requireAck: true,
+          audienceMode: mode,
+          audienceUids: uids,
           estadoPublicacion: 'publicado',
           createdByUid: a.createdByUid || currentUid,
           aprobadoPor: currentEmail || null,
@@ -365,6 +443,8 @@ export function AlertasPanel({
           sedeIds: [],
           direccionIds: [],
           jefaturaIds: [],
+          audienceMode: a.audienceMode === 'uids' ? 'uids' : 'todos',
+          audienceUids: a.audienceUids || [],
           requireAck: true,
           estadoPublicacion: 'rechazado',
           createdByUid: a.createdByUid || currentUid,
@@ -412,7 +492,11 @@ export function AlertasPanel({
 
   function scopeLabel(a: SiacAlertaManual): string {
     if (a.requireAck) {
-      return `CC · ${a.rolesAudience?.join(', ') || 'roles CC'}`
+      if (a.audienceMode === 'uids') {
+        const n = a.audienceUids?.length || a.audienceSnapshot?.length || 0
+        return `CC · ${n} usuario(s)`
+      }
+      return `CC · Todos (${a.rolesAudience?.join(', ') || 'roles CC'})`
     }
     const parts: string[] = []
     if (a.sedeIds?.length) parts.push(`${a.sedeIds.length} sede(s)`)
@@ -478,9 +562,88 @@ export function AlertasPanel({
           </div>
 
           {formMode === 'mensajeCc' ? (
-            <p className="text-xs text-slate-600">
-              Destinatarios: {ROLES_AUDIENCE_MENSAJE_CC.join(', ')}. Requiere confirmación de
-              lectura.
+            <div className="sm:col-span-2 space-y-2 border border-mtps-line/80 p-3">
+              <p className="text-xs font-semibold uppercase text-mtps-navy/70">Destinatarios</p>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="audienceMode"
+                    checked={audienceMode === 'todos'}
+                    onChange={() => {
+                      setAudienceMode('todos')
+                      setAudienceUids([])
+                    }}
+                  />
+                  Todos (roles CC)
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="audienceMode"
+                    checked={audienceMode === 'uids'}
+                    onChange={() => setAudienceMode('uids')}
+                  />
+                  Usuarios específicos
+                </label>
+              </div>
+              {audienceMode === 'todos' ? (
+                <p className="text-xs text-slate-600">
+                  Se envía a {ROLES_AUDIENCE_MENSAJE_CC.join(', ')}
+                  {usuariosCc.length ? ` · ${usuariosCc.length} activos` : ''}.
+                </p>
+              ) : usuariosCc.length === 0 ? (
+                <p className="text-xs text-amber-800">
+                  No se pudo listar usuarios CC. Verifique permisos o elija «Todos».
+                </p>
+              ) : (
+                <div className="max-h-40 overflow-y-auto rounded border border-mtps-line/60 p-2">
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="text-[11px] font-semibold text-mtps-navy underline"
+                      onClick={() => setAudienceUids(usuariosCc.map((u) => u.uid))}
+                    >
+                      Marcar todos
+                    </button>
+                    <button
+                      type="button"
+                      className="text-[11px] font-semibold text-slate-600 underline"
+                      onClick={() => setAudienceUids([])}
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {usuariosCc.map((u) => (
+                      <label key={u.uid} className="inline-flex items-start gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={audienceUids.includes(u.uid)}
+                          onChange={() =>
+                            setAudienceUids((prev) =>
+                              prev.includes(u.uid)
+                                ? prev.filter((x) => x !== u.uid)
+                                : [...prev, u.uid]
+                            )
+                          }
+                        />
+                        <span>
+                          <span className="font-medium text-mtps-navy">{u.nombre}</span>
+                          <span className="block text-slate-500">{u.email}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {formMode === 'mensajeCc' ? (
+            <p className="text-xs text-slate-600 sm:col-span-2">
+              Requiere confirmación de lectura.
               {canPublicar
                 ? ' Se publica de inmediato.'
                 : ' Quedará pendiente de aprobación por JEFE CC o ADMIN.'}
