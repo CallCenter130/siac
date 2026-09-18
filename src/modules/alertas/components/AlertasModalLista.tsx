@@ -16,6 +16,10 @@ export function AlertasModalLista({ onClose }: Props) {
   const [fichaOpen, setFichaOpen] = useState(false)
 
   function onSelect(a: SiacAlertaVista) {
+    if (a.requireAck || a.accion.tipo === 'confirmar_lectura') {
+      // El acuse lo gestiona el modal bloqueante; no marcar como leída aquí.
+      return
+    }
     if (a.accion.tipo === 'ficha') {
       markAtendida(a.id, 'Abrió modal de ficha personal')
       setFichaOpen(true)
@@ -72,7 +76,7 @@ export function AlertasModalLista({ onClose }: Props) {
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-semibold text-mtps-navy">{a.titulo}</p>
                     <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                      {a.origen === 'manual' ? 'Manual' : 'Auto'}
+                      {a.requireAck ? 'CC' : a.origen === 'manual' ? 'Manual' : 'Auto'}
                     </span>
                   </div>
                   <p className="mt-0.5 text-[11px] font-medium text-mtps-navy/60">{a.seccion}</p>

@@ -12,8 +12,15 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction } from '@/core'
-import type { SiacAlertaEvento, SiacAlertaManual } from '../types'
+import { getSiacFirestore, logAdminAction, ROLES_AUDIENCE_MENSAJE_CC } from '@/core'
+import type { SiacUserProfile } from '@/types/siac'
+import {
+  ACCION_CONFIRMAR_LECTURA,
+  type SiacAlertaEvento,
+  type SiacAlertaManual,
+  type SiacAudienceSnapshotRow,
+  type SiacEstadoPublicacion,
+} from '../types'
 
 function db(): Firestore {
   return getSiacFirestore()
@@ -21,6 +28,36 @@ function db(): Firestore {
 
 function asStrArr(v: unknown): string[] {
   return Array.isArray(v) ? v.map(String).filter(Boolean) : []
+}
+
+function mapAudienceSnapshot(raw: unknown): SiacAudienceSnapshotRow[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return raw
+    .map((row) => {
+      if (!row || typeof row !== 'object') return null
+      const r = row as Record<string, unknown>
+      const uid = String(r.uid || '').trim()
+      if (!uid) return null
+      return {
+        uid,
+        email: String(r.email || ''),
+        nombre: String(r.nombre || ''),
+      }
+    })
+    .filter((x): x is SiacAudienceSnapshotRow => Boolean(x))
+}
+
+function mapEstado(v: unknown): SiacEstadoPublicacion | undefined {
+  const s = String(v || '')
+  if (
+    s === 'borrador' ||
+    s === 'pendiente_aprobacion' ||
+    s === 'publicado' ||
+    s === 'rechazado'
+  ) {
+    return s
+  }
+  return undefined
 }
 
 function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
@@ -40,7 +77,30 @@ function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
     createdAt: data.createdAt ? String(data.createdAt) : undefined,
     updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
     createdBy: data.createdBy ? String(data.createdBy) : undefined,
+    createdByUid: data.createdByUid ? String(data.createdByUid) : undefined,
+    requireAck: data.requireAck === true,
+    estadoPublicacion: mapEstado(data.estadoPublicacion),
+    aprobadoPor: data.aprobadoPor ? String(data.aprobadoPor) : undefined,
+    aprobadoAt: data.aprobadoAt ? String(data.aprobadoAt) : undefined,
+    rechazoMotivo: data.rechazoMotivo ? String(data.rechazoMotivo) : undefined,
+    audienceSnapshot: mapAudienceSnapshot(data.audienceSnapshot),
   }
+}
+
+/** Destinatarios activos CC para congelar al publicar. */
+export function buildAudienceSnapshotCc(users: SiacUserProfile[]): SiacAudienceSnapshotRow[] {
+  const roles = new Set<string>(ROLES_AUDIENCE_MENSAJE_CC)
+  return users
+    .filter((u) => u.activo !== false && (u.roles || []).some((r) => roles.has(r)))
+    .map((u) => {
+      const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
+      return {
+        uid: u.uid,
+        email: (u.email || '').toLowerCase(),
+        nombre: nombre || u.email || u.uid,
+      }
+    })
+    .sort((a, b) => a.nombre.localeCompare(b.nombre) || a.email.localeCompare(b.email))
 }
 
 export async function fetchAlertasManuales(): Promise<SiacAlertaManual[]> {
@@ -81,6 +141,13 @@ export type UpsertAlertaInput = {
   direccionIds?: string[]
   jefaturaIds?: string[]
   prioridad?: number
+  requireAck?: boolean
+  estadoPublicacion?: SiacEstadoPublicacion
+  createdByUid?: string
+  aprobadoPor?: string | null
+  aprobadoAt?: string | null
+  rechazoMotivo?: string | null
+  audienceSnapshot?: SiacAudienceSnapshotRow[] | null
 }
 
 export async function upsertAlertaManual(
@@ -93,31 +160,41 @@ export async function upsertAlertaManual(
   const now = new Date().toISOString()
   const ref = doc(db(), 'alertasSiac', id)
   const existing = await getDoc(ref)
-  const createdAt = existing.exists()
-    ? String((existing.data() as { createdAt?: string }).createdAt || now)
-    : now
+  const prev = existing.exists() ? (existing.data() as Record<string, unknown>) : {}
+  const createdAt = existing.exists() ? String(prev.createdAt || now) : now
+  const createdByUid =
+    input.createdByUid ||
+    (existing.exists() && prev.createdByUid ? String(prev.createdByUid) : undefined)
 
-  await setDoc(
-    ref,
-    {
-      alertaId: id,
-      titulo: input.titulo.trim(),
-      mensaje: input.mensaje.trim(),
-      seccion: input.seccion || 'SISTEMA',
-      linkTo: (input.linkTo || '').trim(),
-      activa: input.activa !== false,
-      mostrarCintillo: input.mostrarCintillo === true,
-      rolesAudience: input.rolesAudience || [],
-      sedeIds: input.sedeIds || [],
-      direccionIds: input.direccionIds || [],
-      jefaturaIds: input.jefaturaIds || [],
-      prioridad: input.prioridad ?? 100,
-      updatedAt: now,
-      createdAt,
-      createdBy: actorEmail || null,
-    },
-    { merge: true }
-  )
+  const payload: Record<string, unknown> = {
+    alertaId: id,
+    titulo: input.titulo.trim(),
+    mensaje: input.mensaje.trim(),
+    seccion: input.seccion || 'SISTEMA',
+    linkTo: (input.linkTo || '').trim(),
+    activa: input.activa !== false,
+    mostrarCintillo: input.mostrarCintillo === true,
+    rolesAudience: input.rolesAudience || [],
+    sedeIds: input.sedeIds || [],
+    direccionIds: input.direccionIds || [],
+    jefaturaIds: input.jefaturaIds || [],
+    prioridad: input.prioridad ?? 100,
+    updatedAt: now,
+    createdAt,
+    createdBy: actorEmail || (existing.exists() ? prev.createdBy || null : null),
+    requireAck: input.requireAck === true,
+  }
+
+  if (createdByUid) payload.createdByUid = createdByUid
+  if (input.estadoPublicacion) payload.estadoPublicacion = input.estadoPublicacion
+  if (input.aprobadoPor !== undefined) payload.aprobadoPor = input.aprobadoPor
+  if (input.aprobadoAt !== undefined) payload.aprobadoAt = input.aprobadoAt
+  if (input.rechazoMotivo !== undefined) payload.rechazoMotivo = input.rechazoMotivo
+  if (input.audienceSnapshot !== undefined) {
+    payload.audienceSnapshot = input.audienceSnapshot
+  }
+
+  await setDoc(ref, payload, { merge: true })
   if (actorEmail) {
     void logAdminAction({
       actorEmail,
@@ -194,3 +271,26 @@ export async function fetchAlertasEventos(opts?: {
   }
   return rows.slice(0, max)
 }
+
+/** UIDs que ya confirmaron lectura de las alertas dadas. */
+export function uidsConAcuseLectura(
+  eventos: SiacAlertaEvento[],
+  alertaKeys: string[]
+): Map<string, Set<string>> {
+  const keys = new Set(alertaKeys)
+  const map = new Map<string, Set<string>>()
+  for (const e of eventos) {
+    if (!keys.has(e.alertaKey)) continue
+    if (e.tipo !== 'atendido' || e.accion !== ACCION_CONFIRMAR_LECTURA) continue
+    if (!e.uid) continue
+    let set = map.get(e.alertaKey)
+    if (!set) {
+      set = new Set()
+      map.set(e.alertaKey, set)
+    }
+    set.add(e.uid)
+  }
+  return map
+}
+
+export { ACCION_CONFIRMAR_LECTURA }

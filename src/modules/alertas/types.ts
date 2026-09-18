@@ -6,6 +6,19 @@ export type SiacAlertaAccion =
   | { tipo: 'ruta'; to: string }
   | { tipo: 'ficha' }
   | { tipo: 'ninguna' }
+  | { tipo: 'confirmar_lectura' }
+
+export type SiacEstadoPublicacion =
+  | 'borrador'
+  | 'pendiente_aprobacion'
+  | 'publicado'
+  | 'rechazado'
+
+export type SiacAudienceSnapshotRow = {
+  uid: string
+  email: string
+  nombre: string
+}
 
 export type SiacAlertaVista = {
   id: string
@@ -19,6 +32,10 @@ export type SiacAlertaVista = {
   prioridad: number
   /** ISO — solo manuales */
   updatedAt?: string
+  /** Mensaje CC: exige botón Confirmar lectura. */
+  requireAck?: boolean
+  /** Id Firestore sin prefijo `manual:` */
+  alertaId?: string
 }
 
 /** Documento Firestore `alertasSiac/{alertaId}` */
@@ -42,6 +59,15 @@ export type SiacAlertaManual = {
   createdAt?: string
   updatedAt?: string
   createdBy?: string
+  createdByUid?: string
+  /** Mensaje Call Center con acuse obligatorio. */
+  requireAck?: boolean
+  estadoPublicacion?: SiacEstadoPublicacion
+  aprobadoPor?: string
+  aprobadoAt?: string
+  rechazoMotivo?: string
+  /** Congelado al publicar (matriz de acuses). */
+  audienceSnapshot?: SiacAudienceSnapshotRow[]
 }
 
 /** Evento de historial `alertaEventos/{id}` — no volátil. */
@@ -55,6 +81,9 @@ export type SiacAlertaEvento = {
   accion?: string
   detalle?: string
 }
+
+/** Acción de acuse válido para mensajes `requireAck`. */
+export const ACCION_CONFIRMAR_LECTURA = 'confirmar_lectura'
 
 export const ALERTA_SECCIONES = [
   { id: 'SISTEMA', label: 'Sistema' },

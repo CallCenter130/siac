@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { canGestionarAlertas, useAuth } from '@/core'
+import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, useAuth } from '@/core'
 import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { CopyPanel } from '../components/CopyPanel'
@@ -271,12 +271,17 @@ export function MantenimientoPage() {
         {tab === 'alertas' ? (
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
-              Publicación manual con alcance por sede, dirección y jefatura. Historial de
-              visto/atendido en Firestore. La campana la ven todos los staff.
+              Publicación manual con alcance por sede, dirección y jefatura, más mensajes Call
+              Center con acuse de lectura. Historial en Firestore.
             </p>
             <AlertasPanel
               canWrite={canGestionarAlertas(auth.profile)}
+              canPublicar={canPublicarAlertas(auth.profile)}
+              soloProponerCc={
+                canProponerMensajeCc(auth.profile) && !canPublicarAlertas(auth.profile)
+              }
               currentEmail={currentEmail}
+              currentUid={auth.profile?.uid || auth.user?.uid || undefined}
             />
           </div>
         ) : null}

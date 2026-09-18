@@ -101,11 +101,15 @@ export function manualesAVista(
       mensaje: a.mensaje,
       seccion: seccionLabel(a.seccion),
       mostrarCintillo: a.mostrarCintillo,
-      accion: a.linkTo
-        ? ({ tipo: 'ruta', to: a.linkTo } as const)
-        : ({ tipo: 'ninguna' } as const),
+      accion: a.requireAck
+        ? ({ tipo: 'confirmar_lectura' } as const)
+        : a.linkTo
+          ? ({ tipo: 'ruta', to: a.linkTo } as const)
+          : ({ tipo: 'ninguna' } as const),
       prioridad: a.prioridad,
       updatedAt: a.updatedAt,
+      requireAck: a.requireAck === true,
+      alertaId: a.alertaId,
     }))
 }
 
@@ -137,7 +141,28 @@ export function markAlertasVistas(ids: string[]): void {
   localStorage.setItem(VISTAS_KEY, JSON.stringify([...set]))
 }
 
-export function countAlertasNoVistas(alertas: SiacAlertaVista[]): number {
+/**
+ * No vistas: mensajes requireAck usan acuses Firestore;
+ * el resto usa localStorage.
+ */
+export function countAlertasNoVistas(
+  alertas: SiacAlertaVista[],
+  acksConfirmados: Set<string>
+): number {
   const vistas = loadAlertasVistas()
-  return alertas.filter((a) => !vistas.has(a.id)).length
+  return alertas.filter((a) => {
+    if (a.requireAck && a.alertaId) {
+      return !acksConfirmados.has(a.alertaId)
+    }
+    return !vistas.has(a.id)
+  }).length
+}
+
+export function alertasPendientesAck(
+  alertas: SiacAlertaVista[],
+  acksConfirmados: Set<string>
+): SiacAlertaVista[] {
+  return alertas
+    .filter((a) => a.requireAck && a.alertaId && !acksConfirmados.has(a.alertaId))
+    .sort((a, b) => a.prioridad - b.prioridad)
 }

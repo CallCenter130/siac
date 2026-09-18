@@ -58,7 +58,7 @@ export function HomePage() {
   const roles = auth.profile?.roles
   const esOperativoCc =
     auth.canAccess('CALLCENTER') &&
-    hasAnyRole(roles, ['AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC']) &&
+    hasAnyRole(roles, ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC']) &&
     !hasAnyRole(roles, ['ROOT', 'ADMIN'])
   if (esOperativoCc) {
     return <Navigate to="/callcenter" replace />

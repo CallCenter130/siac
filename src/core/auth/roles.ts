@@ -10,6 +10,7 @@ export const SIAC_ROLES = [
   'ADMIN_COMUNICACION',
   'AGENTE_CC',
   'SUPERVISOR_CC',
+  'JEFE_CC',
   'CORREO_CC',
   'NORMATIVA',
   'EDITOR_DG',
@@ -42,6 +43,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
   ADMIN_COMUNICACION: 'COMUNICACIONES',
   AGENTE_CC: 'AGENTE CC',
   SUPERVISOR_CC: 'SUPERVISOR CC',
+  JEFE_CC: 'JEFE CC',
   CORREO_CC: 'CORREO CC',
   NORMATIVA: 'NORMATIVA',
   EDITOR_DG: 'EDITOR DIRECCIÓN',
@@ -52,7 +54,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
 
 /**
  * Roles del cuadro con módulo futuro (contacto / ética).
- * AGENTE_CC / SUPERVISOR_CC / CORREO_CC abren CALLCENTER desde F2.1.
+ * AGENTE_CC / SUPERVISOR_CC / JEFE_CC / CORREO_CC abren CALLCENTER desde F2.1.
  * NORMATIVA abre Código de Trabajo y Calculadora Laboral (módulo NORMATIVA).
  * EDITOR_DG / REVISOR_DG abren CONOCIMIENTO (F8); alcance por `unidadIds`.
  */
@@ -207,9 +209,21 @@ export const SIAC_ROLE_CATALOG: Record<SiacRole, SiacRoleCatalogo> = {
   SUPERVISOR_CC: {
     codigo: 'SUPERVISOR_CC',
     etiqueta: SIAC_ROLE_LABELS.SUPERVISOR_CC,
-    descripcion: 'Supervisión Call Center, buzones y alertas del canal 130.',
+    descripcion: 'Supervisión Call Center, buzones y propuestas de mensajes al canal 130.',
     alcance: 'NACIONAL',
-    alcanceDetalle: 'CALLCENTER + buzones Gmail.',
+    alcanceDetalle: 'CALLCENTER + buzones Gmail. Mensajes CC requieren aprobación JEFE_CC/ADMIN.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
+  JEFE_CC: {
+    codigo: 'JEFE_CC',
+    etiqueta: SIAC_ROLE_LABELS.JEFE_CC,
+    descripcion: 'Jefatura Call Center: aprueba mensajes a colaboradores y gestiona alertas del canal.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'CALLCENTER + ALERTAS (publicar/aprobar mensajes CC).',
     reservado: false,
     operaTurnos: false,
     escribeCatalogo: false,
@@ -296,7 +310,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   // Mismo perfil operativo que ventanilla: agentes de sala / registro
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
-  CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'],
+  CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'],
   // Código de Trabajo + Calculadora Laboral (/normativa). Rol dedicado: NORMATIVA.
   NORMATIVA: [
     'ROOT',
@@ -306,13 +320,14 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
     'VENTANILLA',
     'AGENTE_CC',
     'SUPERVISOR_CC',
+    'JEFE_CC',
     'CORREO_CC',
     'NORMATIVA',
   ],
   // Ficha institucional DG. ADMIN_SEDE no entra: oferta local es Org → Oferta / enlace (F8.6).
   CONOCIMIENTO: ['ROOT', 'ADMIN', 'EDITOR_DG', 'REVISOR_DG', 'AUDITOR'],
   // Acceso real también por nivelPuesto (canGestionarAlertas) en AuthProvider.
-  ALERTAS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'SUPERVISOR_CC'],
+  ALERTAS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC'],
   STT_PUBLIC: [],
 }
 
@@ -405,8 +420,11 @@ export function roleCatalogEntry(role: string): SiacRoleCatalogo | null {
  * Paridad CRM: mailboxAccess → rol SIAC `CORREO_CC` (+ supervisores/admin).
  */
 export function canAccessBuzonesCc(roles: string[] | undefined): boolean {
-  return hasAnyRole(roles, ['ROOT', 'ADMIN', 'SUPERVISOR_CC', 'CORREO_CC'])
+  return hasAnyRole(roles, ['ROOT', 'ADMIN', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'])
 }
+
+/** Roles destinatarios de mensajes Call Center (broadcast). */
+export const ROLES_AUDIENCE_MENSAJE_CC = ['AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'] as const
 
 /**
  * ADMIN no visualiza/edita/agrega perfiles OWNER (código ROOT).

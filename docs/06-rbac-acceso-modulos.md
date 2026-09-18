@@ -25,6 +25,7 @@ Códigos en Firestore (`users/{uid}.roles`) y etiqueta que ve el usuario:
 | `ADMIN_COMUNICACION` | COMUNICACIONES | Identidad institucional / medios |
 | `AGENTE_CC` | AGENTE CC | CallCenter canal 130 — voz (F2.1+) |
 | `SUPERVISOR_CC` | SUPERVISOR CC | Supervisión CallCenter (F2.1+) |
+| `JEFE_CC` | JEFE CC | Jefatura Call Center — aprueba mensajes a colaboradores |
 | `CORREO_CC` | CORREO CC | CallCenter — pestaña Buzones Gmail (`asesorialaboral@`) |
 | `NORMATIVA` | NORMATIVA | Solo Calculadora Laboral (`/normativa`, `/calculadora`) |
 | `EDITOR_DG` | EDITOR DIRECCIÓN | Fichas de su Dirección (`unidadIds`); módulo CONOCIMIENTO |
@@ -57,20 +58,23 @@ Módulos aún no construidos (Satisfacción, NC/AC, Canal Ético, Capacitación 
 
 ## 3. Matriz módulo × rol (acceso a pantalla)
 
-| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC | CORREO_CC | NORMATIVA |
-|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|:---------:|:---------:|
-| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — | — | — |
-| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — |
-| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — |
-| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — | — |
-| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ | — |
-| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ |
-| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Módulo | ROOT | ADMIN | ADMIN_SEDE | SUPERVISOR | VENTANILLA | AUDITOR | ADMIN_COMUNICACION | AGENTE_CC | SUPERVISOR_CC | JEFE_CC | CORREO_CC | NORMATIVA |
+|--------|:----:|:-----:|:----------:|:----------:|:----------:|:-------:|:------------------:|:---------:|:-------------:|:-------:|:---------:|:---------:|
+| Mantenimiento | ✓ | ✓ | ✓ sede | — | — | R | R | — | — | — | — | — |
+| Ventanilla | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — | — |
+| ATUS (en Ventanilla) | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — | — |
+| Supervisión | ✓ | ✓ | ✓ | ✓ | — | — | — | — | — | — | — | — |
+| CallCenter | ✓ | ✓ | — | — | — | — | — | ✓ | ✓ | ✓ | ✓ | — |
+| Alertas | ✓ | ✓ | ✓ | ✓ | — | — | — | — | propone | aprueba | — | — |
+| Normativa | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Público (kiosco/TV/consulta) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 `R` = solo lectura. Escritura de catálogo la controla `isWriteAdmin` (`ROOT`, `ADMIN`, `ADMIN_SEDE`).
 Publicación de identidad: `ROOT` y `ADMIN_COMUNICACION`.
 
-Pestaña **Buzones** (Gmail): solo `CORREO_CC`, `SUPERVISOR_CC`, `ROOT`, `ADMIN` (`canAccessBuzonesCc`). Cuenta buzón: `asesorialaboral@mtps.gob.sv` (también `buzon.sugerencias@` vía etiquetas). Bridge: `VITE_CALLCENTER_CRM_URL`.
+Pestaña **Buzones** (Gmail): solo `CORREO_CC`, `SUPERVISOR_CC`, `JEFE_CC`, `ROOT`, `ADMIN` (`canAccessBuzonesCc`). Cuenta buzón: `asesorialaboral@mtps.gob.sv` (también `buzon.sugerencias@` vía etiquetas). Bridge: `VITE_CALLCENTER_CRM_URL`.
+
+**Mensajes Call Center (acuse de lectura):** broadcast a `AGENTE_CC` / `SUPERVISOR_CC` / `CORREO_CC` vía `alertasSiac` (`requireAck`, `rolesAudience`). `ROOT`/`ADMIN`/`JEFE_CC` publican o aprueban; `SUPERVISOR_CC` solo crea `pendiente_aprobacion`. Acuse = `alertaEventos` con `accion: confirmar_lectura`.
 
 ### 3.1 Módulo CONOCIMIENTO (F8)
 
@@ -94,9 +98,9 @@ La tabla de SOP de usuario vive en `src/modules/mantenimiento/lib/manualesCatalo
 ## 4. Matriz colección × operación (Firestore rules)
 
 Contrato que valida `tests/firestore.rules.test.mjs`. `staff` = `isStaff()`
-(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC` / `CORREO_CC` / `NORMATIVA` / `EDITOR_DG` / `REVISOR_DG`).
+(dominio `@mtps.gob.sv` + ficha `users/{uid}` activa con rol de módulo, **incluye** `AGENTE_CC` / `SUPERVISOR_CC` / `JEFE_CC` / `CORREO_CC` / `NORMATIVA` / `EDITOR_DG` / `REVISOR_DG`).
 `operador` = `canOperar()` (`ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR`, `VENTANILLA` activos).
-`operadorCC` = `canOperarCC()` (admin + `AGENTE_CC` / `SUPERVISOR_CC` / `CORREO_CC`) — gestiones con `origen: CALLCENTER`.
+`operadorCC` = `canOperarCC()` (admin + `AGENTE_CC` / `SUPERVISOR_CC` / `JEFE_CC` / `CORREO_CC`) — gestiones con `origen: CALLCENTER`.
 
 | Colección | Leer | Crear | Actualizar | Borrar |
 |-----------|------|-------|------------|--------|
@@ -191,3 +195,4 @@ Modo mantenimiento (`config/system`) bloquea operadores; `ROOT` conserva bypass.
 | 2026-08-18 | F8 Catálogo de conocimiento: módulo CONOCIMIENTO, roles EDITOR_DG / REVISOR_DG, rules `kbFichas` por Dirección |
 | 2026-08-18 | Biblioteca in-app: ROOT ve Documentación + Usuario + Técnico; el resto solo Usuario por módulo |
 | 2026-08-24 | Matriz: `ciudadanos` / `atusEspejo` escritura también `operadorCC` (captura 130); prueba CC alineada |
+| 2026-09-18 | Rol `JEFE_CC`: aprueba mensajes Call Center con acuse de lectura; `SUPERVISOR_CC` propone |

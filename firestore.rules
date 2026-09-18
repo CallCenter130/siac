@@ -62,7 +62,7 @@ service cloud.firestore {
         && userDoc().roles.hasAny([
           'ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA',
           'AUDITOR', 'ADMIN_COMUNICACION', 'AGENTE_CC', 'SUPERVISOR_CC',
-          'CORREO_CC', 'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
+          'JEFE_CC', 'CORREO_CC', 'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
         ]);
     }
 
@@ -93,7 +93,7 @@ service cloud.firestore {
         && userDoc().roles is list
         && userDoc().roles.hasAny([
           'ROOT', 'ADMIN', 'ADMIN_SEDE',
-          'AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'
+          'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'
         ]);
     }
     // ── Catálogo sedes / org / servicios / colas ───────────────
@@ -448,7 +448,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR'));
+      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR') || hasRole('JEFE_CC'));
       // OWNER alta directa, ADMIN nacional (sin tocar OWNER), o el propio usuario reclamando invitación.
       allow create: if isMtps() && (
         isRoot()
@@ -497,15 +497,23 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
-    // Alertas SIAC (manuales). Staff lee; Director→Supervisor / admin escriben.
-    function canWriteAlertas() {
+    // Alertas SIAC (manuales). Staff lee.
+    // Publicar/activar: ROOT/ADMIN/ADMIN_SEDE/JEFE_CC.
+    // SUPERVISOR_CC: solo borrador / pendiente_aprobacion (sin activa).
+    // SUPERVISOR / nivel Director→Supervisor: alertas generales (no requireAck).
+    function canPublishAlertas() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('JEFE_CC'));
+    }
+
+    function canWriteAlertasGeneral() {
       return isMtps()
         && hasUserDoc()
         && userDoc().activo != false
         && (
-          isAdmin()
-          || hasRole('SUPERVISOR')
-          || hasRole('SUPERVISOR_CC')
+          hasRole('SUPERVISOR')
           || (
             userDoc().nivelPuesto is string
             && userDoc().nivelPuesto in ['Director', 'Sub Director', 'Jefe', 'Supervisor']
@@ -513,9 +521,31 @@ service cloud.firestore {
         );
     }
 
+    function canDraftAlertasCc() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && hasRole('SUPERVISOR_CC');
+    }
+
+    function isDraftOrPendingAlerta() {
+      return request.resource.data.activa != true
+        && (
+          !('estadoPublicacion' in request.resource.data)
+          || request.resource.data.estadoPublicacion in [
+            'borrador', 'pendiente_aprobacion', 'rechazado'
+          ]
+        );
+    }
+
     match /alertasSiac/{alertaId} {
       allow read: if isStaff();
-      allow create, update, delete: if canWriteAlertas();
+      allow create, update: if canPublishAlertas()
+        || (canWriteAlertasGeneral() && request.resource.data.requireAck != true)
+        || (canDraftAlertasCc() && isDraftOrPendingAlerta());
+      allow delete: if canPublishAlertas()
+        || canWriteAlertasGeneral()
+        || (canDraftAlertasCc() && resource.data.activa != true);
     }
 
     // Historial visto/atendido (no volátil). Staff lee y registra el propio evento.

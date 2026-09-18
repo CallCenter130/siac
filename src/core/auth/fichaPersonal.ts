@@ -54,11 +54,32 @@ export function showFichaPersonalHeaderAlert(
   return fichaPersonalPendiente(profile, configEnabled) && canBypassFichaPersonal(profile?.roles)
 }
 
-/** ¿Puede crear/editar alertas manuales? Roles admin/supervisor o nivel Director→Supervisor. */
+/** ¿Puede abrir gestión de alertas (lectura/escritura según sub-permiso)? */
 export function canGestionarAlertas(profile: SiacUserProfile | null | undefined): boolean {
   if (!profile) return false
-  if (hasAnyRole(profile.roles, ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'])) return true
+  if (
+    hasAnyRole(profile.roles, [
+      'ROOT',
+      'ADMIN',
+      'ADMIN_SEDE',
+      'SUPERVISOR',
+      'JEFE_CC',
+      'SUPERVISOR_CC',
+    ])
+  ) {
+    return true
+  }
   return Boolean(profile.nivelPuesto && NIVELES_PUBLICAN_ALERTAS.includes(profile.nivelPuesto))
+}
+
+/** Publicar / aprobar mensajes CC y alertas activas. */
+export function canPublicarAlertas(profile: SiacUserProfile | null | undefined): boolean {
+  return hasAnyRole(profile?.roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
+}
+
+/** SUPERVISOR_CC: propone mensajes CC (pendiente de JEFE_CC/ADMIN). */
+export function canProponerMensajeCc(profile: SiacUserProfile | null | undefined): boolean {
+  return hasAnyRole(profile?.roles, ['SUPERVISOR_CC'])
 }
 
 export type FichaPersonalInput = {
