@@ -344,53 +344,62 @@ function _informeCcMensualConsolidar_(docs, desde, ciudadanoMap) {
       sexoStats.inferido++;
     }
 
-    // 1) Gestión por canal (llamadas / correos)
-    if (dims.canalGrupo === 'Llamadas atendidas' || dims.canalGrupo === 'Correos atendidos') {
-      bump('GESTION', dims.canalGrupo, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+    // 1) Gestión — etiquetas PDF exactas
+    var catGest = _informeCcPdfMapGestion_(dims.canalGrupo || dims.canal || '');
+    if (!catGest && dims.canalGrupo) {
+      catGest = _informeCcPdfMapGestion_(dims.canalGrupo);
+    }
+    if (catGest) {
+      bump('GESTION', catGest, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
 
-    // 2) Conmutador: categoría = tipo de llamada (incl. NO CONTESTA)
+    // 2) Conmutador — excepción: categoría = tipo de llamada (NO CONTESTA, …)
     if (dims.esConmutador) {
-      var catCon =
-        String(dims.tipoLlamada || '').trim() || 'CONMUTADOR';
+      var catCon = String(dims.tipoLlamada || '').trim() || 'CONMUTADOR';
       bump('CONMUTADOR', catCon, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
 
-    // 3) Asesorías: cada motivo de la gestión cuenta (multi-select)
+    // 3) Asesorías — rótulos exactos del PDF
     if (dims.esAsesoria) {
       var catsA = dims.motivosAsesoria || [];
-      if (!catsA.length) catsA = ['Otras asesorías'];
+      if (!catsA.length) catsA = [''];
+      var seenA = {};
       for (var a = 0; a < catsA.length; a++) {
-        bump('ASESORIA', catsA[a], dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+        var labA = _informeCcPdfMapAsesoria_(catsA[a]);
+        var kA = labA.toUpperCase();
+        if (seenA[kA]) continue;
+        seenA[kA] = true;
+        bump('ASESORIA', labA, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
       }
     }
 
     // 4–6) Inspección
     if (dims.esInspeccion) {
-      if (dims.sector) {
-        bump(
-          'SECTOR_ECONOMICO',
-          dims.sector,
-          dims.agenteNombre,
-          dims.agenteEmail,
-          dims.sexoLabel
-        );
+      var labSec = _informeCcPdfMapSector_(dims.sector);
+      if (labSec) {
+        bump('SECTOR_ECONOMICO', labSec, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
       }
-      if (dims.clasificacion) {
+      var labCla = _informeCcPdfMapClasificacion_(dims.clasificacion);
+      if (labCla) {
         bump(
           'CLASIFICACION_EMPRESA',
-          dims.clasificacion,
+          labCla,
           dims.agenteNombre,
           dims.agenteEmail,
           dims.sexoLabel
         );
       }
       var catsI = dims.motivosInspeccion || [];
-      if (!catsI.length) catsI = ['Otras causas'];
+      if (!catsI.length) catsI = [''];
+      var seenI = {};
       for (var b = 0; b < catsI.length; b++) {
+        var labI = _informeCcPdfMapInspeccion_(catsI[b]);
+        var kI = labI.toUpperCase();
+        if (seenI[kI]) continue;
+        seenI[kI] = true;
         bump(
           'SOLICITUD_INSPECCION',
-          catsI[b],
+          labI,
           dims.agenteNombre,
           dims.agenteEmail,
           dims.sexoLabel
@@ -398,9 +407,15 @@ function _informeCcMensualConsolidar_(docs, desde, ciudadanoMap) {
       }
     }
 
-    // 7) Quejas
+    // 7) Quejas — etiqueta PDF
     if (dims.esQuejas) {
-      bump('QUEJAS', 'BUZON DE QUEJAS', dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+      bump(
+        'QUEJAS',
+        _informeCcPdfMapQuejas_(''),
+        dims.agenteNombre,
+        dims.agenteEmail,
+        dims.sexoLabel
+      );
     }
   }
 

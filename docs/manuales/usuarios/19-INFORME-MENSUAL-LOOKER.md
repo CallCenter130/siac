@@ -12,14 +12,14 @@
 Replicar el tablero **CALL CENTER INFORME MENSUAL** en Looker Studio.  
 El export **ya consolida** en el servidor (GAS): pocas filas = sección × categoría × colaborador × conteos HOMBRE/MUJER.
 
-| `seccion` | `categoria` (ejemplos) |
-|-----------|-------------------------|
+| `seccion` | `categoria` (texto **exacto** del PDF) |
+|-----------|------------------------------------------|
 | `GESTION` | Llamadas atendidas, Correos atendidos |
-| `CONMUTADOR` | Tipo de llamada: NO CONTESTA, TRANSFERENCIA INTERNA, INFORMACION GENERAL… |
-| `ASESORIA` | Asesoría por despido…, Otras asesorías |
-| `SECTOR_ECONOMICO` | AGRICULTURA, COMERCIO… |
-| `CLASIFICACION_EMPRESA` | MICRO EMPRESA… |
-| `SOLICITUD_INSPECCION` | Adeudo de salarios… |
+| `CONMUTADOR` | **Excepción:** tipo de llamada (`NO CONTESTA`, …) |
+| `ASESORIA` | Asesoría por despido injustificado… / Otras asesorías |
+| `SECTOR_ECONOMICO` | AGRICULTURA, COMERCIO, INDUSTRIA, SERVICIO |
+| `CLASIFICACION_EMPRESA` | EMPRENDEDURISMO, GRAN EMPESA, … (ortografía del PDF) |
+| `SOLICITUD_INSPECCION` | Accidete de Trabajo, Acosos sexual, Otras causas, … |
 | `QUEJAS` | BUZON DE QUEJAS |
 
 Columnas de métrica: `hombre`, `mujer`, `sinDato`, `total`.  
