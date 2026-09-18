@@ -349,9 +349,11 @@ function _informeCcMensualConsolidar_(docs, desde, ciudadanoMap) {
       bump('GESTION', dims.canalGrupo, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
 
-    // 2) Conmutador (incl. NO CONTESTA → sinDato, no huérfano)
+    // 2) Conmutador: categoría = tipo de llamada (incl. NO CONTESTA)
     if (dims.esConmutador) {
-      bump('CONMUTADOR', 'CONMUTADOR', dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+      var catCon =
+        String(dims.tipoLlamada || '').trim() || 'CONMUTADOR';
+      bump('CONMUTADOR', catCon, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
 
     // 3) Asesorías: cada motivo de la gestión cuenta (multi-select)
@@ -521,6 +523,7 @@ function _informeCcMensualDimsDesdeGestion_(g, civ) {
     canalGrupo: canalGrupo,
     agenteNombre: String(g.agenteNombre || '').trim(),
     agenteEmail: String(g.agenteEmail || '').trim(),
+    tipoLlamada: tipoLlamada,
     esConmutador: esConmutador,
     esAsesoria: esAsesoria,
     esInspeccion: esInspeccion,

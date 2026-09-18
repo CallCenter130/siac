@@ -15,7 +15,7 @@ El export **ya consolida** en el servidor (GAS): pocas filas = sección × categ
 | `seccion` | `categoria` (ejemplos) |
 |-----------|-------------------------|
 | `GESTION` | Llamadas atendidas, Correos atendidos |
-| `CONMUTADOR` | CONMUTADOR |
+| `CONMUTADOR` | Tipo de llamada: NO CONTESTA, TRANSFERENCIA INTERNA, INFORMACION GENERAL… |
 | `ASESORIA` | Asesoría por despido…, Otras asesorías |
 | `SECTOR_ECONOMICO` | AGRICULTURA, COMERCIO… |
 | `CLASIFICACION_EMPRESA` | MICRO EMPRESA… |
