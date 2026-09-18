@@ -34,13 +34,27 @@ Filtros globales del PDF:
 
 ## 2. Cómo llenar `DB_InformeCCSIAC`
 
-En el Spreadsheet SIAC (menú **SIAC**):
+### 2.1 Menú del Sheet (script vinculado)
 
-1. **Export informe mensual CC → Drive (mes ant.)** — mes calendario anterior completo.  
-2. **Export informe mensual CC → Drive (mes actual)** — del día 1 al hoy.  
-3. **Instalar trigger informe mensual CC (día 1)** — ~00:15 America/El_Salvador, exporta el mes anterior.
+El menú **no** viene de la biblioteca sola. El proyecto **«SIAC menu DB_DatosSIAC»**
+tiene un `Code.gs` local: hay que pegar la versión reducida (solo informes + triggers):
 
-Misma lógica que el semanal (`DB_DatosCCSIAC`), pero:
+[`docs/gas-bound/DB_DatosSIAC_Code.gs`](../../gas-bound/DB_DatosSIAC_Code.gs)
+
+1. Sheet → Extensiones → Apps Script (proyecto del Sheet, no el SIAC grande).  
+2. Biblioteca **Siac** en versión **≥ 29** (o Head) → Guardar.  
+3. Reemplazar todo `Code.gs` por el contenido de `DB_DatosSIAC_Code.gs`.  
+4. Guardar → recargar el Sheet → menú SIAC con 7 ítems.
+
+### 2.2 Acciones del menú
+
+En el Spreadsheet SIAC (menú **SIAC** reducido):
+
+1. **Export gestiones CC → Drive** — semanal → hoja `DB_DatosCCSIAC`.  
+2. **Export informe mensual CC (mes ant. / mes actual)** → hoja `DB_InformeCCSIAC`.  
+3. **Instalar trigger…** — productividad (jue), gestiones (jue), mensual (día 1).
+
+Misma lógica que el semanal (`DB_DatosCCSIAC`), pero el mensual:
 
 - Destino: hoja **`DB_InformeCCSIAC`**
 - Reemplaza las filas del `periodo` exportado (no duplica el mes)

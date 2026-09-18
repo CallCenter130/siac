@@ -1,16 +1,19 @@
 /**
- * SIAC — Menús en Spreadsheets vinculados al proyecto GAS
- * Archivos núcleo: gas/siac/ · espejo ATUS: gas/atus/SyncEspejoAtus.js
+ * SIAC — Menús en Spreadsheets del proyecto GAS principal (editor / script bound SIAC).
  *
- * `mostrarMenuSiac()` también se llama desde scripts contenedor (p. ej. Sheet DB_DatosSIAC)
- * que incluyen este proyecto como biblioteca.
+ * El Sheet DB_DatosSIAC NO usa este menú automáticamente: tiene un Code.gs propio
+ * con wrappers a la biblioteca `Siac` (ver docs/gas-bound/DB_DatosSIAC_Code.gs).
+ * Menú reducido en ese contenedor: solo informes + triggers.
  */
 
 function onOpen() {
   mostrarMenuSiac();
 }
 
-/** Crea el menú SIAC en el Spreadsheet activo. */
+/**
+ * Menú completo (proyecto SIAC / ROOT).
+ * No usar en el Sheet de captura: allí pegar docs/gas-bound/DB_DatosSIAC_Code.gs.
+ */
 function mostrarMenuSiac() {
   try {
     SpreadsheetApp.getUi()
