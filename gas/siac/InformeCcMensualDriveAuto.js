@@ -1,40 +1,37 @@
 /**
- * SIAC — Informe mensual Call Center → Google Sheet DB_InformeCCSIAC.
- * Misma base de gestiones que el semanal (DB_DatosCCSIAC), enriquecida para Looker Studio
- * (Data Studio) según el tablero «CALL CENTER INFORME MENSUAL»:
- *   Gestión · Conmutador · Asesorías · Sector · Clasificación · Inspección · Quejas
- * (cruce SEXO HOMBRE/MUJER + filtro COLABORADOR + rango de fechas).
+ * SIAC — Informe mensual Call Center → hoja DB_InformeCCSIAC (CONSOLIDADO).
  *
- * Trigger: día 1 de cada mes ~00:15 America/El_Salvador → mes calendario anterior.
- * Menú: exportar mes anterior o mes en curso.
+ * No vuelca gestiones fila a fila. Consolida como el PDF «CALL CENTER INFORME MENSUAL»:
+ *   GESTION · CONMUTADOR · ASESORIA · SECTOR_ECONOMICO · CLASIFICACION_EMPRESA
+ *   · SOLICITUD_INSPECCION · QUEJAS
+ * con conteos HOMBRE / MUJER / SIN DATO / total, opcionalmente por colaborador
+ * (filtro Looker Studio).
+ *
+ * Trigger: día 1 ~00:15 America/El_Salvador → mes calendario anterior.
+ * getRange(row, column, numRows, numColumns) — no lastRow/lastColumn.
  */
 
 var INFORME_CC_MENSUAL_SS_ID_DEFAULT =
   '1iG_7bLxjAqEiGcqyyu27tZ95XV_O19NkJ_RKRFvoBjE';
 var INFORME_CC_MENSUAL_HOJA_DEFAULT = 'DB_InformeCCSIAC';
-var INFORME_CC_MENSUAL_MAX_FILAS = 20000;
+var INFORME_CC_MENSUAL_MAX_DOCS = 25000;
 
-/**
- * Columnas = gestiones semanales + dimensiones Looker Studio (informe PDF).
- * ticket=1 permite métrica COUNT / SUM en Data Studio.
- */
-var INFORME_CC_MENSUAL_HEADERS = GESTIONES_CC_DRIVE_HEADERS.concat([
+/** Esquema consolidado (pocas filas: secciones × categorías × colaborador). */
+var INFORME_CC_MENSUAL_HEADERS = [
   'periodo',
   'anio',
   'mes',
   'mesNombre',
-  'sexoLabel',
-  'canalGrupo',
-  'motivoPrincipal',
-  'categoriaAsesoria',
-  'categoriaInspeccion',
-  'esConmutador',
-  'esAsesoria',
-  'esInspeccion',
-  'esQuejas',
-  'esGestionCanal',
-  'ticket',
-]);
+  'seccion',
+  'categoria',
+  'agenteNombre',
+  'agenteEmail',
+  'hombre',
+  'mujer',
+  'sinDato',
+  'total',
+  'generadoEn',
+];
 
 var INFORME_CC_MES_NOMBRES = [
   '',
@@ -55,9 +52,7 @@ var INFORME_CC_MES_NOMBRES = [
 function exportarInformeCcMensualDrive() {
   try {
     var rango = _informeCcMensualResolverRango_();
-    var out = _informeCcMensualExportarRango_(rango.desde, rango.hasta, {
-      reemplazarPeriodo: true,
-    });
+    var out = _informeCcMensualExportarRango_(rango.desde, rango.hasta);
     logAction(
       out.ok ? 'AUDIT' : 'ERROR',
       'exportarInformeCcMensualDrive',
@@ -74,7 +69,6 @@ function exportarInformeCcMensualDrive() {
   }
 }
 
-/** Menú: mes calendario anterior. */
 function exportarInformeCcMensualDriveUi() {
   var out = exportarInformeCcMensualDrive();
   try {
@@ -83,12 +77,11 @@ function exportarInformeCcMensualDriveUi() {
   return out;
 }
 
-/** Menú: mes en curso (día 1 → hoy). */
 function exportarInformeCcMensualMesActualUi() {
   var hoy = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
   var parts = hoy.split('-');
   var desde = parts[0] + '-' + parts[1] + '-01';
-  var out = _informeCcMensualExportarRango_(desde, hoy, { reemplazarPeriodo: true });
+  var out = _informeCcMensualExportarRango_(desde, hoy);
   logAction(
     out.ok ? 'AUDIT' : 'ERROR',
     'exportarInformeCcMensualMesActualUi',
@@ -116,7 +109,7 @@ function instalarTriggerInformeCcMensualDrive() {
     .inTimezone('America/El_Salvador')
     .create();
   var message =
-    'Trigger instalado: exportarInformeCcMensualDrive · día 1 ~00:15 America/El_Salvador (mes anterior)';
+    'Trigger instalado: exportarInformeCcMensualDrive · día 1 ~00:15 (mes anterior, consolidado PDF)';
   logAction('AUDIT', 'instalarTriggerInformeCcMensualDrive', message);
   try {
     SpreadsheetApp.getUi().alert(message);
@@ -140,10 +133,8 @@ function _informeCcMensualHoja_() {
   ).trim();
 }
 
-/** Mes calendario anterior completo (SV). */
 function _informeCcMensualResolverRango_() {
-  var hoy = new Date();
-  var sv = Utilities.formatDate(hoy, 'America/El_Salvador', 'yyyy-MM-dd');
+  var sv = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
   var parts = sv.split('-');
   var y = Number(parts[0]);
   var m = Number(parts[1]);
@@ -157,70 +148,69 @@ function _informeCcMensualResolverRango_() {
   var desde = y + '-' + mm + '-01';
   var lastDay = new Date(y, m, 0).getDate();
   var dd = lastDay < 10 ? '0' + lastDay : String(lastDay);
-  var hasta = y + '-' + mm + '-' + dd;
-  return { desde: desde, hasta: hasta };
+  return { desde: desde, hasta: y + '-' + mm + '-' + dd };
 }
 
-function _informeCcMensualExportarRango_(desde, hasta, opts) {
-  opts = opts || {};
-  if (typeof _gestCcDriveLeerGestiones_ !== 'function') {
+function _informeCcMensualExportarRango_(desde, hasta) {
+  if (typeof _siacFsQueryPorRangoIso_ !== 'function') {
     return {
       ok: false,
-      message: 'Falta GestionesCcDriveAuto (_gestCcDriveLeerGestiones_)',
+      message: 'Falta cliente Firestore (_siacFsQueryPorRangoIso_)',
+      desde: desde,
+      hasta: hasta,
+    };
+  }
+  if (typeof _gestCcDriveFechasEntre_ !== 'function') {
+    return {
+      ok: false,
+      message: 'Falta GestionesCcDriveAuto (_gestCcDriveFechasEntre_)',
       desde: desde,
       hasta: hasta,
     };
   }
 
-  var hist = _informeCcMensualLeerFilas_(desde, hasta);
-  if (!hist.success) {
+  var leido = _informeCcMensualLeerDocs_(desde, hasta);
+  if (!leido.success) {
     return {
       ok: false,
-      message: hist.message || 'No se pudieron leer gestiones CALLCENTER',
+      message: leido.message || 'No se pudieron leer gestiones',
       desde: desde,
       hasta: hasta,
     };
   }
 
+  var consolidado = _informeCcMensualConsolidar_(leido.docs, desde);
   var ss = SpreadsheetApp.openById(_informeCcMensualSsId_());
   var hojaName = _informeCcMensualHoja_();
   var sh = ss.getSheetByName(hojaName);
   if (!sh) sh = ss.insertSheet(hojaName);
 
-  var headers = INFORME_CC_MENSUAL_HEADERS.slice();
-  var periodo = String(desde || '').slice(0, 7);
-
-  if (opts.reemplazarPeriodo) {
-    _informeCcMensualReemplazarPeriodo_(sh, headers, periodo, hist.rows);
-  } else {
-    _informeCcMensualAppend_(sh, headers, hist.rows);
-  }
+  _informeCcMensualEscribirConsolidado_(sh, consolidado.periodo, consolidado.rows);
 
   return {
     ok: true,
     message:
-      'Informe CC mensual ' +
+      'Informe CC mensual consolidado ' +
       desde +
       '…' +
       hasta +
       ' → ' +
       hojaName +
       ': ' +
-      hist.rows.length +
-      ' filas' +
-      (hist.truncado ? ' (truncado)' : ''),
+      consolidado.rows.length +
+      ' filas (de ' +
+      leido.docs.length +
+      ' gestiones)' +
+      (leido.truncado ? ' [gestiones truncadas]' : ''),
     desde: desde,
     hasta: hasta,
-    filas: hist.rows.length,
-    truncado: !!hist.truncado,
+    gestiones: leido.docs.length,
+    filas: consolidado.rows.length,
+    truncado: !!leido.truncado,
   };
 }
 
-function _informeCcMensualLeerFilas_(desde, hasta) {
-  if (typeof _siacFsQueryPorRangoIso_ !== 'function') {
-    return { success: false, message: 'Falta cliente Firestore (_siacFsQueryPorRangoIso_)' };
-  }
-
+function _informeCcMensualLeerDocs_(desde, hasta) {
   var dias = _gestCcDriveFechasEntre_(desde, hasta);
   var docs = [];
   var truncado = false;
@@ -239,110 +229,224 @@ function _informeCcMensualLeerFilas_(desde, hasta) {
       var g = dayDocs[i];
       if (String(g.origen || '').toUpperCase() !== 'CALLCENTER') continue;
       docs.push(g);
-      if (docs.length >= INFORME_CC_MENSUAL_MAX_FILAS) {
+      if (docs.length >= INFORME_CC_MENSUAL_MAX_DOCS) {
         truncado = true;
         break;
       }
     }
     if (truncado) break;
   }
-
-  var ciudadanoMap = _gestCcDriveMapaCiudadanos_(docs);
-  var geoMeta =
-    typeof _regionIsoMetaDesdeGeoSeed_ === 'function' ? _regionIsoMetaDesdeGeoSeed_() : {};
-  var rows = [];
-  for (var j = 0; j < docs.length; j++) {
-    rows.push(_informeCcMensualMapFila_(docs[j], ciudadanoMap, geoMeta));
-  }
-  rows.sort(function (a, b) {
-    return String(a[1]).localeCompare(String(b[1])) || String(a[5]).localeCompare(String(b[5]));
-  });
-
-  return { success: true, rows: rows, truncado: truncado };
-}
-
-function _informeCcMensualMapFila_(g, ciudadanoMap, geoMeta) {
-  var base = _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta);
-  var extras = _informeCcMensualLookerDims_(g, base);
-  return base.concat(extras);
+  return { success: true, docs: docs, truncado: truncado };
 }
 
 /**
- * Dimensiones Looker Studio alineadas al PDF «Informe mensual».
- * Índices base (GESTIONES_CC_DRIVE_HEADERS):
- *  1 fecha_sv, 8 canal, 10 tipoServicio, 12 motivos, 16 sexo,
- *  27 sectorEmpresa, 28 clasificacionEmpresa, 24 tipoLlamada
+ * Consolida gestiones → filas PDF.
+ * Clave: periodo|seccion|categoria|agenteEmail
  */
-function _informeCcMensualLookerDims_(g, baseRow) {
-  var fecha = String((baseRow && baseRow[1]) || '').trim();
-  var anio = '';
-  var mes = '';
-  var mesNombre = '';
-  var periodo = '';
-  if (fecha.length >= 7) {
-    periodo = fecha.slice(0, 7);
-    anio = fecha.slice(0, 4);
-    mes = fecha.slice(5, 7);
-    var mi = Number(mes);
-    mesNombre = INFORME_CC_MES_NOMBRES[mi] || '';
+function _informeCcMensualConsolidar_(docs, desde) {
+  var periodo = String(desde || '').slice(0, 7);
+  var anio = periodo.slice(0, 4);
+  var mes = periodo.slice(5, 7);
+  var mesNombre = INFORME_CC_MES_NOMBRES[Number(mes)] || '';
+  var generadoEn = Utilities.formatDate(
+    new Date(),
+    'America/El_Salvador',
+    'yyyy-MM-dd HH:mm'
+  );
+
+  /** @type {Object.<string, {seccion:string,categoria:string,agenteNombre:string,agenteEmail:string,hombre:number,mujer:number,sinDato:number}>} */
+  var map = {};
+
+  function bump(seccion, categoria, agenteNombre, agenteEmail, sexoLabel) {
+    var cat = String(categoria || '').trim();
+    if (!cat) return;
+    var email = String(agenteEmail || '').trim().toLowerCase();
+    var nombre = String(agenteNombre || '').trim() || email || '(sin agente)';
+    var key = [seccion, cat.toUpperCase(), email].join('\t');
+    if (!map[key]) {
+      map[key] = {
+        seccion: seccion,
+        categoria: cat,
+        agenteNombre: nombre,
+        agenteEmail: email,
+        hombre: 0,
+        mujer: 0,
+        sinDato: 0,
+      };
+    }
+    var s = String(sexoLabel || '').toUpperCase();
+    if (s === 'HOMBRE') map[key].hombre += 1;
+    else if (s === 'MUJER') map[key].mujer += 1;
+    else map[key].sinDato += 1;
   }
 
-  var sexoRaw = String((baseRow && baseRow[16]) || '').trim().toUpperCase();
+  for (var i = 0; i < docs.length; i++) {
+    var dims = _informeCcMensualDimsDesdeGestion_(docs[i]);
+    if (!dims) continue;
+
+    // 1) Gestión por canal (llamadas / correos)
+    if (dims.canalGrupo === 'Llamadas atendidas' || dims.canalGrupo === 'Correos atendidos') {
+      bump('GESTION', dims.canalGrupo, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+    }
+
+    // 2) Conmutador
+    if (dims.esConmutador) {
+      bump('CONMUTADOR', 'CONMUTADOR', dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+    }
+
+    // 3) Asesorías (por motivo / tipo)
+    if (dims.esAsesoria) {
+      bump(
+        'ASESORIA',
+        dims.categoriaAsesoria || 'Otras asesorías',
+        dims.agenteNombre,
+        dims.agenteEmail,
+        dims.sexoLabel
+      );
+    }
+
+    // 4–6) Inspección: sector, clasificación, motivos
+    if (dims.esInspeccion) {
+      if (dims.sector) {
+        bump(
+          'SECTOR_ECONOMICO',
+          dims.sector,
+          dims.agenteNombre,
+          dims.agenteEmail,
+          dims.sexoLabel
+        );
+      }
+      if (dims.clasificacion) {
+        bump(
+          'CLASIFICACION_EMPRESA',
+          dims.clasificacion,
+          dims.agenteNombre,
+          dims.agenteEmail,
+          dims.sexoLabel
+        );
+      }
+      bump(
+        'SOLICITUD_INSPECCION',
+        dims.categoriaInspeccion || 'Otras causas',
+        dims.agenteNombre,
+        dims.agenteEmail,
+        dims.sexoLabel
+      );
+    }
+
+    // 7) Quejas
+    if (dims.esQuejas) {
+      bump('QUEJAS', 'BUZON DE QUEJAS', dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
+    }
+  }
+
+  var ordenSeccion = {
+    GESTION: 1,
+    CONMUTADOR: 2,
+    ASESORIA: 3,
+    SECTOR_ECONOMICO: 4,
+    CLASIFICACION_EMPRESA: 5,
+    SOLICITUD_INSPECCION: 6,
+    QUEJAS: 7,
+  };
+
+  var keys = Object.keys(map);
+  keys.sort(function (a, b) {
+    var A = map[a];
+    var B = map[b];
+    var oa = ordenSeccion[A.seccion] || 99;
+    var ob = ordenSeccion[B.seccion] || 99;
+    if (oa !== ob) return oa - ob;
+    var c = String(A.categoria).localeCompare(String(B.categoria), 'es');
+    if (c) return c;
+    return String(A.agenteNombre).localeCompare(String(B.agenteNombre), 'es');
+  });
+
+  var rows = [];
+  for (var k = 0; k < keys.length; k++) {
+    var r = map[keys[k]];
+    var total = r.hombre + r.mujer + r.sinDato;
+    rows.push([
+      periodo,
+      anio,
+      mes,
+      mesNombre,
+      r.seccion,
+      r.categoria,
+      r.agenteNombre,
+      r.agenteEmail,
+      r.hombre,
+      r.mujer,
+      r.sinDato,
+      total,
+      generadoEn,
+    ]);
+  }
+
+  return { periodo: periodo, rows: rows };
+}
+
+function _informeCcMensualDimsDesdeGestion_(g) {
+  if (!g) return null;
+  var extra = g.datosExtra || {};
+  var sec = extra.seccionServicio || g.seccionServicio || {};
+  var empresa = g.datosEmpresa || {};
+
+  var sexoRaw = '';
+  if (typeof _gestCcDriveSexoDesdeGestion_ === 'function') {
+    sexoRaw = _gestCcDriveSexoDesdeGestion_(g) || '';
+  }
+  if (!sexoRaw) {
+    sexoRaw = String(extra.sexo || g.sexo || '').trim();
+  }
+  var su = String(sexoRaw).trim().toUpperCase();
   var sexoLabel =
-    sexoRaw === 'H' || sexoRaw === 'HOMBRE' || sexoRaw.indexOf('HOMBRE') === 0
+    su === 'H' || su === 'HOMBRE' || su.indexOf('HOMBRE') === 0
       ? 'HOMBRE'
-      : sexoRaw === 'M' || sexoRaw === 'MUJER' || sexoRaw.indexOf('MUJER') === 0
+      : su === 'M' || su === 'MUJER' || su.indexOf('MUJER') === 0
         ? 'MUJER'
         : 'SIN DATO';
 
-  var canal = String((baseRow && baseRow[8]) || g.canal || '')
+  var canal = String(g.canal || '')
     .trim()
     .toUpperCase();
   var canalGrupo = _informeCcMensualCanalGrupo_(canal);
 
-  var tipoServicio = String((baseRow && baseRow[10]) || g.tipoServicio || '')
+  var tipoServicio = String(g.tipoServicio || g.tramiteCod || '')
     .trim()
     .toUpperCase();
-  var motivos = String((baseRow && baseRow[12]) || '').trim();
-  var tipoLlamada = String((baseRow && baseRow[24]) || '').trim();
+  var tipoLlamada = String(sec.tipoLlamada || '').trim();
+  var motivosArr = sec.motivos || extra.motivos || [];
+  if (!Array.isArray(motivosArr)) motivosArr = [];
+  var motivosTexto =
+    tipoServicio === 'CONMUTADOR' && tipoLlamada
+      ? tipoLlamada
+      : motivosArr.join(' | ');
   var motivoPrincipal = '';
-  if (tipoServicio === 'CONMUTADOR' && tipoLlamada) {
-    motivoPrincipal = tipoLlamada;
-  } else if (motivos) {
-    motivoPrincipal = motivos.split('|')[0].trim();
-  }
+  if (tipoServicio === 'CONMUTADOR' && tipoLlamada) motivoPrincipal = tipoLlamada;
+  else if (motivosTexto) motivoPrincipal = String(motivosTexto).split('|')[0].trim();
 
-  var esConmutador = tipoServicio === 'CONMUTADOR' ? 'S' : 'N';
+  var esConmutador = tipoServicio === 'CONMUTADOR';
   var esAsesoria =
-    tipoServicio === 'ASESORIA' || tipoServicio === 'SOLICITUD DE TRAMITE' ? 'S' : 'N';
+    tipoServicio === 'ASESORIA' || tipoServicio === 'SOLICITUD DE TRAMITE';
   var esInspeccion =
-    tipoServicio.indexOf('INSPECCION') >= 0 || tipoServicio.indexOf('INSPECCIÓN') >= 0
-      ? 'S'
-      : 'N';
-  var esQuejas = tipoServicio.indexOf('QUEJA') >= 0 ? 'S' : 'N';
-  var esGestionCanal =
-    canalGrupo === 'Llamadas atendidas' || canalGrupo === 'Correos atendidos' ? 'S' : 'N';
+    tipoServicio.indexOf('INSPECCION') >= 0 || tipoServicio.indexOf('INSPECCIÓN') >= 0;
+  var esQuejas = tipoServicio.indexOf('QUEJA') >= 0;
 
-  var categoriaAsesoria = esAsesoria === 'S' ? motivoPrincipal || 'Otras asesorías' : '';
-  var categoriaInspeccion = esInspeccion === 'S' ? motivoPrincipal || 'Otras causas' : '';
-
-  return [
-    periodo,
-    anio,
-    mes,
-    mesNombre,
-    sexoLabel,
-    canalGrupo,
-    motivoPrincipal,
-    categoriaAsesoria,
-    categoriaInspeccion,
-    esConmutador,
-    esAsesoria,
-    esInspeccion,
-    esQuejas,
-    esGestionCanal,
-    1,
-  ];
+  return {
+    sexoLabel: sexoLabel,
+    canalGrupo: canalGrupo,
+    agenteNombre: String(g.agenteNombre || '').trim(),
+    agenteEmail: String(g.agenteEmail || '').trim(),
+    esConmutador: esConmutador,
+    esAsesoria: esAsesoria,
+    esInspeccion: esInspeccion,
+    esQuejas: esQuejas,
+    categoriaAsesoria: esAsesoria ? motivoPrincipal || 'Otras asesorías' : '',
+    categoriaInspeccion: esInspeccion ? motivoPrincipal || 'Otras causas' : '',
+    sector: String(empresa.sector || '').trim(),
+    clasificacion: String(empresa.clasificacion || '').trim(),
+  };
 }
 
 function _informeCcMensualCanalGrupo_(canalUpper) {
@@ -350,7 +454,6 @@ function _informeCcMensualCanalGrupo_(canalUpper) {
   if (
     c.indexOf('LLAMADA') >= 0 ||
     c.indexOf('CORREO DE VOZ') >= 0 ||
-    c === 'VOZ' ||
     c.indexOf('TELEFON') >= 0
   ) {
     return 'Llamadas atendidas';
@@ -366,78 +469,50 @@ function _informeCcMensualCanalGrupo_(canalUpper) {
   return 'Otros canales';
 }
 
-function _informeCcMensualReemplazarPeriodo_(sh, headers, periodo, rows) {
+/**
+ * Reescribe la hoja: conserva otros periodos, reemplaza el periodo actual,
+ * esquema consolidado (no detalle).
+ * getRange(row, column, numRows, numColumns).
+ */
+function _informeCcMensualEscribirConsolidado_(sh, periodo, rows) {
+  var headers = INFORME_CC_MENSUAL_HEADERS.slice();
   var lastRow = sh.getLastRow();
   var lastCol = Math.max(sh.getLastColumn(), headers.length);
-
-  if (lastRow < 1) {
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-    if (rows.length) {
-      sh.getRange(2, 1, 1 + rows.length, headers.length).setValues(rows);
-    }
-    return;
-  }
-
-  var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
-  var oldHeaders = data[0].map(function (h) {
-    return String(h || '').trim();
-  });
-  var iPeriodo = -1;
-  for (var h = 0; h < oldHeaders.length; h++) {
-    if (String(oldHeaders[h]).toLowerCase() === 'periodo') {
-      iPeriodo = h;
-      break;
-    }
-  }
-  var iFecha = -1;
-  for (var f = 0; f < oldHeaders.length; f++) {
-    if (String(oldHeaders[f]).toLowerCase() === 'fecha_sv') {
-      iFecha = f;
-      break;
-    }
-  }
-
   var kept = [];
-  for (var r = 1; r < data.length; r++) {
-    var row = data[r];
-    var per = '';
-    if (iPeriodo >= 0) per = String(row[iPeriodo] || '').trim();
-    else if (iFecha >= 0) per = String(row[iFecha] || '').trim().slice(0, 7);
-    if (per && per === periodo) continue;
-    var out = [];
-    for (var c = 0; c < headers.length; c++) {
-      var name = headers[c];
-      var iOld = -1;
-      for (var o = 0; o < oldHeaders.length; o++) {
-        if (String(oldHeaders[o]).toLowerCase() === String(name).toLowerCase()) {
-          iOld = o;
-          break;
+
+  if (lastRow >= 2) {
+    var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+    var oldHeaders = data[0].map(function (h) {
+      return String(h || '').trim().toLowerCase();
+    });
+    var iPeriodo = oldHeaders.indexOf('periodo');
+    var iSeccion = oldHeaders.indexOf('seccion');
+    // Si la hoja aún tiene el esquema viejo (detalle), no conservar filas.
+    var esConsolidado = iPeriodo >= 0 && iSeccion >= 0 && oldHeaders.indexOf('hombre') >= 0;
+    if (esConsolidado) {
+      for (var r = 1; r < data.length; r++) {
+        var row = data[r];
+        var per = String(row[iPeriodo] || '').trim();
+        if (per === periodo) continue;
+        var out = [];
+        for (var c = 0; c < headers.length; c++) {
+          var name = headers[c].toLowerCase();
+          var iOld = oldHeaders.indexOf(name);
+          out.push(iOld >= 0 && iOld < row.length ? row[iOld] : '');
         }
+        kept.push(out);
       }
-      out.push(iOld >= 0 && iOld < row.length ? row[iOld] : '');
     }
-    kept.push(out);
   }
 
-  var all = kept.concat(rows);
+  var all = kept.concat(rows || []);
   sh.clearContents();
+  // Header: 1 fila
   sh.getRange(1, 1, 1, headers.length).setValues([headers]);
   if (all.length) {
-    sh.getRange(2, 1, 1 + all.length, headers.length).setValues(all);
+    // Datos desde fila 2: numRows = all.length
+    sh.getRange(2, 1, all.length, headers.length).setValues(all);
   }
-}
-
-function _informeCcMensualAppend_(sh, headers, rows) {
-  var lastRow = sh.getLastRow();
-  if (lastRow < 1) {
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-    lastRow = 1;
-  } else {
-    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
-  }
-  if (!rows.length) return;
-  var startRow = lastRow + 1;
-  sh.getRange(startRow, 1, startRow + rows.length - 1, headers.length).setValues(rows);
 }
 
 function _informeCcMensualEmailError_(out) {
@@ -449,7 +524,7 @@ function _informeCcMensualEmailError_(out) {
     if (!to) return;
     MailApp.sendEmail({
       to: to,
-      subject: '[SIAC] Error informe mensual CC → Drive',
+      subject: '[SIAC] Error informe mensual CC consolidado → Drive',
       body: (out && out.message) || 'Error desconocido',
     });
   } catch (e) {}

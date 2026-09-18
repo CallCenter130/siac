@@ -1,7 +1,7 @@
 # Manual — Informe mensual Call Center → Looker Studio
 
 **Tipo:** Usuario / analítica  
-**Fuente Sheet:** `DB_InformeCCSIAC`  
+**Fuente Sheet:** `DB_InformeCCSIAC` (**consolidado**, no detalle)  
 **PDF de referencia:** `Call_Center_-_Informe_Semanal.pdf` (título: INFORME MENSUAL)  
 **Última actualización:** 2026-09-17  
 
@@ -9,26 +9,23 @@
 
 ## 1. Objetivo
 
-Replicar gráficamente el tablero **CALL CENTER INFORME MENSUAL** (tablas SEXO × categoría) en **Looker Studio** (antes Google Data Studio), alimentado por la hoja Google Sheet `DB_InformeCCSIAC`.
+Replicar el tablero **CALL CENTER INFORME MENSUAL** en Looker Studio.  
+El export **ya consolida** en el servidor (GAS): pocas filas = sección × categoría × colaborador × conteos HOMBRE/MUJER.
 
-Secciones del PDF:
+| `seccion` | `categoria` (ejemplos) |
+|-----------|-------------------------|
+| `GESTION` | Llamadas atendidas, Correos atendidos |
+| `CONMUTADOR` | CONMUTADOR |
+| `ASESORIA` | Asesoría por despido…, Otras asesorías |
+| `SECTOR_ECONOMICO` | AGRICULTURA, COMERCIO… |
+| `CLASIFICACION_EMPRESA` | MICRO EMPRESA… |
+| `SOLICITUD_INSPECCION` | Adeudo de salarios… |
+| `QUEJAS` | BUZON DE QUEJAS |
 
-| Sección PDF | Filtro / dimensión | Filas (ejemplos) |
-|-------------|--------------------|------------------|
-| Gestión | `canalGrupo` + `esGestionCanal=S` | Llamadas atendidas, Correos atendidos |
-| Conmutador | `esConmutador=S` | CONMUTADOR |
-| Asesorías | `esAsesoria=S` + `categoriaAsesoria` | Asesoría por despido…, Otras asesorías |
-| Sector económico | `esInspeccion=S` + `sectorEmpresa` | AGRICULTURA, COMERCIO… |
-| Clasificación empresa | `esInspeccion=S` + `clasificacionEmpresa` | MICRO EMPRESA… |
-| Solicitudes de inspección | `esInspeccion=S` + `categoriaInspeccion` | Adeudo de salarios… |
-| Quejas | `esQuejas=S` | BUZON DE QUEJAS |
+Columnas de métrica: `hombre`, `mujer`, `sinDato`, `total`.  
+Filtro COLABORADOR: `agenteNombre`. Tiempo: `periodo` / `fecha` implícita del mes.
 
-En todas: columnas **HOMBRE / MUJER / Total** = pivote de `sexoLabel` + métrica `SUM(ticket)` (o `COUNT`).
-
-Filtros globales del PDF:
-
-- Rango de fechas → `fecha_sv` (o `periodo` = `yyyy-MM`)
-- **COLABORADOR** → `agenteNombre`
+El detalle fila-a-fila sigue en **`DB_DatosCCSIAC`** (export semanal), no en el mensual.
 
 ---
 
@@ -36,121 +33,51 @@ Filtros globales del PDF:
 
 ### 2.1 Menú del Sheet (script vinculado)
 
-El menú **no** viene de la biblioteca sola. El proyecto **«SIAC menu DB_DatosSIAC»**
-tiene un `Code.gs` local: hay que pegar la versión reducida (solo informes + triggers):
+Pegar menú reducido: [`docs/gas-bound/DB_DatosSIAC_Code.gs`](../../gas-bound/DB_DatosSIAC_Code.gs)
 
-[`docs/gas-bound/DB_DatosSIAC_Code.gs`](../../gas-bound/DB_DatosSIAC_Code.gs)
+1. Biblioteca **Siac** ≥ versión con consolidado (tras el fix) o **Head**.  
+2. **Export informe mensual CC (mes ant. / mes actual)**.  
+3. Debe crear/actualizar hoja `DB_InformeCCSIAC` con ~decenas/cientos de filas (no miles).
 
-1. Sheet → Extensiones → Apps Script (proyecto del Sheet, no el SIAC grande).  
-2. Biblioteca **Siac** en versión **≥ 29** (o Head) → Guardar.  
-3. Reemplazar todo `Code.gs` por el contenido de `DB_DatosSIAC_Code.gs`.  
-4. Guardar → recargar el Sheet → menú SIAC con 7 ítems.
+### 2.2 Triggers
 
-### 2.2 Acciones del menú
-
-En el Spreadsheet SIAC (menú **SIAC** reducido):
-
-1. **Export gestiones CC → Drive** — semanal → hoja `DB_DatosCCSIAC`.  
-2. **Export informe mensual CC (mes ant. / mes actual)** → hoja `DB_InformeCCSIAC`.  
-3. **Instalar trigger…** — productividad (jue), gestiones (jue), mensual (día 1).
-
-Misma lógica que el semanal (`DB_DatosCCSIAC`), pero el mensual:
-
-- Destino: hoja **`DB_InformeCCSIAC`**
-- Reemplaza las filas del `periodo` exportado (no duplica el mes)
-- Añade columnas Looker (`sexoLabel`, `canalGrupo`, `ticket`, flags `es*`, etc.)
-
-CSV equivalente (opcional): `npm run export:datastudio` → `export/ds_informe_cc_mensual.csv`.
+- Productividad / gestiones semanales → `DB_DatosCCSIAC` (detalle).  
+- Informe mensual (día 1) → `DB_InformeCCSIAC` (consolidado PDF).
 
 ---
 
 ## 3. Conectar Looker Studio
 
-1. [Looker Studio](https://lookerstudio.google.com) → **Crear** → **Informe**.  
-2. Fuente: **Google Hojas de cálculo** → spreadsheet SIAC → hoja `DB_InformeCCSIAC`.  
-3. Tipo de fecha: marcar `fecha_sv` como **Fecha**.  
-4. Controles:
-   - Control de fechas sobre `fecha_sv`
-   - Lista desplegable **COLABORADOR** sobre `agenteNombre` (opción “todos”)
+1. Fuente: hoja `DB_InformeCCSIAC`.  
+2. Controles: `periodo` (o filtro por `anio`/`mes`) + `agenteNombre`.  
+3. Por cada sección del PDF:  
+   - Filtro `seccion` = GESTION / CONMUTADOR / …  
+   - Dimensión fila: `categoria`  
+   - Métricas: `SUM(hombre)`, `SUM(mujer)`, `SUM(total)`  
+   - Si filtra un colaborador, los SUM se reducen solos.
 
 ---
 
-## 4. Condiciones / campos calculados (recomendados)
-
-En Looker, crear campos calculados si hace falta normalizar etiquetas del PDF:
-
-```text
-sexoLabel_pdf = sexoLabel   // ya viene HOMBRE | MUJER | SIN DATO
-
-/* Gestión */
-INCLUDE_GESTION = esGestionCanal = "S"
-
-/* Conmutador — etiqueta de fila */
-FILA_CONMUTADOR = CASE
-  WHEN esConmutador = "S" THEN "CONMUTADOR"
-  ELSE NULL
-END
-
-/* Quejas */
-FILA_QUEJAS = CASE
-  WHEN esQuejas = "S" THEN "BUZON DE QUEJAS"
-  ELSE NULL
-END
-```
-
-Métrica única en todos los cuadros: **`ticket`** (siempre 1) → **Suma** (equivale a contar gestiones).
-
----
-
-## 5. Recetas de gráficos (como el PDF)
-
-Cada bloque = **Tabla dinámica**:
-
-| Configuración | Valor |
-|---------------|--------|
-| Dimensión de fila | Ver tabla §1 |
-| Columnas | `sexoLabel` (solo HOMBRE y MUJER; excluir SIN DATO o mostrar aparte) |
-| Métrica | `SUM(ticket)` |
-| Totales | Mostrar totales de fila y columna |
-| Filtro del gráfico | Flag `es*` correspondiente |
-
-Orden sugerido de páginas o secciones en el informe:
-
-1. Título “CALL CENTER INFORME MENSUAL” + logo  
-2. Controles fecha + colaborador  
-3. Tabla Gestión  
-4. Tabla Conmutador  
-5. Tabla Asesorías (ordenar `categoriaAsesoria` A→Z)  
-6. Tabla Sector económico  
-7. Tabla Clasificación empresa  
-8. Tabla Solicitudes de inspección  
-9. Tabla Quejas  
-
----
-
-## 6. Columnas clave en la hoja
+## 4. Columnas de la hoja
 
 | Columna | Uso |
 |---------|-----|
-| `fecha_sv` / `periodo` / `anio` / `mes` / `mesNombre` | Tiempo |
-| `agenteNombre` | Filtro COLABORADOR |
-| `sexo` / `sexoLabel` | H / M → HOMBRE / MUJER |
-| `canal` / `canalGrupo` | Gestión |
-| `tipoServicio` | Conmutador / Asesoría / Inspección / Quejas |
-| `motivos` / `motivoPrincipal` / `categoriaAsesoria` / `categoriaInspeccion` | Filas de asesoría e inspección |
-| `sectorEmpresa` / `clasificacionEmpresa` | Sector y clasificación |
-| `esConmutador` … `esGestionCanal` | Filtros de sección |
-| `ticket` | Métrica (=1) |
+| `periodo` | `yyyy-MM` |
+| `anio` / `mes` / `mesNombre` | Tiempo |
+| `seccion` | Bloque del PDF |
+| `categoria` | Fila del cuadro |
+| `agenteNombre` / `agenteEmail` | Filtro COLABORADOR |
+| `hombre` / `mujer` / `sinDato` / `total` | Conteos |
+| `generadoEn` | Auditoría del export |
 
 ---
 
-## 7. Checklist de validación
+## 5. Checklist
 
-- [ ] Exportar mes de prueba (menú SIAC).  
-- [ ] Verificar hoja `DB_InformeCCSIAC` con encabezados y `ticket=1`.  
-- [ ] Looker: filtro colaborador reduce totales.  
-- [ ] Tabla Gestión: solo “Llamadas atendidas” / “Correos atendidos”.  
-- [ ] Totales HOMBRE+MUJER ≈ PDF de referencia (misma ventana y mismos agentes).  
+- [ ] Export mensual → pocas filas consolidadas (no ~2500 de detalle).  
+- [ ] Encabezados: `seccion`, `categoria`, `hombre`, `mujer`, `total`.  
+- [ ] Looker: 7 tablas filtradas por `seccion`.  
+- [ ] Filtro colaborador reduce totales.
 
 ---
 
@@ -158,4 +85,5 @@ Orden sugerido de páginas o secciones en el informe:
 
 | Fecha | Cambio |
 |-------|--------|
-| 2026-09-17 | Alta pipeline `DB_InformeCCSIAC` + recetas Looker alineadas al PDF mensual |
+| 2026-09-17 | Alta pipeline |
+| 2026-09-17 | Cambio a **consolidado PDF** (deja de volcar gestiones sueltas) |
