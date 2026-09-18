@@ -488,14 +488,45 @@ function _gestCcDriveLeerGestiones_(desde, hasta) {
   var geoMeta =
     typeof _regionIsoMetaDesdeGeoSeed_ === 'function' ? _regionIsoMetaDesdeGeoSeed_() : {};
   var rows = [];
+  var sexoStats = {
+    hombre: 0,
+    mujer: 0,
+    inferido: 0,
+    noContesta: 0,
+    anonimo: 0,
+    huerfano: 0,
+    explicito: 0,
+  };
   for (var j = 0; j < docs.length; j++) {
-    rows.push(_gestCcDriveMapFila_(docs[j], ciudadanoMap, geoMeta));
+    var gDoc = docs[j];
+    var keyA = String(gDoc.keyAtus || '')
+      .trim()
+      .toUpperCase();
+    var civJ = (ciudadanoMap && ciudadanoMap[keyA]) || {};
+    var sr =
+      typeof _sexoCcResolver_ === 'function'
+        ? _sexoCcResolver_(gDoc, civJ)
+        : { label: '', fuente: 'HUERFANO' };
+    if (sr.label === 'HOMBRE') sexoStats.hombre++;
+    else if (sr.label === 'MUJER') sexoStats.mujer++;
+    if (sr.fuente === 'NO_CONTESTA') sexoStats.noContesta++;
+    else if (sr.fuente === 'ANONIMO') sexoStats.anonimo++;
+    else if (sr.fuente === 'HUERFANO') sexoStats.huerfano++;
+    else if (sr.fuente === 'EXPLICITO' || sr.fuente === 'CIUDADANO') sexoStats.explicito++;
+    else if (
+      sr.fuente === 'NOMBRE' ||
+      sr.fuente === 'CORREO' ||
+      sr.fuente === 'COMENTARIO'
+    ) {
+      sexoStats.inferido++;
+    }
+    rows.push(_gestCcDriveMapFila_(gDoc, ciudadanoMap, geoMeta));
   }
   rows.sort(function (a, b) {
     return String(a[1]).localeCompare(String(b[1])) || String(a[5]).localeCompare(String(b[5]));
   });
 
-  return { success: true, rows: rows, truncado: truncado };
+  return { success: true, rows: rows, truncado: truncado, sexoStats: sexoStats };
 }
 
 function _gestCcDriveFechasEntre_(desde, hasta) {
@@ -589,6 +620,9 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
   var tramites = sec.tramites || [];
   if (!Array.isArray(tramites)) tramites = [];
 
+  var keyAtus = String(g.keyAtus || '').trim();
+  var civ = (ciudadanoMap && ciudadanoMap[keyAtus.toUpperCase()]) || {};
+
   var tipoServicio = String(g.tipoServicio || g.tramiteCod || '')
     .trim()
     .toUpperCase();
@@ -599,14 +633,24 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
       ? tipoLlamada
       : motivosArr.join(' | ');
 
-  var keyAtus = String(g.keyAtus || '').trim();
-  var civ = (ciudadanoMap && ciudadanoMap[keyAtus.toUpperCase()]) || {};
-  var sexo =
-    _gestCcDriveSexoDesdeGestion_(g) ||
-    civ.sexo ||
-    '';
+  var noContesta =
+    tipoServicio === 'CONMUTADOR' &&
+    String(tipoLlamada).trim().toUpperCase() === 'NO CONTESTA';
+
+  var sexoRes =
+    typeof _sexoCcResolver_ === 'function'
+      ? _sexoCcResolver_(g, civ)
+      : {
+          label:
+            _gestCcDriveSexoDesdeGestion_(g) ||
+            _gestCcDriveEtiquetaSexo_(civ.sexo) ||
+            '',
+          fuente: 'LEGACY',
+        };
+  var sexo = sexoRes.label || '';
 
   var anonimo =
+    noContesta ||
     extra.anonimo === true ||
     String(extra.contactoNombres || '').toUpperCase() === 'ANÓNIMO' ||
     String(extra.contactoNombres || '').toUpperCase() === 'ANONIMO';
@@ -617,7 +661,7 @@ function _gestCcDriveMapFila_(g, ciudadanoMap, geoMeta) {
       civ.nombre ||
       ''
   ).trim();
-  if (anonimo) contactoNombre = 'ANÓNIMO';
+  if (anonimo || noContesta) contactoNombre = 'ANÓNIMO';
 
   var denunciaAnon =
     extra.denunciaAnonima === true ||

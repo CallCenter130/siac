@@ -179,13 +179,32 @@ function _informeCcMensualExportarRango_(desde, hasta) {
     };
   }
 
-  var consolidado = _informeCcMensualConsolidar_(leido.docs, desde);
+  var consolidado = _informeCcMensualConsolidar_(
+    leido.docs,
+    desde,
+    leido.ciudadanoMap || {}
+  );
   var ss = SpreadsheetApp.openById(_informeCcMensualSsId_());
   var hojaName = _informeCcMensualHoja_();
   var sh = ss.getSheetByName(hojaName);
   if (!sh) sh = ss.insertSheet(hojaName);
 
   _informeCcMensualEscribirConsolidado_(sh, consolidado.periodo, consolidado.rows);
+
+  var st = consolidado.sexoStats || {};
+  var msgSexo =
+    '\nSexo: H=' +
+    (st.hombre || 0) +
+    ' M=' +
+    (st.mujer || 0) +
+    ' | inferidos=' +
+    (st.inferido || 0) +
+    ' | NO CONTESTA=' +
+    (st.noContesta || 0) +
+    ' | anónimos=' +
+    (st.anonimo || 0) +
+    ' | huérfanos (sin pista)=' +
+    (st.huerfano || 0);
 
   return {
     ok: true,
@@ -201,12 +220,14 @@ function _informeCcMensualExportarRango_(desde, hasta) {
       ' filas (de ' +
       leido.docs.length +
       ' gestiones)' +
-      (leido.truncado ? ' [gestiones truncadas]' : ''),
+      (leido.truncado ? ' [gestiones truncadas]' : '') +
+      msgSexo,
     desde: desde,
     hasta: hasta,
     gestiones: leido.docs.length,
     filas: consolidado.rows.length,
     truncado: !!leido.truncado,
+    sexoStats: st,
   };
 }
 
@@ -236,7 +257,16 @@ function _informeCcMensualLeerDocs_(desde, hasta) {
     }
     if (truncado) break;
   }
-  return { success: true, docs: docs, truncado: truncado };
+  var ciudadanoMap =
+    typeof _gestCcDriveMapaCiudadanos_ === 'function'
+      ? _gestCcDriveMapaCiudadanos_(docs)
+      : {};
+  return {
+    success: true,
+    docs: docs,
+    truncado: truncado,
+    ciudadanoMap: ciudadanoMap,
+  };
 }
 
 /**
@@ -244,7 +274,7 @@ function _informeCcMensualLeerDocs_(desde, hasta) {
  * Clave: periodo|seccion|categoria|agenteEmail
  * Asesoría / inspección: si la gestión tiene N motivos, suma 1 en cada categoría.
  */
-function _informeCcMensualConsolidar_(docs, desde) {
+function _informeCcMensualConsolidar_(docs, desde, ciudadanoMap) {
   var periodo = String(desde || '').slice(0, 7);
   var anio = periodo.slice(0, 4);
   var mes = periodo.slice(5, 7);
@@ -254,6 +284,16 @@ function _informeCcMensualConsolidar_(docs, desde) {
     'America/El_Salvador',
     'yyyy-MM-dd HH:mm'
   );
+
+  var sexoStats = {
+    hombre: 0,
+    mujer: 0,
+    inferido: 0,
+    noContesta: 0,
+    anonimo: 0,
+    huerfano: 0,
+    explicito: 0,
+  };
 
   /** @type {Object.<string, {seccion:string,categoria:string,agenteNombre:string,agenteEmail:string,hombre:number,mujer:number,sinDato:number}>} */
   var map = {};
@@ -282,15 +322,34 @@ function _informeCcMensualConsolidar_(docs, desde) {
   }
 
   for (var i = 0; i < docs.length; i++) {
-    var dims = _informeCcMensualDimsDesdeGestion_(docs[i]);
+    var keyAtus = String(docs[i].keyAtus || '')
+      .trim()
+      .toUpperCase();
+    var civ = (ciudadanoMap && ciudadanoMap[keyAtus]) || {};
+    var dims = _informeCcMensualDimsDesdeGestion_(docs[i], civ);
     if (!dims) continue;
+
+    if (dims.sexoLabel === 'HOMBRE') sexoStats.hombre++;
+    else if (dims.sexoLabel === 'MUJER') sexoStats.mujer++;
+    if (dims.sexoFuente === 'NO_CONTESTA') sexoStats.noContesta++;
+    else if (dims.sexoFuente === 'ANONIMO') sexoStats.anonimo++;
+    else if (dims.sexoFuente === 'HUERFANO') sexoStats.huerfano++;
+    else if (dims.sexoFuente === 'EXPLICITO' || dims.sexoFuente === 'CIUDADANO') {
+      sexoStats.explicito++;
+    } else if (
+      dims.sexoFuente === 'NOMBRE' ||
+      dims.sexoFuente === 'CORREO' ||
+      dims.sexoFuente === 'COMENTARIO'
+    ) {
+      sexoStats.inferido++;
+    }
 
     // 1) Gestión por canal (llamadas / correos)
     if (dims.canalGrupo === 'Llamadas atendidas' || dims.canalGrupo === 'Correos atendidos') {
       bump('GESTION', dims.canalGrupo, dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
 
-    // 2) Conmutador
+    // 2) Conmutador (incl. NO CONTESTA → sinDato, no huérfano)
     if (dims.esConmutador) {
       bump('CONMUTADOR', 'CONMUTADOR', dims.agenteNombre, dims.agenteEmail, dims.sexoLabel);
     }
@@ -304,7 +363,7 @@ function _informeCcMensualConsolidar_(docs, desde) {
       }
     }
 
-    // 4–6) Inspección: sector, clasificación, y cada motivo que justifica
+    // 4–6) Inspección
     if (dims.esInspeccion) {
       if (dims.sector) {
         bump(
@@ -386,29 +445,32 @@ function _informeCcMensualConsolidar_(docs, desde) {
     ]);
   }
 
-  return { periodo: periodo, rows: rows };
+  return { periodo: periodo, rows: rows, sexoStats: sexoStats };
 }
 
-function _informeCcMensualDimsDesdeGestion_(g) {
+function _informeCcMensualDimsDesdeGestion_(g, civ) {
   if (!g) return null;
   var extra = g.datosExtra || {};
   var sec = extra.seccionServicio || g.seccionServicio || {};
   var empresa = g.datosEmpresa || {};
 
-  var sexoRaw = '';
-  if (typeof _gestCcDriveSexoDesdeGestion_ === 'function') {
-    sexoRaw = _gestCcDriveSexoDesdeGestion_(g) || '';
-  }
-  if (!sexoRaw) {
-    sexoRaw = String(extra.sexo || g.sexo || '').trim();
-  }
-  var su = String(sexoRaw).trim().toUpperCase();
-  var sexoLabel =
-    su === 'H' || su === 'HOMBRE' || su.indexOf('HOMBRE') === 0
-      ? 'HOMBRE'
-      : su === 'M' || su === 'MUJER' || su.indexOf('MUJER') === 0
-        ? 'MUJER'
-        : 'SIN DATO';
+  var sexoRes =
+    typeof _sexoCcResolver_ === 'function'
+      ? _sexoCcResolver_(g, civ || {})
+      : {
+          label: (function () {
+            var sexoRaw = '';
+            if (typeof _gestCcDriveSexoDesdeGestion_ === 'function') {
+              sexoRaw = _gestCcDriveSexoDesdeGestion_(g) || '';
+            }
+            var su = String(sexoRaw).trim().toUpperCase();
+            if (su === 'H' || su === 'HOMBRE') return 'HOMBRE';
+            if (su === 'M' || su === 'MUJER') return 'MUJER';
+            return '';
+          })(),
+          fuente: 'LEGACY',
+        };
+  var sexoLabel = sexoRes.label || '';
 
   var canal = String(g.canal || '')
     .trim()
@@ -433,13 +495,12 @@ function _informeCcMensualDimsDesdeGestion_(g) {
   var motivosInspeccion = [];
 
   if (esConmutador && tipoLlamada) {
-    motivosAsesoria = []; // conmutador no usa lista de asesoría
+    motivosAsesoria = [];
   } else if (esAsesoria) {
     motivosAsesoria = motivosTodos.length ? motivosTodos : [];
   }
 
   if (esInspeccion) {
-    // Preferir motivosJustifican; si no hay, todos menos tipo (Denuncia anónima / Insp. especial)
     var just = _informeCcMensualNormalizarLista_(
       sec.motivosJustifican || extra.motivosJustifican || []
     );
@@ -456,6 +517,7 @@ function _informeCcMensualDimsDesdeGestion_(g) {
 
   return {
     sexoLabel: sexoLabel,
+    sexoFuente: sexoRes.fuente || '',
     canalGrupo: canalGrupo,
     agenteNombre: String(g.agenteNombre || '').trim(),
     agenteEmail: String(g.agenteEmail || '').trim(),
