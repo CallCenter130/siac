@@ -131,17 +131,34 @@ function _informeCcPdfMapAsesoria_(raw) {
 }
 
 /**
+ * Catálogo SIAC → las 4 del PDF (por similitud económica).
+ * CONSTRUCCION→INDUSTRIA; TRANSPORTE/FINANCIERO/EDUCACION/SALUD/OTRO→SERVICIO.
  * @param {string} raw
- * @returns {string} '' si no mapea a las 4 del PDF
+ * @returns {string} '' si vacío
  */
 function _informeCcPdfMapSector_(raw) {
   var f = _informeCcPdfFold_(raw);
   if (!f) return '';
-  if (/AGRICULTURA|AGROPECUARI|AGRO\b|GANADER|PESCA/.test(f)) return 'AGRICULTURA';
-  if (/COMERCIO|COMERCIAL|VENTA/.test(f)) return 'COMERCIO';
-  if (/INDUSTRIA|MANUFACTUR|FABRIC/.test(f)) return 'INDUSTRIA';
-  if (/SERVICIO/.test(f)) return 'SERVICIO';
-  return '';
+  if (/AGRICULTURA|AGROPECUARI|AGRO\b|GANADER|PESCA|SILVICULT/.test(f)) {
+    return 'AGRICULTURA';
+  }
+  if (/COMERCIO|COMERCIAL|VENTA|MAYORISTA|MINORISTA|RETAIL/.test(f)) {
+    return 'COMERCIO';
+  }
+  if (
+    /INDUSTRIA|MANUFACTUR|FABRIC|CONSTRUCC|MINER|EXTRACTIV|ENERGIA|ELECTRIC/.test(f)
+  ) {
+    return 'INDUSTRIA';
+  }
+  if (
+    /SERVICIO|TRANSPORTE|FINANCIER|BANCAR|SEGURO|EDUCACION|SALUD|HOTELER|TURISM|COMUNICACION|TELECOM|OTRO/.test(
+      f
+    )
+  ) {
+    return 'SERVICIO';
+  }
+  // Cualquier otro sector con texto → SERVICIO (más cercano al PDF)
+  return 'SERVICIO';
 }
 
 /**
