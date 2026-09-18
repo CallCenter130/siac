@@ -126,6 +126,90 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     titulo: 'Organización y Funciones del Sector Trabajo',
     tab: 'institucional',
   },
+  {
+    id: 'isss2019',
+    label: 'ISSS (todos)',
+    titulo: 'Ley y Reglamentos del ISSS v.2019',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssLey',
+    label: 'Ley ISSS',
+    titulo: 'Ley del Seguro Social',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssInterp',
+    label: 'Interp. auténtica',
+    titulo: 'Interpretación auténtica (D.L. 55)',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegAplic',
+    label: 'Reg. aplicación',
+    titulo: 'Reglamento de aplicación del régimen del Seguro Social',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegAfil',
+    label: 'Reg. afiliación',
+    titulo: 'Reglamento de afiliación, inspección y estadística',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegIncap',
+    label: 'Reg. incapacidades',
+    titulo: 'Reglamento de evaluación de incapacidades por riesgo profesional',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegEleccion',
+    label: 'Reg. elección CD',
+    titulo: 'Reglamento de elección de representantes al Consejo Directivo',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegInvert',
+    label: 'Reg. inversiones',
+    titulo: 'Reglamento de inversiones de las reservas técnicas',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssNormasInvert',
+    label: 'Normas comité inv.',
+    titulo: 'Normas para la elección en el comité de inversiones',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegIVM',
+    label: 'Reg. IVM',
+    titulo: 'Reglamento de aplicación de los seguros de invalidez, vejez y muerte',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegIndep',
+    label: 'Reg. independientes',
+    titulo: 'Régimen especial de salud — trabajadores independientes',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegExterior',
+    label: 'Reg. exterior',
+    titulo: 'Régimen especial de salud — salvadoreños en el exterior',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssReg787',
+    label: 'Reg. D.L. 787',
+    titulo: 'Reglamento de aplicación del D.L. 787 (no pensionados SAP)',
+    tab: 'institucional',
+  },
+  {
+    id: 'isssRegDomest',
+    label: 'Reg. doméstico',
+    titulo: 'Régimen especial de salud y maternidad — sector doméstico',
+    tab: 'institucional',
+  },
 ]
 
 export function tituloFuente(id?: NormaFuente): string {

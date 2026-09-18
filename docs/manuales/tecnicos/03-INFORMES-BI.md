@@ -4,10 +4,10 @@
 **Audiencia:** TI / analítica / desarrollo  
 **Versión:** 0.2  
 **Estado:** Pipeline ATUS↔SIAC por `KEY_ATUS` documentado  
-**Última actualización:** 2026-07-28  
+**Última actualización:** 2026-09-18  
 **Uso operativo (generar PDF / abrir tablero):** [`../usuarios/12-INFORMES-USUARIO.md`](../usuarios/12-INFORMES-USUARIO.md)  
 **Export CSV Call Center + buzones (Looker Studio):** [`../usuarios/18-DATOS-DATASTUDIO.md`](../usuarios/18-DATOS-DATASTUDIO.md)  
-**Informe mensual CC → Sheet `DB_InformeCCSIAC` + Looker:** [`../usuarios/19-INFORME-MENSUAL-LOOKER.md`](../usuarios/19-INFORME-MENSUAL-LOOKER.md)
+**Informe mensual CC → Sheet `DB_InformeCCSIAC` + Looker (Siac ≥ v37):** [`../usuarios/19-INFORME-MENSUAL-LOOKER.md`](../usuarios/19-INFORME-MENSUAL-LOOKER.md)
 
 ---
 
@@ -42,3 +42,4 @@ Configurar pipeline de hechos → BigQuery → Looker Studio y plantillas jsPDF 
 |-------|---------|--------|-------|
 | 2026-07-24 | 0.1 | Alta / reclasificado como técnico | Equipo |
 | 2026-07-28 | 0.2 | Pipeline KEY_ATUS ATUS↔SIAC↔BQ | Equipo |
+| 2026-09-18 | 0.2 | Enlace mensual CC: Siac ≥ v37 + doc 19 actualizado | Equipo |

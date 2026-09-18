@@ -163,7 +163,7 @@ export function BuscadorNormativaPanel() {
                 nodo={n}
                 query=""
                 activo={activo === n.id}
-                mostrarFuente={fuente === 'todos'}
+                mostrarFuente={fuente === 'todos' || fuente === 'isss2019'}
               />
             ))
           )}

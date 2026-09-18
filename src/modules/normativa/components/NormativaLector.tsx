@@ -117,7 +117,14 @@ export function NormativaLector({
   const indice = useMemo(() => indiceDesdeNodos(visibles), [visibles])
   const resultados = useMemo(() => buscarEnNormativa(visibles, query), [visibles, query])
   const buscando = query.trim().length > 0
-  const mostrarBadge = mostrarFiltroFuentes && fuente === 'todos'
+  const fuentesEnVista = useMemo(() => {
+    const s = new Set<string>()
+    for (const n of visibles) {
+      if (n.fuente) s.add(n.fuente)
+    }
+    return s.size
+  }, [visibles])
+  const mostrarBadge = mostrarFiltroFuentes && (fuente === 'todos' || fuentesEnVista > 1)
   const hayTexto = nodos.length > 0
   const listaPintada = buscando
     ? visibles.filter((n) => resultados.some((r) => r.id === n.id) || n.id === activo)

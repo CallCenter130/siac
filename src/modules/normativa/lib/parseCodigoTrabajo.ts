@@ -22,6 +22,20 @@ export type NormaFuente =
   | 'dl209'
   | 'constitucion'
   | 'lof682'
+  | 'isss2019'
+  | 'isssLey'
+  | 'isssInterp'
+  | 'isssRegAplic'
+  | 'isssRegAfil'
+  | 'isssRegIncap'
+  | 'isssRegEleccion'
+  | 'isssRegInvert'
+  | 'isssNormasInvert'
+  | 'isssRegIVM'
+  | 'isssRegIndep'
+  | 'isssRegExterior'
+  | 'isssReg787'
+  | 'isssRegDomest'
 
 export type FuenteFiltro = 'todos' | NormaFuente
 
@@ -78,6 +92,10 @@ const STRUCT_CORE = [
   'DISOLUCI[OÓ]N DEL ISDEM',
   'CONSTITUCI[OÓ]N',
   'LEY DE ORGANIZACI[OÓ]N Y FUNCIONES',
+  'LEY DEL SEGURO SOCIAL',
+  'REGLAMENTO\\s+PARA',
+  'REGLAMENTO\\s+DE',
+  'NORMAS PARA LA ELECCI',
 ].join('|')
 
 const STRUCT_SPLIT = new RegExp(`(?=(?:${STRUCT_CORE})\\b)`, 'gi')
@@ -120,7 +138,7 @@ function isNoise(raw: string, extra?: (cleaned: string) => boolean): boolean {
 
 function headingLevel(label: string): CodigoHeadingLevel {
   if (
-    /^(LIBRO|DECRETO|ACUERDO|CÓDIGO DE TRABAJO|LEY DE PROCEDIMIENTOS|LEY GENERAL|LEY NACER|LEY CRECER|LEY AMOR|REGLAMENTO|PROTOCOLO|DISPOSICIONES|GU[IÍ]A)/i.test(
+    /^(LIBRO|DECRETO|ACUERDO|CÓDIGO DE TRABAJO|LEY DE PROCEDIMIENTOS|LEY GENERAL|LEY NACER|LEY CRECER|LEY AMOR|LEY DEL SEGURO|REGLAMENTO|PROTOCOLO|DISPOSICIONES|NORMAS PARA|GU[IÍ]A)/i.test(
       label
     )
   ) {
@@ -308,6 +326,9 @@ export function tagFuente(nodos: CodigoNodo[], fuente: NormaFuente): CodigoNodo[
 
 export function filtrarPorFuente(nodos: CodigoNodo[], filtro: FuenteFiltro): CodigoNodo[] {
   if (filtro === 'todos') return nodos
+  if (filtro === 'isss2019') {
+    return nodos.filter((n) => Boolean(n.fuente && String(n.fuente).startsWith('isss')))
+  }
   return nodos.filter((n) => n.fuente === filtro)
 }
 
@@ -326,6 +347,24 @@ export function etiquetaFuente(fuente?: NormaFuente): string {
   if (fuente === 'dl594') return 'D.L. 594'
   if (fuente === 'lsc') return 'LSC'
   if (fuente === 'lem286') return 'LEM 286'
+  if (fuente === 'lcam') return 'LCAM'
+  if (fuente === 'dl209') return 'D.L. 209'
+  if (fuente === 'constitucion') return 'Constitución'
+  if (fuente === 'lof682') return 'LOF D.L. 682'
+  if (fuente === 'isss2019') return 'ISSS'
+  if (fuente === 'isssLey') return 'Ley ISSS'
+  if (fuente === 'isssInterp') return 'Interp. auténtica'
+  if (fuente === 'isssRegAplic') return 'Reg. aplicación'
+  if (fuente === 'isssRegAfil') return 'Reg. afiliación'
+  if (fuente === 'isssRegIncap') return 'Reg. incapacidades'
+  if (fuente === 'isssRegEleccion') return 'Reg. elección CD'
+  if (fuente === 'isssRegInvert') return 'Reg. inversiones'
+  if (fuente === 'isssNormasInvert') return 'Normas comité inv.'
+  if (fuente === 'isssRegIVM') return 'Reg. IVM'
+  if (fuente === 'isssRegIndep') return 'Reg. independientes'
+  if (fuente === 'isssRegExterior') return 'Reg. exterior'
+  if (fuente === 'isssReg787') return 'Reg. D.L. 787'
+  if (fuente === 'isssRegDomest') return 'Reg. doméstico'
   return ''
 }
 
@@ -369,6 +408,20 @@ export const FILTROS_BUSCADOR: { id: FuenteFiltro; label: string }[] = [
   { id: 'dl209', label: 'D.L. 209' },
   { id: 'constitucion', label: 'Constitución' },
   { id: 'lof682', label: 'LOF D.L. 682' },
+  { id: 'isss2019', label: 'ISSS (todos)' },
+  { id: 'isssLey', label: 'Ley ISSS' },
+  { id: 'isssInterp', label: 'Interp. auténtica' },
+  { id: 'isssRegAplic', label: 'Reg. aplicación' },
+  { id: 'isssRegAfil', label: 'Reg. afiliación' },
+  { id: 'isssRegIncap', label: 'Reg. incapacidades' },
+  { id: 'isssRegEleccion', label: 'Reg. elección CD' },
+  { id: 'isssRegInvert', label: 'Reg. inversiones' },
+  { id: 'isssNormasInvert', label: 'Normas comité inv.' },
+  { id: 'isssRegIVM', label: 'Reg. IVM' },
+  { id: 'isssRegIndep', label: 'Reg. independientes' },
+  { id: 'isssRegExterior', label: 'Reg. exterior' },
+  { id: 'isssReg787', label: 'Reg. D.L. 787' },
+  { id: 'isssRegDomest', label: 'Reg. doméstico' },
 ]
 
 export function indiceDesdeNodos(nodos: CodigoNodo[]): CodigoIndiceItem[] {

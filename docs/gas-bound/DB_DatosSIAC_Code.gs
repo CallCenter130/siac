@@ -3,7 +3,7 @@
  * https://docs.google.com/spreadsheets/d/1iG_7bLxjAqEiGcqyyu27tZ95XV_O19NkJ_RKRFvoBjE
  *
  * Proyecto Apps Script: «SIAC menu DB_DatosSIAC»
- * Biblioteca: Siac (proyecto SIAC 16xTf…) — use versión ≥ 29 o Head.
+ * Biblioteca: Siac (proyecto SIAC 16xTf…) — use versión ≥ 37 o Head.
  *
  * IMPORTANTE: este Code.gs define el menú. La biblioteca NO actualiza el menú
  * del Sheet solo; hay que mantener aquí ítems + wrappers locales.
