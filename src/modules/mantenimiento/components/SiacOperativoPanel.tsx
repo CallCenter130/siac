@@ -156,10 +156,11 @@ export function SiacOperativoPanel({
             ['allowedDomain', 'Dominio permitido'],
             ['logoUrl', 'URL logo'],
             ['dmsExtensionDefault', 'Extensión DMS por defecto'],
-            ['dmsAgenteUrl', 'URL planta telefónica (agente.php)'],
-            ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat)'],
+            ['dmsAgenteUrl', 'URL planta telefónica (agente.php) · LAN Bridge'],
+            ['plantaUrlCertificada', 'URL planta certificada (público / proxy TLS)'],
+            ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat) · LAN'],
             ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
-            ['tableroAgentesUrl', 'Tablero · URL agentes / cola'],
+            ['tableroAgentesUrl', 'Tablero · URL agentes / cola · LAN'],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className="block space-y-1 text-xs">
@@ -172,22 +173,37 @@ export function SiacOperativoPanel({
               placeholder={
                 key === 'dmsAgenteUrl'
                   ? 'http://172.16.0.1/CallCenterV2/agente.php'
-                  : key === 'tableroLookerUrl'
-                    ? 'https://lookerstudio.google.com/embed/reporting/…'
-                    : undefined
+                  : key === 'plantaUrlCertificada'
+                    ? 'http://172.16.0.1  →  https://callcenter.mtps.gob.sv'
+                    : key === 'tableroLookerUrl'
+                      ? 'https://lookerstudio.google.com/embed/reporting/…'
+                      : undefined
               }
             />
             {key === 'dmsAgenteUrl' ? (
               <span className="block text-[10px] text-slate-500">
-                Acepta <code>http://</code> o <code>https://</code>. Default LAN: HTTP. Use HTTPS
-                solo si la planta tiene certificado TLS. La extensión Bridge v1.3.4+ abre esa URL
-                en pestaña.
+                LAN para Bridge ANI. Acepta <code>http://</code> o <code>https://</code>.
+              </span>
+            ) : null}
+            {key === 'plantaUrlCertificada' ? (
+              <span className="block text-[10px] text-slate-500">
+                <strong>Hoy:</strong> sin certificado (HTTP LAN, p. ej.{' '}
+                <code>http://172.16.0.1</code>). <strong>Futuro:</strong> cambiar a{' '}
+                <code>https://callcenter.mtps.gob.sv</code> cuando exista el proxy TLS. Mientras sea
+                HTTP, SIAC en HTTPS no embebe planta (abrir en pestaña). Ranking, productividad y
+                snapshots cmstat vía Bridge siguen activos.
               </span>
             ) : null}
             {key === 'tableroLookerUrl' ? (
               <span className="block text-[10px] text-slate-500">
-                URL embed para informes históricos (Sheets/GAS). El ranking del <strong>turno</strong>{' '}
-                en la pestaña Tablero ya es SIAC tiempo real (no usa este iframe).
+                URL embed para informes históricos (Sheets/GAS). El ranking del turno en Supervisión
+                es SIAC tiempo real.
+              </span>
+            ) : null}
+            {key === 'tableroDesempenoUrl' || key === 'tableroAgentesUrl' ? (
+              <span className="block text-[10px] text-slate-500">
+                Rutas LAN actuales. Con URL certificada HTTPS, el Tablero reescribe el origen para
+                intentar embed; si no, botón «Abrir planta».
               </span>
             ) : null}
           </label>
@@ -212,6 +228,43 @@ export function SiacOperativoPanel({
             planta» en la pestaña Tablero.
           </span>
         </label>
+      </div>
+
+      <div className="mt-3 space-y-2 rounded border border-slate-200 bg-slate-50/80 px-3 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-mtps-navy">Umbrales KPI Call Center</h3>
+          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+            Usados en Supervisión → KPI semanal (CC-PCD-KPI-001). Comparan snapshots planta y
+            gestiones por agente.
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {(
+            [
+              ['tmoSegMax', 'TMO máx. (seg)'],
+              ['nivelServicioPctMin', 'NS mín. (%)'],
+              ['accesibilidadPctMin', 'Accesib. mín. (%)'],
+              ['ocupacionPctMax', 'Ocup. máx. (%)'],
+              ['gestionesDiaMin', 'Gestiones/día mín.'],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="block space-y-1 text-xs">
+              <span className="font-medium text-slate-700">{label}</span>
+              <input
+                type="number"
+                className="w-full rounded border border-slate-300 px-2 py-1.5"
+                disabled={!canSave || busy}
+                value={cfg.kpiUmbralesCc[key]}
+                onChange={(e) =>
+                  setField('kpiUmbralesCc', {
+                    ...cfg.kpiUmbralesCc,
+                    [key]: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
       </div>
 
       {saveBar}

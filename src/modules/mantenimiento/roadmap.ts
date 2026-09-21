@@ -336,6 +336,59 @@ export const ROADMAP: RoadmapFase[] = [
         detalle:
           'Depende F8.8. El agente/correo busca el servicio publicado y ve la ficha completa (no el kiosco). Doc 35',
       },
+      {
+        id: 'F2.9',
+        tarea: 'KPI semanal CC vs umbrales (ISO KPI-001)',
+        estado: 'hecho',
+        detalle:
+          'Supervisión → KPI semanal · configOperativo.kpiUmbralesCc · CSV · doc 36',
+      },
+      {
+        id: 'F2.10',
+        tarea: 'Monitoreo calidad CC checklist (ISO MON-001)',
+        estado: 'hecho',
+        detalle: 'ccMonitoreoCalidad · banderas rojas · Supervisión → Monitoreo · doc 36',
+      },
+      {
+        id: 'F2.11',
+        tarea: 'Registro coaching CC (ISO RET-001)',
+        estado: 'hecho',
+        detalle: 'ccCoaching · Supervisión → Coaching · vínculo opcional a monitoreo · doc 36',
+      },
+      {
+        id: 'F2.12',
+        tarea: 'Manuales calidad / requisitos servicio CC',
+        estado: 'hecho',
+        detalle: '20-CC-MAN-CAL · 21-CC-REQUISITOS-SERVICIO · ACL Manuales',
+      },
+      {
+        id: 'F2.13',
+        tarea: 'Kit supervisor piso CC (checklist, huddle, incidentes)',
+        estado: 'hecho',
+        detalle:
+          'Pestañas Piso/Incidentes · ccChecklistTurno/ccHuddle/ccIncidentes · manuals 22/23 · coaching formal/informal',
+      },
+      {
+        id: 'F2.14',
+        tarea: 'Go-live supervisor CC: PIP + flash + eval. supervisor',
+        estado: 'hecho',
+        detalle:
+          'ccPip / ccFlashTurno / ccEvalSupervisor · Piso flash · pestañas PIP y Eval. supervisor · rules/indexes',
+      },
+      {
+        id: 'F2.15',
+        tarea: 'QA ponderado + cumplimiento + AC piso (formularios formales)',
+        estado: 'hecho',
+        detalle:
+          'Monitoreo 8 criterios 100% · coaching §11 · ccCumplimiento/ccAccionCorrectiva · manual 20',
+      },
+      {
+        id: 'F2.16',
+        tarea: 'SGCO V2: evaluación conductual, incidentes ciclo, evidencia',
+        estado: 'hecho',
+        detalle:
+          'QA V2 rubricas+folio+crítico · coaching causa/área · incidentes P1–P4+timeline · piso cobertura · msgs permiso',
+      },
     ],
   },
   {
@@ -358,6 +411,12 @@ export const ROADMAP: RoadmapFase[] = [
     tareas: [
       { id: 'F4.1', tarea: 'NC/AC + evidencia Drive URL', estado: 'pendiente' },
       { id: 'F4.2', tarea: 'Canal ético segregado', estado: 'pendiente' },
+      {
+        id: 'F4.2b',
+        tarea: 'Escalar bandera roja monitoreo → ticket ético',
+        estado: 'pendiente',
+        detalle: 'Precursor: banderas en ccMonitoreoCalidad (Fase A ISO). Depende F4.2',
+      },
       { id: 'F4.3', tarea: 'jsPDF actas NC/AC', estado: 'pendiente' },
       { id: 'F4.4', tarea: 'Looker aging NC', estado: 'pendiente' },
       { id: 'F4.5', tarea: 'Manuales NC_AC + CANAL_ETICO', estado: 'pendiente' },

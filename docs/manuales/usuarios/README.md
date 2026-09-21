@@ -31,6 +31,10 @@ En la app: menú **Manuales**.
 | 17 | [Roles, funciones y usuarios](17-ROLES-Y-USUARIOS.md) | Catálogo de roles, alcances y alta en Mantenimiento → Usuarios | **Vigente** |
 | 18 | [Datos DataStudio](18-DATOS-DATASTUDIO.md) | Export CSV Call Center + buzones → Excel / Sheets / Looker Studio | **Vigente** |
 | 19 | [Informe mensual Looker](19-INFORME-MENSUAL-LOOKER.md) | `DB_InformeCCSIAC` consolidado PDF → Looker Studio | **Vigente** |
+| 20 | [Manual de calidad CC](20-CC-MAN-CAL.md) | KPI / monitoreo / coaching ISO 9001·37001 (canal 130) | **Vigente** |
+| 21 | [Requisitos del servicio CC](21-CC-REQUISITOS-SERVICIO.md) | Criterios ISO 8.2 asesoría, inspección, buzón | **Vigente** |
+| 22 | [Kit supervisor piso CC](22-SUP-PISO-CC.md) | Checklist, huddle, semáforo intradía, empoderamiento MTPS | **Vigente** |
+| 23 | [Manual operación base CC](23-OPS-MAN-CC.md) | OPS-MAN-009 tropicalizado 130 | **Vigente** |
 
 ## Criterio de un Manual de Usuario
 

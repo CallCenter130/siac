@@ -1,0 +1,409 @@
+/**
+ * Evaluación de calidad de interacción CC (CC-PCD-MON-001 V2).
+ * Escala conductual 0 (sin evaluar) / 1–5 × pesos; evidencia auditable.
+ * Colección `ccMonitoreoCalidad`.
+ */
+import {
+  collection,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  setDoc,
+  doc,
+  where,
+} from 'firebase/firestore'
+import { getSiacFirestore } from '@/core'
+import { fechaSvHoy } from './llamadasDiaCc'
+import {
+  LABEL_CANAL_CONTACTO,
+  LABEL_MEDIO_EVALUACION,
+  LABEL_RESULTADO_INTERACCION,
+  LABEL_TIPO_INTERACCION,
+  folioCc,
+  pctDesdeNivel,
+  recomendacionDesdeScore,
+  type CanalContactoQa,
+  type MedioEvaluacionQa,
+  type ResultadoInteraccionQa,
+  type TipoInteraccionQa,
+} from './calidadCcConfig'
+
+const COL = 'ccMonitoreoCalidad'
+
+/** Criterios oficiales ponderados (total 100%). Nivel 0=sin evaluar, 1–5 conductual. */
+export const ITEMS_MONITOREO_CC = [
+  {
+    id: 'saludo',
+    label: 'Saludo y protocolo',
+    peso: 10,
+    rubrica3: 'Cumple identificación institucional con omisión menor sin impacto.',
+    rubrica1: 'Omite o realiza incorrectamente la identificación institucional.',
+    rubrica5: 'Identificación correcta, tono profesional y protocolo completo.',
+  },
+  {
+    id: 'necesidad',
+    label: 'Identificación / comprensión de la necesidad',
+    peso: 15,
+    rubrica3: 'Comprende el motivo con preguntas suficientes.',
+    rubrica1: 'No identifica el motivo o confunde el servicio.',
+    rubrica5: 'Diagnóstico preciso con preguntas pertinentes y confirmación.',
+  },
+  {
+    id: 'escucha',
+    label: 'Escucha activa',
+    peso: 15,
+    rubrica3: 'Atiende sin interrupciones graves; confirma lo esencial.',
+    rubrica1: 'Interrumpe o no escucha; pierde información clave.',
+    rubrica5: 'Escucha plena, parafrasea y valida comprensión.',
+  },
+  {
+    id: 'exactitud',
+    label: 'Exactitud de la información',
+    peso: 25,
+    rubrica3: 'Información correcta en lo principal; detalle menor imperfecto.',
+    rubrica1: 'Información incorrecta o no vigente con riesgo al usuario.',
+    rubrica5: 'Exactitud total, fuentes institucionales y tiempos/canales correctos.',
+  },
+  {
+    id: 'comunicacion',
+    label: 'Comunicación',
+    peso: 10,
+    rubrica3: 'Lenguaje claro y cortés.',
+    rubrica1: 'Lenguaje inadecuado o confuso que impide la atención.',
+    rubrica5: 'Claridad, empatía e institucionalidad sobresalientes.',
+  },
+  {
+    id: 'resolucion',
+    label: 'Resolución / orientación',
+    peso: 15,
+    rubrica3: 'Orienta o resuelve de forma adecuada.',
+    rubrica1: 'Orientación incorrecta o sin derivación cuando correspondía.',
+    rubrica5: 'Resolución/orientación completa con próximos pasos claros.',
+  },
+  {
+    id: 'registro',
+    label: 'Registro de la gestión (SIAC)',
+    peso: 5,
+    rubrica3: 'Registro completo y tipificación correcta.',
+    rubrica1: 'Sin registro o tipificación incorrecta.',
+    rubrica5: 'Registro ejemplar, notas claras y clasificación exacta.',
+  },
+  {
+    id: 'cierre',
+    label: 'Cierre',
+    peso: 5,
+    rubrica3: 'Confirma y despide según protocolo.',
+    rubrica1: 'Cierre ausente o brusco sin confirmación.',
+    rubrica5: 'Confirmación, resumen y despedida impecables.',
+  },
+] as const
+
+export type ItemMonitoreoId = (typeof ITEMS_MONITOREO_CC)[number]['id']
+
+export const ERRORES_CRITICOS_QA = [
+  'info_incorrecta',
+  'info_incompleta',
+  'violacion_protocolo',
+  'registro_incorrecto',
+  'escalamiento_incorrecto',
+  'trato_inadecuado',
+  'proteccion_datos',
+  'otro',
+] as const
+
+export type ErrorCriticoQa = (typeof ERRORES_CRITICOS_QA)[number]
+
+export const BANDERAS_ROJAS_CC = [
+  'posible_soborno',
+  'conflicto_interes',
+  'trato_indebido',
+  'fuga_informacion',
+  'proteccion_datos',
+  'otro',
+] as const
+
+export type BanderaRojaCc = (typeof BANDERAS_ROJAS_CC)[number]
+
+export const UMBRAL_QA_APROBADO = 80
+
+export type MonitoreoCalidadCc = {
+  id: string
+  folio: string
+  /** Fecha de registro de la evaluación (día SV; automática). */
+  fecha: string
+  /** Fecha del evento / gestión evaluada. */
+  fechaEvento: string
+  agenteEmail: string
+  evaluadorEmail: string
+  /** @deprecated usar telefono / correoContacto */
+  llamadaRef: string
+  canalContacto: CanalContactoQa | ''
+  telefono: string
+  correoContacto: string
+  fechaCorreo: string
+  asuntoCorreo: string
+  canal: string
+  medio: MedioEvaluacionQa | ''
+  origenQueja: string
+  tipoInteraccion: TipoInteraccionQa | ''
+  resultadoInteraccion: ResultadoInteraccionQa | ''
+  esquema: 'qa_v2' | 'v1_legacy'
+  /** Niveles 0–5 por criterio (0 = sin evaluar). */
+  items: Record<string, number>
+  score: number
+  clasificacion: string
+  recomendacion: string
+  aprobado: boolean
+  incumplimientoCritico: boolean
+  erroresCriticos: ErrorCriticoQa[]
+  banderasRojas: BanderaRojaCc[]
+  hechoObservado: string
+  evidencia: string
+  impacto: string
+  coachingRequerido: boolean
+  accionCorrectivaRequerida: boolean
+  comentario: string
+  creadoEn: string
+}
+
+function db() {
+  return getSiacFirestore()
+}
+
+function emailKey(email: string): string {
+  return email.trim().toLowerCase().replace(/[.@]/g, '_')
+}
+
+/** Permite 0 (sin evaluar) en UI; al guardar exige 1–5. */
+export function clampNivelUi(n: number): number {
+  if (!Number.isFinite(n)) return 0
+  return Math.min(5, Math.max(0, Math.round(n)))
+}
+
+function clampNivelGuardado(n: number): number {
+  if (!Number.isFinite(n) || n < 1) {
+    throw new Error('Todos los criterios deben evaluarse (1–5). No deje ninguno en 0.')
+  }
+  return Math.min(5, Math.max(1, Math.round(n)))
+}
+
+export function criteriosCompletos(items: Record<string, number>): boolean {
+  return ITEMS_MONITOREO_CC.every((i) => {
+    const n = Number(items[i.id])
+    return Number.isFinite(n) && n >= 1 && n <= 5
+  })
+}
+
+/** Score 0–100 desde niveles 1–5. Si hay 0, retorna 0 (incompleto). */
+export function scoreDesdeItems(items: Record<string, number>): number {
+  if (!criteriosCompletos(items)) return 0
+  let sum = 0
+  let pesos = 0
+  for (const i of ITEMS_MONITOREO_CC) {
+    const pct = pctDesdeNivel(clampNivelUi(Number(items[i.id])))
+    sum += pct * i.peso
+    pesos += i.peso
+  }
+  if (!pesos) return 0
+  return Math.round(sum / pesos)
+}
+
+export function clasificacionQa(score: number): string {
+  if (score >= 90) return 'Excelente'
+  if (score >= 80) return 'Cumplimiento adecuado'
+  if (score >= 70) return 'Requiere mejora'
+  return 'Incumplimiento / intervención'
+}
+
+export function itemsVaciosMonitoreo(): Record<ItemMonitoreoId, number> {
+  return Object.fromEntries(ITEMS_MONITOREO_CC.map((i) => [i.id, 0])) as Record<
+    ItemMonitoreoId,
+    number
+  >
+}
+
+export async function guardarMonitoreoCalidadCc(input: {
+  fechaEvento?: string
+  agenteEmail: string
+  evaluadorEmail: string
+  canalContacto?: CanalContactoQa | ''
+  telefono?: string
+  correoContacto?: string
+  fechaCorreo?: string
+  asuntoCorreo?: string
+  medio?: MedioEvaluacionQa | ''
+  origenQueja?: string
+  tipoInteraccion?: TipoInteraccionQa | ''
+  resultadoInteraccion?: ResultadoInteraccionQa | ''
+  items: Record<string, number>
+  erroresCriticos?: ErrorCriticoQa[]
+  banderasRojas?: BanderaRojaCc[]
+  incumplimientoCritico?: boolean
+  hechoObservado?: string
+  evidencia?: string
+  impacto?: string
+  coachingRequerido?: boolean
+  accionCorrectivaRequerida?: boolean
+  comentario?: string
+}): Promise<MonitoreoCalidadCc> {
+  const fecha = fechaSvHoy()
+  const fechaEvento = (input.fechaEvento || fecha).trim()
+  const agenteEmail = input.agenteEmail.trim().toLowerCase()
+  const evaluadorEmail = input.evaluadorEmail.trim().toLowerCase()
+  if (!agenteEmail || !evaluadorEmail) throw new Error('Agente y evaluador son obligatorios')
+  if (!criteriosCompletos(input.items)) {
+    throw new Error('Complete todos los criterios (1–5). Valores en 0 = sin evaluar.')
+  }
+
+  const medio = input.medio || ''
+  if (medio === 'queja_agente' && !String(input.origenQueja || '').trim()) {
+    throw new Error('Indique de dónde proviene la queja al agente')
+  }
+  const canalContacto = input.canalContacto || ''
+  const telefono = String(input.telefono || '').trim().slice(0, 40)
+  const correoContacto = String(input.correoContacto || '').trim().toLowerCase().slice(0, 120)
+  if (canalContacto === 'telefono' && !telefono) {
+    throw new Error('Indique el número de teléfono de la gestión')
+  }
+  if (canalContacto === 'correo') {
+    if (!correoContacto) throw new Error('Indique el correo electrónico de la gestión')
+    if (!String(input.asuntoCorreo || '').trim()) {
+      throw new Error('Indique el asunto del correo electrónico')
+    }
+  }
+
+  const items = { ...itemsVaciosMonitoreo() } as Record<string, number>
+  for (const i of ITEMS_MONITOREO_CC) {
+    items[i.id] = clampNivelGuardado(Number(input.items[i.id]))
+  }
+  const erroresCriticos = (input.erroresCriticos || []).filter((b) =>
+    (ERRORES_CRITICOS_QA as readonly string[]).includes(b)
+  ) as ErrorCriticoQa[]
+  const banderasRojas = (input.banderasRojas || []).filter((b) =>
+    (BANDERAS_ROJAS_CC as readonly string[]).includes(b)
+  ) as BanderaRojaCc[]
+  const critico = Boolean(input.incumplimientoCritico) || erroresCriticos.length > 0
+  const score = scoreDesdeItems(items)
+  const creadoEn = new Date().toISOString()
+  const id = `${fecha}_${emailKey(agenteEmail)}_${Date.now()}`
+  const folio = folioCc('MQ', fecha)
+  const refLegacy =
+    canalContacto === 'correo'
+      ? correoContacto
+      : canalContacto === 'telefono'
+        ? telefono
+        : telefono || correoContacto
+
+  const docRow: MonitoreoCalidadCc = {
+    id,
+    folio,
+    fecha,
+    fechaEvento,
+    agenteEmail,
+    evaluadorEmail,
+    llamadaRef: refLegacy,
+    canalContacto,
+    telefono,
+    correoContacto,
+    fechaCorreo: String(input.fechaCorreo || '').trim().slice(0, 12),
+    asuntoCorreo: String(input.asuntoCorreo || '').trim().slice(0, 300),
+    canal:
+      canalContacto === 'correo'
+        ? LABEL_CANAL_CONTACTO.correo
+        : canalContacto === 'telefono'
+          ? LABEL_CANAL_CONTACTO.telefono
+          : 'Voz',
+    medio,
+    origenQueja: String(input.origenQueja || '').trim().slice(0, 500),
+    tipoInteraccion: input.tipoInteraccion || '',
+    resultadoInteraccion: input.resultadoInteraccion || '',
+    esquema: 'qa_v2',
+    items,
+    score,
+    clasificacion: critico ? 'INCUMPLIMIENTO CRÍTICO' : clasificacionQa(score),
+    recomendacion: recomendacionDesdeScore(score, critico),
+    aprobado: !critico && score >= UMBRAL_QA_APROBADO,
+    incumplimientoCritico: critico,
+    erroresCriticos,
+    banderasRojas,
+    hechoObservado: String(input.hechoObservado || '').trim().slice(0, 2000),
+    evidencia: String(input.evidencia || '').trim().slice(0, 2000),
+    impacto: String(input.impacto || '').trim().slice(0, 1000),
+    coachingRequerido:
+      Boolean(input.coachingRequerido) || critico || score < UMBRAL_QA_APROBADO,
+    accionCorrectivaRequerida: Boolean(input.accionCorrectivaRequerida) || critico,
+    comentario: String(input.comentario || '').trim().slice(0, 2000),
+    creadoEn,
+  }
+  await setDoc(doc(db(), COL, id), docRow)
+  return docRow
+}
+
+export async function listarMonitoreoCalidadCc(opts: {
+  desde: string
+  hasta: string
+  agenteEmail?: string
+  max?: number
+}): Promise<MonitoreoCalidadCc[]> {
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '>=', opts.desde.trim()),
+    where('fecha', '<=', opts.hasta.trim()),
+    orderBy('fecha', 'desc'),
+    orderBy('creadoEn', 'desc'),
+    limit(Math.min(200, opts.max || 80))
+  )
+  const snap = await getDocs(q)
+  let rows = snap.docs.map((d) => {
+    const data = d.data() as Partial<MonitoreoCalidadCc>
+    const score = typeof data.score === 'number' ? data.score : 0
+    const critico = Boolean(data.incumplimientoCritico) || (data.erroresCriticos || []).length > 0
+    return {
+      id: d.id,
+      folio: data.folio || d.id,
+      fecha: data.fecha || '',
+      fechaEvento: data.fechaEvento || data.fecha || '',
+      agenteEmail: data.agenteEmail || '',
+      evaluadorEmail: data.evaluadorEmail || '',
+      llamadaRef: data.llamadaRef || '',
+      canalContacto: (data.canalContacto || '') as CanalContactoQa | '',
+      telefono: data.telefono || '',
+      correoContacto: data.correoContacto || '',
+      fechaCorreo: data.fechaCorreo || '',
+      asuntoCorreo: data.asuntoCorreo || '',
+      canal: data.canal || 'Voz',
+      medio: (data.medio || '') as MedioEvaluacionQa | '',
+      origenQueja: data.origenQueja || '',
+      tipoInteraccion: (data.tipoInteraccion || '') as TipoInteraccionQa | '',
+      resultadoInteraccion: (data.resultadoInteraccion || '') as ResultadoInteraccionQa | '',
+      esquema: data.esquema || 'v1_legacy',
+      items: (data.items || {}) as Record<string, number>,
+      score,
+      clasificacion: data.clasificacion || clasificacionQa(score),
+      recomendacion: data.recomendacion || recomendacionDesdeScore(score, critico),
+      aprobado: data.aprobado ?? (!critico && score >= UMBRAL_QA_APROBADO),
+      incumplimientoCritico: critico,
+      erroresCriticos: (data.erroresCriticos || []) as ErrorCriticoQa[],
+      banderasRojas: (data.banderasRojas || []) as BanderaRojaCc[],
+      hechoObservado: data.hechoObservado || '',
+      evidencia: data.evidencia || '',
+      impacto: data.impacto || '',
+      coachingRequerido: Boolean(data.coachingRequerido),
+      accionCorrectivaRequerida: Boolean(data.accionCorrectivaRequerida),
+      comentario: data.comentario || '',
+      creadoEn: data.creadoEn || '',
+    } satisfies MonitoreoCalidadCc
+  })
+  const agente = opts.agenteEmail?.trim().toLowerCase()
+  if (agente) rows = rows.filter((r) => r.agenteEmail === agente)
+  return rows
+}
+
+export {
+  LABEL_TIPO_INTERACCION,
+  LABEL_RESULTADO_INTERACCION,
+  LABEL_MEDIO_EVALUACION,
+  LABEL_CANAL_CONTACTO,
+  pctDesdeNivel,
+}

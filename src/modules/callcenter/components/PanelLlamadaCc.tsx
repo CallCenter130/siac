@@ -9,6 +9,7 @@ import {
   type EstadoLlamadaCc,
 } from '../lib/faseLlamadaCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
+import { resolvePlantaUrls } from '../lib/plantaCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -83,7 +84,13 @@ export function PanelLlamadaCc({
     void loadSiacOperativo()
       .then((cfg) => {
         if (cancelled) return
-        const url = String(cfg.dmsAgenteUrl || '').trim()
+        const resolved = resolvePlantaUrls({
+          dmsAgenteUrl: cfg.dmsAgenteUrl,
+          tableroDesempenoUrl: cfg.tableroDesempenoUrl,
+          tableroAgentesUrl: cfg.tableroAgentesUrl,
+          plantaUrlCertificada: cfg.plantaUrlCertificada,
+        })
+        const url = String(resolved.dmsAgente || cfg.dmsAgenteUrl || '').trim()
         if (url) setDmsAgenteUrl(url)
       })
       .catch(() => undefined)

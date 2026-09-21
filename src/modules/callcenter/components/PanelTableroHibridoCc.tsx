@@ -18,11 +18,11 @@ import {
   rankingGestionesDia,
   type GestionesDiaCc,
 } from '../lib/gestionesDiaCc'
-
-type Urls = {
-  desempeno: string
-  agentes: string
-}
+import {
+  PLANTA_FEATURE_GATES,
+  resolvePlantaUrls,
+  type PlantaUrlsResueltas,
+} from '../lib/plantaCc'
 
 const ZOOM_AGENTES = [
   { label: '65%', value: 0.65 },
@@ -60,48 +60,42 @@ function slotParaCapturaManual(): (typeof SLOTS_DESEMPENO_CC)[number] {
   return best
 }
 
-function esUrlHttp(url: string): boolean {
-  try {
-    return new URL(url).protocol === 'http:'
-  } catch {
-    return false
-  }
-}
-
-/**
- * SIAC en HTTPS (siac-mtps.web.app) no puede embeber iframes HTTP de planta (172.16.*):
- * el navegador bloquea mixed content. En local HTTP sí funcionan.
- */
-function plantaIframeBloqueado(url: string): boolean {
-  if (typeof window === 'undefined') return false
-  return window.location.protocol === 'https:' && esUrlHttp(url)
+function defaultsPlanta(): PlantaUrlsResueltas {
+  return resolvePlantaUrls({
+    dmsAgenteUrl: SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl,
+    tableroDesempenoUrl: SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
+    tableroAgentesUrl: SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
+    plantaUrlCertificada: SIAC_OPERATIVO_DEFAULTS.plantaUrlCertificada,
+  })
 }
 
 function PanelPlantaExterna({
   titulo,
   url,
+  puedeEmbeber,
   alturaClass,
   children,
 }: {
   titulo: string
   url: string
+  puedeEmbeber: boolean
   alturaClass: string
   children?: ReactNode
 }) {
-  const bloqueado = plantaIframeBloqueado(url)
-  if (bloqueado) {
+  if (!puedeEmbeber) {
     return (
       <div
         className={`flex flex-col items-start justify-center gap-3 bg-amber-50 px-4 py-6 ${alturaClass}`}
       >
         <p className="text-sm font-semibold text-amber-950">
-          Planta bloqueada en SIAC HTTPS
+          Planta · abrir en pestaña (manual)
         </p>
         <p className="max-w-lg text-xs leading-relaxed text-amber-900/90">
-          El sitio va por <strong>https://</strong> y la planta es{' '}
-          <strong>http://172.16…</strong>. El navegador no permite ese iframe (contenido mixto).
-          El ranking SIAC sí funciona. Abra la planta en otra pestaña (misma PC en LAN MTPS) o use
-          Vista dividida del Bridge.
+          SIAC va por <strong>https://</strong> y la URL certificada aún es HTTP (sin proxy TLS).
+          El embed queda pendiente hasta{' '}
+          <code className="rounded bg-amber-100 px-0.5">plantaUrlCertificada</code> en HTTPS
+          (Mantenimiento). Ranking SIAC, productividad y snapshots cmstat vía Bridge siguen
+          activos.
         </p>
         <a
           href={url}
@@ -125,10 +119,11 @@ export function PanelTableroHibridoCc() {
   const auth = useAuth()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
-  const [urls, setUrls] = useState<Urls>({
-    desempeno: SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
-    agentes: SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
-  })
+  const [planta, setPlanta] = useState<PlantaUrlsResueltas>(defaultsPlanta)
+  /** URL LAN cmstat para Bridge (nunca reescribir a proxy público). */
+  const [urlDesempenoLan, setUrlDesempenoLan] = useState(
+    SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl
+  )
   const [loadingCfg, setLoadingCfg] = useState(true)
   const [clock, setClock] = useState(() => new Date())
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
@@ -139,8 +134,8 @@ export function PanelTableroHibridoCc() {
 
   const { hoySnaps, status: snapStatus, busy: snapBusy, capturar } =
     useDesempenoSnapshotSchedulerCc({
-      enabled: !loadingCfg && !!urls.desempeno,
-      urlDesempeno: urls.desempeno,
+      enabled: !loadingCfg && !!urlDesempenoLan,
+      urlDesempeno: urlDesempenoLan,
       capturadoPor: yo,
     })
 
@@ -150,10 +145,15 @@ export function PanelTableroHibridoCc() {
       try {
         const cfg = await loadSiacOperativo()
         if (cancelled) return
-        setUrls({
-          desempeno: cfg.tableroDesempenoUrl,
-          agentes: cfg.tableroAgentesUrl,
-        })
+        setUrlDesempenoLan(cfg.tableroDesempenoUrl)
+        setPlanta(
+          resolvePlantaUrls({
+            dmsAgenteUrl: cfg.dmsAgenteUrl,
+            tableroDesempenoUrl: cfg.tableroDesempenoUrl,
+            tableroAgentesUrl: cfg.tableroAgentesUrl,
+            plantaUrlCertificada: cfg.plantaUrlCertificada,
+          })
+        )
       } catch {
         /* defaults */
       } finally {
@@ -209,6 +209,8 @@ export function PanelTableroHibridoCc() {
     second: '2-digit',
   })
 
+  const modoManual = planta.modo === 'manual_pestana'
+
   return (
     <div className="-mx-1 flex min-h-[calc(100vh-9rem)] flex-col gap-2 sm:-mx-0">
       <header className="flex flex-wrap items-center justify-between gap-2 border border-mtps-line bg-mtps-navy px-3 py-2 text-white sm:px-4">
@@ -226,6 +228,16 @@ export function PanelTableroHibridoCc() {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded border border-white/25 bg-white/10 px-2 py-1">
             Ranking · {ranking.total}
+          </span>
+          <span
+            className={`rounded border px-2 py-1 ${
+              modoManual
+                ? 'border-amber-300/60 bg-amber-500/20 text-amber-50'
+                : 'border-emerald-300/50 bg-emerald-500/20 text-emerald-50'
+            }`}
+            title={planta.condicionesPendientes.join(' · ') || 'Embed planta OK'}
+          >
+            Planta · {modoManual ? 'manual' : 'embed'}
           </span>
           <label className="flex items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2 py-1">
             <span className="text-white/80">Zoom agentes</span>
@@ -255,13 +267,13 @@ export function PanelTableroHibridoCc() {
             type="button"
             className="rounded border border-white/40 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
             onClick={() => {
-              if (urls.desempeno) window.open(urls.desempeno, '_blank', 'noopener,noreferrer')
-              if (urls.agentes) window.open(urls.agentes, '_blank', 'noopener,noreferrer')
+              if (planta.desempeno) window.open(planta.desempeno, '_blank', 'noopener,noreferrer')
+              if (planta.agentes) window.open(planta.agentes, '_blank', 'noopener,noreferrer')
             }}
           >
             Abrir planta (pestañas)
           </button>
-          {!plantaIframeBloqueado(urls.desempeno) && !plantaIframeBloqueado(urls.agentes) ? (
+          {planta.puedeEmbeberDesempeno && planta.puedeEmbeberAgentes ? (
             <button
               type="button"
               className="rounded border border-white/40 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
@@ -272,6 +284,25 @@ export function PanelTableroHibridoCc() {
           ) : null}
         </div>
       </header>
+
+      {modoManual && planta.condicionesPendientes.length > 0 ? (
+        <details className="border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <summary className="cursor-pointer font-semibold">
+            Condiciones pendientes · embed planta (TLS / proxy)
+          </summary>
+          <ul className="mt-1.5 list-inside list-disc space-y-0.5 text-amber-900/90">
+            {planta.condicionesPendientes.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-amber-900/80">
+            Ecosistema activo: {PLANTA_FEATURE_GATES.rankingGestiones.id},{' '}
+            {PLANTA_FEATURE_GATES.productividadCc.id}, {PLANTA_FEATURE_GATES.snapshotCmstat.id},{' '}
+            {PLANTA_FEATURE_GATES.aniBridge.id}. Base configurada:{' '}
+            <code className="rounded bg-amber-100 px-0.5">{planta.publicaBase}</code>
+          </p>
+        </details>
+      ) : null}
 
       {snapStatus ? (
         <p className="border border-mtps-line bg-white px-3 py-1.5 text-xs text-slate-700">
@@ -296,7 +327,8 @@ export function PanelTableroHibridoCc() {
               <div className="overflow-hidden bg-slate-50" style={{ height: '13.5rem' }}>
                 <PanelPlantaExterna
                   titulo="desempeño"
-                  url={urls.desempeno}
+                  url={planta.desempeno}
+                  puedeEmbeber={planta.puedeEmbeberDesempeno}
                   alturaClass="h-[13.5rem]"
                 >
                   <div
@@ -310,7 +342,7 @@ export function PanelTableroHibridoCc() {
                     <iframe
                       ref={desempenoRef}
                       title="Dashboard desempeño Call Center"
-                      src={urls.desempeno}
+                      src={planta.desempeno}
                       className="block h-full w-full border-0"
                       style={{ height: '18.75rem', width: '100%' }}
                       referrerPolicy="no-referrer-when-downgrade"
@@ -415,13 +447,14 @@ export function PanelTableroHibridoCc() {
             <div className="relative min-h-[28rem] flex-1 overflow-auto bg-slate-50 lg:min-h-[calc(100vh-11rem)]">
               <PanelPlantaExterna
                 titulo="agentes / cola"
-                url={urls.agentes}
+                url={planta.agentes}
+                puedeEmbeber={planta.puedeEmbeberAgentes}
                 alturaClass="min-h-[28rem] h-full lg:min-h-[calc(100vh-11rem)]"
               >
                 <iframe
                   ref={agentesRef}
                   title="Dashboard agentes planta"
-                  src={urls.agentes}
+                  src={planta.agentes}
                   className="block h-full min-h-[28rem] w-full border-0 bg-slate-50 lg:min-h-[calc(100vh-11rem)]"
                   style={{ zoom: zoomAgentes } as CSSProperties}
                   referrerPolicy="no-referrer-when-downgrade"
@@ -433,8 +466,9 @@ export function PanelTableroHibridoCc() {
       )}
 
       <p className="text-[10px] text-slate-500">
-        Snapshots KPI (no imagen) a las 06 / 09 / 13 / 15 / 18 — requiere Tablero abierto + Bridge
-        v1.4 en LAN. Recargue la extensión en <code>chrome://extensions</code>.
+        Snapshots KPI (no imagen) a las 06 / 09 / 13 / 15 / 18 — Bridge v1.4 en LAN. URL certificada
+        en Mantenimiento (hoy HTTP; mañana HTTPS proxy). Recargue la extensión en{' '}
+        <code>chrome://extensions</code>.
       </p>
     </div>
   )

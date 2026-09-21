@@ -5,6 +5,11 @@ export { EscritorioAgenteCc } from './components/EscritorioAgenteCc'
 export { PanelTableroHibridoCc } from './components/PanelTableroHibridoCc'
 export { resolveCrmBridgeConfig } from './lib/crmBridge'
 export {
+  resolvePlantaUrls,
+  PLANTA_CONDICIONES_EMBED,
+  PLANTA_FEATURE_GATES,
+} from './lib/plantaCc'
+export {
   registrarGestionCc,
   fetchGestionesCcAgente,
   fetchGestionesCcPorKey,

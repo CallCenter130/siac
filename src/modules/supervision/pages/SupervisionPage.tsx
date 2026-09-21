@@ -10,6 +10,14 @@ import { MaintenanceGate } from '@/modules/shared-ui'
 import { PanelTableroHibridoCc } from '@/modules/callcenter'
 import { PanelAgentesActivosCc } from '../components/PanelAgentesActivosCc'
 import { PanelProductividadCc } from '../components/PanelProductividadCc'
+import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
+import { PanelMonitoreoCc } from '../components/PanelMonitoreoCc'
+import { PanelCoachingCc } from '../components/PanelCoachingCc'
+import { PanelPisoSupervisorCc } from '../components/PanelPisoSupervisorCc'
+import { PanelIncidentesCc } from '../components/PanelIncidentesCc'
+import { PanelPipCc } from '../components/PanelPipCc'
+import { PanelEvalSupervisorCc } from '../components/PanelEvalSupervisorCc'
+import { PanelCumplimientoCc } from '../components/PanelCumplimientoCc'
 import {
   useDireccionesSede,
   useSedesActivas,
@@ -43,7 +51,18 @@ import {
 
 type AreaId = 'toma-turno' | 'call-center'
 type TabTt = 'dashboard' | 'agentes' | 'productividad'
-type TabCc = 'tablero' | 'agentes' | 'productividad'
+type TabCc =
+  | 'tablero'
+  | 'agentes'
+  | 'productividad'
+  | 'kpi'
+  | 'monitoreo'
+  | 'coaching'
+  | 'piso'
+  | 'incidentes'
+  | 'pip'
+  | 'eva-sup'
+  | 'cumplimiento'
 
 const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -55,6 +74,14 @@ const TABS_CALL_CENTER: { id: TabCc; label: string }[] = [
   { id: 'tablero', label: 'Tablero' },
   { id: 'agentes', label: 'Agente activo' },
   { id: 'productividad', label: 'Productividad' },
+  { id: 'kpi', label: 'KPI semanal' },
+  { id: 'monitoreo', label: 'QA / Monitoreo' },
+  { id: 'coaching', label: 'Coaching' },
+  { id: 'cumplimiento', label: 'Cumplimiento' },
+  { id: 'pip', label: 'PIP' },
+  { id: 'piso', label: 'Piso' },
+  { id: 'incidentes', label: 'Incidentes' },
+  { id: 'eva-sup', label: 'Eval. supervisor' },
 ]
 
 function mensajePermiso(err: Error): string {
@@ -184,7 +211,7 @@ export function SupervisionPage() {
             </h1>
             <p className="text-sm text-slate-500">
               {esCallCenter
-                ? 'Call Center 130 · tablero planta, agentes y productividad'
+                ? 'Call Center 130 · QA → Coaching → Cumplimiento → PIP · piso e incidentes'
                 : 'Toma Turno · en vivo, agentes en línea y productividad por sede'}
             </p>
           </div>
@@ -264,6 +291,22 @@ export function SupervisionPage() {
             <PanelTableroHibridoCc />
           ) : subTab === 'agentes' ? (
             <PanelAgentesActivosCc />
+          ) : subTab === 'kpi' ? (
+            <PanelKpiSemanalCc />
+          ) : subTab === 'monitoreo' ? (
+            <PanelMonitoreoCc />
+          ) : subTab === 'coaching' ? (
+            <PanelCoachingCc />
+          ) : subTab === 'cumplimiento' ? (
+            <PanelCumplimientoCc />
+          ) : subTab === 'piso' ? (
+            <PanelPisoSupervisorCc />
+          ) : subTab === 'incidentes' ? (
+            <PanelIncidentesCc />
+          ) : subTab === 'pip' ? (
+            <PanelPipCc />
+          ) : subTab === 'eva-sup' ? (
+            <PanelEvalSupervisorCc />
           ) : (
             <PanelProductividadCc />
           )

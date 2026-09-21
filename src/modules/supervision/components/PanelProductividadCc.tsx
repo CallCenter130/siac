@@ -140,10 +140,11 @@ export function PanelProductividadCc() {
             Productividad · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Gestiones SIAC + llamadas · máximo {MAX_DIAS_CC} días
+            Gestiones + llamadas SIAC (ecosistema) · máximo {MAX_DIAS_CC} días
             {rangoAplicado.desde !== rangoAplicado.hasta
               ? ` · ${rangoAplicado.desde} → ${rangoAplicado.hasta}`
               : ` · ${rangoAplicado.desde}`}
+            . Snapshots cmstat del día vía Bridge (no requieren iframe certificado).
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">

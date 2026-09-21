@@ -79,7 +79,9 @@ export function PanelAgentesActivosCc() {
             Agentes activos · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Día {hoy} · en llamada = registro SIAC sin cerrar (no es planta DMS)
+            Día {hoy} · en llamada = registro SIAC (<code>ccLlamadasDia</code>) sin cerrar. Estado
+            softphone planta (disponible/pausa) pendiente de Bridge/API; por ahora abra planta en
+            pestaña desde el Tablero o Supervisor V3.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">

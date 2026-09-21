@@ -64,6 +64,24 @@ const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   'manuales/usuarios/15-NORMATIVA.md': { modules: ['NORMATIVA'] },
   'manuales/usuarios/16-CATALOGO-CONOCIMIENTO.md': { modules: ['CONOCIMIENTO'] },
   'manuales/usuarios/17-ROLES-Y-USUARIOS.md': { modules: ['MANTENIMIENTO'] },
+  'manuales/usuarios/18-DATOS-DATASTUDIO.md': {
+    modules: ['SUPERVISION', 'CALLCENTER', 'MANTENIMIENTO'],
+  },
+  'manuales/usuarios/19-INFORME-MENSUAL-LOOKER.md': {
+    modules: ['SUPERVISION', 'CALLCENTER', 'MANTENIMIENTO'],
+  },
+  'manuales/usuarios/20-CC-MAN-CAL.md': {
+    modules: ['CALLCENTER', 'SUPERVISION', 'MANTENIMIENTO'],
+  },
+  'manuales/usuarios/21-CC-REQUISITOS-SERVICIO.md': {
+    modules: ['CALLCENTER', 'SUPERVISION', 'MANTENIMIENTO'],
+  },
+  'manuales/usuarios/22-SUP-PISO-CC.md': {
+    modules: ['CALLCENTER', 'SUPERVISION', 'MANTENIMIENTO'],
+  },
+  'manuales/usuarios/23-OPS-MAN-CC.md': {
+    modules: ['CALLCENTER', 'SUPERVISION', 'MANTENIMIENTO'],
+  },
 }
 
 const rawDocs = import.meta.glob('../../../../docs/**/*.md', {

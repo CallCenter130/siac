@@ -5,6 +5,7 @@ import {
   useSiacPaneLayout,
 } from '../lib/siacPaneLayout'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
+import { resolvePlantaUrls } from '../lib/plantaCc'
 
 /** Panel embebido SIAC: siempre inicia oculto. */
 const LS_OPEN = 'siac.cc.dmsPanel.open.v3'
@@ -89,7 +90,14 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
     void loadSiacOperativo()
       .then((cfg) => {
         if (cancelled) return
-        const u = String(cfg.dmsAgenteUrl || '').trim()
+        const resolved = resolvePlantaUrls({
+          dmsAgenteUrl: cfg.dmsAgenteUrl,
+          tableroDesempenoUrl: cfg.tableroDesempenoUrl,
+          tableroAgentesUrl: cfg.tableroAgentesUrl,
+          plantaUrlCertificada: cfg.plantaUrlCertificada,
+        })
+        // Preferir URL resuelta (HTTPS público cuando exista); si no, LAN dmsAgenteUrl
+        const u = resolved.dmsAgente || cfg.dmsAgenteUrl
         if (u) setUrlConfig(normalizarUrlPlanta(u))
       })
       .catch(() => undefined)
@@ -192,7 +200,9 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
       }
     }
     setHint(
-      `Planta: ${urlPlanta}. Use «Abrir pestaña en vista dividida» en la barra. HTTPS solo si hay certificado TLS.`
+      soloHttpsBloqueaIframe
+        ? `Planta (manual): ${urlPlanta}. SIAC HTTPS no embebe HTTP; configure «URL planta certificada» HTTPS en Mantenimiento cuando exista el proxy. Use Vista dividida / pestaña.`
+        : `Planta: ${urlPlanta}. Use «Abrir pestaña en vista dividida» en la barra.`
     )
   }
 

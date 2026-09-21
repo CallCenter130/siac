@@ -54,6 +54,7 @@ Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de op
 | 33 | [**DMS Bridge / planta telefónica**](33-dms-bridge-telefonia.md) | CMS CallCenterV2 · extensión Chrome · ANI → SIAC postMessage |
 | 34 | [**Go-live piloto 2026-08-07**](34-go-live-piloto-2026-08-07.md) | Hosting + Firestore `siac` + clasp · CallCenter nativo en prod · checklist UAT |
 | 35 | [**Catálogo de conocimiento CC**](35-catalogo-conocimiento-callcenter.md) | F8.1–F8.7 en código · workflow vigente · F8.8+ consulta 130 |
+| 36 | [**ISO 37001/9001 CC vs SIAC**](36-iso-cc-37001-9001-brecha-siac.md) | Brecha + Fase A (KPI, monitoreo, coaching, manuales) |
 | — | [**BigQuery ATUS↔SIAC**](../infra/bigquery/README.md) | Export `KEY_ATUS` · schema `mtps_atencion` · ops carga |
 | — | [Seed Firestore F0.2](../infra/firestore-seed/README.md) | 14 sedes + meta · `npm run seed:f02` |
 | — | [**CHECKLIST vinculación**](CHECKLIST-VINCULACION-SIAC.md) | Paso a paso: secrets, firebaserc, GAS bootstrap, push |

@@ -28,6 +28,20 @@ export type SiacEstadoCierreItem = {
   orden: number
 }
 
+/** Umbrales configurables para Supervisión → KPI semanal. */
+export type SiacKpiUmbralesCc = {
+  /** TMO máximo (segundos) — alerta si snapshot supera. */
+  tmoSegMax: number
+  /** Nivel de servicio mínimo (%). */
+  nivelServicioPctMin: number
+  /** Accesibilidad mínima (%). */
+  accesibilidadPctMin: number
+  /** Ocupación máxima (%). */
+  ocupacionPctMax: number
+  /** Gestiones mínimas por agente/día (promedio en el rango). */
+  gestionesDiaMin: number
+}
+
 export type SiacOperativoConfig = {
   alertaPresencialHoras: string
   alertaQuejaHoras: string
@@ -45,6 +59,12 @@ export type SiacOperativoConfig = {
    */
   dmsAgenteUrl: string
   /**
+   * URL pública de planta para embed futuro.
+   * Hoy: HTTP LAN (sin certificado). Mañana: https://callcenter.mtps.gob.sv (proxy TLS).
+   * Mientras sea HTTP, el Tablero en SIAC HTTPS abre planta en pestaña (manual).
+   */
+  plantaUrlCertificada: string
+  /**
    * Tablero híbrido supervisión (pestaña Tablero CC).
    * Looker: no refrescar en tiempo real — default 15 min para no quemar cuota.
    * Planta (cmstat / agentes): sin auto-reload forzado desde SIAC.
@@ -60,6 +80,8 @@ export type SiacOperativoConfig = {
   estadosCierreCaptura: SiacEstadoCierreItem[]
   /** Código por defecto al abrir el formulario. */
   estadoCierreDefault: CcEstadoSistema
+  /** Umbrales KPI Call Center (CC-PCD-KPI-001 / panel semanal). */
+  kpiUmbralesCc: SiacKpiUmbralesCc
   updatedAt?: string
   updatedBy?: string
 }
@@ -110,6 +132,8 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   logoUrl: '',
   dmsExtensionDefault: '3801',
   dmsAgenteUrl: 'http://172.16.0.1/CallCenterV2/agente.php',
+  /** Hoy sin TLS; sustituir por https://callcenter.mtps.gob.sv cuando exista el proxy. */
+  plantaUrlCertificada: 'http://172.16.0.1',
   tableroDesempenoUrl:
     'http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php?fieldsval=CallCenter&tipo=acumulado&getRep=Monitorear',
   tableroLookerUrl:
@@ -119,6 +143,13 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   numLookupEnGasConfirmado: false,
   estadosCierreCaptura: ESTADOS_CIERRE_DEFAULTS.map((e) => ({ ...e })),
   estadoCierreDefault: 'CERRADA',
+  kpiUmbralesCc: {
+    tmoSegMax: 300,
+    nivelServicioPctMin: 80,
+    accesibilidadPctMin: 90,
+    ocupacionPctMax: 85,
+    gestionesDiaMin: 8,
+  },
 }
 
 /** Clamp intervalo Looker (minutos). Evita 50 s del HTML legado. */
@@ -126,6 +157,24 @@ export function normalizeLookerRefreshMinutos(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : Number(raw)
   if (!Number.isFinite(n)) return SIAC_OPERATIVO_DEFAULTS.lookerRefreshMinutos
   return Math.min(60, Math.max(10, Math.round(n)))
+}
+
+function numPositivo(raw: unknown, fallback: number, min = 0, max = 1_000_000): number {
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n)))
+}
+
+export function normalizeKpiUmbralesCc(raw: unknown): SiacKpiUmbralesCc {
+  const d = SIAC_OPERATIVO_DEFAULTS.kpiUmbralesCc
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  return {
+    tmoSegMax: numPositivo(o.tmoSegMax, d.tmoSegMax, 30, 3600),
+    nivelServicioPctMin: numPositivo(o.nivelServicioPctMin, d.nivelServicioPctMin, 0, 100),
+    accesibilidadPctMin: numPositivo(o.accesibilidadPctMin, d.accesibilidadPctMin, 0, 100),
+    ocupacionPctMax: numPositivo(o.ocupacionPctMax, d.ocupacionPctMax, 0, 100),
+    gestionesDiaMin: numPositivo(o.gestionesDiaMin, d.gestionesDiaMin, 0, 500),
+  }
 }
 
 function esCodigoSistema(c: string): c is CcEstadoSistema {
@@ -201,6 +250,9 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     dmsExtensionDefault: String(d.dmsExtensionDefault ?? SIAC_OPERATIVO_DEFAULTS.dmsExtensionDefault),
     dmsAgenteUrl: String(d.dmsAgenteUrl ?? SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl,
+    plantaUrlCertificada:
+      String(d.plantaUrlCertificada ?? SIAC_OPERATIVO_DEFAULTS.plantaUrlCertificada).trim() ||
+      SIAC_OPERATIVO_DEFAULTS.plantaUrlCertificada,
     tableroDesempenoUrl:
       String(d.tableroDesempenoUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
@@ -216,6 +268,7 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     numLookupEnGasConfirmado: d.numLookupEnGasConfirmado === true,
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,
+    kpiUmbralesCc: normalizeKpiUmbralesCc(d.kpiUmbralesCc),
     updatedAt: d.updatedAt ? String(d.updatedAt) : undefined,
     updatedBy: d.updatedBy ? String(d.updatedBy) : undefined,
   }
@@ -240,6 +293,8 @@ export async function saveSiacOperativo(
     dmsExtensionDefault: cfg.dmsExtensionDefault.trim(),
     dmsAgenteUrl:
       cfg.dmsAgenteUrl.trim() || SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl,
+    plantaUrlCertificada:
+      cfg.plantaUrlCertificada.trim() || SIAC_OPERATIVO_DEFAULTS.plantaUrlCertificada,
     tableroDesempenoUrl:
       cfg.tableroDesempenoUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
     tableroLookerUrl:
@@ -250,6 +305,7 @@ export async function saveSiacOperativo(
     numLookupEnGasConfirmado: cfg.numLookupEnGasConfirmado === true,
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,
+    kpiUmbralesCc: normalizeKpiUmbralesCc(cfg.kpiUmbralesCc),
     updatedAt: new Date().toISOString(),
     updatedBy: actorEmail.trim().toLowerCase(),
   }
