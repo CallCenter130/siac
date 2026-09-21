@@ -565,7 +565,7 @@ service cloud.firestore {
         && hasUserDoc()
         && userDoc().activo != false
         && userDoc().roles is list
-        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
       allow create: if
         isMtps()
         && hasUserDoc()

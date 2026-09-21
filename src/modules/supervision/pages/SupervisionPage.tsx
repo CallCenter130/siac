@@ -70,8 +70,7 @@ const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'productividad', label: 'Productividad' },
 ]
 
-const TABS_CALL_CENTER: { id: TabCc; label: string }[] = [
-  { id: 'tablero', label: 'Tablero' },
+const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'agentes', label: 'Agente activo' },
   { id: 'productividad', label: 'Productividad' },
   { id: 'kpi', label: 'KPI semanal' },
@@ -82,6 +81,7 @@ const TABS_CALL_CENTER: { id: TabCc; label: string }[] = [
   { id: 'piso', label: 'Piso' },
   { id: 'incidentes', label: 'Incidentes' },
   { id: 'eva-sup', label: 'Eval. supervisor' },
+  { id: 'tablero', label: 'Tablero' },
 ]
 
 function mensajePermiso(err: Error): string {
@@ -141,6 +141,7 @@ export function SupervisionPage() {
     'SUPERVISOR',
   ])
   const puedeCallCenter = canAccessTableroCc(roles)
+  const puedeEvalSupervisor = hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
 
   const areas = useMemo(() => {
     const list: { id: AreaId; label: string }[] = []
@@ -149,12 +150,20 @@ export function SupervisionPage() {
     return list
   }, [puedeTomaTurno, puedeCallCenter])
 
+  const tabsCallCenter = useMemo(
+    () =>
+      TABS_CALL_CENTER_BASE.filter(
+        (t) => t.id !== 'eva-sup' || puedeEvalSupervisor
+      ),
+    [puedeEvalSupervisor]
+  )
+
   const [area, setArea] = useSeleccionRecordada(
     'supervision.area',
     puedeCallCenter && !puedeTomaTurno ? 'call-center' : 'toma-turno'
   )
   const [tabTt, setTabTt] = useSeleccionRecordada('supervision.tabTt', 'dashboard')
-  const [tabCc, setTabCc] = useSeleccionRecordada('supervision.tabCc', 'tablero')
+  const [tabCc, setTabCc] = useSeleccionRecordada('supervision.tabCc', 'agentes')
   const [sedeId, setSedeId] = useSeleccionRecordada(
     'supervision.sede',
     auth.profile?.sedeIds?.[0] || ''
@@ -186,7 +195,7 @@ export function SupervisionPage() {
     'toma-turno'
   ) as AreaId
   const esCallCenter = areaActiva === 'call-center'
-  const subTabs = esCallCenter ? TABS_CALL_CENTER : TABS_TOMA_TURNO
+  const subTabs = esCallCenter ? tabsCallCenter : TABS_TOMA_TURNO
   const subTab = esCallCenter ? (tabCc as TabCc) : (tabTt as TabTt)
 
   const setSubTab = (id: string) => {
@@ -198,8 +207,8 @@ export function SupervisionPage() {
     if (!subTabs.some((t) => t.id === subTab)) {
       setSubTab(subTabs[0].id)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when area changes
-  }, [areaActiva])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when area or visible tabs change
+  }, [areaActiva, tabsCallCenter])
 
   return (
     <MaintenanceGate bypassRoot>
@@ -287,9 +296,7 @@ export function SupervisionPage() {
         ) : null}
 
         {esCallCenter && puedeCallCenter ? (
-          subTab === 'tablero' ? (
-            <PanelTableroHibridoCc />
-          ) : subTab === 'agentes' ? (
+          subTab === 'agentes' ? (
             <PanelAgentesActivosCc />
           ) : subTab === 'kpi' ? (
             <PanelKpiSemanalCc />
@@ -305,8 +312,10 @@ export function SupervisionPage() {
             <PanelIncidentesCc />
           ) : subTab === 'pip' ? (
             <PanelPipCc />
-          ) : subTab === 'eva-sup' ? (
+          ) : subTab === 'eva-sup' && puedeEvalSupervisor ? (
             <PanelEvalSupervisorCc />
+          ) : subTab === 'tablero' ? (
+            <PanelTableroHibridoCc />
           ) : (
             <PanelProductividadCc />
           )
