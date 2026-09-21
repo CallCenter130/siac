@@ -383,6 +383,255 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Monitoreo calidad CC (ISO MON-001) — supervisión CC+.
+    match /ccMonitoreoCalidad/{monId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'evaluadorEmail', 'score', 'items', 'creadoEn'
+        ])
+        && request.resource.data.fecha is string
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.evaluadorEmail is string
+        && request.resource.data.evaluadorEmail.lower() == email().lower()
+        && request.resource.data.score is number
+        && request.resource.data.items is map;
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Coaching / retroalimentación CC (ISO RET-001).
+    match /ccCoaching/{coachId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fechaSesion', 'agenteEmail', 'coachEmail', 'periodoDesde', 'periodoHasta', 'creadoEn'
+        ])
+        && request.resource.data.fechaSesion is string
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.coachEmail is string
+        && request.resource.data.coachEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Checklist apertura/cierre turno CC (SUP-CHK-001).
+    match /ccChecklistTurno/{chkId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create, update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll(['fecha', 'turno', 'supervisorEmail', 'creadoEn'])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Bitácora huddle CC (SUP-HUD-005).
+    match /ccHuddle/{hudId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll(['fecha', 'turno', 'supervisorEmail', 'focoDia', 'creadoEn'])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Incidentes piso CC (SUP-LOG-004).
+    match /ccIncidentes/{incId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'tipo', 'severidad', 'descripcion', 'registradoPor', 'creadoEn'
+        ])
+        && request.resource.data.registradoPor is string
+        && request.resource.data.registradoPor.lower() == email().lower();
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Flash intradía turno CC (OPS-INT-007 §7.6).
+    match /ccFlashTurno/{flashId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'turno', 'supervisorEmail', 'estado', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // PIP agente CC (RH-PIP-008). Supervisor crea; JEFE/ADMIN/ROOT cierra.
+    match /ccPip/{pipId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'folio', 'agenteEmail', 'supervisorEmail', 'fechaInicio', 'fechaFin',
+          'objetivos', 'estado', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower()
+        && request.resource.data.estado == 'activo';
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+        && request.resource.data.estado in ['cumplio', 'parcial', 'no_cumplio', 'cancelado'];
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Evaluación trimestral supervisor CC (SUP-EVA-002) — solo JEFE/ADMIN/ROOT.
+    match /ccEvalSupervisor/{evaId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+        && request.resource.data.keys().hasAll([
+          'periodo', 'supervisorEvaluado', 'evaluadorEmail', 'scores', 'total', 'creadoEn'
+        ])
+        && request.resource.data.evaluadorEmail is string
+        && request.resource.data.evaluadorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Cumplimiento institucional por gestión (formulario §13).
+    match /ccCumplimiento/{cumpId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'supervisorEmail', 'items', 'pctCumplimiento', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Acciones correctivas de piso CC (formulario §14; NC/AC formal = F4).
+    match /ccAccionCorrectiva/{acId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'supervisorEmail', 'problema', 'accion', 'estado', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow delete: if isMtps() && isRoot();
+    }
+
     // ── Operación (F0.11) ───────────────────────────────────────
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {
