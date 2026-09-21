@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useAuth } from '@/core'
 import {
   SIAC_OPERATIVO_DEFAULTS,
@@ -58,6 +58,63 @@ function slotParaCapturaManual(): (typeof SLOTS_DESEMPENO_CC)[number] {
     if (s.hour <= h) best = s
   }
   return best
+}
+
+function esUrlHttp(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * SIAC en HTTPS (siac-mtps.web.app) no puede embeber iframes HTTP de planta (172.16.*):
+ * el navegador bloquea mixed content. En local HTTP sí funcionan.
+ */
+function plantaIframeBloqueado(url: string): boolean {
+  if (typeof window === 'undefined') return false
+  return window.location.protocol === 'https:' && esUrlHttp(url)
+}
+
+function PanelPlantaExterna({
+  titulo,
+  url,
+  alturaClass,
+  children,
+}: {
+  titulo: string
+  url: string
+  alturaClass: string
+  children?: ReactNode
+}) {
+  const bloqueado = plantaIframeBloqueado(url)
+  if (bloqueado) {
+    return (
+      <div
+        className={`flex flex-col items-start justify-center gap-3 bg-amber-50 px-4 py-6 ${alturaClass}`}
+      >
+        <p className="text-sm font-semibold text-amber-950">
+          Planta bloqueada en SIAC HTTPS
+        </p>
+        <p className="max-w-lg text-xs leading-relaxed text-amber-900/90">
+          El sitio va por <strong>https://</strong> y la planta es{' '}
+          <strong>http://172.16…</strong>. El navegador no permite ese iframe (contenido mixto).
+          El ranking SIAC sí funciona. Abra la planta en otra pestaña (misma PC en LAN MTPS) o use
+          Vista dividida del Bridge.
+        </p>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded bg-mtps-navy px-3 py-2 text-xs font-semibold text-white hover:bg-mtps-navy-mid"
+        >
+          Abrir {titulo} en pestaña nueva
+        </a>
+      </div>
+    )
+  }
+  return <>{children}</>
 }
 
 /**
@@ -197,10 +254,22 @@ export function PanelTableroHibridoCc() {
           <button
             type="button"
             className="rounded border border-white/40 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
-            onClick={refreshPlanta}
+            onClick={() => {
+              if (urls.desempeno) window.open(urls.desempeno, '_blank', 'noopener,noreferrer')
+              if (urls.agentes) window.open(urls.agentes, '_blank', 'noopener,noreferrer')
+            }}
           >
-            Recargar planta
+            Abrir planta (pestañas)
           </button>
+          {!plantaIframeBloqueado(urls.desempeno) && !plantaIframeBloqueado(urls.agentes) ? (
+            <button
+              type="button"
+              className="rounded border border-white/40 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
+              onClick={refreshPlanta}
+            >
+              Recargar planta
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -225,23 +294,29 @@ export function PanelTableroHibridoCc() {
                 <span className="text-[9px] text-slate-500">auto 6·9·13·15·18</span>
               </div>
               <div className="overflow-hidden bg-slate-50" style={{ height: '13.5rem' }}>
-                <div
-                  style={{
-                    width: `${100 / 0.72}%`,
-                    height: `${100 / 0.72}%`,
-                    transform: 'scale(0.72)',
-                    transformOrigin: 'top left',
-                  }}
+                <PanelPlantaExterna
+                  titulo="desempeño"
+                  url={urls.desempeno}
+                  alturaClass="h-[13.5rem]"
                 >
-                  <iframe
-                    ref={desempenoRef}
-                    title="Dashboard desempeño Call Center"
-                    src={urls.desempeno}
-                    className="block h-full w-full border-0"
-                    style={{ height: '18.75rem', width: '100%' }}
-                    referrerPolicy="no-referrer-when-downgrade"
-                  />
-                </div>
+                  <div
+                    style={{
+                      width: `${100 / 0.72}%`,
+                      height: `${100 / 0.72}%`,
+                      transform: 'scale(0.72)',
+                      transformOrigin: 'top left',
+                    }}
+                  >
+                    <iframe
+                      ref={desempenoRef}
+                      title="Dashboard desempeño Call Center"
+                      src={urls.desempeno}
+                      className="block h-full w-full border-0"
+                      style={{ height: '18.75rem', width: '100%' }}
+                      referrerPolicy="no-referrer-when-downgrade"
+                    />
+                  </div>
+                </PanelPlantaExterna>
               </div>
               <div className="flex flex-wrap gap-1 border-t border-mtps-line px-2 py-1.5">
                 {SLOTS_DESEMPENO_CC.map((s) => {
@@ -338,14 +413,20 @@ export function PanelTableroHibridoCc() {
               </span>
             </div>
             <div className="relative min-h-[28rem] flex-1 overflow-auto bg-slate-50 lg:min-h-[calc(100vh-11rem)]">
-              <iframe
-                ref={agentesRef}
-                title="Dashboard agentes planta"
-                src={urls.agentes}
-                className="block h-full min-h-[28rem] w-full border-0 bg-slate-50 lg:min-h-[calc(100vh-11rem)]"
-                style={{ zoom: zoomAgentes } as CSSProperties}
-                referrerPolicy="no-referrer-when-downgrade"
-              />
+              <PanelPlantaExterna
+                titulo="agentes / cola"
+                url={urls.agentes}
+                alturaClass="min-h-[28rem] h-full lg:min-h-[calc(100vh-11rem)]"
+              >
+                <iframe
+                  ref={agentesRef}
+                  title="Dashboard agentes planta"
+                  src={urls.agentes}
+                  className="block h-full min-h-[28rem] w-full border-0 bg-slate-50 lg:min-h-[calc(100vh-11rem)]"
+                  style={{ zoom: zoomAgentes } as CSSProperties}
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              </PanelPlantaExterna>
             </div>
           </section>
         </div>
