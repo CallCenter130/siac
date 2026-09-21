@@ -3,11 +3,12 @@
  * Lee `gestiones` del día (`fechaSv`) — misma colección que ya puede leer el agente.
  * 1 consulta en vivo; sube al registrar cada captura del equipo.
  */
-import { collection, onSnapshot, query, where } from 'firebase/firestore'
+import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import { fechaSvHoy } from './llamadasDiaCc'
 import {
   aplicarGestionRanking,
+  emailDocKey,
   gestionesDiaVacio,
   nombreRankingColaborador,
   type GestionesDiaCc,
@@ -15,6 +16,28 @@ import {
 
 function db() {
   return getSiacFirestore()
+}
+
+function acumularGestionesSnap(
+  fechaLabel: string,
+  docs: Array<{ data: () => Record<string, unknown> }>
+): GestionesDiaCc {
+  let next = gestionesDiaVacio(fechaLabel)
+  for (const d of docs) {
+    const data = d.data()
+    const origen = String(data.origen || '')
+    if (origen && origen !== 'CALLCENTER') continue
+    const email = String(data.agenteEmail || '').trim().toLowerCase()
+    if (!email) continue
+    next = aplicarGestionRanking(next, {
+      email,
+      nombre:
+        String(data.agenteNombre || '').trim() ||
+        nombreRankingColaborador({ email }),
+      actualizadoEn: String(data.registradoEn || data.actualizadoEn || ''),
+    })
+  }
+  return next
 }
 
 /** Escucha las gestiones CC del día y arma el ranking (mayor → menor). */
@@ -27,23 +50,40 @@ export function subscribeGestionesDiaCc(
   return onSnapshot(
     q,
     (snap) => {
-      let next = gestionesDiaVacio(fecha)
-      for (const d of snap.docs) {
-        const data = d.data() as Record<string, unknown>
-        const origen = String(data.origen || '')
-        if (origen && origen !== 'CALLCENTER') continue
-        const email = String(data.agenteEmail || '').trim().toLowerCase()
-        if (!email) continue
-        next = aplicarGestionRanking(next, {
-          email,
-          nombre:
-            String(data.agenteNombre || '').trim() ||
-            nombreRankingColaborador({ email }),
-          actualizadoEn: String(data.registradoEn || data.actualizadoEn || ''),
-        })
-      }
-      onData(next)
+      onData(acumularGestionesSnap(fecha, snap.docs))
     },
-    (err) => onError?.(err),
+    (err) => onError?.(err)
   )
+}
+
+/** Ranking agregado en rango de fechas (una query por día). */
+export async function fetchGestionesRangoCc(
+  desde: string,
+  hasta: string,
+  fechas: string[]
+): Promise<GestionesDiaCc> {
+  let next = gestionesDiaVacio(`${desde}_${hasta}`)
+  for (const fecha of fechas) {
+    const q = query(collection(db(), 'gestiones'), where('fechaSv', '==', fecha))
+    const snap = await getDocs(q)
+    const dia = acumularGestionesSnap(fecha, snap.docs)
+    for (const row of Object.values(dia.porAgente)) {
+      const key = emailDocKey(row.email)
+      const prev = next.porAgente[key]
+      next = {
+        ...next,
+        total: next.total + row.count,
+        actualizadoEn: dia.actualizadoEn || next.actualizadoEn,
+        porAgente: {
+          ...next.porAgente,
+          [key]: {
+            email: row.email,
+            nombre: row.nombre || prev?.nombre || row.email,
+            count: (prev?.count || 0) + row.count,
+          },
+        },
+      }
+    }
+  }
+  return next
 }

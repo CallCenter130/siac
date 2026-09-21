@@ -398,12 +398,12 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       <div className="flex flex-wrap gap-1 border-b border-mtps-line">
         {(
           [
-            ['escritorio', 'Escritorio'],
-            ['mis', 'Mis gestiones'],
-            ['mensajes', 'Mensajes'],
-            ['legacy', 'Sistema anterior'],
-          ] as const
-        ).map(([id, label]) => (
+            { id: 'escritorio' as const, label: 'Escritorio' },
+            { id: 'mis' as const, label: 'Mis gestiones' },
+            { id: 'mensajes' as const, label: 'Mensajes' },
+            { id: 'legacy' as const, label: 'Sistema anterior' },
+          ] satisfies { id: Vista; label: string }[]
+        ).map(({ id, label }) => (
           <button
             key={id}
             type="button"

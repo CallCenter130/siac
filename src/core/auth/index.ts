@@ -15,6 +15,7 @@ export {
   assignableRoles,
   canAccessModule,
   canAccessBuzonesCc,
+  canAccessTableroCc,
   canManageUserProfile,
   canWriteAtusEspejo,
   canWriteFichaConocimiento,

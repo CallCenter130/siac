@@ -157,6 +157,9 @@ export function SiacOperativoPanel({
             ['logoUrl', 'URL logo'],
             ['dmsExtensionDefault', 'Extensión DMS por defecto'],
             ['dmsAgenteUrl', 'URL planta telefónica (agente.php)'],
+            ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat)'],
+            ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
+            ['tableroAgentesUrl', 'Tablero · URL agentes / cola'],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className="block space-y-1 text-xs">
@@ -169,7 +172,9 @@ export function SiacOperativoPanel({
               placeholder={
                 key === 'dmsAgenteUrl'
                   ? 'http://172.16.0.1/CallCenterV2/agente.php'
-                  : undefined
+                  : key === 'tableroLookerUrl'
+                    ? 'https://lookerstudio.google.com/embed/reporting/…'
+                    : undefined
               }
             />
             {key === 'dmsAgenteUrl' ? (
@@ -179,8 +184,34 @@ export function SiacOperativoPanel({
                 en pestaña.
               </span>
             ) : null}
+            {key === 'tableroLookerUrl' ? (
+              <span className="block text-[10px] text-slate-500">
+                URL embed para informes históricos (Sheets/GAS). El ranking del <strong>turno</strong>{' '}
+                en la pestaña Tablero ya es SIAC tiempo real (no usa este iframe).
+              </span>
+            ) : null}
           </label>
         ))}
+        <label className="block space-y-1 text-xs sm:col-span-2">
+          <span className="font-medium text-slate-700">
+            Tablero · minutos entre recargas Looker (10–60)
+          </span>
+          <input
+            type="number"
+            min={10}
+            max={60}
+            className="w-full max-w-xs rounded border border-slate-300 px-2 py-1.5"
+            disabled={!canSave || busy}
+            value={cfg.lookerRefreshMinutos}
+            onChange={(e) =>
+              setField('lookerRefreshMinutos', Number(e.target.value) || 15)
+            }
+          />
+          <span className="block text-[10px] text-slate-500">
+            Planta (desempeño/agentes) no se auto-recarga desde SIAC; use el botón «Recargar
+            planta» en la pestaña Tablero.
+          </span>
+        </label>
       </div>
 
       {saveBar}

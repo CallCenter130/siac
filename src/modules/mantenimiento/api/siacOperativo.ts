@@ -44,6 +44,16 @@ export type SiacOperativoConfig = {
    * Acepta http:// o https://. Fallback: http://172.16.0.1/CallCenterV2/agente.php
    */
   dmsAgenteUrl: string
+  /**
+   * Tablero híbrido supervisión (pestaña Tablero CC).
+   * Looker: no refrescar en tiempo real — default 15 min para no quemar cuota.
+   * Planta (cmstat / agentes): sin auto-reload forzado desde SIAC.
+   */
+  tableroDesempenoUrl: string
+  tableroLookerUrl: string
+  tableroAgentesUrl: string
+  /** Minutos entre recargas del iframe Looker (10–60). Default 15. */
+  lookerRefreshMinutos: number
   /** Solo marca operativa: ROOT confirma que la key está en GAS SIAC Properties. */
   numLookupEnGasConfirmado: boolean
   /** Etiquetas / visibilidad del selector «Estado al cerrar captura». */
@@ -100,9 +110,22 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   logoUrl: '',
   dmsExtensionDefault: '3801',
   dmsAgenteUrl: 'http://172.16.0.1/CallCenterV2/agente.php',
+  tableroDesempenoUrl:
+    'http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php?fieldsval=CallCenter&tipo=acumulado&getRep=Monitorear',
+  tableroLookerUrl:
+    'https://lookerstudio.google.com/embed/reporting/95dc0d36-ee41-422f-ae48-d4e0748458d2/page/nyiLD',
+  tableroAgentesUrl: 'http://172.16.0.1:3600/',
+  lookerRefreshMinutos: 15,
   numLookupEnGasConfirmado: false,
   estadosCierreCaptura: ESTADOS_CIERRE_DEFAULTS.map((e) => ({ ...e })),
   estadoCierreDefault: 'CERRADA',
+}
+
+/** Clamp intervalo Looker (minutos). Evita 50 s del HTML legado. */
+export function normalizeLookerRefreshMinutos(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  if (!Number.isFinite(n)) return SIAC_OPERATIVO_DEFAULTS.lookerRefreshMinutos
+  return Math.min(60, Math.max(10, Math.round(n)))
 }
 
 function esCodigoSistema(c: string): c is CcEstadoSistema {
@@ -178,6 +201,18 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     dmsExtensionDefault: String(d.dmsExtensionDefault ?? SIAC_OPERATIVO_DEFAULTS.dmsExtensionDefault),
     dmsAgenteUrl: String(d.dmsAgenteUrl ?? SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl,
+    tableroDesempenoUrl:
+      String(d.tableroDesempenoUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl).trim() ||
+      SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
+    tableroLookerUrl:
+      String(d.tableroLookerUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroLookerUrl).trim() ||
+      SIAC_OPERATIVO_DEFAULTS.tableroLookerUrl,
+    tableroAgentesUrl:
+      String(d.tableroAgentesUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl).trim() ||
+      SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
+    lookerRefreshMinutos: normalizeLookerRefreshMinutos(
+      d.lookerRefreshMinutos ?? SIAC_OPERATIVO_DEFAULTS.lookerRefreshMinutos
+    ),
     numLookupEnGasConfirmado: d.numLookupEnGasConfirmado === true,
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,
@@ -205,6 +240,13 @@ export async function saveSiacOperativo(
     dmsExtensionDefault: cfg.dmsExtensionDefault.trim(),
     dmsAgenteUrl:
       cfg.dmsAgenteUrl.trim() || SIAC_OPERATIVO_DEFAULTS.dmsAgenteUrl,
+    tableroDesempenoUrl:
+      cfg.tableroDesempenoUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
+    tableroLookerUrl:
+      cfg.tableroLookerUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroLookerUrl,
+    tableroAgentesUrl:
+      cfg.tableroAgentesUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
+    lookerRefreshMinutos: normalizeLookerRefreshMinutos(cfg.lookerRefreshMinutos),
     numLookupEnGasConfirmado: cfg.numLookupEnGasConfirmado === true,
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,

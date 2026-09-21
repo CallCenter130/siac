@@ -2,6 +2,7 @@
 export { CallCenterPage } from './pages/CallCenterPage'
 export { SeguimientoCitaPage } from './pages/SeguimientoCitaPage'
 export { EscritorioAgenteCc } from './components/EscritorioAgenteCc'
+export { PanelTableroHibridoCc } from './components/PanelTableroHibridoCc'
 export { resolveCrmBridgeConfig } from './lib/crmBridge'
 export {
   registrarGestionCc,

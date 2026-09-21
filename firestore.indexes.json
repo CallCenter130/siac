@@ -107,6 +107,14 @@
       ]
     },
     {
+      "collectionGroup": "ccLlamadasDia",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "fecha", "order": "ASCENDING" },
+        { "fieldPath": "startedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "gestiones",
       "queryScope": "COLLECTION",
       "fields": [

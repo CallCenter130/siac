@@ -360,6 +360,29 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Snapshots KPI desempeño planta (cmstat) — horas 06/09/13/15/18.
+    // Escritura: supervisión CC hacia arriba (no agentes).
+    match /ccDesempenoSnapshots/{snapId} {
+      allow read: if isStaff();
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'slot', 'slotLabel', 'capturadoEn', 'capturadoPor',
+          'fuente', 'urlFuente', 'metricas'
+        ])
+        && request.resource.data.fecha is string
+        && request.resource.data.slot in ['06', '09', '13', '15', '18']
+        && request.resource.data.capturadoPor is string
+        && request.resource.data.capturadoPor.lower() == email().lower()
+        && request.resource.data.metricas is map;
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
     // ── Operación (F0.11) ───────────────────────────────────────
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {

@@ -8,6 +8,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   setDoc,
@@ -195,24 +196,83 @@ export async function fetchLlamadasDiaAgente(
     limit(max)
   )
   const snap = await getDocs(q)
-  return snap.docs.map((d) => {
-    const x = d.data() as Record<string, unknown>
-    return {
-      id: d.id,
-      fecha: String(x.fecha || fecha),
-      agenteEmail: String(x.agenteEmail || ''),
-      telefono: String(x.telefono || ''),
-      callId: String(x.callId || ''),
-      extension: String(x.extension || ''),
-      startedAt: String(x.startedAt || ''),
-      endedAt: x.endedAt ? String(x.endedAt) : undefined,
-      duracionSeg: typeof x.duracionSeg === 'number' ? x.duracionSeg : undefined,
-      estadoLlamada: (String(x.estadoLlamada || 'NO_CONTESTADA') as EstadoLlamadaDiaCc),
-      origen: String(x.origen || ''),
-      atendidaUi: x.atendidaUi === true,
-      gestionId: x.gestionId ? String(x.gestionId) : undefined,
-    }
-  })
+  return snap.docs.map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
+}
+
+function mapLlamadaDia(
+  id: string,
+  x: Record<string, unknown>,
+  fechaFallback: string
+): LlamadaDiaCc {
+  return {
+    id,
+    fecha: String(x.fecha || fechaFallback),
+    agenteEmail: String(x.agenteEmail || ''),
+    telefono: String(x.telefono || ''),
+    callId: String(x.callId || ''),
+    extension: String(x.extension || ''),
+    startedAt: String(x.startedAt || ''),
+    endedAt: x.endedAt ? String(x.endedAt) : undefined,
+    duracionSeg: typeof x.duracionSeg === 'number' ? x.duracionSeg : undefined,
+    estadoLlamada: String(x.estadoLlamada || 'NO_CONTESTADA') as EstadoLlamadaDiaCc,
+    origen: String(x.origen || ''),
+    atendidaUi: x.atendidaUi === true,
+    gestionId: x.gestionId ? String(x.gestionId) : undefined,
+  }
+}
+
+/** Todas las llamadas del día (equipo CC) — supervisión. */
+export function subscribeLlamadasDiaEquipoCc(
+  onData: (rows: LlamadaDiaCc[]) => void,
+  onError?: (err: Error) => void,
+  fecha = fechaSvHoy()
+): () => void {
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '==', fecha),
+    orderBy('startedAt', 'desc'),
+    limit(500)
+  )
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) =>
+          mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha)
+        )
+      )
+    },
+    (err) => onError?.(err)
+  )
+}
+
+export async function fetchLlamadasDiaEquipoCc(
+  fecha = fechaSvHoy(),
+  max = 500
+): Promise<LlamadaDiaCc[]> {
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '==', fecha),
+    orderBy('startedAt', 'desc'),
+    limit(max)
+  )
+  const snap = await getDocs(q)
+  return snap.docs.map((d) =>
+    mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha)
+  )
+}
+
+/** Llamadas del equipo en un rango de fechas (una query por día). */
+export async function fetchLlamadasRangoEquipoCc(
+  fechas: string[],
+  maxPorDia = 500
+): Promise<LlamadaDiaCc[]> {
+  const out: LlamadaDiaCc[] = []
+  for (const fecha of fechas) {
+    const rows = await fetchLlamadasDiaEquipoCc(fecha, maxPorDia)
+    out.push(...rows)
+  }
+  return out
 }
 
 export function resumirLlamadasDia(items: LlamadaDiaCc[]): ResumenLlamadasDiaCc {

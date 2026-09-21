@@ -19,6 +19,7 @@ export {
   assignableRoles,
   canAccessModule,
   canAccessBuzonesCc,
+  canAccessTableroCc,
   canGestionarAlertas,
   canPublicarAlertas,
   canProponerMensajeCc,

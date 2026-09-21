@@ -9,6 +9,8 @@
 
 > Exporta gestiones de Call Center y movimiento de buzones a CSV para Excel / Google Sheets / **Looker Studio** (antes Google Data Studio).
 
+**Tablero en vivo (SIAC):** menú **Supervisión → Call Center → Tablero** (`SUPERVISOR_CC` / `JEFE_CC` / `ADMIN` / `ROOT`). También **Agente activo** y **Productividad** CC. Looker Studio queda para informes históricos. **No** use el HTML «HERRAMIENTAS CC-130» con refresh Looker cada 50 s.
+
 ---
 
 ## 1. ¿Para qué sirve?
@@ -241,3 +243,4 @@ Si `X < Y`, algunas gestiones quedan sin sexo (anónimo, TEL-/MAIL- sin ficha co
 | Fecha | Versión | Cambio | Autor |
 |-------|---------|--------|-------|
 | 2026-09-03 | 1.0 | Manual Datos DataStudio: export CSV CC + buzones, columnas, sexo vía ciudadanos, flujo Looker Studio | Equipo |
+| 2026-09-21 | 1.1 | Tablero híbrido SIAC: Looker cada 15 min; no usar HTML legado a 50 s | Equipo |

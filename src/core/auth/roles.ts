@@ -211,7 +211,7 @@ export const SIAC_ROLE_CATALOG: Record<SiacRole, SiacRoleCatalogo> = {
     etiqueta: SIAC_ROLE_LABELS.SUPERVISOR_CC,
     descripcion: 'Supervisión Call Center, buzones y propuestas de mensajes al canal 130.',
     alcance: 'NACIONAL',
-    alcanceDetalle: 'CALLCENTER + buzones Gmail. Mensajes CC requieren aprobación JEFE_CC/ADMIN.',
+    alcanceDetalle: 'CALLCENTER + buzones Gmail + Supervisión (Tablero CC). Mensajes CC requieren aprobación JEFE_CC/ADMIN.',
     reservado: false,
     operaTurnos: false,
     escribeCatalogo: false,
@@ -223,7 +223,7 @@ export const SIAC_ROLE_CATALOG: Record<SiacRole, SiacRoleCatalogo> = {
     etiqueta: SIAC_ROLE_LABELS.JEFE_CC,
     descripcion: 'Jefatura Call Center: aprueba mensajes a colaboradores y gestiona alertas del canal.',
     alcance: 'NACIONAL',
-    alcanceDetalle: 'CALLCENTER + ALERTAS (publicar/aprobar mensajes CC).',
+    alcanceDetalle: 'CALLCENTER + ALERTAS + Supervisión (Tablero CC). Publicar/aprobar mensajes CC.',
     reservado: false,
     operaTurnos: false,
     escribeCatalogo: false,
@@ -309,7 +309,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   VENTANILLA: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   // Mismo perfil operativo que ventanilla: agentes de sala / registro
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
-  SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'],
+  SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC'],
   CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'],
   // Código de Trabajo + Calculadora Laboral (/normativa). Rol dedicado: NORMATIVA.
   NORMATIVA: [
@@ -421,6 +421,11 @@ export function roleCatalogEntry(role: string): SiacRoleCatalogo | null {
  */
 export function canAccessBuzonesCc(roles: string[] | undefined): boolean {
   return hasAnyRole(roles, ['ROOT', 'ADMIN', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'])
+}
+
+/** Tablero híbrido CC (Supervisión): SUPERVISOR_CC / JEFE_CC hacia arriba. */
+export function canAccessTableroCc(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
 }
 
 /** Roles destinatarios de mensajes Call Center (broadcast). */

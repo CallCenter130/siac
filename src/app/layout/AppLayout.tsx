@@ -41,7 +41,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { t } = useUiCopy()
   const { identity } = useIdentity()
   const { pathname } = useLocation()
-  const anchoAmplio = pathname.startsWith('/callcenter')
+  /** Call Center y Supervisión (Tablero CC): ancho casi completo. */
+  const anchoAmplio =
+    pathname.startsWith('/callcenter') || pathname.startsWith('/supervision')
+  const shellMax = anchoAmplio ? 'max-w-none' : 'max-w-shell'
 
   const visible = navItems.filter((item) => {
     if (!item.module) return true
@@ -60,9 +63,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       <div className="flex min-h-screen flex-col bg-mtps-mist">
         <header className="sticky top-0 z-40 border-b border-black/20 bg-mtps-navy text-white shadow-md">
           <div
-            className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 ${
-              anchoAmplio ? 'max-w-[100rem]' : 'max-w-shell'
-            }`}
+            className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 ${shellMax}`}
           >
             <Link to={logoTo} className="flex min-w-0 items-center gap-3">
               <MtpsLogo className="h-12 sm:h-14" variant="dark" />
@@ -99,9 +100,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           </div>
           <nav className="border-t border-white/10 bg-mtps-navy-mid">
             <div
-              className={`mx-auto flex flex-wrap gap-1 px-2 sm:px-4 ${
-                anchoAmplio ? 'max-w-[100rem]' : 'max-w-shell'
-              }`}
+              className={`mx-auto flex flex-wrap gap-1 px-2 sm:px-4 ${shellMax}`}
             >
               {visible.map(({ to, label, openInNewTab }) =>
                 openInNewTab ? (
@@ -131,8 +130,8 @@ export function AppLayout({ children }: AppLayoutProps) {
           <AlertasCintillo />
         </header>
         <main
-          className={`mx-auto w-full flex-1 px-4 ${
-            anchoAmplio ? 'max-w-[100rem] py-3 sm:px-6 sm:py-4' : 'max-w-shell py-6 sm:px-6 sm:py-8'
+          className={`mx-auto w-full flex-1 px-3 ${
+            anchoAmplio ? 'max-w-none py-2 sm:px-4 sm:py-3' : 'max-w-shell px-4 py-6 sm:px-6 sm:py-8'
           }`}
         >
           {children ?? <Outlet />}

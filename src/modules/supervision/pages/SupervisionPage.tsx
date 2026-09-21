@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useAuth, filtrarSedesPorAlcance, mensajeSinSedesAlcance } from '@/core'
+import {
+  useAuth,
+  filtrarSedesPorAlcance,
+  mensajeSinSedesAlcance,
+  canAccessTableroCc,
+  hasAnyRole,
+} from '@/core'
 import { MaintenanceGate } from '@/modules/shared-ui'
+import { PanelTableroHibridoCc } from '@/modules/callcenter'
+import { PanelAgentesActivosCc } from '../components/PanelAgentesActivosCc'
+import { PanelProductividadCc } from '../components/PanelProductividadCc'
 import {
   useDireccionesSede,
   useSedesActivas,
@@ -32,11 +41,19 @@ import {
   resumenDemandaAlta,
 } from '../lib/demandaAlta'
 
-type TabId = 'dashboard' | 'agentes' | 'productividad'
+type AreaId = 'toma-turno' | 'call-center'
+type TabTt = 'dashboard' | 'agentes' | 'productividad'
+type TabCc = 'tablero' | 'agentes' | 'productividad'
 
-const TABS: { id: TabId; label: string }[] = [
+const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'agentes', label: 'Agentes activos' },
+  { id: 'productividad', label: 'Productividad' },
+]
+
+const TABS_CALL_CENTER: { id: TabCc; label: string }[] = [
+  { id: 'tablero', label: 'Tablero' },
+  { id: 'agentes', label: 'Agente activo' },
   { id: 'productividad', label: 'Productividad' },
 ]
 
@@ -89,7 +106,28 @@ function filaEnVivo(estados: ColaState[], nombreCola: (id: string) => string, ah
 
 export function SupervisionPage() {
   const auth = useAuth()
-  const [tab, setTab] = useState<TabId>('dashboard')
+  const roles = auth.profile?.roles
+  const puedeTomaTurno = hasAnyRole(roles, [
+    'ROOT',
+    'ADMIN',
+    'ADMIN_SEDE',
+    'SUPERVISOR',
+  ])
+  const puedeCallCenter = canAccessTableroCc(roles)
+
+  const areas = useMemo(() => {
+    const list: { id: AreaId; label: string }[] = []
+    if (puedeTomaTurno) list.push({ id: 'toma-turno', label: 'Toma Turno' })
+    if (puedeCallCenter) list.push({ id: 'call-center', label: 'Call Center' })
+    return list
+  }, [puedeTomaTurno, puedeCallCenter])
+
+  const [area, setArea] = useSeleccionRecordada(
+    'supervision.area',
+    puedeCallCenter && !puedeTomaTurno ? 'call-center' : 'toma-turno'
+  )
+  const [tabTt, setTabTt] = useSeleccionRecordada('supervision.tabTt', 'dashboard')
+  const [tabCc, setTabCc] = useSeleccionRecordada('supervision.tabCc', 'tablero')
   const [sedeId, setSedeId] = useSeleccionRecordada(
     'supervision.sede',
     auth.profile?.sedeIds?.[0] || ''
@@ -108,6 +146,34 @@ export function SupervisionPage() {
     sedesVisibles.length
   )
 
+  useEffect(() => {
+    if (!areas.length) return
+    if (!areas.some((a) => a.id === area)) {
+      setArea(areas[0].id)
+    }
+  }, [areas, area, setArea])
+
+  const areaActiva: AreaId = (
+    areas.find((a) => a.id === area)?.id ||
+    areas[0]?.id ||
+    'toma-turno'
+  ) as AreaId
+  const esCallCenter = areaActiva === 'call-center'
+  const subTabs = esCallCenter ? TABS_CALL_CENTER : TABS_TOMA_TURNO
+  const subTab = esCallCenter ? (tabCc as TabCc) : (tabTt as TabTt)
+
+  const setSubTab = (id: string) => {
+    if (esCallCenter) setTabCc(id)
+    else setTabTt(id)
+  }
+
+  useEffect(() => {
+    if (!subTabs.some((t) => t.id === subTab)) {
+      setSubTab(subTabs[0].id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when area changes
+  }, [areaActiva])
+
   return (
     <MaintenanceGate bypassRoot>
       <div className="space-y-4">
@@ -117,88 +183,131 @@ export function SupervisionPage() {
               Supervisión SIAC
             </h1>
             <p className="text-sm text-slate-500">
-              En vivo, AWT/AST del día, agentes en línea y asignación de ventanillas
+              {esCallCenter
+                ? 'Call Center 130 · tablero planta, agentes y productividad'
+                : 'Toma Turno · en vivo, agentes en línea y productividad por sede'}
             </p>
           </div>
-          <label className="min-w-[16rem] text-sm">
-            <span className="siac-field-label">Sede</span>
-            <select
-              className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
-              value={sedeId}
-              onChange={(e) => setSedeId(e.target.value)}
-            >
-              <option value="">Selecciona una sede</option>
-              {sedesVisibles.map((s) => (
-                <option key={s.sedeId} value={s.sedeId}>
-                  {s.nombre}
-                </option>
-              ))}
-            </select>
-          </label>
+          {puedeTomaTurno && !esCallCenter ? (
+            <label className="min-w-[16rem] text-sm">
+              <span className="siac-field-label">Sede</span>
+              <select
+                className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+                value={sedeId}
+                onChange={(e) => setSedeId(e.target.value)}
+              >
+                <option value="">Selecciona una sede</option>
+                {sedesVisibles.map((s) => (
+                  <option key={s.sedeId} value={s.sedeId}>
+                    {s.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
         </header>
 
-        {avisoSinSede ? (
+        {areas.length > 1 ? (
+          <nav className="flex flex-wrap gap-2">
+            {areas.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`rounded-lg border px-4 py-2 text-sm font-semibold uppercase tracking-wide ${
+                  areaActiva === a.id
+                    ? 'border-mtps-navy bg-mtps-navy text-white'
+                    : 'border-mtps-line bg-white text-mtps-navy hover:bg-mtps-mist'
+                }`}
+                onClick={() => setArea(a.id)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </nav>
+        ) : areas.length === 1 ? (
+          <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
+            {areas[0].label}
+          </p>
+        ) : (
+          <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Su perfil no tiene acceso a Supervisión Toma Turno ni Call Center.
+          </p>
+        )}
+
+        {avisoSinSede && puedeTomaTurno && !esCallCenter ? (
           <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {avisoSinSede}
           </p>
         ) : null}
 
-        <nav className="siac-sticky-subnav flex flex-wrap gap-1 border-b border-mtps-line pb-1">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`rounded px-3 py-1.5 text-sm font-medium ${
-                tab === t.id
-                  ? 'bg-mtps-navy text-white'
-                  : 'text-mtps-navy hover:bg-mtps-mist'
-              }`}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
+        {areas.length > 0 ? (
+          <nav className="siac-sticky-subnav flex flex-wrap gap-1 border-b border-mtps-line pb-1">
+            {subTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`rounded px-3 py-1.5 text-sm font-medium ${
+                  subTab === t.id
+                    ? 'bg-mtps-navy text-white'
+                    : 'text-mtps-navy hover:bg-mtps-mist'
+                }`}
+                onClick={() => setSubTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        ) : null}
 
-        {!sedeId ? (
-          <p className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-            Selecciona una sede para ver el dashboard y los agentes activos.
-          </p>
-        ) : tab === 'dashboard' ? (
-          <DashboardTab
-            sedeId={sedeId}
-            sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
-            lugar={
-              sedesVisibles.find((s) => s.sedeId === sedeId)?.departamentoGeo?.trim() ||
-              'San Salvador'
-            }
-            emisorNombre={[auth.profile?.nombres, auth.profile?.apellidos]
-              .filter(Boolean)
-              .join(' ')
-              .trim() || auth.user?.email || '—'}
-            emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
-          />
-        ) : tab === 'productividad' ? (
-          <ProductividadPanel
-            sedeId={sedeId}
-            sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
-            lugar={
-              sedesVisibles.find((s) => s.sedeId === sedeId)?.departamentoGeo?.trim() ||
-              'San Salvador'
-            }
-            emisorNombre={[auth.profile?.nombres, auth.profile?.apellidos]
-              .filter(Boolean)
-              .join(' ')
-              .trim() || auth.user?.email || '—'}
-            emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
-          />
-        ) : (
-          <AgentesTab
-            sedeId={sedeId}
-            actorUid={auth.user?.uid || ''}
-            actorEmail={auth.user?.email || undefined}
-          />
-        )}
+        {esCallCenter && puedeCallCenter ? (
+          subTab === 'tablero' ? (
+            <PanelTableroHibridoCc />
+          ) : subTab === 'agentes' ? (
+            <PanelAgentesActivosCc />
+          ) : (
+            <PanelProductividadCc />
+          )
+        ) : !esCallCenter && puedeTomaTurno ? (
+          !sedeId ? (
+            <p className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+              Selecciona una sede para ver el dashboard y los agentes activos.
+            </p>
+          ) : tabTt === 'dashboard' ? (
+            <DashboardTab
+              sedeId={sedeId}
+              sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
+              lugar={
+                sedesVisibles.find((s) => s.sedeId === sedeId)?.departamentoGeo?.trim() ||
+                'San Salvador'
+              }
+              emisorNombre={[auth.profile?.nombres, auth.profile?.apellidos]
+                .filter(Boolean)
+                .join(' ')
+                .trim() || auth.user?.email || '—'}
+              emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
+            />
+          ) : tabTt === 'productividad' ? (
+            <ProductividadPanel
+              sedeId={sedeId}
+              sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
+              lugar={
+                sedesVisibles.find((s) => s.sedeId === sedeId)?.departamentoGeo?.trim() ||
+                'San Salvador'
+              }
+              emisorNombre={[auth.profile?.nombres, auth.profile?.apellidos]
+                .filter(Boolean)
+                .join(' ')
+                .trim() || auth.user?.email || '—'}
+              emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
+            />
+          ) : (
+            <AgentesTab
+              sedeId={sedeId}
+              actorUid={auth.user?.uid || ''}
+              actorEmail={auth.user?.email || undefined}
+            />
+          )
+        ) : null}
       </div>
     </MaintenanceGate>
   )
