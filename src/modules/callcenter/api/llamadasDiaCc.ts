@@ -108,7 +108,14 @@ export async function registrarInicioLlamadaCc(input: {
     callId: input.callId,
     startedAtMs,
   })
-  const ref = doc(db(), COL, id)
+  let idFinal = id
+  const refPrev = doc(db(), COL, id)
+  const prev = await getDoc(refPrev)
+  // No reabrir un doc ya cerrado (mismo callId): nuevo sufijo.
+  if (prev.exists() && prev.data()?.endedAt) {
+    idFinal = `${id}_r${startedAtMs}`
+  }
+  const ref = doc(db(), COL, idFinal)
   await setDoc(
     ref,
     {
@@ -128,7 +135,7 @@ export async function registrarInicioLlamadaCc(input: {
     },
     { merge: true }
   )
-  return id
+  return idFinal
 }
 
 export async function marcarLlamadaAtendidaCc(llamadaId: string): Promise<void> {
@@ -221,7 +228,7 @@ function mapLlamadaDia(
   }
 }
 
-/** Todas las llamadas del día (equipo CC) — supervisión. */
+/** Todas las llamadas del día (equipo CC) — supervisión / reportes. */
 export function subscribeLlamadasDiaEquipoCc(
   onData: (rows: LlamadaDiaCc[]) => void,
   onError?: (err: Error) => void,
@@ -244,6 +251,47 @@ export function subscribeLlamadasDiaEquipoCc(
     },
     (err) => onError?.(err)
   )
+}
+
+/**
+ * Solo abiertas del día (endedAt == null) — panel Agente activo.
+ * Evita re-descargar cientos de cerradas en cada write del equipo.
+ */
+export function subscribeLlamadasAbiertasEquipoCc(
+  onData: (rows: LlamadaDiaCc[]) => void,
+  onError?: (err: Error) => void,
+  fecha = fechaSvHoy()
+): () => void {
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '==', fecha),
+    where('endedAt', '==', null),
+    limit(120)
+  )
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
+        .filter((l) => !l.endedAt)
+        .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+      onData(rows)
+    },
+    (err) => onError?.(err)
+  )
+}
+
+/** Llamada abierta demasiado tiempo → probable fantasma (sin cierre FS). */
+export const MAX_LLAMADA_ABIERTA_MS = 3 * 60 * 60 * 1000
+
+export function esLlamadaAbiertaStale(
+  startedAt: string,
+  nowMs = Date.now(),
+  maxMs = MAX_LLAMADA_ABIERTA_MS
+): boolean {
+  const t = Date.parse(startedAt)
+  if (!Number.isFinite(t) || t <= 0) return false
+  return nowMs - t > maxMs
 }
 
 export async function fetchLlamadasDiaEquipoCc(

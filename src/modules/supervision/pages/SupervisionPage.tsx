@@ -204,11 +204,15 @@ export function SupervisionPage() {
   }
 
   useEffect(() => {
+    if (esCallCenter && tabCc === 'eva-sup' && !puedeEvalSupervisor) {
+      setTabCc(tabsCallCenter[0]?.id || 'agentes')
+      return
+    }
     if (!subTabs.some((t) => t.id === subTab)) {
       setSubTab(subTabs[0].id)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when area or visible tabs change
-  }, [areaActiva, tabsCallCenter])
+  }, [areaActiva, tabsCallCenter, puedeEvalSupervisor, tabCc])
 
   return (
     <MaintenanceGate bypassRoot>

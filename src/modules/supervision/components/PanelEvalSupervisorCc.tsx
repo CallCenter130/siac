@@ -46,12 +46,7 @@ export function PanelEvalSupervisorCc() {
   }, [cargar])
 
   if (!puedeEvaluar) {
-    return (
-      <p className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        La evaluación SUP-EVA-002 la registra JEFE_CC / ADMIN / ROOT. Los supervisores usan Piso,
-        Coaching, Monitoreo e Incidentes.
-      </p>
-    )
+    return null
   }
 
   const guardar = async () => {
