@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { subscribeGestionesDiaCc } from '@/modules/callcenter/api/gestionesDiaCc'
 import {
+  MAX_LLAMADA_ABIERTA_MS,
+  cerrarLlamadaDiaCc,
   esLlamadaAbiertaStale,
   fechaSvHoy,
   subscribeLlamadasAbiertasEquipoCc,
@@ -21,19 +23,33 @@ function fmtElapsed(startedAt: string, nowMs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
+/** Una fila por agente: la abierta más reciente. */
+function dedupePorAgente(rows: LlamadaDiaCc[]): LlamadaDiaCc[] {
+  const map = new Map<string, LlamadaDiaCc>()
+  for (const l of rows) {
+    const key = l.agenteEmail.trim().toLowerCase()
+    if (!key) continue
+    const prev = map.get(key)
+    if (!prev || l.startedAt > prev.startedAt) map.set(key, l)
+  }
+  return Array.from(map.values()).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+}
+
 /**
  * Supervisión CC — quién tiene llamada abierta hoy + ranking gestiones.
- * Solo escucha abiertas (`endedAt == null`); filtra fantasmas >3 h.
+ * Cierra fantasmas (>45 min) al cargar; UI deduplica por agente.
  */
 export function PanelAgentesActivosCc() {
   const hoy = fechaSvHoy()
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
   const [abiertasRaw, setAbiertasRaw] = useState<LlamadaDiaCc[]>([])
   const [err, setErr] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [cerrando, setCerrando] = useState(false)
+  const autoCierreHecho = useRef(false)
 
   useEffect(() => {
-    // 2 s basta para el cronómetro y evita re-render 1 Hz con muchos agentes.
     const id = window.setInterval(() => setNowMs(Date.now()), 2000)
     return () => window.clearInterval(id)
   }, [])
@@ -60,15 +76,58 @@ export function PanelAgentesActivosCc() {
     )
   }, [hoy])
 
-  const { activas, fantasmas } = useMemo(() => {
-    const activas: LlamadaDiaCc[] = []
+  const { activas, fantasmas, duplicadas } = useMemo(() => {
+    const activasAll: LlamadaDiaCc[] = []
     const fantasmas: LlamadaDiaCc[] = []
     for (const l of abiertasRaw) {
       if (esLlamadaAbiertaStale(l.startedAt, nowMs)) fantasmas.push(l)
-      else activas.push(l)
+      else activasAll.push(l)
     }
-    return { activas, fantasmas }
+    const activas = dedupePorAgente(activasAll)
+    const duplicadas = Math.max(0, activasAll.length - activas.length)
+    return { activas, fantasmas, duplicadas }
   }, [abiertasRaw, nowMs])
+
+  // Auto-cierre de fantasmas al abrir el panel (una vez por sesión de datos).
+  useEffect(() => {
+    if (autoCierreHecho.current || fantasmas.length === 0) return
+    autoCierreHecho.current = true
+    let cancelled = false
+    void (async () => {
+      let n = 0
+      for (const l of fantasmas) {
+        try {
+          await cerrarLlamadaDiaCc({ llamadaId: l.id, atendidaUi: false })
+          n += 1
+        } catch {
+          /* permiso o carrera */
+        }
+      }
+      if (!cancelled && n > 0) {
+        setMsg(`Se cerraron ${n} llamada(s) fantasma (>${MAX_LLAMADA_ABIERTA_MS / 60000} min).`)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [fantasmas])
+
+  const cerrarFantasmasManual = async () => {
+    setCerrando(true)
+    setErr(null)
+    try {
+      let n = 0
+      for (const l of fantasmas) {
+        await cerrarLlamadaDiaCc({ llamadaId: l.id, atendidaUi: false })
+        n += 1
+      }
+      setMsg(n > 0 ? `Cerradas ${n} fantasma(s).` : 'No había fantasmas que cerrar.')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCerrando(false)
+    }
+  }
 
   const enLlamadaEmails = useMemo(
     () => new Set(activas.map((l) => l.agenteEmail.trim().toLowerCase())),
@@ -79,6 +138,8 @@ export function PanelAgentesActivosCc() {
     [ranking.porAgente]
   )
 
+  const minStale = MAX_LLAMADA_ABIERTA_MS / 60000
+
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
@@ -87,14 +148,19 @@ export function PanelAgentesActivosCc() {
             Agentes activos · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Día {hoy} · en llamada = registro SIAC abierto (&lt; 3 h). Las sin cierre &gt; 3 h
-            pasan a «revisar» (probable fantasma si el agente cerró sin bridge).
+            Día {hoy} · una fila por agente. Abiertas &gt; {minStale} min se cierran solas (o al
+            registrar gestión / nueva llamada en el escritorio).
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-950">
             En llamada {activas.length}
           </span>
+          {duplicadas > 0 ? (
+            <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700">
+              Huérfanas ocultas {duplicadas}
+            </span>
+          ) : null}
           {fantasmas.length > 0 ? (
             <span className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-950">
               Sin cierre {fantasmas.length}
@@ -111,6 +177,11 @@ export function PanelAgentesActivosCc() {
           {err}
         </p>
       ) : null}
+      {msg ? (
+        <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          {msg}
+        </p>
+      ) : null}
 
       <section className="border border-mtps-line bg-white">
         <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
@@ -125,12 +196,21 @@ export function PanelAgentesActivosCc() {
 
       {fantasmas.length > 0 ? (
         <section className="border border-amber-300 bg-amber-50/40">
-          <div className="border-b border-amber-200 bg-amber-100/80 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-amber-950">
-            Sin cierre FS (&gt; 3 h) — no cuentan como «en llamada»
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-100/80 px-3 py-2">
+            <div className="text-xs font-semibold uppercase tracking-wide text-amber-950">
+              Sin cierre FS (&gt; {minStale} min) — cierre automático en curso
+            </div>
+            <button
+              type="button"
+              disabled={cerrando}
+              className="rounded border border-amber-700 bg-white px-2 py-1 text-[11px] font-semibold text-amber-950 disabled:opacity-50"
+              onClick={() => void cerrarFantasmasManual()}
+            >
+              {cerrando ? 'Cerrando…' : 'Cerrar ahora'}
+            </button>
           </div>
           <p className="border-b border-amber-200/80 px-3 py-2 text-xs text-amber-950/80">
-            Suele pasar si el agente cerró la llamada en planta pero SIAC no recibió FIN. No
-            bloquean al agente; son residuos del diario.
+            Residuos si la planta no envió FIN. No deberían quedar tras el auto-cierre.
           </p>
           <TablaLlamadas rows={fantasmas} nowMs={nowMs} stale />
         </section>

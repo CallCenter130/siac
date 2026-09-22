@@ -115,6 +115,13 @@ export async function registrarInicioLlamadaCc(input: {
   if (prev.exists() && prev.data()?.endedAt) {
     idFinal = `${id}_r${startedAtMs}`
   }
+  // Cerrar abiertas previas del mismo agente (evita acumulación «en llamada»).
+  await cerrarLlamadasAbiertasAgenteCc({
+    agenteEmail: email,
+    exceptoId: idFinal,
+    atendidaUi: false,
+  }).catch(() => 0)
+
   const ref = doc(db(), COL, idFinal)
   await setDoc(
     ref,
@@ -156,6 +163,9 @@ export async function cerrarLlamadaDiaCc(opts: {
   const snap = await getDoc(ref)
   if (!snap.exists()) return null
   const data = snap.data() as Record<string, unknown>
+  if (data.endedAt) {
+    return String(data.estadoLlamada || 'NO_CONTESTADA') as EstadoLlamadaDiaCc
+  }
   const started = Date.parse(String(data.startedAt || ''))
   const endedMs = Date.now()
   const duracionSeg =
@@ -173,6 +183,55 @@ export async function cerrarLlamadaDiaCc(opts: {
     actualizadoEn: new Date().toISOString(),
   })
   return estado
+}
+
+/** Abiertas del agente hoy (endedAt null). */
+export async function listarLlamadasAbiertasAgenteCc(
+  agenteEmail: string,
+  fecha = fechaSvHoy()
+): Promise<LlamadaDiaCc[]> {
+  const email = agenteEmail.trim().toLowerCase()
+  if (!email) return []
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '==', fecha),
+    where('agenteEmail', '==', email),
+    orderBy('startedAt', 'desc'),
+    limit(40)
+  )
+  const snap = await getDocs(q)
+  return snap.docs
+    .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
+    .filter((l) => !l.endedAt)
+}
+
+/**
+ * Cierra abiertas del agente (huérfanas / al abrir otra / al registrar gestión).
+ * `exceptoId` deja viva la llamada actual; `soloStaleMs` solo cierra las más viejas.
+ */
+export async function cerrarLlamadasAbiertasAgenteCc(opts: {
+  agenteEmail: string
+  exceptoId?: string
+  atendidaUi?: boolean
+  gestionId?: string
+  soloStaleMs?: number
+}): Promise<number> {
+  const abiertas = await listarLlamadasAbiertasAgenteCc(opts.agenteEmail)
+  const now = Date.now()
+  let n = 0
+  for (const l of abiertas) {
+    if (opts.exceptoId && l.id === opts.exceptoId) continue
+    if (opts.soloStaleMs != null && !esLlamadaAbiertaStale(l.startedAt, now, opts.soloStaleMs)) {
+      continue
+    }
+    await cerrarLlamadaDiaCc({
+      llamadaId: l.id,
+      atendidaUi: opts.atendidaUi,
+      gestionId: opts.gestionId,
+    })
+    n += 1
+  }
+  return n
 }
 
 export async function vincularGestionALlamadaCc(
@@ -281,8 +340,8 @@ export function subscribeLlamadasAbiertasEquipoCc(
   )
 }
 
-/** Llamada abierta demasiado tiempo → probable fantasma (sin cierre FS). */
-export const MAX_LLAMADA_ABIERTA_MS = 3 * 60 * 60 * 1000
+/** Llamada abierta demasiado tiempo → cierre automático / fantasma en UI. */
+export const MAX_LLAMADA_ABIERTA_MS = 45 * 60 * 1000
 
 export function esLlamadaAbiertaStale(
   startedAt: string,

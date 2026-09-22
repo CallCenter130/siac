@@ -330,11 +330,15 @@ service cloud.firestore {
         ])
         && request.resource.data.agenteEmail is string
         && request.resource.data.agenteEmail.lower() == email().lower();
+      // Agente cierra la suya; SUPERVISOR/JEFE/ADMIN pueden cerrar fantasmas del equipo.
       allow update: if
         canOperarCC()
         && resource.data.agenteEmail is string
-        && resource.data.agenteEmail.lower() == email().lower()
-        && request.resource.data.agenteEmail == resource.data.agenteEmail;
+        && request.resource.data.agenteEmail == resource.data.agenteEmail
+        && (
+          resource.data.agenteEmail.lower() == email().lower()
+          || userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        );
       allow delete: if isMtps() && isRoot();
     }
 

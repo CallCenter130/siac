@@ -18,9 +18,11 @@ import {
 } from '../lib/faseLlamadaCc'
 import {
   cerrarLlamadaDiaCc,
+  cerrarLlamadasAbiertasAgenteCc,
   marcarLlamadaAtendidaCc,
   registrarInicioLlamadaCc,
   vincularGestionALlamadaCc,
+  MAX_LLAMADA_ABIERTA_MS,
 } from '../api/llamadasDiaCc'
 import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
 import {
@@ -135,6 +137,19 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const { status: bridgeStatus } = useDmsBridge({
     enabled: vista === 'escritorio' || vista === 'mis',
     onCallStart: (call) => {
+      // Si llega otra llamada distinta, cerrar la abierta en FS antes de abrir la nueva.
+      const prevId = llamadaFsId.current
+      const prevTel = llamadaRef.current.telefono
+      const sameTel =
+        prevTel &&
+        normalizarTelefonoCc(prevTel) === normalizarTelefonoCc(call.telefono)
+      if (prevId && llamadaRef.current.enCurso && !sameTel) {
+        void cerrarLlamadaDiaCc({
+          llamadaId: prevId,
+          atendidaUi: atendidaUiRef.current,
+        }).catch(() => undefined)
+        llamadaFsId.current = null
+      }
       atendidaUiRef.current = false
       setLlamada((prev) => {
         const sameCall =
@@ -171,6 +186,17 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       })
     },
   })
+
+  // Al abrir escritorio: cerrar fantasmas propias (>45 min) que quedaron sin FIN.
+  useEffect(() => {
+    const email = agenteEmail.trim().toLowerCase()
+    if (!email) return
+    void cerrarLlamadasAbiertasAgenteCc({
+      agenteEmail: email,
+      soloStaleMs: MAX_LLAMADA_ABIERTA_MS,
+      exceptoId: llamadaFsId.current || undefined,
+    }).catch(() => undefined)
+  }, [agenteEmail])
 
   // Si la planta no mandó extensión, usar default de config operativa
   useEffect(() => {
@@ -477,19 +503,17 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
                   (llamada.enCurso ||
                     llamada.fase === 'ENTRANTE' ||
                     llamada.fase === 'ATENDIENDO')
-                if (lid && gid) {
-                  if (hayLlamadaActiva) {
-                    void cerrarLlamadaDiaCc({
-                      llamadaId: lid,
-                      atendidaUi: true,
-                      gestionId: gid,
-                    }).catch(() => undefined)
-                    llamadaFsId.current = null
-                    limpiarSnapshotEscritorioCc()
-                  } else {
-                    void vincularGestionALlamadaCc(lid, gid).catch(() => undefined)
-                  }
+                // Al registrar gestión: cerrar todas las abiertas del agente (incluye huérfanas).
+                void cerrarLlamadasAbiertasAgenteCc({
+                  agenteEmail,
+                  atendidaUi: true,
+                  gestionId: gid,
+                }).catch(() => undefined)
+                if (lid && gid && !hayLlamadaActiva) {
+                  void vincularGestionALlamadaCc(lid, gid).catch(() => undefined)
                 }
+                llamadaFsId.current = null
+                limpiarSnapshotEscritorioCc()
                 if (enLlamada) {
                   setTelefonoCaptura('')
                   if (hayLlamadaActiva) {
