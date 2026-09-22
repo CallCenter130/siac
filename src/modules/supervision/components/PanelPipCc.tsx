@@ -215,7 +215,8 @@ export function PanelPipCc() {
         </h2>
         <p className="text-sm text-slate-500">
           RH-PIP-008. Flujo: <strong>QA → Coaching → Cumplimiento → PIP</strong>. Criterios QA en
-          foco · máx. 3 objetivos · 30 días. JEFE_CC cierra.
+          foco · máx. 3 objetivos · 30 días.{' '}
+          <strong>SUPERVISOR_CC abre</strong> el plan; <strong>solo JEFE_CC / ADMIN cierra</strong>.
         </p>
       </header>
 

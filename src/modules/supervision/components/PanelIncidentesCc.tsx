@@ -1,16 +1,20 @@
 /**
- * Incidentes CC V2 — ciclo de vida + severidad P1–P4 + mensajes de permiso claros.
+ * Incidentes CC V2 — formulario alineado a operación:
+ * Servicios | Severidad | Usuarios → Alcance | Agente | Turno | Escalado → Descripción | Afectación | Acción
  */
 import { useCallback, useEffect, useState } from 'react'
-import { useAuth } from '@/core'
+import { useAuth, hasAnyRole } from '@/core'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
+import { fetchUsers } from '@/modules/mantenimiento/api/usersDevices'
 import { mensajePermisoFirestore } from '@/modules/callcenter/api/calidadCcConfig'
+import { TURNOS_CC, type TurnoCc } from '@/modules/callcenter/api/checklistTurnoCc'
 import {
+  AFECTACIONES_INCIDENTE,
   ALCANCES_INCIDENTE,
   ESTADOS_INCIDENTE_CC,
   LABEL_SEVERIDAD,
   LABEL_TIPO_INCIDENTE,
-  TIPOS_INCIDENTE_CC,
+  SERVICIOS_INCIDENTE_UI,
   actualizarEstadoIncidenteCc,
   guardarIncidenteCc,
   listarIncidentesCc,
@@ -21,21 +25,25 @@ import {
   type TipoIncidenteCc,
 } from '@/modules/callcenter/api/incidentesCc'
 
-const SERVICIOS = ['Telefonía', 'SIAC', 'Grabación', 'Internet/LAN', 'Correo', 'Atención'] as const
+type AgenteOpt = { email: string; label: string }
 
 export function PanelIncidentesCc() {
   const auth = useAuth()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
-  const [tipo, setTipo] = useState<TipoIncidenteCc>('SIAC')
+  const [servicio, setServicio] = useState<TipoIncidenteCc>('SIAC')
   const [severidad, setSeveridad] = useState<SeveridadIncidenteCc>(3)
-  const [descripcion, setDescripcion] = useState('')
-  const [afectacion, setAfectacion] = useState('')
-  const [accion, setAccion] = useState('')
-  const [escaladoA, setEscaladoA] = useState('JEFE_CC')
-  const [alcance, setAlcance] = useState<AlcanceIncidente | ''>('turno')
   const [usuariosAf, setUsuariosAf] = useState('0-5')
-  const [servicios, setServicios] = useState<string[]>(['SIAC'])
+  const [alcance, setAlcance] = useState<AlcanceIncidente>('institucional')
+  const [turno, setTurno] = useState<TurnoCc | ''>('matutino')
+  const [escaladoA, setEscaladoA] = useState('JEFE_CC')
+  const [agentes, setAgentes] = useState<AgenteOpt[]>([])
+  const [agentesTodos, setAgentesTodos] = useState(false)
+  const [agentesSel, setAgentesSel] = useState<string[]>([])
+  const [descripcion, setDescripcion] = useState('')
+  const [afectacion, setAfectacion] = useState<string>(AFECTACIONES_INCIDENTE[0])
+  const [afectacionOtro, setAfectacionOtro] = useState('')
+  const [accion, setAccion] = useState('')
   const [lista, setLista] = useState<IncidenteCc[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -54,32 +62,75 @@ export function PanelIncidentesCc() {
     void cargar()
   }, [cargar])
 
-  const toggleServ = (s: string) => {
-    setServicios((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))
+  useEffect(() => {
+    let cancelled = false
+    void fetchUsers()
+      .then((users) => {
+        if (cancelled) return
+        setAgentes(
+          users
+            .filter(
+              (u) =>
+                u.activo !== false &&
+                u.email &&
+                hasAnyRole(u.roles, ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC'])
+            )
+            .map((u) => {
+              const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
+              const email = u.email.trim().toLowerCase()
+              return { email, label: nombre ? `${nombre} · ${email}` : email }
+            })
+            .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+        )
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const toggleAgente = (email: string) => {
+    setAgentesSel((p) =>
+      p.includes(email) ? p.filter((x) => x !== email) : [...p, email]
+    )
   }
 
   const guardar = async () => {
     if (!yo) return
+    if (alcance === 'agente' && !agentesTodos && agentesSel.length === 0) {
+      setErr('Seleccione agentes o marque «Todos los agentes CC».')
+      return
+    }
     setBusy(true)
     setErr(null)
     setMsg(null)
     try {
+      const afectacionFinal =
+        afectacion === 'Otro'
+          ? afectacionOtro.trim() || 'Otro'
+          : afectacion
       const row = await guardarIncidenteCc({
-        tipo,
+        tipo: servicio,
         severidad,
         descripcion,
-        afectacion,
+        afectacion: afectacionFinal,
         accionInmediata: accion,
         escaladoA: severidad <= 2 ? escaladoA || 'JEFE_CC' : escaladoA,
         alcance,
+        turno: turno || undefined,
+        agentesTodos: alcance === 'agente' ? agentesTodos : false,
+        agentesAfectados:
+          alcance === 'agente' && !agentesTodos ? agentesSel : [],
         usuariosAfectados: usuariosAf,
-        serviciosAfectados: servicios,
+        serviciosAfectados: [LABEL_TIPO_INCIDENTE[servicio]],
         registradoPor: yo,
       })
       setMsg(`${row.folio} registrado · estado ${row.estado}`)
       setDescripcion('')
-      setAfectacion('')
       setAccion('')
+      setAfectacionOtro('')
+      setAgentesSel([])
+      setAgentesTodos(false)
       await cargar()
     } catch (e) {
       setErr(mensajePermisoFirestore(e, 'registrar incidentes'))
@@ -108,8 +159,8 @@ export function PanelIncidentesCc() {
           Incidentes operativos · ciclo de vida
         </h2>
         <p className="text-sm text-slate-500">
-          SUP-LOG-004 / 005. P1–P2: escalar de inmediato. Protección de datos / amenazas legales:
-          documentar y escalar — no debatir. Hecho objetivo, sin especulación.
+          SUP-LOG-004 / 005. Ticket formal de falla. P1–P2: escalar de inmediato. Hecho objetivo,
+          sin especulación.
         </p>
       </header>
 
@@ -117,15 +168,17 @@ export function PanelIncidentesCc() {
         <div className="mb-2 rounded bg-mtps-mist/40 px-2 py-1 text-xs text-slate-600">
           Reportado por: <strong>{yo || '—'}</strong> · Folio automático INC-…
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Tipo</span>
+
+        {/* Línea 1 */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="text-sm">
+            <span className="siac-field-label">Servicios afectados</span>
             <select
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              value={tipo}
-              onChange={(e) => setTipo(e.target.value as TipoIncidenteCc)}
+              value={servicio}
+              onChange={(e) => setServicio(e.target.value as TipoIncidenteCc)}
             >
-              {TIPOS_INCIDENTE_CC.map((t) => (
+              {SERVICIOS_INCIDENTE_UI.map((t) => (
                 <option key={t} value={t}>
                   {LABEL_TIPO_INCIDENTE[t]}
                 </option>
@@ -147,20 +200,6 @@ export function PanelIncidentesCc() {
             </select>
           </label>
           <label className="text-sm">
-            <span className="siac-field-label">Alcance</span>
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              value={alcance}
-              onChange={(e) => setAlcance(e.target.value as AlcanceIncidente | '')}
-            >
-              {ALCANCES_INCIDENTE.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
             <span className="siac-field-label">Usuarios afectados</span>
             <select
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
@@ -170,6 +209,80 @@ export function PanelIncidentesCc() {
               {['0-5', '6-20', '21-50', '51-100', '>100', 'desconocido'].map((u) => (
                 <option key={u} value={u}>
                   {u}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {/* Línea 2 */}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-sm">
+            <span className="siac-field-label">Alcance</span>
+            <select
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              value={alcance}
+              onChange={(e) => {
+                const v = e.target.value as AlcanceIncidente
+                setAlcance(v)
+                if (v !== 'agente') {
+                  setAgentesSel([])
+                  setAgentesTodos(false)
+                }
+              }}
+            >
+              {ALCANCES_INCIDENTE.map((a) => (
+                <option key={a} value={a}>
+                  {a === 'agente' ? 'Agente(s)' : 'Institucional / CC'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {alcance === 'agente' ? (
+            <div className="text-sm sm:col-span-2 lg:col-span-1">
+              <span className="siac-field-label">Agentes CC</span>
+              <label className="mt-1 flex items-center gap-2 text-xs font-semibold">
+                <input
+                  type="checkbox"
+                  checked={agentesTodos}
+                  onChange={(e) => {
+                    setAgentesTodos(e.target.checked)
+                    if (e.target.checked) setAgentesSel([])
+                  }}
+                />
+                Todos los agentes CC
+              </label>
+              {!agentesTodos ? (
+                <div className="mt-1 max-h-36 overflow-y-auto rounded border border-slate-300 bg-white p-1.5 text-xs">
+                  {agentes.length === 0 ? (
+                    <p className="px-1 text-slate-500">Sin listado de agentes.</p>
+                  ) : (
+                    agentes.map((a) => (
+                      <label key={a.email} className="flex gap-1.5 py-0.5">
+                        <input
+                          type="checkbox"
+                          checked={agentesSel.includes(a.email)}
+                          onChange={() => toggleAgente(a.email)}
+                        />
+                        <span className="truncate">{a.label}</span>
+                      </label>
+                    ))
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <label className="text-sm">
+            <span className="siac-field-label">Turno afectado</span>
+            <select
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              value={turno}
+              onChange={(e) => setTurno(e.target.value as TurnoCc | '')}
+            >
+              <option value="">—</option>
+              {TURNOS_CC.map((t) => (
+                <option key={t} value={t}>
+                  {t}
                 </option>
               ))}
             </select>
@@ -184,49 +297,53 @@ export function PanelIncidentesCc() {
             />
           </label>
         </div>
-        <div className="mt-2">
-          <p className="siac-field-label mb-1">Servicios afectados</p>
-          <div className="flex flex-wrap gap-2">
-            {SERVICIOS.map((s) => (
-              <label key={s} className="flex items-center gap-1 text-xs">
-                <input
-                  type="checkbox"
-                  checked={servicios.includes(s)}
-                  onChange={() => toggleServ(s)}
-                />
-                {s}
-              </label>
-            ))}
-          </div>
-        </div>
-        <label className="mt-3 block text-sm">
-          <span className="siac-field-label">Descripción (hecho objetivo)</span>
-          <textarea
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-            rows={3}
-            value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-            placeholder="Qué ocurrió, cuándo, dónde — sin especulación"
-          />
-        </label>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+
+        {/* Línea 3 */}
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <label className="text-sm sm:col-span-3 lg:col-span-1">
+            <span className="siac-field-label">Descripción (hecho objetivo)</span>
+            <textarea
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              rows={3}
+              value={descripcion}
+              onChange={(e) => setDescripcion(e.target.value)}
+              placeholder="Qué ocurrió, cuándo, dónde — sin especulación"
+            />
+          </label>
           <label className="text-sm">
-            <span className="siac-field-label">Afectación operativa</span>
-            <input
+            <span className="siac-field-label">Afectación</span>
+            <select
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={afectacion}
               onChange={(e) => setAfectacion(e.target.value)}
-            />
+            >
+              {AFECTACIONES_INCIDENTE.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+            {afectacion === 'Otro' ? (
+              <input
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+                value={afectacionOtro}
+                onChange={(e) => setAfectacionOtro(e.target.value)}
+                placeholder="Describa la afectación"
+              />
+            ) : null}
           </label>
           <label className="text-sm">
-            <span className="siac-field-label">Acción inmediata (contención)</span>
-            <input
+            <span className="siac-field-label">Acción inmediata</span>
+            <textarea
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              rows={3}
               value={accion}
               onChange={(e) => setAccion(e.target.value)}
+              placeholder="Contención aplicada"
             />
           </label>
         </div>
+
         <button
           type="button"
           disabled={busy || !yo || !descripcion.trim()}
@@ -265,8 +382,16 @@ export function PanelIncidentesCc() {
                     <span className="text-xs uppercase text-slate-500">{r.estado}</span>
                     <p className="mt-0.5">{r.descripcion.slice(0, 160)}</p>
                     <p className="text-xs text-slate-500">
-                      {LABEL_TIPO_INCIDENTE[r.tipo] || r.tipo} · {r.horaDetectado} ·{' '}
-                      {r.registradoPor}
+                      {LABEL_TIPO_INCIDENTE[r.tipo] || r.tipo}
+                      {r.turno ? ` · turno ${r.turno}` : ''}
+                      {r.alcance === 'agente'
+                        ? r.agentesTodos
+                          ? ' · todos los agentes'
+                          : r.agentesAfectados?.length
+                            ? ` · ${r.agentesAfectados.length} agente(s)`
+                            : ''
+                        : ''}{' '}
+                      · {r.horaDetectado} · {r.registradoPor}
                     </p>
                   </div>
                   {r.estado !== 'cerrado' && r.estado !== 'validado' ? (
@@ -288,15 +413,6 @@ export function PanelIncidentesCc() {
                     </div>
                   ) : null}
                 </div>
-                {r.timeline?.length ? (
-                  <ol className="border-l-2 border-mtps-line pl-3 text-[11px] text-slate-600">
-                    {r.timeline.slice(-4).map((t, i) => (
-                      <li key={i}>
-                        {t.ts.slice(11, 16)} — {t.evento}
-                      </li>
-                    ))}
-                  </ol>
-                ) : null}
               </li>
             ))}
           </ul>

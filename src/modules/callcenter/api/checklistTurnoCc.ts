@@ -21,23 +21,25 @@ export const TURNOS_CC = ['matutino', 'vespertino', 'nocturno'] as const
 export type TurnoCc = (typeof TURNOS_CC)[number]
 
 export const ITEMS_APERTURA_CC = [
-  { id: 'cierre_anterior', label: 'Revisar cierre / pendientes del turno anterior' },
-  { id: 'asistencia', label: 'Confirmar asistencia vs programación (faltas/retardos)' },
-  { id: 'telefonia', label: 'Telefonía operativa (prueba / planta DMS en LAN)' },
-  { id: 'siac_crm', label: 'SIAC escritorio + Bridge ANI listos' },
-  { id: 'grabacion', label: 'Verificar announcement/grabación planta (si aplica)' },
-  { id: 'huddle', label: 'Dirigir huddle de arranque (foco del día)' },
-  { id: 'logueo', label: 'Agentes logueados / en llamada según Tablero-Agente activo' },
+  { id: 'cierre_anterior', label: 'Cierre / pendientes del turno anterior' },
+  { id: 'asistencia', label: 'Asistencia vs programación' },
+  { id: 'telefonia', label: 'Telefonía / planta DMS' },
+  { id: 'siac_crm', label: 'SIAC escritorio + Bridge ANI' },
+  { id: 'grabacion', label: 'Announcement / grabación planta' },
+  { id: 'logueo', label: 'Agentes logueados (Tablero / Agente activo)' },
 ] as const
 
 export const ITEMS_CIERRE_CC = [
-  { id: 'casos_pendientes', label: 'Casos/gestiones pendientes revisados' },
-  { id: 'deslogueo', label: 'Cierre ordenado (sin dejar llamadas abiertas en SIAC)' },
-  { id: 'reporte', label: 'Métricas del turno anotadas (SLA/volumen/incidentes)' },
-  { id: 'coaching_reg', label: 'Coachings e incidentes del día registrados' },
-  { id: 'handover', label: 'Nota de handover para el siguiente turno' },
-  { id: 'clean_desk', label: 'Clean desk / sin papeles con datos personales' },
+  { id: 'casos_pendientes', label: 'Casos / gestiones pendientes' },
+  { id: 'deslogueo', label: 'Sin llamadas abiertas en SIAC' },
+  { id: 'reporte', label: 'Métricas del turno (SLA / volumen)' },
+  { id: 'coaching_reg', label: 'Coachings e incidentes del día' },
+  { id: 'handover', label: 'Handover al siguiente turno' },
+  { id: 'clean_desk', label: 'Clean desk / sin papeles con PII' },
 ] as const
+
+/** Estado de cada ítem del checklist: vacío | funcional | no funciona. */
+export type ItemCheckEstado = '' | 'ok' | 'falla'
 
 export type ChecklistTurnoCc = {
   id: string
@@ -45,8 +47,8 @@ export type ChecklistTurnoCc = {
   turno: TurnoCc
   supervisorEmail: string
   fase: 'apertura' | 'cierre' | 'completo'
-  itemsApertura: Record<string, boolean>
-  itemsCierre: Record<string, boolean>
+  itemsApertura: Record<string, ItemCheckEstado | boolean>
+  itemsCierre: Record<string, ItemCheckEstado | boolean>
   programados: number
   presentes: number
   ausentes: number
@@ -67,12 +69,18 @@ function emailKey(email: string): string {
   return email.trim().toLowerCase().replace(/[.@]/g, '_')
 }
 
-export function itemsAperturaVacios(): Record<string, boolean> {
-  return Object.fromEntries(ITEMS_APERTURA_CC.map((i) => [i.id, false]))
+export function itemsAperturaVacios(): Record<string, ItemCheckEstado> {
+  return Object.fromEntries(ITEMS_APERTURA_CC.map((i) => [i.id, '' as ItemCheckEstado]))
 }
 
-export function itemsCierreVacios(): Record<string, boolean> {
-  return Object.fromEntries(ITEMS_CIERRE_CC.map((i) => [i.id, false]))
+export function itemsCierreVacios(): Record<string, ItemCheckEstado> {
+  return Object.fromEntries(ITEMS_CIERRE_CC.map((i) => [i.id, '' as ItemCheckEstado]))
+}
+
+export function normalizarItemCheck(v: unknown): ItemCheckEstado {
+  if (v === 'ok' || v === true) return 'ok'
+  if (v === 'falla' || v === false) return 'falla'
+  return ''
 }
 
 export async function guardarChecklistTurnoCc(input: {
@@ -80,8 +88,8 @@ export async function guardarChecklistTurnoCc(input: {
   turno: TurnoCc
   supervisorEmail: string
   fase?: ChecklistTurnoCc['fase']
-  itemsApertura?: Record<string, boolean>
-  itemsCierre?: Record<string, boolean>
+  itemsApertura?: Record<string, ItemCheckEstado | boolean>
+  itemsCierre?: Record<string, ItemCheckEstado | boolean>
   programados?: number
   presentes?: number
   ausentes?: number

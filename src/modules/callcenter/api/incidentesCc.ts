@@ -29,9 +29,12 @@ export const TIPOS_INCIDENTE_CC = [
   'OPS',
   'PER',
   'INF',
+  'ELE',
   'USU',
   'NOR',
   'FM',
+  'COR',
+  'GRB',
 ] as const
 export type TipoIncidenteCc = (typeof TIPOS_INCIDENTE_CC)[number]
 
@@ -52,14 +55,19 @@ export const ESTADOS_INCIDENTE_CC = [
 ] as const
 export type EstadoIncidenteCc = (typeof ESTADOS_INCIDENTE_CC)[number]
 
-export const ALCANCES_INCIDENTE = [
-  'agente',
-  'grupo',
-  'turno',
-  'call_center',
-  'institucional',
-] as const
+/** Alcance: agente(s) o institucional. El turno va en campo aparte. */
+export const ALCANCES_INCIDENTE = ['agente', 'institucional'] as const
 export type AlcanceIncidente = (typeof ALCANCES_INCIDENTE)[number]
+
+export const AFECTACIONES_INCIDENTE = [
+  'Sin servicio / caída total',
+  'Degradación de calidad',
+  'Retrasos / cola alta',
+  'Agentes sin herramientas',
+  'Riesgo datos / seguridad',
+  'Afectación a ciudadanos',
+  'Otro',
+] as const
 
 export type EventoTimelineInc = {
   ts: string
@@ -80,6 +88,9 @@ export type IncidenteCc = {
   escaladoA: string
   estado: EstadoIncidenteCc | 'abierto' | 'cerrado'
   alcance: AlcanceIncidente | ''
+  turno: string
+  agentesAfectados: string[]
+  agentesTodos: boolean
   usuariosAfectados: string
   serviciosAfectados: string[]
   registradoPor: string
@@ -96,20 +107,43 @@ function db() {
   return getSiacFirestore()
 }
 
+/** Catálogo unificado: el selector «Servicios afectados» usa estos códigos. */
 export const LABEL_TIPO_INCIDENTE: Record<TipoIncidenteCc, string> = {
-  TEC: 'Tecnológico (general)',
   TEL: 'Telefonía / planta',
   SIAC: 'SIAC / Bridge',
-  CON: 'Conectividad / LAN',
+  CON: 'Internet / LAN',
+  COR: 'Correo institucional',
+  GRB: 'Grabación / announcement',
+  ELE: 'Electricidad',
+  TEC: 'Tecnológico (otro)',
   SEG: 'Seguridad de información',
   PII: 'Protección de datos personales',
-  OPS: 'Operativo',
-  PER: 'Personal / piso',
+  OPS: 'Operativo / piso',
+  PER: 'Personal',
   INF: 'Infraestructura',
   USU: 'Usuario / ciudadano',
   NOR: 'Normativo',
   FM: 'Fuerza mayor',
 }
+
+/** Orden de presentación en el picker de servicios. */
+export const SERVICIOS_INCIDENTE_UI: TipoIncidenteCc[] = [
+  'TEL',
+  'SIAC',
+  'CON',
+  'COR',
+  'GRB',
+  'ELE',
+  'SEG',
+  'PII',
+  'OPS',
+  'INF',
+  'TEC',
+  'USU',
+  'NOR',
+  'FM',
+  'PER',
+]
 
 export const LABEL_SEVERIDAD: Record<SeveridadIncidenteCc, string> = {
   1: 'P1 — Crítico (interrupción generalizada o riesgo datos/seguridad)',
@@ -128,6 +162,9 @@ export async function guardarIncidenteCc(input: {
   accionInmediata?: string
   escaladoA?: string
   alcance?: AlcanceIncidente | ''
+  turno?: string
+  agentesAfectados?: string[]
+  agentesTodos?: boolean
   usuariosAfectados?: string
   serviciosAfectados?: string[]
   registradoPor: string
@@ -157,6 +194,7 @@ export async function guardarIncidenteCc(input: {
       por: registradoPor,
     })
   }
+  const servicioLabel = LABEL_TIPO_INCIDENTE[input.tipo] || input.tipo
   const docRow: IncidenteCc = {
     id,
     folio,
@@ -170,8 +208,14 @@ export async function guardarIncidenteCc(input: {
     escaladoA: String(input.escaladoA || '').trim().slice(0, 200),
     estado,
     alcance: input.alcance || '',
+    turno: String(input.turno || '').trim().slice(0, 40),
+    agentesAfectados: (input.agentesAfectados || [])
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 80),
+    agentesTodos: input.agentesTodos === true,
     usuariosAfectados: String(input.usuariosAfectados || '').trim().slice(0, 40),
-    serviciosAfectados: (input.serviciosAfectados || []).slice(0, 12),
+    serviciosAfectados: (input.serviciosAfectados || [servicioLabel]).slice(0, 12),
     registradoPor,
     causaProbable: String(input.causaProbable || '').trim().slice(0, 1000),
     causaRaiz: String(input.causaRaiz || '').trim().slice(0, 1000),
@@ -243,6 +287,9 @@ export async function listarIncidentesCc(opts: {
       folio: data.folio || d.id,
       timeline: data.timeline || [],
       serviciosAfectados: data.serviciosAfectados || [],
+      agentesAfectados: data.agentesAfectados || [],
+      agentesTodos: data.agentesTodos === true,
+      turno: data.turno || '',
     }
   })
 }

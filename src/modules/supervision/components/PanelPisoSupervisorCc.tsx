@@ -1,5 +1,7 @@
 /**
  * Supervisión CC — piso: checklist turno + huddle (kit supervisor tropicalizado MTPS).
+ * Checklist: Funcional / No funciona (no checkboxes vacíos).
+ * Flash = semáforo intradía; Incidentes = ticket formal (pestaña aparte).
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/core'
@@ -12,7 +14,9 @@ import {
   itemsAperturaVacios,
   itemsCierreVacios,
   listarChecklistTurnoCc,
+  normalizarItemCheck,
   type ChecklistTurnoCc,
+  type ItemCheckEstado,
   type TurnoCc,
 } from '@/modules/callcenter/api/checklistTurnoCc'
 import {
@@ -27,6 +31,37 @@ import {
   type EstadoFlashCc,
   type FlashTurnoCc,
 } from '@/modules/callcenter/api/flashTurnoCc'
+
+function ItemSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: ItemCheckEstado
+  onChange: (v: ItemCheckEstado) => void
+}) {
+  return (
+    <label className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line/50 py-1.5 text-sm last:border-0">
+      <span className="min-w-0 flex-1 text-slate-800">{label}</span>
+      <select
+        className={`shrink-0 rounded border px-2 py-1 text-xs font-semibold ${
+          value === 'ok'
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+            : value === 'falla'
+              ? 'border-red-300 bg-red-50 text-red-900'
+              : 'border-slate-300 bg-white text-slate-600'
+        }`}
+        value={value}
+        onChange={(e) => onChange(e.target.value as ItemCheckEstado)}
+      >
+        <option value="">—</option>
+        <option value="ok">Funcional</option>
+        <option value="falla">No funciona</option>
+      </select>
+    </label>
+  )
+}
 
 export function PanelPisoSupervisorCc() {
   const auth = useAuth()
@@ -50,8 +85,6 @@ export function PanelPisoSupervisorCc() {
 
   const [flashEstado, setFlashEstado] = useState<EstadoFlashCc>('amarillo')
   const [flashCausa, setFlashCausa] = useState('')
-  const [flashSla, setFlashSla] = useState('')
-  const [flashAgentes, setFlashAgentes] = useState('')
   const [flashAcciones, setFlashAcciones] = useState('')
   const [flashProx, setFlashProx] = useState('')
 
@@ -160,8 +193,8 @@ export function PanelPisoSupervisorCc() {
         supervisorEmail: yo,
         estado: flashEstado,
         causa: flashCausa,
-        slaActual: flashSla,
-        agentesEnLinea: flashAgentes,
+        slaActual: '',
+        agentesEnLinea: '',
         acciones: flashAcciones,
         proximaActualizacion: flashProx,
       })
@@ -183,8 +216,9 @@ export function PanelPisoSupervisorCc() {
           Piso supervisor · Continuidad operativa
         </h2>
         <p className="text-sm text-slate-500">
-          SUP-CHK-001 / SUP-HUD-005 / Flash OPS-INT-007. Apertura → operación → cierre/handover.
-          Listen/WFM = planta DMS (abrir en pestaña). SIAC documenta evidencia del turno.
+          SUP-CHK-001 / SUP-HUD-005. Por ítem: <strong>Funcional</strong> o{' '}
+          <strong>No funciona</strong>. Flash = semáforo del turno; fallas concretas → pestaña{' '}
+          <strong>Incidentes</strong>.
         </p>
       </header>
 
@@ -203,10 +237,6 @@ export function PanelPisoSupervisorCc() {
             ))}
           </select>
         </label>
-        <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-950">
-          Protocolo intradía: Manuales → 22-SUP-PISO-CC. Comida no se suspende (Código de Trabajo
-          SV).
-        </p>
         {programados > 0 ? (
           <p
             className={`rounded border px-2 py-1 text-xs font-semibold ${
@@ -217,12 +247,7 @@ export function PanelPisoSupervisorCc() {
                   : 'border-red-200 bg-red-50 text-red-900'
             }`}
           >
-            Cobertura {Math.round((presentes / programados) * 1000) / 10}% ·{' '}
-            {presentes / programados >= 0.9
-              ? 'Normal'
-              : presentes / programados >= 0.75
-                ? 'Atención'
-                : 'Riesgo operativo'}
+            Cobertura {Math.round((presentes / programados) * 1000) / 10}%
           </p>
         ) : null}
       </div>
@@ -252,24 +277,19 @@ export function PanelPisoSupervisorCc() {
             </label>
           ))}
         </div>
-        <ul className="mt-3 grid gap-1 sm:grid-cols-2">
+        <div className="mt-3 rounded border border-mtps-line/80 bg-mtps-mist/20 px-2">
           {ITEMS_APERTURA_CC.map((it) => (
-            <li key={it.id}>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={!!itemsA[it.id]}
-                  onChange={(e) => setItemsA((p) => ({ ...p, [it.id]: e.target.checked }))}
-                />
-                <span>{it.label}</span>
-              </label>
-            </li>
+            <ItemSelect
+              key={it.id}
+              label={it.label}
+              value={normalizarItemCheck(itemsA[it.id])}
+              onChange={(v) => setItemsA((p) => ({ ...p, [it.id]: v }))}
+            />
           ))}
-        </ul>
+        </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Foco del día (una conducta observable)</span>
+            <span className="siac-field-label">Foco del día (huddle — una conducta observable)</span>
             <input
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={foco}
@@ -278,7 +298,7 @@ export function PanelPisoSupervisorCc() {
             />
           </label>
           <label className="text-sm">
-            <span className="siac-field-label">Resultado ayer (huddle)</span>
+            <span className="siac-field-label">Resultado ayer</span>
             <input
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={resultadoAyer}
@@ -313,14 +333,15 @@ export function PanelPisoSupervisorCc() {
       </section>
 
       <section className="border border-mtps-line bg-white p-3">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
-          Flash intradía (OPS-INT-007 §7.6)
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
+          Flash intradía (semáforo)
         </h3>
         <p className="mb-2 text-xs text-slate-500">
-          Mitad de turno o alerta a JEFE_CC cuando el semáforo sale de verde. No sustituye el ticket
-          a TI.
+          Pulso a mitad de turno o cuando el servicio sale de verde. <strong>No es un incidente</strong>
+          : si hay falla concreta (planta, SIAC, electricidad…), registre el ticket en la pestaña
+          Incidentes.
         </p>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm">
             <span className="siac-field-label">Estado</span>
             <select
@@ -335,39 +356,13 @@ export function PanelPisoSupervisorCc() {
               ))}
             </select>
           </label>
-          <label className="text-sm">
-            <span className="siac-field-label">SLA / NS actual</span>
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              value={flashSla}
-              onChange={(e) => setFlashSla(e.target.value)}
-              placeholder="Ej. NS 72%"
-            />
-          </label>
-          <label className="text-sm">
-            <span className="siac-field-label">Agentes en línea</span>
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              value={flashAgentes}
-              onChange={(e) => setFlashAgentes(e.target.value)}
-              placeholder="Ej. 8/12"
-            />
-          </label>
-          <label className="text-sm sm:col-span-2 lg:col-span-3">
-            <span className="siac-field-label">Causa / señal</span>
+          <label className="text-sm lg:col-span-2">
+            <span className="siac-field-label">Señal / causa breve</span>
             <input
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={flashCausa}
               onChange={(e) => setFlashCausa(e.target.value)}
-              placeholder="Cola / planta / Bridge / ausencias…"
-            />
-          </label>
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">Acciones tomadas</span>
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
-              value={flashAcciones}
-              onChange={(e) => setFlashAcciones(e.target.value)}
+              placeholder="Cola alta / ausencias / planta lenta…"
             />
           </label>
           <label className="text-sm">
@@ -377,6 +372,14 @@ export function PanelPisoSupervisorCc() {
               value={flashProx}
               onChange={(e) => setFlashProx(e.target.value)}
               placeholder="Ej. 14:30"
+            />
+          </label>
+          <label className="text-sm sm:col-span-2 lg:col-span-4">
+            <span className="siac-field-label">Acciones tomadas</span>
+            <input
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              value={flashAcciones}
+              onChange={(e) => setFlashAcciones(e.target.value)}
             />
           </label>
         </div>
@@ -393,7 +396,7 @@ export function PanelPisoSupervisorCc() {
             {listaFlash.slice(0, 8).map((f) => (
               <li key={f.id} className="px-1 py-1.5">
                 <span className="font-semibold uppercase text-mtps-navy">{f.estado}</span> ·{' '}
-                {f.turno} · {f.causa || '—'} · {f.supervisorEmail}
+                {f.turno} · {f.causa || '—'}
               </li>
             ))}
           </ul>
@@ -405,7 +408,7 @@ export function PanelPisoSupervisorCc() {
           Cierre de turno
         </h3>
         <label className="mb-2 block text-sm">
-          <span className="siac-field-label">Escuchas en vivo realizadas (mín. 3 recomendado)</span>
+          <span className="siac-field-label">Escuchas en vivo (mín. 3 recomendado)</span>
           <input
             type="number"
             min={0}
@@ -414,28 +417,24 @@ export function PanelPisoSupervisorCc() {
             onChange={(e) => setEscuchas(Number(e.target.value) || 0)}
           />
         </label>
-        <ul className="grid gap-1 sm:grid-cols-2">
+        <div className="rounded border border-mtps-line/80 bg-mtps-mist/20 px-2">
           {ITEMS_CIERRE_CC.map((it) => (
-            <li key={it.id}>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={!!itemsC[it.id]}
-                  onChange={(e) => setItemsC((p) => ({ ...p, [it.id]: e.target.checked }))}
-                />
-                <span>{it.label}</span>
-              </label>
-            </li>
+            <ItemSelect
+              key={it.id}
+              label={it.label}
+              value={normalizarItemCheck(itemsC[it.id])}
+              onChange={(v) => setItemsC((p) => ({ ...p, [it.id]: v }))}
+            />
           ))}
-        </ul>
+        </div>
         <label className="mt-3 block text-sm">
-          <span className="siac-field-label">Incidentes del turno (resumen)</span>
+          <span className="siac-field-label">Resumen (opcional — detalle en Incidentes)</span>
           <textarea
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             rows={2}
             value={incidentesResumen}
             onChange={(e) => setIncidentesResumen(e.target.value)}
+            placeholder="Si hubo fallas, confirme que quedaron en Incidentes"
           />
         </label>
         <label className="mt-2 block text-sm">
@@ -450,39 +449,43 @@ export function PanelPisoSupervisorCc() {
         <button
           type="button"
           disabled={busy || !yo}
-          className="mt-3 rounded border border-mtps-navy px-3 py-1.5 text-sm font-semibold text-mtps-navy disabled:opacity-50"
+          className="mt-3 rounded bg-amber-800 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
           onClick={() => void guardarCierre()}
         >
           Guardar cierre
         </button>
       </section>
 
-      {msg ? <p className="text-sm text-emerald-800">{msg}</p> : null}
       {err ? (
         <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
           {err}
         </p>
       ) : null}
+      {msg ? (
+        <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          {msg}
+        </p>
+      ) : null}
 
-      <section className="border border-mtps-line bg-white">
-        <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase text-mtps-navy">
-          Hoy · checklists ({listaChk.length}) · huddles ({listaHud.length}) · flash (
-          {listaFlash.length})
-        </div>
-        <ul className="divide-y divide-mtps-line/60 text-sm">
-          {listaChk.map((c) => (
-            <li key={c.id} className="px-3 py-2">
-              <span className="font-semibold text-mtps-navy">
-                {c.turno} · {c.fase}
-              </span>{' '}
-              — {c.supervisorEmail} · foco: {c.focoHuddle || '—'}
-            </li>
-          ))}
-          {listaChk.length === 0 ? (
-            <li className="px-3 py-3 text-slate-500">Sin checklists hoy.</li>
-          ) : null}
-        </ul>
-      </section>
+      {(listaChk.length > 0 || listaHud.length > 0) && (
+        <section className="border border-mtps-line bg-white text-sm">
+          <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase text-mtps-navy">
+            Hoy · registros
+          </div>
+          <ul className="divide-y divide-mtps-line/60 px-3">
+            {listaChk.slice(0, 6).map((c) => (
+              <li key={c.id} className="py-1.5">
+                Checklist {c.fase} · {c.turno} · {c.supervisorEmail}
+              </li>
+            ))}
+            {listaHud.slice(0, 4).map((h) => (
+              <li key={h.id} className="py-1.5">
+                Huddle · {h.turno} · foco: {h.focoDia || '—'}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }
