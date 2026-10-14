@@ -36,6 +36,7 @@ import {
 } from './roles'
 import { canGestionarAlertas } from './fichaPersonal'
 import { AuthContext, type AuthContextValue } from './authContext'
+import { maybeMarcarPrimerAccesoSicap } from '@/core/asistencia/primerAccesoSicap'
 
 export const MTPS_DOMAIN = '@mtps.gob.sv'
 
@@ -134,6 +135,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [user])
+
+  // Primer acceso diario AGENTE_CC → SICAP (src/core/asistencia/primerAccesoSicap.ts)
+  useEffect(() => {
+    if (!user || !profileReady || !profile || profile.activo === false) return
+    void maybeMarcarPrimerAccesoSicap({ user, roles: profile.roles })
+  }, [user, profile, profileReady])
 
   const loginWithGoogle = useCallback(async () => {
     setError(null)

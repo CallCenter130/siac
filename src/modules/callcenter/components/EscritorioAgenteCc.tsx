@@ -22,7 +22,7 @@ import {
   marcarLlamadaAtendidaCc,
   registrarInicioLlamadaCc,
   vincularGestionALlamadaCc,
-  MAX_LLAMADA_ABIERTA_MS,
+  msStaleLlamadaCc,
 } from '../api/llamadasDiaCc'
 import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
 import {
@@ -193,7 +193,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
     if (!email) return
     void cerrarLlamadasAbiertasAgenteCc({
       agenteEmail: email,
-      soloStaleMs: MAX_LLAMADA_ABIERTA_MS,
+      soloStaleMs: msStaleLlamadaCc(),
       exceptoId: llamadaFsId.current || undefined,
     }).catch(() => undefined)
   }, [agenteEmail])

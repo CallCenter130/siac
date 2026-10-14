@@ -1,6 +1,12 @@
 /**
  * Cliente JSONP/GET hacia el Web App GAS SIAC.
- * El token (VITE_SIAC_BUZONES_TOKEN) es obligatorio para acciones sensibles.
+ * El token (VITE_SIAC_BUZONES_TOKEN) es obligatorio para acciones sensibles
+ * (buzones, notify*, lookupPhone). marcarPrimerAcceso NO lo usa: autentica
+ * con el ID token de Firebase (parámetro idToken).
+ *
+ * Riesgo menor: el transporte es JSONP/GET, así que idToken viaja en la URL
+ * (logs de proxy, historial). El ID token dura ~1 h; no reutilizar ni ampliar
+ * el token compartido VITE_SIAC_BUZONES_TOKEN.
  */
 
 export function siacGasUrl(): string {
@@ -31,4 +37,81 @@ export function siacGasMissingConfigMessage(): string {
   if (!siacGasUrl()) return 'Sin VITE_SIAC_GAS_URL'
   if (!siacGasToken()) return 'Sin VITE_SIAC_BUZONES_TOKEN'
   return 'API GAS SIAC no configurada'
+}
+
+export type SiacGasJsonpOptions = {
+  /** Parámetros de query (sin callback). */
+  params?: Record<string, string>
+  /** Timeout ms (default 20000). */
+  timeoutMs?: number
+  /**
+   * Si true, adjunta VITE_SIAC_BUZONES_TOKEN. Default true (compat con buzones).
+   * marcarPrimerAcceso debe pasar false.
+   */
+  withSharedToken?: boolean
+}
+
+/**
+ * Llama a ?page=api&action=… via JSONP (mismo contrato que
+ * src/modules/callcenter/lib/buzonesCcApi.ts).
+ */
+export function siacGasJsonp<T = unknown>(
+  action: string,
+  options: SiacGasJsonpOptions = {}
+): Promise<T> {
+  const base = siacGasUrl()
+  if (!base) {
+    return Promise.reject(new Error(siacGasMissingConfigMessage()))
+  }
+  const timeoutMs = options.timeoutMs ?? 20_000
+  const withSharedToken = options.withSharedToken !== false
+
+  return new Promise<T>((resolve, reject) => {
+    const cbName = `_siacGasCb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    const script = document.createElement('script')
+    let settled = false
+
+    const cleanup = () => {
+      window.clearTimeout(timer)
+      try {
+        delete (window as unknown as Record<string, unknown>)[cbName]
+      } catch {
+        ;(window as unknown as Record<string, unknown>)[cbName] = undefined
+      }
+      script.remove()
+    }
+
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      fn()
+    }
+
+    const timer = window.setTimeout(() => {
+      finish(() => reject(new Error('Timeout JSONP hacia GAS SIAC')))
+    }, timeoutMs)
+
+    ;(window as unknown as Record<string, (data: unknown) => void>)[cbName] = (data: unknown) => {
+      finish(() => resolve(data as T))
+    }
+    script.onerror = () => {
+      finish(() => reject(new Error('Fallo de red JSONP hacia GAS SIAC')))
+    }
+
+    const u = new URL(base)
+    u.searchParams.set('page', 'api')
+    u.searchParams.set('action', action)
+    u.searchParams.set('callback', cbName)
+    if (options.params) {
+      for (const [k, v] of Object.entries(options.params)) {
+        if (v) u.searchParams.set(k, v)
+      }
+    }
+    if (withSharedToken) applySiacGasAuth(u)
+
+    script.async = true
+    script.src = u.toString()
+    document.body.appendChild(script)
+  })
 }

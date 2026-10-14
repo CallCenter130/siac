@@ -109,6 +109,7 @@ export {
   applySiacGasAuth,
   attachSiacGasToken,
   siacGasConfigured,
+  siacGasJsonp,
   siacGasMissingConfigMessage,
   siacGasToken,
   siacGasUrl,
