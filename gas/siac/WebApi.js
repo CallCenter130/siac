@@ -29,6 +29,7 @@ function jsonpOrJson_(e, obj) {
  * ?page=api&action=ping
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
+ * ?page=api&action=marcarPrimerAcceso&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido)
  * ?page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo|cerrarCorreo (BuzonesSiac.js)
  */
 function doGet(e) {
@@ -48,6 +49,17 @@ function doGet(e) {
       });
     } catch (authErr) {
       return jsonpOrJson_(e, { success: true, app: 'SIAC', authenticated: false });
+    }
+  }
+
+  if (page === 'api' && action === 'marcarPrimerAcceso') {
+    try {
+      return jsonpOrJson_(e, handleMarcarPrimerAccesoApi_(e));
+    } catch (err) {
+      return jsonpOrJson_(e, {
+        success: false,
+        message: String(err && err.message ? err.message : err)
+      });
     }
   }
 
@@ -129,7 +141,7 @@ function doGet(e) {
   return jsonpOrJson_(e, {
     success: false,
     message:
-      'SIAC Web API. Use page=api&action=ping|lookupPhone|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo'
+      'SIAC Web API. Use page=api&action=ping|lookupPhone|marcarPrimerAcceso|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo'
   });
 }
 

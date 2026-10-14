@@ -340,13 +340,36 @@ export function subscribeLlamadasAbiertasEquipoCc(
   )
 }
 
-/** Llamada abierta demasiado tiempo → cierre automático / fantasma en UI. */
+/** Default y límites del umbral de cierre automático (minutos). */
 export const MAX_LLAMADA_ABIERTA_MS = 45 * 60 * 1000
+export const STALE_MIN_DEFAULT = 45
+export const STALE_MIN_MIN = 5
+export const STALE_MIN_MAX = 240
+const LS_STALE_MIN = 'siac.cc.llamadaStaleMin'
+
+export function minutosStaleLlamadaCc(): number {
+  if (typeof window === 'undefined') return STALE_MIN_DEFAULT
+  const n = Number(window.localStorage.getItem(LS_STALE_MIN))
+  if (!Number.isFinite(n)) return STALE_MIN_DEFAULT
+  return Math.min(STALE_MIN_MAX, Math.max(STALE_MIN_MIN, Math.round(n)))
+}
+
+export function setMinutosStaleLlamadaCc(min: number): number {
+  const v = Math.min(STALE_MIN_MAX, Math.max(STALE_MIN_MIN, Math.round(min) || STALE_MIN_DEFAULT))
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(LS_STALE_MIN, String(v))
+  }
+  return v
+}
+
+export function msStaleLlamadaCc(): number {
+  return minutosStaleLlamadaCc() * 60 * 1000
+}
 
 export function esLlamadaAbiertaStale(
   startedAt: string,
   nowMs = Date.now(),
-  maxMs = MAX_LLAMADA_ABIERTA_MS
+  maxMs = msStaleLlamadaCc()
 ): boolean {
   const t = Date.parse(startedAt)
   if (!Number.isFinite(t) || t <= 0) return false

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { subscribeGestionesDiaCc } from '@/modules/callcenter/api/gestionesDiaCc'
 import {
-  MAX_LLAMADA_ABIERTA_MS,
+  STALE_MIN_DEFAULT,
+  STALE_MIN_MAX,
+  STALE_MIN_MIN,
   cerrarLlamadaDiaCc,
   esLlamadaAbiertaStale,
   fechaSvHoy,
+  minutosStaleLlamadaCc,
+  setMinutosStaleLlamadaCc,
   subscribeLlamadasAbiertasEquipoCc,
   type LlamadaDiaCc,
 } from '@/modules/callcenter/api/llamadasDiaCc'
@@ -37,7 +41,7 @@ function dedupePorAgente(rows: LlamadaDiaCc[]): LlamadaDiaCc[] {
 
 /**
  * Supervisión CC — quién tiene llamada abierta hoy + ranking gestiones.
- * Cierra fantasmas (>45 min) al cargar; UI deduplica por agente.
+ * Umbral de auto-cierre configurable; cierre manual por fila o en lote.
  */
 export function PanelAgentesActivosCc() {
   const hoy = fechaSvHoy()
@@ -47,6 +51,8 @@ export function PanelAgentesActivosCc() {
   const [msg, setMsg] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [cerrando, setCerrando] = useState(false)
+  const [minStale, setMinStale] = useState(() => minutosStaleLlamadaCc())
+  const staleMs = minStale * 60 * 1000
   const autoCierreHecho = useRef(false)
 
   useEffect(() => {
@@ -80,15 +86,15 @@ export function PanelAgentesActivosCc() {
     const activasAll: LlamadaDiaCc[] = []
     const fantasmas: LlamadaDiaCc[] = []
     for (const l of abiertasRaw) {
-      if (esLlamadaAbiertaStale(l.startedAt, nowMs)) fantasmas.push(l)
+      if (esLlamadaAbiertaStale(l.startedAt, nowMs, staleMs)) fantasmas.push(l)
       else activasAll.push(l)
     }
     const activas = dedupePorAgente(activasAll)
     const duplicadas = Math.max(0, activasAll.length - activas.length)
     return { activas, fantasmas, duplicadas }
-  }, [abiertasRaw, nowMs])
+  }, [abiertasRaw, nowMs, staleMs])
 
-  // Auto-cierre de fantasmas al abrir el panel (una vez por sesión de datos).
+  // Auto-cierre de fantasmas al abrir el panel (una vez; se reinicia si cambia el umbral).
   useEffect(() => {
     if (autoCierreHecho.current || fantasmas.length === 0) return
     autoCierreHecho.current = true
@@ -104,24 +110,44 @@ export function PanelAgentesActivosCc() {
         }
       }
       if (!cancelled && n > 0) {
-        setMsg(`Se cerraron ${n} llamada(s) fantasma (>${MAX_LLAMADA_ABIERTA_MS / 60000} min).`)
+        setMsg(`Se cerraron ${n} llamada(s) fantasma (>${minStale} min).`)
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [fantasmas])
+  }, [fantasmas, minStale])
 
-  const cerrarFantasmasManual = async () => {
+  const aplicarUmbral = () => {
+    const v = setMinutosStaleLlamadaCc(minStale)
+    setMinStale(v)
+    autoCierreHecho.current = false
+    setMsg(`Umbral de auto-cierre: ${v} min (se aplica al refrescar / nuevas fantasmas).`)
+  }
+
+  const cerrarUna = async (id: string) => {
+    setCerrando(true)
+    setErr(null)
+    try {
+      await cerrarLlamadaDiaCc({ llamadaId: id, atendidaUi: false })
+      setMsg('Llamada cerrada manualmente.')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCerrando(false)
+    }
+  }
+
+  const cerrarLote = async (rows: LlamadaDiaCc[], etiqueta: string) => {
     setCerrando(true)
     setErr(null)
     try {
       let n = 0
-      for (const l of fantasmas) {
+      for (const l of rows) {
         await cerrarLlamadaDiaCc({ llamadaId: l.id, atendidaUi: false })
         n += 1
       }
-      setMsg(n > 0 ? `Cerradas ${n} fantasma(s).` : 'No había fantasmas que cerrar.')
+      setMsg(n > 0 ? `Cerradas ${n} ${etiqueta}.` : `No había ${etiqueta} que cerrar.`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -138,8 +164,6 @@ export function PanelAgentesActivosCc() {
     [ranking.porAgente]
   )
 
-  const minStale = MAX_LLAMADA_ABIERTA_MS / 60000
-
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
@@ -148,17 +172,35 @@ export function PanelAgentesActivosCc() {
             Agentes activos · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Día {hoy} · una fila por agente. Abiertas &gt; {minStale} min se cierran solas (o al
-            registrar gestión / nueva llamada en el escritorio).
+            Día {hoy} · una fila por agente. Auto-cierre tras {minStale} min; también puede cerrar
+            manualmente por fila o en lote.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-sm">
+        <div className="flex flex-wrap items-end gap-2 text-sm">
+          <label className="text-xs">
+            <span className="siac-field-label">Auto-cierre (min)</span>
+            <input
+              type="number"
+              min={STALE_MIN_MIN}
+              max={STALE_MIN_MAX}
+              className="mt-0.5 w-20 rounded border border-slate-300 px-2 py-1 font-semibold tabular-nums"
+              value={minStale}
+              onChange={(e) => setMinStale(Number(e.target.value) || STALE_MIN_DEFAULT)}
+            />
+          </label>
+          <button
+            type="button"
+            className="rounded border border-mtps-line bg-white px-2.5 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
+            onClick={aplicarUmbral}
+          >
+            Guardar umbral
+          </button>
           <span className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-950">
             En llamada {activas.length}
           </span>
           {duplicadas > 0 ? (
             <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700">
-              Huérfanas ocultas {duplicadas}
+              Huérfanas {duplicadas}
             </span>
           ) : null}
           {fantasmas.length > 0 ? (
@@ -184,13 +226,30 @@ export function PanelAgentesActivosCc() {
       ) : null}
 
       <section className="border border-mtps-line bg-white">
-        <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
-          En llamada ahora
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2">
+          <div className="text-xs font-semibold uppercase tracking-wide text-mtps-navy">
+            En llamada ahora
+          </div>
+          {activas.length > 0 ? (
+            <button
+              type="button"
+              disabled={cerrando}
+              className="rounded border border-red-300 bg-white px-2 py-1 text-[11px] font-semibold text-red-900 disabled:opacity-50"
+              onClick={() => void cerrarLote(activas, 'activa(s)')}
+            >
+              Cerrar todas las activas
+            </button>
+          ) : null}
         </div>
         {activas.length === 0 ? (
           <p className="px-3 py-4 text-sm text-slate-500">Nadie con llamada abierta en SIAC.</p>
         ) : (
-          <TablaLlamadas rows={activas} nowMs={nowMs} />
+          <TablaLlamadas
+            rows={activas}
+            nowMs={nowMs}
+            cerrando={cerrando}
+            onCerrar={(id) => void cerrarUna(id)}
+          />
         )}
       </section>
 
@@ -198,21 +257,27 @@ export function PanelAgentesActivosCc() {
         <section className="border border-amber-300 bg-amber-50/40">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-100/80 px-3 py-2">
             <div className="text-xs font-semibold uppercase tracking-wide text-amber-950">
-              Sin cierre FS (&gt; {minStale} min) — cierre automático en curso
+              Sin cierre FS (&gt; {minStale} min)
             </div>
             <button
               type="button"
               disabled={cerrando}
               className="rounded border border-amber-700 bg-white px-2 py-1 text-[11px] font-semibold text-amber-950 disabled:opacity-50"
-              onClick={() => void cerrarFantasmasManual()}
+              onClick={() => void cerrarLote(fantasmas, 'fantasma(s)')}
             >
-              {cerrando ? 'Cerrando…' : 'Cerrar ahora'}
+              {cerrando ? 'Cerrando…' : 'Cerrar todas las fantasmas'}
             </button>
           </div>
           <p className="border-b border-amber-200/80 px-3 py-2 text-xs text-amber-950/80">
-            Residuos si la planta no envió FIN. No deberían quedar tras el auto-cierre.
+            Residuos si la planta no envió FIN. Cierre automático o manual (fila / lote).
           </p>
-          <TablaLlamadas rows={fantasmas} nowMs={nowMs} stale />
+          <TablaLlamadas
+            rows={fantasmas}
+            nowMs={nowMs}
+            stale
+            cerrando={cerrando}
+            onCerrar={(id) => void cerrarUna(id)}
+          />
         </section>
       ) : null}
 
@@ -274,10 +339,14 @@ function TablaLlamadas({
   rows,
   nowMs,
   stale,
+  cerrando,
+  onCerrar,
 }: {
   rows: LlamadaDiaCc[]
   nowMs: number
   stale?: boolean
+  cerrando?: boolean
+  onCerrar: (id: string) => void
 }) {
   return (
     <div className="overflow-x-auto">
@@ -289,6 +358,7 @@ function TablaLlamadas({
             <th className="px-3 py-2">Ext.</th>
             <th className="px-3 py-2">Fase</th>
             <th className="px-3 py-2 text-right">Tiempo</th>
+            <th className="px-3 py-2 text-right">Acción</th>
           </tr>
         </thead>
         <tbody>
@@ -316,6 +386,16 @@ function TablaLlamadas({
               </td>
               <td className="px-3 py-2 text-right font-mono tabular-nums">
                 {fmtElapsed(l.startedAt, nowMs)}
+              </td>
+              <td className="px-3 py-2 text-right">
+                <button
+                  type="button"
+                  disabled={cerrando}
+                  className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50"
+                  onClick={() => onCerrar(l.id)}
+                >
+                  Cerrar
+                </button>
               </td>
             </tr>
           ))}
