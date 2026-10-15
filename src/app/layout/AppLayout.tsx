@@ -24,6 +24,14 @@ const navItems: NavItem[] = [
   { to: '/normativa', label: 'Normativa', module: 'NORMATIVA', openInNewTab: true },
 ]
 
+/**
+ * Enlace «Asistencia» a SICAP (Web App pública del dominio mtps.gob.sv, no es secreto).
+ * Visible en todos los entornos; se puede sobreescribir con VITE_SICAP_ASISTENCIA_URL.
+ */
+const SICAP_ASISTENCIA_URL: string =
+  import.meta.env.VITE_SICAP_ASISTENCIA_URL ||
+  'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbz3C3ynUJzuWfpsBDycis6gcP_MVjwsFD85O_AnqP-4R4xtkAnxN32a0A-HhLCnafUj/exec'
+
 type AppLayoutProps = {
   children?: React.ReactNode
 }
@@ -125,6 +133,17 @@ export function AppLayout({ children }: AppLayoutProps) {
                   </NavLink>
                 )
               )}
+              {SICAP_ASISTENCIA_URL ? (
+                <a
+                  href={SICAP_ASISTENCIA_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={navClass(false)}
+                  title="Abre SICAP (asistencia) en pestaña nueva"
+                >
+                  Asistencia
+                </a>
+              ) : null}
             </div>
           </nav>
           <AlertasCintillo />
