@@ -139,6 +139,23 @@ export default function App() {
               </RequireAuth>
             }
           />
+          {/* /call y /cc: aliases — antes caían en NotFound y filtraban el catálogo de rutas. */}
+          <Route
+            path="call"
+            element={
+              <RequireAuth module="CALLCENTER">
+                <CallCenterPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="cc"
+            element={
+              <RequireAuth module="CALLCENTER">
+                <CallCenterPage />
+              </RequireAuth>
+            }
+          />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />
