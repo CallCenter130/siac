@@ -1,8 +1,11 @@
 /**
- * SIAC → SICAP: marca de PRIMER_ACCESO diario (inicio de labores Call Center).
+ * SIAC → SICAP: marcas en MARCAS_SIAC (inicio y cierre de labores Call Center).
  *
  * Acción Web App: ?page=api&action=marcarPrimerAcceso&idToken=<Firebase ID token>&callback=cb
- * NO usa el token compartido (SIAC_API_TOKEN / VITE_SIAC_BUZONES_TOKEN):
+ * Acción Web App: ?page=api&action=marcarCierreSesion&idToken=<Firebase ID token>&callback=cb
+ *   CIERRE_SESION no deduplica por día. Su timestamp lleva offset America/El_Salvador
+ *   (yyyy-MM-dd'T'HH:mm:ssXXX). PRIMER_ACCESO sigue en UTC (toISOString / Z).
+ * NO usan el token compartido (SIAC_API_TOKEN / VITE_SIAC_BUZONES_TOKEN):
  * la identidad sale del ID token de Firebase Auth, verificado en el servidor.
  *
  * Verificación: Identity Toolkit accounts:lookup (no RS256 local), porque GAS
@@ -146,6 +149,59 @@ function handleMarcarPrimerAccesoApi_(e) {
     var idToken = (e && e.parameter && e.parameter.idToken) || '';
     var email = verificarFirebaseIdTokenSiac_(idToken);
     return marcarPrimerAccesoSiac_(email);
+  } catch (err) {
+    return { success: false, message: String(err && err.message ? err.message : err) };
+  }
+}
+
+/**
+ * Registra CIERRE_SESION en MARCAS_SIAC. Sin dedupe: cada cierre intencional es una fila.
+ * Columnas (mismo orden que PRIMER_ACCESO): id, fecha, email, timestampIso, evento, origen, procesado, obs1, obs2
+ * timestampIso: hora El Salvador con offset, no UTC Z.
+ */
+function marcarCierreSesionSiac_(email) {
+  var mail = String(email || '').trim().toLowerCase();
+  if (!mail) throw new Error('Email vacío.');
+
+  var ssId = String(
+    PropertiesService.getScriptProperties().getProperty('SICAP_ASISTENCIA_SS_ID') || ''
+  ).trim();
+  if (!ssId) throw new Error('Configure SICAP_ASISTENCIA_SS_ID en Script Properties.');
+
+  var ahora = new Date();
+  var fecha = Utilities.formatDate(ahora, SICAP_MARCAS_TZ_, 'yyyy-MM-dd');
+  var tsServidor = Utilities.formatDate(ahora, SICAP_MARCAS_TZ_, "yyyy-MM-dd'T'HH:mm:ssXXX");
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw new Error('Ocupado, reintente.');
+  try {
+    var sh = SpreadsheetApp.openById(ssId).getSheetByName(SICAP_MARCAS_HOJA_);
+    if (!sh) throw new Error('No existe la hoja ' + SICAP_MARCAS_HOJA_ + '.');
+
+    sh.appendRow([
+      Utilities.getUuid(),
+      fecha,
+      mail,
+      tsServidor,
+      'CIERRE_SESION',
+      'SIAC',
+      false,
+      '',
+      ''
+    ]);
+    SpreadsheetApp.flush();
+    return { success: true, fecha: fecha, email: mail, evento: 'CIERRE_SESION' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Handler Web API de cierre; siempre objeto JSON-serializable. */
+function handleMarcarCierreSesionApi_(e) {
+  try {
+    var idToken = (e && e.parameter && e.parameter.idToken) || '';
+    var email = verificarFirebaseIdTokenSiac_(idToken);
+    return marcarCierreSesionSiac_(email);
   } catch (err) {
     return { success: false, message: String(err && err.message ? err.message : err) };
   }
