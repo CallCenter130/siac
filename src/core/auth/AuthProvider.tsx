@@ -37,6 +37,7 @@ import {
 import { canGestionarAlertas } from './fichaPersonal'
 import { AuthContext, type AuthContextValue } from './authContext'
 import { maybeMarcarPrimerAccesoSicap } from '@/core/asistencia/primerAccesoSicap'
+import { maybeMarcarCierreSesionSicap } from '@/core/asistencia/cierreSesionSicap'
 
 export const MTPS_DOMAIN = '@mtps.gob.sv'
 
@@ -187,8 +188,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     setError(null)
+    // Marca CIERRE_SESION en SICAP (AGENTE_CC); no bloquea si falla/timeout.
+    await maybeMarcarCierreSesionSicap({
+      user: getFirebaseAuth().currentUser ?? user,
+      roles: profile?.activo === false ? [] : profile?.roles,
+    }).catch(() => undefined)
     await signOut(getFirebaseAuth())
-  }, [])
+  }, [user, profile])
 
   const reloadProfile = useCallback(async () => {
     if (!user) {

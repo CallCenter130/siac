@@ -30,6 +30,7 @@ function jsonpOrJson_(e, obj) {
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
  * ?page=api&action=marcarPrimerAcceso&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido)
+ * ?page=api&action=marcarCierreSesion&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido; sin dedupe)
  * ?page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo|cerrarCorreo (BuzonesSiac.js)
  */
 function doGet(e) {
@@ -55,6 +56,17 @@ function doGet(e) {
   if (page === 'api' && action === 'marcarPrimerAcceso') {
     try {
       return jsonpOrJson_(e, handleMarcarPrimerAccesoApi_(e));
+    } catch (err) {
+      return jsonpOrJson_(e, {
+        success: false,
+        message: String(err && err.message ? err.message : err)
+      });
+    }
+  }
+
+  if (page === 'api' && action === 'marcarCierreSesion') {
+    try {
+      return jsonpOrJson_(e, handleMarcarCierreSesionApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
         success: false,
@@ -141,7 +153,7 @@ function doGet(e) {
   return jsonpOrJson_(e, {
     success: false,
     message:
-      'SIAC Web API. Use page=api&action=ping|lookupPhone|marcarPrimerAcceso|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo'
+      'SIAC Web API. Use page=api&action=ping|lookupPhone|marcarPrimerAcceso|marcarCierreSesion|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo'
   });
 }
 

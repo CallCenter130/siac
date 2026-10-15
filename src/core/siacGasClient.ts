@@ -1,8 +1,8 @@
 /**
  * Cliente JSONP/GET hacia el Web App GAS SIAC.
  * El token (VITE_SIAC_BUZONES_TOKEN) es obligatorio para acciones sensibles
- * (buzones, notify*, lookupPhone). marcarPrimerAcceso NO lo usa: autentica
- * con el ID token de Firebase (parámetro idToken).
+ * (buzones, notify*, lookupPhone). marcarPrimerAcceso y marcarCierreSesion NO lo usan:
+ * autentican con el ID token de Firebase (parámetro idToken).
  *
  * Riesgo menor: el transporte es JSONP/GET, así que idToken viaja en la URL
  * (logs de proxy, historial). El ID token dura ~1 h; no reutilizar ni ampliar
@@ -46,7 +46,7 @@ export type SiacGasJsonpOptions = {
   timeoutMs?: number
   /**
    * Si true, adjunta VITE_SIAC_BUZONES_TOKEN. Default true (compat con buzones).
-   * marcarPrimerAcceso debe pasar false.
+   * marcarPrimerAcceso y marcarCierreSesion deben pasar false.
    */
   withSharedToken?: boolean
 }
