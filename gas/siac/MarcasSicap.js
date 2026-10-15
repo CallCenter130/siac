@@ -1,7 +1,9 @@
 /**
  * SIAC → SICAP: marca de PRIMER_ACCESO diario (inicio de labores Call Center).
  *
- * Acción Web App: ?page=api&action=marcarPrimerAcceso&idToken=<Firebase ID token>&callback=cb
+ * Acciones Web App (idToken Firebase, sin token compartido):
+ *   ?page=api&action=marcarPrimerAcceso&idToken=…&callback=cb
+ *   ?page=api&action=marcarCierreSesion&idToken=…&callback=cb
  * NO usa el token compartido (SIAC_API_TOKEN / VITE_SIAC_BUZONES_TOKEN):
  * la identidad sale del ID token de Firebase Auth, verificado en el servidor.
  *
@@ -151,6 +153,58 @@ function handleMarcarPrimerAccesoApi_(e) {
   }
 }
 
+
+/**
+ * Registra CIERRE_SESION en MARCAS_SIAC (sin dedupe: puede haber varias por día).
+ * SICAP toma la última del día como Salida.
+ * ts_servidor con offset America/El_Salvador (XXX). No altera PRIMER_ACCESO.
+ * Columnas: id, fecha, email, ts_servidor, evento, fuente, procesado, procesado_en, resultado
+ */
+function marcarCierreSesionSiac_(email) {
+  var ssId = String(
+    PropertiesService.getScriptProperties().getProperty('SICAP_ASISTENCIA_SS_ID') || ''
+  ).trim();
+  if (!ssId) throw new Error('Configure SICAP_ASISTENCIA_SS_ID en Script Properties.');
+
+  var fecha = Utilities.formatDate(new Date(), SICAP_MARCAS_TZ_, 'yyyy-MM-dd');
+  var ts = Utilities.formatDate(
+    new Date(),
+    SICAP_MARCAS_TZ_,
+    "yyyy-MM-dd'T'HH:mm:ssXXX"
+  );
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw new Error('Ocupado, reintente.');
+  try {
+    var sh = SpreadsheetApp.openById(ssId).getSheetByName(SICAP_MARCAS_HOJA_);
+    if (!sh) throw new Error('No existe la hoja ' + SICAP_MARCAS_HOJA_ + '.');
+    sh.appendRow([
+      Utilities.getUuid(),
+      fecha,
+      email,
+      ts,
+      'CIERRE_SESION',
+      'SIAC',
+      false,
+      '',
+      ''
+    ]);
+    SpreadsheetApp.flush();
+    return { success: true, fecha: fecha, email: email, evento: 'CIERRE_SESION', ts_servidor: ts };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Handler Web API CIERRE_SESION; siempre objeto JSON-serializable. */
+function handleMarcarCierreSesionApi_(e) {
+  try {
+    var idToken = (e && e.parameter && e.parameter.idToken) || '';
+    var email = verificarFirebaseIdTokenSiac_(idToken);
+    return marcarCierreSesionSiac_(email);
+  } catch (err) {
+    return { success: false, message: String(err && err.message ? err.message : err) };
+  }
+}
 /** Ejecutar UNA vez en el editor GAS. */
 function configurarSicapAsistenciaSsId(spreadsheetId) {
   var val = String(spreadsheetId || '').trim();
