@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_SIAC_BUZONES_TOKEN?: string
   /** Opcional: CRM legacy solo pestaña «Sistema anterior». */
   readonly VITE_CALLCENTER_CRM_URL?: string
+  /** Opcional: override de la URL /exec de SICAP para el enlace «Asistencia». */
+  readonly VITE_SICAP_ASISTENCIA_URL?: string
   /** @deprecated preferir VITE_SIAC_BUZONES_TOKEN */
   readonly VITE_CALLCENTER_BUZONES_TOKEN?: string
 }
