@@ -4,7 +4,9 @@
  * Acción Web App: ?page=api&action=marcarPrimerAcceso&idToken=<Firebase ID token>&callback=cb
  * Acción Web App: ?page=api&action=marcarCierreSesion&idToken=<Firebase ID token>&callback=cb
  *   CIERRE_SESION no deduplica por día. Su timestamp lleva offset America/El_Salvador
- *   (yyyy-MM-dd'T'HH:mm:ssXXX). PRIMER_ACCESO sigue en UTC (toISOString / Z).
+ *   (yyyy-MM-dd'T'HH:mm:ssXXX) y se guarda como texto plano (formato @), para que
+ *   Sheets no lo coercione a Date (eso pierde el offset y se ve como Z).
+ *   PRIMER_ACCESO sigue en UTC (toISOString / Z).
  * NO usan el token compartido (SIAC_API_TOKEN / VITE_SIAC_BUZONES_TOKEN):
  * la identidad sale del ID token de Firebase Auth, verificado en el servidor.
  *
@@ -157,7 +159,9 @@ function handleMarcarPrimerAccesoApi_(e) {
 /**
  * Registra CIERRE_SESION en MARCAS_SIAC. Sin dedupe: cada cierre intencional es una fila.
  * Columnas (mismo orden que PRIMER_ACCESO): id, fecha, email, timestampIso, evento, origen, procesado, obs1, obs2
- * timestampIso: hora El Salvador con offset, no UTC Z.
+ * timestampIso (columna D): texto plano con hora America/El_Salvador y offset
+ * (yyyy-MM-dd'T'HH:mm:ssXXX), p.ej. 2026-10-15T16:04:35-06:00. No es un Date de Sheets.
+ * La respuesta JSON devuelve esa misma cadena en ts_servidor.
  */
 function marcarCierreSesionSiac_(email) {
   var mail = String(email || '').trim().toLowerCase();
@@ -170,7 +174,7 @@ function marcarCierreSesionSiac_(email) {
 
   var ahora = new Date();
   var fecha = Utilities.formatDate(ahora, SICAP_MARCAS_TZ_, 'yyyy-MM-dd');
-  var tsServidor = Utilities.formatDate(ahora, SICAP_MARCAS_TZ_, "yyyy-MM-dd'T'HH:mm:ssXXX");
+  var ts = Utilities.formatDate(ahora, SICAP_MARCAS_TZ_, "yyyy-MM-dd'T'HH:mm:ssXXX");
 
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) throw new Error('Ocupado, reintente.');
@@ -178,19 +182,31 @@ function marcarCierreSesionSiac_(email) {
     var sh = SpreadsheetApp.openById(ssId).getSheetByName(SICAP_MARCAS_HOJA_);
     if (!sh) throw new Error('No existe la hoja ' + SICAP_MARCAS_HOJA_ + '.');
 
+    // La columna timestampIso va vacía en el append: si el ISO entra en appendRow,
+    // Sheets lo parsea a Date y el offset -06:00 se pierde (la celda se ve como Z).
     sh.appendRow([
       Utilities.getUuid(),
       fecha,
       mail,
-      tsServidor,
+      '',
       'CIERRE_SESION',
       'SIAC',
       false,
       '',
       ''
     ]);
+    var celdaTs = sh.getRange(sh.getLastRow(), 4);
+    celdaTs.setNumberFormat('@');
     SpreadsheetApp.flush();
-    return { success: true, fecha: fecha, email: mail, evento: 'CIERRE_SESION' };
+    celdaTs.setValue(ts);
+    SpreadsheetApp.flush();
+    return {
+      success: true,
+      fecha: fecha,
+      email: mail,
+      evento: 'CIERRE_SESION',
+      ts_servidor: ts
+    };
   } finally {
     lock.releaseLock();
   }
