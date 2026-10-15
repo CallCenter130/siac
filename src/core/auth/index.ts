@@ -2,6 +2,7 @@ export { AuthProvider, MTPS_DOMAIN } from './AuthProvider'
 export { loadUserProfile } from './userProfile'
 export { useAuth } from './useAuth'
 export { RequireAuth } from './RequireAuth'
+export { AccessDeniedProvider, useAccessDenied } from './AccessDeniedContext'
 export {
   SIAC_ROLES,
   SIAC_ROLE_LABELS,

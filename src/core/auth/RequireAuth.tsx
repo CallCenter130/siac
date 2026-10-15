@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useAuth } from './useAuth'
+import { useReportAccessDenied } from './AccessDeniedContext'
 import { SIAC_MODULE_LABELS, type SiacModuleId } from './roles'
 
 type RequireAuthProps = {
@@ -65,6 +66,13 @@ function LockIcon({ className }: { className?: string }) {
 /** Roles de módulo — la sesión ya la exige StaffAuthGate. */
 export function RequireAuth({ children, module, roles }: RequireAuthProps) {
   const auth = useAuth()
+  const inactivo = auth.profileReady && !!auth.profile && auth.profile.activo === false
+  const denegado =
+    auth.profileReady &&
+    !inactivo &&
+    !((module ? auth.canAccess(module) : true) && (roles?.length ? auth.hasRole(...roles) : true))
+  // Sin permiso o usuario inactivo: el shell oculta el men? de navegaci?n.
+  useReportAccessDenied(inactivo || denegado)
 
   if (!auth.profileReady) {
     return (
@@ -92,13 +100,14 @@ export function RequireAuth({ children, module, roles }: RequireAuthProps) {
             </p>
           </div>
           <div className="space-y-3 px-5 py-6">
-            <h1 className="font-display text-xl font-bold text-mtps-navy">Usuario inactivo</h1>
+            <h1 className="font-display text-xl font-bold text-mtps-navy">Cuenta no habilitada</h1>
             <p className="text-sm leading-relaxed text-mtps-ink/90">
-              Su perfil en SIAC está desactivado. No puede operar módulos hasta que un
-              administrador reactive la cuenta.
+              Su usuario no está activo en SIAC o aún no ha sido registrado. Solicite a la
+              administración del sistema que revise su alta y estado.
             </p>
             <p className="rounded border border-mtps-line bg-mtps-mist/60 px-3 py-2 text-xs text-mtps-ink/80">
-              Solicite la reactivación en <strong>Mantenimiento → Usuarios</strong>.
+              Si necesita acceso, escriba a la administración del sistema o a su jefatura indicando su
+              correo institucional.
             </p>
             <button
               type="button"

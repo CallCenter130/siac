@@ -7,6 +7,8 @@ export {
 } from './firebase'
 export {
   AuthProvider,
+  AccessDeniedProvider,
+  useAccessDenied,
   RequireAuth,
   SIAC_ROLES,
   SIAC_ROLE_LABELS,
