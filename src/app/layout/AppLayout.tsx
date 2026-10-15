@@ -30,7 +30,7 @@ const navItems: NavItem[] = [
  */
 const SICAP_ASISTENCIA_URL: string =
   import.meta.env.VITE_SICAP_ASISTENCIA_URL ||
-  'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbx3dcUDjIE8rAnka88QuDG6CgblsowjvjuKhbOTEaaH2xj6BoJPUQsVorMj1FjRcAyfUA/exec'
+  'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbx3dcUDjlE8rAnka88QuDG6CgbIsowjvjuKhbOTEaaH2xj6BoJPUQsVorMj1FjRcAyfUA/exec'
 
 type AppLayoutProps = {
   children?: React.ReactNode
