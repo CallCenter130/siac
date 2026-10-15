@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { roleLabel, useAuth, useIdentity, useUiCopy, type SiacModuleId } from '@/core'
+import { AccessDeniedProvider, roleLabel, useAccessDenied, useAuth, useIdentity, useUiCopy, type SiacModuleId } from '@/core'
 import { MtpsLogo } from '@/modules/shared-ui'
 import { AlertasCintillo, AlertasProvider, HeaderAlertasBell } from '@/modules/alertas'
 
@@ -44,7 +44,16 @@ const navClass = (isActive: boolean) =>
   }`
 
 /** Solo se monta con sesión válida (StaffAuthGate). */
-export function AppLayout({ children }: AppLayoutProps) {
+export function AppLayout(props: AppLayoutProps) {
+  return (
+    <AccessDeniedProvider>
+      <AppLayoutShell {...props} />
+    </AccessDeniedProvider>
+  )
+}
+
+function AppLayoutShell({ children }: AppLayoutProps) {
+  const accesoDenegado = useAccessDenied()
   const auth = useAuth()
   const { t } = useUiCopy()
   const { identity } = useIdentity()
@@ -106,6 +115,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               </div>
             </div>
           </div>
+          {accesoDenegado ? null : (
           <nav className="border-t border-white/10 bg-mtps-navy-mid">
             <div
               className={`mx-auto flex flex-wrap gap-1 px-2 sm:px-4 ${shellMax}`}
@@ -146,6 +156,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               ) : null}
             </div>
           </nav>
+          )}
           <AlertasCintillo />
         </header>
         <main
