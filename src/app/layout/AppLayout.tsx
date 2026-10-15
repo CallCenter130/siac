@@ -26,11 +26,11 @@ const navItems: NavItem[] = [
 
 /**
  * Enlace «Asistencia» a SICAP (Web App pública del dominio mtps.gob.sv, no es secreto).
- * Visible en todos los entornos; se puede sobreescribir con VITE_SICAP_ASISTENCIA_URL.
+ * Default = SICAP PROD /exec (dominio mtps.gob.sv). Sobreescribible con VITE_SICAP_ASISTENCIA_URL.
  */
 const SICAP_ASISTENCIA_URL: string =
   import.meta.env.VITE_SICAP_ASISTENCIA_URL ||
-  'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbz3C3ynUJzuWfpsBDycis6gcP_MVjwsFD85O_AnqP-4R4xtkAnxN32a0A-HhLCnafUj/exec'
+  'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbx3dcUDjIE8rAnka88QuDG6CgblsowjvjuKhbOTEaaH2xj6BoJPUQsVorMj1FjRcAyfUA/exec'
 
 type AppLayoutProps = {
   children?: React.ReactNode
