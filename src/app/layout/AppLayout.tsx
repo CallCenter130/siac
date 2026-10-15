@@ -1,28 +1,8 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { AccessDeniedProvider, roleLabel, useAccessDenied, useAuth, useIdentity, useUiCopy, type SiacModuleId } from '@/core'
+import { AccessDeniedProvider, roleLabel, useAccessDenied, useAuth, useIdentity, useUiCopy } from '@/core'
 import { MtpsLogo } from '@/modules/shared-ui'
 import { AlertasCintillo, AlertasProvider, HeaderAlertasBell } from '@/modules/alertas'
-
-type NavItem = {
-  to: string
-  label: string
-  module?: SiacModuleId
-  /** Abre fuera del shell SIAC (p.ej. Normativa standalone). */
-  openInNewTab?: boolean
-}
-
-const navItems: NavItem[] = [
-  { to: '/', label: 'Inicio' },
-  { to: '/manuales', label: 'Manuales' },
-  { to: '/mantenimiento', label: 'Mantenimiento', module: 'MANTENIMIENTO' },
-  { to: '/conocimiento', label: 'Conocimiento', module: 'CONOCIMIENTO' },
-  { to: '/alertas', label: 'Alertas', module: 'ALERTAS' },
-  { to: '/ventanilla', label: 'Ventanilla', module: 'VENTANILLA' },
-  { to: '/supervision', label: 'Supervisión', module: 'SUPERVISION' },
-  { to: '/callcenter', label: 'Call Center', module: 'CALLCENTER' },
-  // Módulo independiente: no debe reemplazar Call Center / Ventanilla en la misma pestaña.
-  { to: '/normativa', label: 'Normativa', module: 'NORMATIVA', openInNewTab: true },
-]
+import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
 
 /**
  * Enlace «Asistencia» a SICAP (Web App pública del dominio mtps.gob.sv, no es secreto).
@@ -63,10 +43,8 @@ function AppLayoutShell({ children }: AppLayoutProps) {
     pathname.startsWith('/callcenter') || pathname.startsWith('/supervision')
   const shellMax = anchoAmplio ? 'max-w-none' : 'max-w-shell'
 
-  const visible = navItems.filter((item) => {
-    if (!item.module) return true
-    return auth.canAccess(item.module)
-  })
+  // Solo módulos del perfil — nunca el catálogo completo.
+  const visible = filterStaffNavItems(STAFF_NAV_ITEMS, (m) => auth.canAccess(m))
 
   const logoTo =
     auth.canAccess('CALLCENTER') &&

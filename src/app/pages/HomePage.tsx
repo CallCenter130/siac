@@ -1,52 +1,6 @@
 import { Link, Navigate } from 'react-router-dom'
 import { hasAnyRole, roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
-
-const ACCESOS = [
-  {
-    to: '/manuales',
-    module: null,
-    title: 'Manuales',
-    desc: 'Guías de operación de cada módulo.',
-  },
-  {
-    to: '/mantenimiento',
-    module: 'MANTENIMIENTO' as const,
-    title: 'Mantenimiento',
-    desc: 'Sedes, organización, colas, usuarios y dispositivos.',
-  },
-  {
-    to: '/conocimiento',
-    module: 'CONOCIMIENTO' as const,
-    title: 'Conocimiento',
-    desc: 'Fichas institucionales de cada Dirección (catálogo para el 130).',
-  },
-  {
-    to: '/ventanilla',
-    module: 'VENTANILLA' as const,
-    title: 'Ventanilla',
-    desc: 'Atención de turnos en sede.',
-  },
-  {
-    to: '/supervision',
-    module: 'SUPERVISION' as const,
-    title: 'Supervisión',
-    desc: 'Dashboard del día, agentes activos y asignación de ventanillas.',
-  },
-  {
-    to: '/callcenter',
-    module: 'CALLCENTER' as const,
-    title: 'Call Center',
-    desc: 'Canal 130 — CRM (bridge) y gestiones remotas.',
-  },
-  {
-    to: '/normativa',
-    module: 'NORMATIVA' as const,
-    title: 'Normativa',
-    desc: 'Código, LPA, LGPRLT, Crecer Juntos, buscador y Calculadora Laboral.',
-    /** Se usa sola (como /tv); no debe sacar al agente del módulo actual. */
-    openInNewTab: true,
-  },
-]
+import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
 
 export function HomePage() {
   const auth = useAuth()
@@ -64,7 +18,10 @@ export function HomePage() {
     return <Navigate to="/callcenter" replace />
   }
 
-  const accesos = ACCESOS.filter((a) => !a.module || auth.canAccess(a.module))
+  // Solo módulos permitidos (sin Inicio en la grilla de accesos).
+  const accesos = filterStaffNavItems(STAFF_NAV_ITEMS, (m) => auth.canAccess(m)).filter(
+    (a) => a.to !== '/',
+  )
 
   return (
     <div className="space-y-8">
@@ -103,7 +60,7 @@ export function HomePage() {
                     rel="noopener noreferrer"
                     className="block border border-mtps-line bg-white p-5 transition hover:border-mtps-navy/40 hover:bg-white"
                   >
-                    <p className="font-semibold text-mtps-navy">{a.title}</p>
+                    <p className="font-semibold text-mtps-navy">{a.label}</p>
                     <p className="mt-1 text-sm text-slate-600">{a.desc}</p>
                     <p className="mt-2 text-[11px] font-medium text-mtps-navy/70">
                       Abre en pestaña nueva
@@ -114,7 +71,7 @@ export function HomePage() {
                     to={a.to}
                     className="block border border-mtps-line bg-white p-5 transition hover:border-mtps-navy/40 hover:bg-white"
                   >
-                    <p className="font-semibold text-mtps-navy">{a.title}</p>
+                    <p className="font-semibold text-mtps-navy">{a.label}</p>
                     <p className="mt-1 text-sm text-slate-600">{a.desc}</p>
                   </Link>
                 )}
