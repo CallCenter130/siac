@@ -3,6 +3,7 @@ import { AccessDeniedProvider, roleLabel, useAccessDenied, useAuth, useIdentity,
 import { MtpsLogo } from '@/modules/shared-ui'
 import { AlertasCintillo, AlertasProvider, HeaderAlertasBell } from '@/modules/alertas'
 import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
+import { BotonCapturaChat } from '@/modules/capturas'
 
 /**
  * Enlace «Asistencia» a SICAP (Web App pública del dominio mtps.gob.sv, no es secreto).
@@ -73,6 +74,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
             </Link>
 
             <div className="flex items-center gap-3 sm:gap-4">
+              <BotonCapturaChat />
               <HeaderAlertasBell />
               <div className="text-right text-sm">
                 <p className="max-w-[16rem] truncate text-white/95 sm:max-w-none">

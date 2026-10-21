@@ -12,6 +12,13 @@
  * Token API: configurarSiacApiToken('…')  — mismo valor que VITE_SIAC_BUZONES_TOKEN
  */
 
+/** Respuesta JSON de doPost. No usa JSONP: un callback reflejado sería XSS. */
+function siacWebJson_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj || {})).setMimeType(
+    ContentService.MimeType.JSON
+  );
+}
+
 function jsonpOrJson_(e, obj) {
   const cb = e && e.parameter && e.parameter.callback;
   const body = JSON.stringify(obj);
@@ -32,6 +39,10 @@ function jsonpOrJson_(e, obj) {
  * ?page=api&action=marcarPrimerAcceso&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido)
  * ?page=api&action=marcarCierreSesion&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido; sin dedupe)
  * ?page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo|cerrarCorreo (BuzonesSiac.js)
+ *
+ * POST (mismo /exec, Content-Type text/plain, cuerpo JSON):
+ *   { action: 'enviarCapturaPantalla', idToken, imageBase64, ... }
+ *   CapturasChat.js — Drive + webhook de Google Chat. Siempre responde JSON.
  */
 function doGet(e) {
   const page = e && e.parameter && e.parameter.page;
@@ -153,7 +164,7 @@ function doGet(e) {
   return jsonpOrJson_(e, {
     success: false,
     message:
-      'SIAC Web API. Use page=api&action=ping|lookupPhone|marcarPrimerAcceso|marcarCierreSesion|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo'
+      'SIAC Web API. GET page=api&action=ping|lookupPhone|marcarPrimerAcceso|marcarCierreSesion|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo. POST JSON action=enviarCapturaPantalla'
   });
 }
 
@@ -232,4 +243,40 @@ function configurarNumLookupSiac(apiKey) {
 function estadoNumLookupSiac() {
   const t = String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim();
   return { configured: !!t, length: t.length };
+}
+
+/**
+ * POST del Web App existente (/exec). No crear otra implementación.
+ * El front envía Content-Type text/plain y un JSON en el cuerpo.
+ * Cualquier error sale como JSON (el cliente no puede leer un 500 HTML).
+ */
+function doPost(e) {
+  try {
+    var raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : '';
+    if (!raw) {
+      return siacWebJson_({ success: false, message: 'Cuerpo JSON vacío.' });
+    }
+    var body;
+    try {
+      body = JSON.parse(raw);
+    } catch (parseErr) {
+      return siacWebJson_({ success: false, message: 'El cuerpo no es JSON.' });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return siacWebJson_({ success: false, message: 'Cuerpo JSON inválido.' });
+    }
+    var action = String(body.action || '').trim();
+    if (action === 'enviarCapturaPantalla') {
+      return siacWebJson_(handleEnviarCapturaPantallaPost_(body));
+    }
+    return siacWebJson_({
+      success: false,
+      message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla.'
+    });
+  } catch (err) {
+    return siacWebJson_({
+      success: false,
+      message: String(err && err.message ? err.message : err)
+    });
+  }
 }

@@ -12,3 +12,5 @@ El puente Sheet ATUS → espejo está en [`../atus/`](../atus/).
 **Buzones:** `BuzonesSiac.js` + actions `listCorreos|syncCorreos|detalleCorreo|pingBuzones`. Web App como `asesorialaboral@mtps.gob.sv` + scopes gmail.* · token obligatorio.
 
 **Correos CC:** `notifyGestion` (kind `oficina`|`cita`) exige el mismo token.
+
+**Capturas a Chat:** botón del header → `POST` `action=enviarCapturaPantalla` (mismo `/exec`). `CHAT_CAPTURAS_WEBHOOK_URL` ya está en las propiedades del script (no va en el repo). `CAPTURAS_DRIVE_FOLDER_ID` se crea solo en el primer envío. Detalle: [CAPTURAS-CHAT.md](CAPTURAS-CHAT.md).

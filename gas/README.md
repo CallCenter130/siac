@@ -53,6 +53,7 @@ Si aparece `invalid_grant` / `invalid_rapt`: `clasp.cmd login` y reintentar.
 | `HistoricoPersistente.js` | F1.4 — gestiones + casos cerrados → HIST; orquesta fin de día completo |
 | `ServiciosSync.js` | F1.2 — hoja SERVICIOS → `servicios/*` |
 | `Menu.js` | Menú **SIAC** en Spreadsheet |
+| `CapturasChat.js` | PNG de pantalla → Drive + tarjeta en Google Chat (`doPost`) |
 
 ## Archivos puente ATUS (`atus/`)
 

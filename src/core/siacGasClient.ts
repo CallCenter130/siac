@@ -115,3 +115,56 @@ export function siacGasJsonp<T = unknown>(
     document.body.appendChild(script)
   })
 }
+
+/**
+ * POST al mismo Web App (`VITE_SIAC_GAS_URL`, …/exec). No abre otra implementación.
+ *
+ * El cuerpo va como text/plain para que el navegador no haga preflight CORS
+ * (application/json sí lo haría, y el Web App de GAS no responde ese OPTIONS).
+ * doPost lee e.postData.contents y responde ContentService JSON. fetch sigue
+ * el 302 de /exec hacia script.googleusercontent.com, que es la respuesta con
+ * Access-Control-Allow-Origin.
+ */
+export function siacGasPostInit(body: unknown): RequestInit {
+  return {
+    method: 'POST',
+    redirect: 'follow',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  }
+}
+
+export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000): Promise<T> {
+  const base = siacGasUrl()
+  if (!base) throw new Error('Sin VITE_SIAC_GAS_URL')
+  const ctrl = new AbortController()
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetch(base, { ...siacGasPostInit(body), signal: ctrl.signal })
+    const text = await res.text()
+    const trimmed = text.trim()
+    if (!trimmed || trimmed.startsWith('<')) {
+      throw new Error(
+        'El servicio de capturas no respondió JSON. Publique una versión nueva del Web App (doPost) sin cambiar la URL /exec.'
+      )
+    }
+    try {
+      return JSON.parse(trimmed) as T
+    } catch {
+      throw new Error('Respuesta no JSON del servicio de capturas.')
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Tiempo de espera agotado al enviar la captura.')
+    }
+    if (err instanceof TypeError) {
+      throw new Error(
+        'No se pudo contactar el servicio de capturas. Revise la red o que el Web App publicado incluya doPost.'
+      )
+    }
+    throw err
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
