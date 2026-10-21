@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "MTPS Call Center 130 — Bridge DMS",
+  "version": "1.4.1",
+  "description": "ANI DMS→SIAC + snapshots desempeño cmstat (06/09/13/15/18) + estado de agente (pausa).",
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "http://172.16.0.1/*",
+    "https://172.16.0.1/*",
+    "http://172.16.8.1/*",
+    "https://172.16.8.1/*",
+    "https://script.google.com/*",
+    "https://*.googleusercontent.com/*",
+    "https://siac-mtps.web.app/*",
+    "https://*.web.app/*",
+    "http://localhost:5173/*",
+    "http://127.0.0.1:5173/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MTPS Bridge DMS"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://172.16.0.1/*",
+        "https://172.16.0.1/*",
+        "http://172.16.8.1/*",
+        "https://172.16.8.1/*"
+      ],
+      "js": ["content-dms.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://script.google.com/*",
+        "https://*.googleusercontent.com/*",
+        "https://siac-mtps.web.app/*",
+        "https://*.web.app/*",
+        "http://localhost:5173/*",
+        "http://127.0.0.1:5173/*"
+      ],
+      "js": ["content-crm.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

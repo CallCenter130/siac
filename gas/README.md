@@ -4,6 +4,8 @@
 `appsscript.json` queda en esta carpeta; el código vive en subcarpetas.  
 Ese manifiesto debe conservar `webapp.executeAs` = `USER_DEPLOYING` y `webapp.access` = `ANYONE_ANONYMOUS`. Sin ese bloque, `clasp push` borra la configuración del Web App que está en vivo.
 
+La captura automática de llamada en pausa o calificando está en `siac/EVIDENCIA-LLAMADA-ESTADO.md` (`enviarCapturaPantallaAutomatica` en `siac/CapturasChat.js`).
+
 ```text
 gas/
   appsscript.json          ← scopes del proyecto SIAC (scriptId 16xTf…)

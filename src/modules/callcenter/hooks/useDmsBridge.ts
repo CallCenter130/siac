@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { colaDesdePayload, estadoAgenteDesdePayload } from '../lib/evidenciaLlamadaEstado'
 import { normalizarTelefonoCc, analizarTelefonoCc } from '../lib/identidadCc'
 
 /** URL del panel agente DMS (CMS planta telefónica). Default HTTP en LAN; puede ser HTTPS si hay TLS. */
@@ -20,6 +21,26 @@ export type DmsCallPayload = {
   tipoNumero: string
   origen: string
   evento: 'INICIO' | 'FIN' | string
+  /**
+   * Estado del agente en la planta. El bridge 1.4.1 lo manda; la 1.4.0 (solo snapshots) no.
+   * Vacío: usar el último `MTPS_AGENT_STATE` si era pausa.
+   */
+  estadoAgente?: string
+  /** Motivo de la pausa, si la planta lo muestra aparte del estado. */
+  tipoPausa?: string
+  /** Epoch ms en que el bridge vio la pausa por primera vez en esta página. */
+  estadoDesdeMs?: number | null
+  /** Cola, si el bridge la manda. Hoy no viene en el DOM que lee la extensión. */
+  cola?: string
+}
+
+/** Aviso de pausa/disponible sin llamada, para recordarlo antes del INICIO. */
+export type DmsAgentState = {
+  estadoAgente: string
+  tipoPausa: string
+  estadoDesde: string
+  estadoDesdeMs: number | null
+  extension: string
 }
 
 export type DmsBridgeStatus = {
@@ -34,6 +55,11 @@ export type DmsBridgeStatus = {
    * Si false, aún puede estar cargando el content script.
    */
   probed: boolean
+  /**
+   * `MTPS_BRIDGE_STATUS.version` o el detalle de `mtps-bridge-ready`.
+   * null hasta que la extensión la informe.
+   */
+  version?: string | null
 }
 
 export function bridgeListo(status: DmsBridgeStatus): boolean {
@@ -88,6 +114,7 @@ export function esAniDePrueba(
 
 function esLlamada(d: Record<string, unknown>): boolean {
   const tipo = String(d.tipo || '')
+  if (tipo === 'MTPS_AGENT_STATE' || tipo === 'MTPS_BRIDGE_STATUS') return false
   return (
     tipo === 'MTPS_CALL' ||
     tipo === 'CALL_DATA' ||
@@ -95,14 +122,38 @@ function esLlamada(d: Record<string, unknown>): boolean {
   )
 }
 
+function leerEpochMs(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  if (!Number.isFinite(n) || n <= 0) return null
+  return n
+}
+
+function tipoPausaDesdePayload(d: Record<string, unknown>): string {
+  return String(d.tipoPausa || d.tipo_pausa || '').trim()
+}
+
+function estadoDesdeMsDesdePayload(d: Record<string, unknown>): number | null {
+  return leerEpochMs(d.estadoDesdeMs ?? d.estado_desde_ms ?? d.pausaDesdeMs)
+}
+
+function versionReportada(d: Record<string, unknown>): string | null {
+  const raw = d.version ?? d.bridgeVersion
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  const s = String(raw).trim()
+  return s || null
+}
+
 function leerMarcaDom(): boolean {
   return document.documentElement.getAttribute('data-mtps-bridge') === '1'
 }
 
 export function parseDmsMessage(raw: unknown): {
-  status?: Pick<DmsBridgeStatus, 'extension' | 'dmsTab' | 'enabled'>
+  status?: Pick<DmsBridgeStatus, 'extension' | 'dmsTab' | 'enabled'> & {
+    version: string | null
+  }
   call?: DmsCallPayload
   fin?: boolean
+  agentState?: DmsAgentState
 } | null {
   const d0 = tryParse(raw)
   if (!d0) return null
@@ -119,6 +170,19 @@ export function parseDmsMessage(raw: unknown): {
         extension: !!d.extension,
         dmsTab: !!d.dmsTab,
         enabled: d.enabled !== false,
+        version: versionReportada(d),
+      },
+    }
+  }
+
+  if (String(d.tipo || '') === 'MTPS_AGENT_STATE') {
+    return {
+      agentState: {
+        estadoAgente: estadoAgenteDesdePayload(d),
+        tipoPausa: tipoPausaDesdePayload(d),
+        estadoDesde: String(d.estadoDesde || d.estado_desde || '').trim(),
+        estadoDesdeMs: estadoDesdeMsDesdePayload(d),
+        extension: String(d.extension || ''),
       },
     }
   }
@@ -161,6 +225,10 @@ export function parseDmsMessage(raw: unknown): {
         (analisis.troncalIntl || analisis.tipo === 'INTERNACIONAL' ? 'INTERNACIONAL' : ''),
       origen,
       evento: evento || 'INICIO',
+      estadoAgente: estadoAgenteDesdePayload(d),
+      tipoPausa: tipoPausaDesdePayload(d),
+      estadoDesdeMs: estadoDesdeMsDesdePayload(d),
+      cola: colaDesdePayload(d),
     },
   }
 }
@@ -171,24 +239,29 @@ type Options = {
   probeMs?: number
   onCallStart?: (call: DmsCallPayload) => void
   onCallEnd?: () => void
+  /** Pausa o disponible avisados sin llamada (`MTPS_AGENT_STATE`). */
+  onAgentState?: (state: DmsAgentState) => void
 }
 
 /**
  * Escucha postMessage del content-crm y diagnostica extensión + pestaña DMS.
  */
 export function useDmsBridge(options: Options = {}) {
-  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd } = options
+  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd, onAgentState } = options
   const [status, setStatus] = useState<DmsBridgeStatus>({
     extension: false,
     dmsTab: false,
     enabled: true,
     probed: false,
+    version: null,
   })
   const [lastCall, setLastCall] = useState<DmsCallPayload | null>(null)
   const startRef = useRef(onCallStart)
   const endRef = useRef(onCallEnd)
+  const agentRef = useRef(onAgentState)
   startRef.current = onCallStart
   endRef.current = onCallEnd
+  agentRef.current = onAgentState
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return
@@ -207,8 +280,16 @@ export function useDmsBridge(options: Options = {}) {
       attributeFilter: ['data-mtps-bridge'],
     })
 
-    function onReady() {
-      marcarExtension()
+    function onReady(ev: Event) {
+      const detail = (ev as CustomEvent<{ version?: string }>).detail
+      const version =
+        detail && typeof detail.version === 'string' ? detail.version.trim() : ''
+      setStatus((prev) => ({
+        ...prev,
+        extension: true,
+        version: version || prev.version || null,
+        probed: version ? true : prev.probed,
+      }))
     }
 
     function onMessage(ev: MessageEvent) {
@@ -218,9 +299,17 @@ export function useDmsBridge(options: Options = {}) {
       if (parsed.status) {
         setStatus((prev) => ({
           ...prev,
-          ...parsed.status!,
+          extension: parsed.status!.extension,
+          dmsTab: parsed.status!.dmsTab,
+          enabled: parsed.status!.enabled,
+          version: parsed.status!.version ?? prev.version ?? null,
           probed: true,
         }))
+        return
+      }
+
+      if (parsed.agentState) {
+        agentRef.current?.(parsed.agentState)
         return
       }
 

@@ -118,4 +118,22 @@ describe('captura de pantalla', () => {
     assert.equal(parsed.action, 'enviarCapturaPantalla')
     assert.equal(String(init.body).includes('?'), false)
   })
+
+  it('la captura automática usa otra acción y no pide pantalla completa', () => {
+    const cuerpo = armarCuerpoCaptura({
+      idToken: 'tok',
+      imageBase64: PNG_1X1,
+      motivo: '⚠️ Llamada entrante en pausa/calificando',
+      origen: 'automatica',
+      modo: 'pantalla',
+      callKey: 'uid_123',
+      estado: 'calificando',
+      telefono: '70123456',
+    })
+    assert.equal(cuerpo.action, 'enviarCapturaPantallaAutomatica')
+    assert.equal(cuerpo.origen, 'automatica')
+    assert.equal(cuerpo.modo, 'vista')
+    assert.equal(cuerpo.estado, 'calificando')
+    assert.equal(cuerpo.callKey, 'uid_123')
+  })
 })
