@@ -36,6 +36,7 @@ import {
   limpiarSnapshotEscritorioCc,
 } from '../lib/persistenciaEscritorioCc'
 import { useDmsBridge } from '../hooks/useDmsBridge'
+import { useEvidenciaLlamadaEntrante } from '../hooks/useEvidenciaLlamadaEntrante'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { useSiacPaneLayoutOptional, type SiacCols } from '../lib/siacPaneLayout'
 
@@ -95,6 +96,7 @@ function estadoInicialEscritorio(): {
  */
 export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const auth = useAuth()
+  const evidencia = useEvidenciaLlamadaEntrante()
   const puedeBuzones = canAccessBuzonesCc(auth.profile?.roles)
   const crmLegacy = resolveCrmBridgeConfig()
   const paneLayout = useSiacPaneLayoutOptional()
@@ -137,6 +139,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const { status: bridgeStatus } = useDmsBridge({
     enabled: vista === 'escritorio' || vista === 'mis',
     onCallStart: (call) => {
+      evidencia.onLlamadaEntrante(call, llamadaRef.current)
       // Si llega otra llamada distinta, cerrar la abierta en FS antes de abrir la nueva.
       const prevId = llamadaFsId.current
       const prevTel = llamadaRef.current.telefono
@@ -173,6 +176,10 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       onAplicarAni(call.telefono)
     },
     onCallEnd: () => {
+      const prev = llamadaRef.current
+      evidencia.onLlamadaFin(
+        prev.enCurso || prev.fase === 'ENTRANTE' || prev.fase === 'ATENDIENDO'
+      )
       setLlamada((prev) => {
         if (!prev.enCurso && prev.fase !== 'ENTRANTE' && prev.fase !== 'ATENDIENDO') {
           return prev
@@ -492,6 +499,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               onPrefillConsumido={() => setPrefillCorreo(null)}
               onIdentificado={onIdentificado}
               onRegistrada={(gid, _caso, key) => {
+                evidencia.onGestionCerrada()
                 if (key) setKeyHistorial(key)
                 setRefreshHist((n) => n + 1)
                 setRefreshLista((n) => n + 1)

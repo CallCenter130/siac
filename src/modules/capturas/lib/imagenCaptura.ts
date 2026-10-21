@@ -64,6 +64,16 @@ export type CuerpoCapturaInput = {
   nombre?: string
   ruta?: string
   modo?: ModoCaptura
+  /** `automatica` usa otra acción POST para no mezclarla con el botón manual. */
+  origen?: 'manual' | 'automatica'
+  callKey?: string
+  estado?: string
+  tipoPausa?: string
+  duracionEstado?: string
+  telefono?: string
+  callId?: string
+  extension?: string
+  cola?: string
 }
 
 export function armarCuerpoCaptura(input: CuerpoCapturaInput): Record<string, string> {
@@ -74,15 +84,30 @@ export function armarCuerpoCaptura(input: CuerpoCapturaInput): Record<string, st
   }
   const token = String(input.idToken || '').trim()
   if (!token) throw new Error('Sesión no disponible. Vuelva a entrar.')
-  return {
-    action: 'enviarCapturaPantalla',
+  const automatica = input.origen === 'automatica'
+  const cuerpo: Record<string, string> = {
+    action: automatica ? 'enviarCapturaPantallaAutomatica' : 'enviarCapturaPantalla',
     idToken: token,
     imageBase64: b64,
-    motivo: limitarMotivo(input.motivo || input.comentario || '', CAPTURA_COMENTARIO_MAX),
+    motivo: limitarMotivo(
+      input.motivo || input.comentario || '',
+      automatica ? 1500 : CAPTURA_COMENTARIO_MAX
+    ),
     nombre: limitarTexto(input.nombre || '', 120),
     ruta: limitarTexto(input.ruta || '', 200),
-    modo: input.modo === 'pantalla' ? 'pantalla' : 'vista',
+    modo: !automatica && input.modo === 'pantalla' ? 'pantalla' : 'vista',
   }
+  if (!automatica) return cuerpo
+  cuerpo.origen = 'automatica'
+  cuerpo.callKey = limitarTexto(input.callKey || '', 180)
+  cuerpo.estado = limitarTexto(input.estado || '', 40)
+  cuerpo.tipoPausa = limitarTexto(input.tipoPausa || '', 40)
+  cuerpo.duracionEstado = limitarTexto(input.duracionEstado || '', 40)
+  cuerpo.telefono = limitarTexto(input.telefono || '', 40)
+  cuerpo.callId = limitarTexto(input.callId || '', 80)
+  cuerpo.extension = limitarTexto(input.extension || '', 20)
+  cuerpo.cola = limitarTexto(input.cola || '', 80)
+  return cuerpo
 }
 
 export function esCancelacionCaptura(err: unknown): boolean {

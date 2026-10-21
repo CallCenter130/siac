@@ -46,6 +46,222 @@ function handleEnviarCapturaPantallaPost_(body) {
   }
 }
 
+function handleEnviarCapturaPantallaAutomaticaPost_(body) {
+  try {
+    return enviarCapturaPantallaAutomaticaSiac_(body || {});
+  } catch (err) {
+    return {
+      success: false,
+      message: String(err && err.message ? err.message : err)
+    };
+  }
+}
+
+/** 6 avisos automáticos por uid cada 10 min. La misma llamada no se publica dos veces. */
+var CAPTURA_AUTO_MAX_ = 6;
+var CAPTURA_AUTO_VENTANA_SEG_ = 600;
+var CAPTURA_AUTO_DEDUPE_SEG_ = 21600;
+
+function claveCacheCaptura_(uid, callKey) {
+  var u = String(uid || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 80);
+  var c = String(callKey || '').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 120);
+  return { uid: u, call: c };
+}
+
+function cupoCapturaAutomaticaSiac_(uid, callKey) {
+  var k = claveCacheCaptura_(uid, callKey);
+  if (!k.uid) return { ok: false, reason: 'sin_uid' };
+  var cache;
+  try {
+    cache = CacheService.getScriptCache();
+  } catch (e) {
+    console.log('cupo captura automatica: ' + e);
+    return { ok: true, reason: 'sin_cache' };
+  }
+  var dk = k.call ? 'siacAutCall_' + k.uid + '_' + k.call : '';
+  if (dk && cache.get(dk)) return { ok: false, reason: 'duplicada' };
+  var nk = 'siacAutN_' + k.uid;
+  var n = Number(cache.get(nk) || '0');
+  if (!(n >= 0)) n = 0;
+  if (n >= CAPTURA_AUTO_MAX_) return { ok: false, reason: 'cupo' };
+  cache.put(nk, String(n + 1), CAPTURA_AUTO_VENTANA_SEG_);
+  if (dk) cache.put(dk, '1', CAPTURA_AUTO_DEDUPE_SEG_);
+  return { ok: true, reason: 'ok' };
+}
+
+/**
+ * Captura disparada por el escritorio (llamada entrante en pausa o calificando).
+ * Misma verificación de ID token y rol CC que la manual. No usa el gesto del agente.
+ */
+function enviarCapturaPantallaAutomaticaSiac_(body) {
+  var email = verificarFirebaseIdTokenSiac_(body.idToken);
+  var perfil = perfilCapturaCcSiac_(body.idToken, email);
+  var claims = siacJwtPayload_(body.idToken);
+  var uid = String(claims.sub || '').trim();
+  var callKey = textoPlanoChat_(body.callKey || body.callId || body.telefono, 180);
+  var cupo = cupoCapturaAutomaticaSiac_(uid, callKey);
+  if (!cupo.ok) {
+    try {
+      logAction('WARN', 'enviarCapturaPantallaAutomatica', uid + ' ' + cupo.reason);
+    } catch (logErr) {
+      console.log('cupo log: ' + logErr);
+    }
+    return {
+      success: false,
+      code: cupo.reason,
+      message: cupo.reason === 'duplicada' ? 'Esa llamada ya fue avisada.' : 'Cupo de avisos automáticos.'
+    };
+  }
+
+  var b64 = normalizarBase64Png_(body.imageBase64);
+  var bytes = Utilities.base64Decode(b64);
+  if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
+  if (bytes.length > CAPTURAS_CHAT_MAX_BYTES_) {
+    throw new Error('La captura supera el tamaño permitido (4 MB).');
+  }
+  if (!esPng_(bytes)) throw new Error('El archivo no es un PNG.');
+
+  var webhook = String(
+    PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+  ).trim();
+  if (!webhookCapturasOk_(webhook)) {
+    throw new Error(
+      'CHAT_CAPTURAS_WEBHOOK_URL no está configurada o no es un webhook de Google Chat. Revísela en las propiedades del script; no la copie al repositorio.'
+    );
+  }
+  var folder = carpetaCapturasSiac_();
+  var ahora = new Date();
+  var tsIso = marcaTiempoElSalvador_(ahora);
+  var stampFile = Utilities.formatDate(ahora, CAPTURAS_CHAT_TZ_, 'yyyyMMdd_HHmmss');
+  var nombre = perfil.nombre || textoPlanoChat_(body.nombre, 120);
+  if (!nombre) nombre = 'Sin nombre en la ficha';
+  var estado = textoPlanoChat_(body.estado, 40);
+  var estadoLabel = estado === 'pausa' ? 'Pausa activa' : estado === 'calificando' ? 'Calificando' : estado || '—';
+  var tipoPausa = textoPlanoChat_(body.tipoPausa, 40);
+  var duracion = textoPlanoChat_(body.duracionEstado, 40) || 'sin marca de inicio';
+  var telefono = textoPlanoChat_(body.telefono, 40) || '—';
+  var callId = textoPlanoChat_(body.callId, 80) || 'no expuesto';
+  var extension = textoPlanoChat_(body.extension, 20) || '—';
+  var cola = textoPlanoChat_(body.cola, 80) || 'no expuesta por la planta';
+  var ruta = textoPlanoChat_(body.ruta, 200);
+  var motivo = textoMotivoChat_(body.motivo || body.comentario, 1500);
+  if (!motivo) {
+    motivo =
+      '⚠️ Llamada entrante en pausa/calificando\nAgente: ' +
+      nombre +
+      ' (' +
+      email +
+      ')\nEstado: ' +
+      estadoLabel +
+      (tipoPausa ? ' (' + tipoPausa + ')' : '') +
+      '\nDuración en el estado: ' +
+      duracion +
+      '\nTeléfono: ' +
+      telefono +
+      '\nId llamada planta: ' +
+      callId +
+      '\nExtensión: ' +
+      extension +
+      '\nCola: ' +
+      cola +
+      '\nHora: ' +
+      tsIso;
+  }
+  var filename = nombreArchivoCaptura_(email, stampFile, 'automatica');
+  var blob = Utilities.newBlob(bytes, 'image/png', filename);
+  var file = folder.createFile(blob);
+  file.setDescription('Captura automática SIAC ' + tsIso + ' ' + email + ' ' + estadoLabel);
+  var url = file.getUrl();
+
+  var evidenciaId = textoPlanoChat_(body.callKey, 180);
+  var evidencia = {
+    uid: uid,
+    email: email,
+    nombre: nombre,
+    roles: perfil.roles,
+    estado: estado === 'pausa' ? 'pausa' : 'calificando',
+    tipoPausa: tipoPausa || null,
+    duracionEstado: duracion,
+    telefono: telefono,
+    callId: callId,
+    extension: extension,
+    cola: cola,
+    ts: tsIso,
+    ruta: ruta || null,
+    origenDeteccion: 'bridge_dms',
+    capturaEstado: 'pendiente',
+    creadoEn: tsIso
+  };
+
+  var publicado;
+  try {
+    publicado = publicarCapturaEnChat_(webhook, {
+      email: email,
+      nombre: nombre,
+      motivo: motivo,
+      ruta: ruta,
+      roles: perfil.roles,
+      modo: 'vista',
+      tsIso: tsIso,
+      url: url,
+      cardId: 'auto' + stampFile,
+      titulo: '⚠️ Llamada entrante en pausa/calificando',
+      lineas: [
+        { label: 'Estado', text: estadoLabel + (tipoPausa ? ' (' + tipoPausa + ')' : '') },
+        { label: 'Duración en el estado', text: duracion },
+        { label: 'Teléfono', text: telefono },
+        { label: 'Id llamada planta', text: callId },
+        { label: 'Extensión', text: extension },
+        { label: 'Cola', text: cola }
+      ]
+    });
+    evidencia.capturaEstado = 'enviada';
+  } catch (chatErr) {
+    evidencia.capturaEstado = 'error';
+    evidencia.capturaDetalle = String(chatErr && chatErr.message ? chatErr.message : chatErr).substring(0, 300);
+    guardarEvidenciaLlamadaEstadoSiac_(evidenciaId, evidencia);
+    return {
+      success: false,
+      message:
+        'La imagen quedó en Drive, pero no se pudo publicar en Chat: ' +
+        String(chatErr && chatErr.message ? chatErr.message : chatErr),
+      fileUrl: url,
+      ts: tsIso
+    };
+  }
+
+  guardarEvidenciaLlamadaEstadoSiac_(evidenciaId, evidencia);
+  try {
+    logAction('INFO', 'enviarCapturaPantallaAutomatica', email + ' ' + estadoLabel + ' ' + file.getId());
+  } catch (logErr) {
+    console.log('enviarCapturaPantallaAutomatica log: ' + logErr);
+  }
+  return {
+    success: true,
+    message: 'Aviso automático enviado al espacio de Chat.',
+    fileUrl: url,
+    ts: tsIso,
+    email: email,
+    chat: publicado || '',
+    origen: 'automatica'
+  };
+}
+
+function guardarEvidenciaLlamadaEstadoSiac_(docId, data) {
+  var id = String(docId || '').replace(/[^A-Za-z0-9_-]/g, '_').substring(0, 180);
+  if (!id || typeof siacFsBatchSet !== 'function') return;
+  try {
+    siacFsBatchSet([{ collection: 'ccEvidenciaLlamadaEstado', docId: id, data: data }]);
+  } catch (err) {
+    console.log('evidencia llamada: ' + err);
+    try {
+      logAction('WARN', 'guardarEvidenciaLlamadaEstadoSiac_', String(err && err.message ? err.message : err));
+    } catch (logErr) {
+      console.log(logErr);
+    }
+  }
+}
+
 /**
  * Opcional, en el editor: fuerza una carpeta ya existente.
  * No toca CHAT_CAPTURAS_WEBHOOK_URL.
@@ -348,11 +564,21 @@ function publicarCapturaEnChat_(webhook, d) {
     { decoratedText: { topLabel: 'Vista', text: donde } }
   ];
   if (d.roles) widgets.push({ decoratedText: { topLabel: 'Roles', text: d.roles } });
+  if (d.lineas && d.lineas.length) {
+    for (var li = 0; li < d.lineas.length; li++) {
+      widgets.push({
+        decoratedText: {
+          topLabel: String(d.lineas[li].label || ''),
+          text: String(d.lineas[li].text || '—')
+        }
+      });
+    }
+  }
   var sections = [{ widgets: widgets }];
   if (d.motivo) {
     sections.push({
       header: 'Motivo de la captura',
-      widgets: [{ textParagraph: { text: motivoHtmlChat_(d.motivo) } }]
+      widgets: [{ textParagraph: { text: motivoHtmlChat_(d.motivo, d.titulo ? 1500 : 800) } }]
     });
   }
   sections.push({
@@ -370,7 +596,8 @@ function publicarCapturaEnChat_(webhook, d) {
     ]
   });
 
-  var texto = 'Captura SIAC\nNombre: ' + nombre + '\nCorreo: ' + d.email + '\nHora: ' + d.tsIso;
+  var titulo = d.titulo || 'Captura de pantalla SIAC';
+  var texto = (d.titulo ? d.titulo + '\n' : 'Captura SIAC\n') + 'Nombre: ' + nombre + '\nCorreo: ' + d.email + '\nHora: ' + d.tsIso;
   if (d.motivo) texto += '\nMotivo: ' + d.motivo;
   texto += '\n' + d.url;
 
@@ -381,7 +608,7 @@ function publicarCapturaEnChat_(webhook, d) {
         cardId: d.cardId || 'captura',
         card: {
           header: {
-            title: 'Captura de pantalla SIAC',
+            title: titulo,
             subtitle: nombre + ' · ' + d.email
           },
           sections: sections
@@ -455,8 +682,8 @@ function textoMotivoChat_(s, max) {
   return t;
 }
 
-function motivoHtmlChat_(s) {
-  return textoMotivoChat_(s, 800).replace(/\n/g, '<br>');
+function motivoHtmlChat_(s, max) {
+  return textoMotivoChat_(s, max || 800).replace(/\n/g, '<br>');
 }
 
 function textoPlanoChat_(s, max) {
@@ -479,10 +706,11 @@ function resumirErrorHttp_(text) {
   return t;
 }
 
-function nombreArchivoCaptura_(email, stampFile) {
+function nombreArchivoCaptura_(email, stampFile, origen) {
   var local = String(email || 'usuario').split('@')[0].replace(/[^a-z0-9._-]/gi, '');
   if (!local) local = 'usuario';
   if (local.length > 40) local = local.substring(0, 40);
   var stamp = String(stampFile || '').replace(/[^0-9_]/g, '');
-  return 'SIAC_captura_' + stamp + '_' + local + '.png';
+  var prefijo = origen === 'automatica' ? 'AUTO_' : '';
+  return prefijo + 'SIAC_captura_' + stamp + '_' + local + '.png';
 }

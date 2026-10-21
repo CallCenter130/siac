@@ -342,6 +342,28 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Llamada entrante con el agente en pausa (si la planta lo dice) o calificando.
+    // Un documento por llamada. El agente crea el suyo; el aviso de Chat lo reafirma el GAS.
+    match /ccEvidenciaLlamadaEstado/{evidenciaId} {
+      allow read: if canOperarCC();
+      allow create: if
+        canOperarCC()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == email().lower()
+        && request.resource.data.estado in ['pausa', 'calificando']
+        && request.resource.data.origenDeteccion == 'bridge_dms'
+        && request.resource.data.ts is string
+        && request.resource.data.ruta is string;
+      allow update: if
+        canOperarCC()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['capturaEstado', 'capturaDetalle']);
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Movimiento diario del buzón institucional (apertura congelada + gestiones).
     match /ccBuzonDia/{fecha} {
       allow read: if isStaff();

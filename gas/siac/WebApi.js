@@ -164,7 +164,7 @@ function doGet(e) {
   return jsonpOrJson_(e, {
     success: false,
     message:
-      'SIAC Web API. GET page=api&action=ping|lookupPhone|marcarPrimerAcceso|marcarCierreSesion|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo. POST JSON action=enviarCapturaPantalla'
+      'SIAC Web API. GET page=api&action=ping|lookupPhone|marcarPrimerAcceso|marcarCierreSesion|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo. POST JSON action=enviarCapturaPantalla|enviarCapturaPantallaAutomatica'
   });
 }
 
@@ -269,9 +269,12 @@ function doPost(e) {
     if (action === 'enviarCapturaPantalla') {
       return siacWebJson_(handleEnviarCapturaPantallaPost_(body));
     }
+    if (action === 'enviarCapturaPantallaAutomatica') {
+      return siacWebJson_(handleEnviarCapturaPantallaAutomaticaPost_(body));
+    }
     return siacWebJson_({
       success: false,
-      message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla.'
+      message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla o enviarCapturaPantallaAutomatica.'
     });
   } catch (err) {
     return siacWebJson_({

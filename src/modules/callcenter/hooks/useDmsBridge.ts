@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react'
+import { colaDesdePayload, estadoAgenteDesdePayload } from '../lib/evidenciaLlamadaEstado'
 import { normalizarTelefonoCc, analizarTelefonoCc } from '../lib/identidadCc'
 
 /** URL del panel agente DMS (CMS planta telefónica). Default HTTP en LAN; puede ser HTTPS si hay TLS. */
@@ -20,6 +21,13 @@ export type DmsCallPayload = {
   tipoNumero: string
   origen: string
   evento: 'INICIO' | 'FIN' | string
+  /**
+   * Estado del agente en la planta, si el bridge lo manda.
+   * La extensión 1.3.4 no lo envía: la pausa del softphone no llega a SIAC.
+   */
+  estadoAgente?: string
+  /** Cola, si el bridge la manda. Hoy no viene en el DOM que lee la extensión. */
+  cola?: string
 }
 
 export type DmsBridgeStatus = {
@@ -161,6 +169,8 @@ export function parseDmsMessage(raw: unknown): {
         (analisis.troncalIntl || analisis.tipo === 'INTERNACIONAL' ? 'INTERNACIONAL' : ''),
       origen,
       evento: evento || 'INICIO',
+      estadoAgente: estadoAgenteDesdePayload(d),
+      cola: colaDesdePayload(d),
     },
   }
 }
