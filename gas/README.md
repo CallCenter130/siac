@@ -1,7 +1,8 @@
 # GAS — SIAC + puente ATUS
 
 `clasp` usa `"rootDir": "gas"` (ver `.clasp.json` en la raíz de TomaTurno).  
-`appsscript.json` queda en esta carpeta; el código vive en subcarpetas.
+`appsscript.json` queda en esta carpeta; el código vive en subcarpetas.  
+Ese manifiesto debe conservar `webapp.executeAs` = `USER_DEPLOYING` y `webapp.access` = `ANYONE_ANONYMOUS`. Sin ese bloque, `clasp push` borra la configuración del Web App que está en vivo.
 
 ```text
 gas/
