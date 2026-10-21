@@ -22,7 +22,7 @@ export type DmsCallPayload = {
   origen: string
   evento: 'INICIO' | 'FIN' | string
   /**
-   * Estado del agente en la planta. El bridge 1.3.6 lo manda; uno anterior no.
+   * Estado del agente en la planta. El bridge 1.4.1 lo manda; la 1.4.0 (solo snapshots) no.
    * Vacío: usar el último `MTPS_AGENT_STATE` si era pausa.
    */
   estadoAgente?: string

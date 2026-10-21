@@ -38,9 +38,9 @@ Duplicados de referencia (no instalar dos veces): `MTPS-Chrome-Bridge - copia`, 
 
 | Archivo | Rol |
 |---------|-----|
-| `content-dms.js` | MutationObserver + poll 1,5 s en `agente.php` → `CALL_EVENT`. Desde v1.3.6 también lee el estado del agente (`ESTADO_AGENTE_CFG`) y manda `AGENT_STATE`. |
-| `background.js` | Webhook opcional + `tabs.sendMessage(INJECT_CALL)` a pestañas CRM/SIAC. `AGENT_STATE` solo va a esas pestañas (`INJECT_AGENT_STATE`), sin webhook. |
-| `content-crm.js` | Marca `data-mtps-bridge=1`, reenvía payload con `window.postMessage`, status periódico |
+| `content-dms.js` | MutationObserver + poll 1,5 s en `agente.php` → `CALL_EVENT`. Desde v1.4.1 también lee el estado del agente (`ESTADO_AGENTE_CFG`) y manda `AGENT_STATE`. |
+| `background.js` | Webhook opcional + `INJECT_CALL`. Desde v1.4.0: `FETCH_DESEMPENO` → `parseDesempenoHtml` (9 métricas + «Datos desde») → `INJECT_DESEMPENO`. Desde v1.4.1: `AGENT_STATE` solo a pestañas SIAC (`INJECT_AGENT_STATE`), sin webhook. |
+| `content-crm.js` | Marca `data-mtps-bridge=1`, reenvía la llamada con `window.postMessage`. `MTPS_REQUEST_DESEMPENO` → `FETCH_DESEMPENO`. `MTPS_DESEMPENO_RESULT` y el estado de pausa salen por `postMessage` (el de desempeño también a `window.top`). |
 | `popup.*` | Enable + URL webhook (histórico GAS) |
 
 ---
@@ -124,7 +124,7 @@ Teléfono: solo dígitos, **últimos 8** si viene con prefijo país.
 
 Aliases aceptados en receptor (compat CRM): `CALL_DATA`, campos `numero` / `ani`, `codigo` como callId.
 
-Campos opcionales desde el bridge **1.3.6** (un SIAC viejo los ignora; un bridge viejo simplemente no los trae): `estadoAgente`, `tipoPausa`, `estadoDesde`, `estadoDesdeMs`.
+Campos opcionales desde el bridge **1.4.1** (un SIAC viejo los ignora; la 1.4.0 no los trae): `estadoAgente`, `tipoPausa`, `estadoDesde`, `estadoDesdeMs`. La 1.4.1 conserva el contrato de snapshots de la 1.4.0 (`MTPS_REQUEST_DESEMPENO` / `MTPS_DESEMPENO_RESULT`).
 
 ### 4.4 Estado del agente (sin llamada)
 

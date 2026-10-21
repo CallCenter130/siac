@@ -1,22 +1,23 @@
 # MTPS Call Center 130 — Bridge DMS
 
-## v1.3.6 — estado del agente (pausa)
+## v1.4.1 — snapshots de desempeño (1.4.0) + pausa del agente
 
-- Lee la etiqueta de estado en `agente.php` (`ESTADO_AGENTE_CFG` al inicio de `content-dms.js`).
-- La manda en `MTPS_CALL` como `estadoAgente` (y `tipoPausa` / `estadoDesde` / `estadoDesdeMs` si los hay).
+Parte de la **1.4.0** (la que está instalada en las PCs) y suma la lectura de pausa. No quite los snapshots.
+
+### Snapshots (igual que 1.4.0)
+
+- SIAC pide `MTPS_REQUEST_DESEMPENO`.
+- `content-crm.js` lo convierte en `FETCH_DESEMPENO`.
+- `background.js` lee `http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php` (`parseDesempenoHtml`: 9 métricas + «Datos desde»).
+- El resultado vuelve como `MTPS_DESEMPENO_RESULT` (`window.postMessage` y `window.top.postMessage`).
+
+### Pausa (nuevo en 1.4.1)
+
+- `ESTADO_AGENTE_CFG` y `leerEstadoAgente` al inicio de `content-dms.js`.
+- `estadoAgente`, `tipoPausa`, `estadoDesde` y `estadoDesdeMs` van en el `MTPS_CALL` (el tipo de número ignora la fila «tipo de pausa»).
 - También manda `MTPS_AGENT_STATE` al cambiar y cada 8 s, sin esperar una llamada. Ese mensaje no va al webhook del CRM legado.
-- El contrato anterior de `MTPS_CALL` se mantiene: los campos nuevos son opcionales.
-
-## v1.3.5 — HTTP o HTTPS
-
-- Pestaña planta en la **misma ventana** (Vista dividida nativa del agente).
-- Default **HTTP** (`http://172.16.0.1/CallCenterV2/agente.php`).
-- Opciones en popup:
-  - **Preferir HTTPS** (solo si hay TLS en la planta)
-  - **URL planta** personalizada (opcional)
-- SIAC puede enviar `url` en `MTPS_BRIDGE_SPLIT_REQUEST` (prioridad).
-- `manifest` incluye `https://172.16.0.1/*` y `https://172.16.8.1/*` para el content script DMS.
+- Consola de `agente.php`: `[MTPS Bridge 1.4.1] estado agente`.
 
 ### Actualizar
 
-Recargar extensión → **1.3.6**. En la consola de `agente.php` debe aparecer `[MTPS Bridge 1.3.6] estado agente`.
+Sustituya la carpeta de la 1.4.0 y recargue en `chrome://extensions`. Debe decir **1.4.1**. La 1.3.6 no sirve: no trae los snapshots.

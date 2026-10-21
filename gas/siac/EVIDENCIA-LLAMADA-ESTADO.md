@@ -8,7 +8,7 @@ SIAC no habla con 3CX. No hay en este repositorio cliente de API, webhook ni CDR
 
 Lo que sí existe es la **telefonía automática** del escritorio:
 
-1. Extensión de Chrome **MTPS-Chrome-Bridge 1.3.6** (fuente en `export/MTPS-Chrome-Bridge/`, zip en `public/extensiones/` y `export/`). La 1.3.5 ya estaba empaquetada y no leía la pausa; por eso esta lectura sube a 1.3.6 y no se reutiliza el número 1.3.5.
+1. Extensión de Chrome **MTPS-Chrome-Bridge 1.4.1** (fuente en `export/MTPS-Chrome-Bridge/`, zip en `public/extensiones/` y `export/`). Es la **1.4.0** que ya está en las PCs (snapshots de desempeño) más la lectura de pausa. No instale la 1.3.6: esa compilación no trae los snapshots y el tablero deja de guardarlos.
 2. Pestaña de la planta DMS (`agente.php`, botón **Abrir planta telefónica**).
 3. La extensión lee del DOM el número, el código de llamada, la extensión y la etiqueta de estado del agente. Avisa a SIAC con `tipo: MTPS_CALL` (`evento: INICIO`) y, aunque no haya llamada, con `tipo: MTPS_AGENT_STATE` (`evento: ESTADO`) al cambiar y cada 8 segundos.
 4. `useDmsBridge` (`src/modules/callcenter/hooks/useDmsBridge.ts`) lo recibe en Escritorio y en Mis gestiones. En Mensajes el bridge está apagado, igual que el ANI.
@@ -52,7 +52,7 @@ Orden: primero filas etiqueta + valor; si no hubo fila de estado, los selectores
 En la consola de la pestaña `agente.php` (F12), al cambiar el estado y como mucho cada 30 s si no cambia:
 
 ```text
-[MTPS Bridge 1.3.6] estado agente
+[MTPS Bridge 1.4.1] estado agente
 ```
 
 El objeto trae `estadoAgente` (lo que se envía a SIAC), `tipoPausa`, `estadoDesde`, `estadoDesdeMs`, `via` (selector o `etiqueta:…` que coincidió), `crudo` (texto leído), `leido` (etiqueta en vivo) y `retenido: true` si se está reenviando la pausa anterior porque la pantalla pasó a una fase de llamada.
@@ -60,21 +60,21 @@ El objeto trae `estadoAgente` (lo que se envía a SIAC), `tipoPausa`, `estadoDes
 Si no hay rótulo, una sola vez:
 
 ```text
-[MTPS Bridge 1.3.6] estado agente: no encontré etiqueta. Ajuste ESTADO_AGENTE_CFG al inicio de content-dms.js
+[MTPS Bridge 1.4.1] estado agente: no encontré etiqueta. Ajuste ESTADO_AGENTE_CFG al inicio de content-dms.js
 ```
 
 Ahí se imprime el objeto de config. Copie el rótulo real de la planta a `etiquetasEstado` (o el id a `valorDirecto`) y recargue. No adivine otro selector hasta ver ese log.
 
 ## Instalar o actualizar la extensión
 
-Cada PC de agente. La carpeta de trabajo que ya tengan (en la documentación histórica, `D:\2026\Clientes\mtps\MTPS-Chrome-Bridge\`) hay que **reemplazarla** con estos archivos: si se recarga la carpeta vieja, Chrome sigue en 1.3.5 y no lee la pausa.
+Cada PC de agente. La carpeta que ya tengan en 1.4.0 (en la documentación histórica, `D:\2026\Clientes\mtps\MTPS-Chrome-Bridge\`) hay que **reemplazarla** con estos archivos y recargar. Si se recarga la carpeta 1.4.0, Chrome sigue sin leer la pausa. Si se carga la 1.3.6, se pierden los snapshots de desempeño.
 
 1. Descargue `MTPS-Chrome-Bridge.zip` desde SIAC (`public/extensiones/`, o la página de extensiones del Hosting cuando este front esté publicado) o copie la carpeta `export/MTPS-Chrome-Bridge/` del repo.
 2. Descomprima en una carpeta fija, por ejemplo `C:\MTPS\MTPS-Chrome-Bridge`. No deje el zip dentro de otra carpeta anidada: `manifest.json` tiene que quedar en la raíz que va a elegir.
 3. Abra `chrome://extensions` o `edge://extensions`.
 4. Active **Modo de desarrollador**.
 5. Si ya estaba cargada: pulse **Recargar** después de sustituir los archivos. Si no: **Cargar extensión sin empaquetar** y elija esa carpeta.
-6. La tarjeta y el popup deben decir **1.3.6**. Si dicen 1.3.5, está mirando la carpeta anterior.
+6. La tarjeta y el popup deben decir **1.4.1**. Si dicen 1.4.0, falta la pausa. Si dicen 1.3.6, faltan los snapshots.
 7. Empaquetar (`.crx`) solo lo necesita DTIC para una política de instalación. En el modo desarrollador: **Empaquetar extensión**, elija la misma carpeta y guarde el `.pem` que Chrome ya hubiera generado la primera vez. Para el agente basta «Cargar sin empaquetar» o recargar.
 
 Deje desmarcado **También enviar webhook al CRM GAS**.
@@ -83,7 +83,7 @@ Deje desmarcado **También enviar webhook al CRM GAS**.
 
 Esta sesión de desarrollo no abre la planta del MTPS. Hay que hacerlo en un Chrome de la red, con SIAC en Escritorio o Mis gestiones (en Mensajes el bridge no escucha).
 
-1. Recargue la extensión 1.3.6 y la pestaña de `agente.php`. F12 → Consola.
+1. Recargue la extensión 1.4.1 y la pestaña de `agente.php`. F12 → Consola. Un snapshot manual del tablero (06/09/13/15/18) debe seguir guardándose: esa ruta es la de la 1.4.0 y esta versión la conserva.
 2. Ponga al agente en **Disponible**. Debe salir el log con ese texto, `retenido: false` y `via` diciendo qué selector coincidió (por ejemplo `etiqueta:estado` o `#valEstado`).
 3. Póngalo en **pausa** (y, si la planta lo muestra, el tipo). El log cambia: `estadoAgente` es la pausa, `tipoPausa` el motivo si existe, `estadoDesdeMs` un número. En la consola de SIAC no hace falta un aviso visual: el estado queda en memoria al llegar `MTPS_AGENT_STATE`.
 4. Sin colgar esa pausa, deje entrar una llamada. Debe crearse **un** documento en `ccEvidenciaLlamadaEstado` (`estado: pausa`) y **una** tarjeta en Chat «⚠️ Llamada entrante en pausa/calificando». Contestar en la planta no debe esperar a la captura.
@@ -130,7 +130,7 @@ En el front: `evidenciaLlamadaEstado.ts` (regla y texto), `dispararEvidenciaLlam
 
 La URL `/exec` no cambia. No cree otra implementación de Web App.
 
-1. Probar en local con `npm run dev`, sesión de Call Center, extensión **1.3.6** y planta abiertas. Siga los pasos de «Cómo comprobarlo en una sesión real de agente.php». La calificación (colgar sin finalizar la gestión y recibir otra llamada) sigue valiendo aunque la etiqueta de pausa no coincida.
+1. Probar en local con `npm run dev`, sesión de Call Center, extensión **1.4.1** y planta abiertas. Siga los pasos de «Cómo comprobarlo en una sesión real de agente.php». La calificación (colgar sin finalizar la gestión y recibir otra llamada) sigue valiendo aunque la etiqueta de pausa no coincida.
 2. Desde `D:\2026\Clientes\mtps\TomaTurno` (ahí `clasp` usa `rootDir` `gas`):
 
    ```bat

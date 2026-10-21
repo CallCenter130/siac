@@ -1,6 +1,6 @@
 /**
  * Puente DMS ↔ SIAC
- * v1.3.6 — estado de agente (pausa) hacia SIAC; pestaña planta HTTP; corrige HTTPS-First.
+ * v1.4.1 — snapshots desempeño cmstat (1.4.0) + estado de agente (pausa) hacia SIAC.
  */
 const DEFAULT_WEBHOOK =
   'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbwPC8cwDN1HCt3ITvw8qhomLNKdpZhw7bICX84WlyZ13twMOZRUQ4XxN-rhLLcxD589/exec';
@@ -23,6 +23,8 @@ const DMS_TAB_URLS = [
 
 const DMS_PATH_DEFAULT = '/CallCenterV2/agente.php';
 const DMS_HOST_DEFAULT = '172.16.0.1';
+const DESEMPENO_URL_DEFAULT =
+  'http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php?fieldsval=CallCenter&tipo=acumulado&getRep=Monitorear';
 
 const SPLIT_COOLDOWN_MS = 20000;
 const splitCooldownByTab = new Map();
@@ -31,6 +33,56 @@ const splitCooldownByTab = new Map();
 let pendingDmsUrl = null;
 
 let dmsLastHeartbeat = 0;
+
+function parseDesempenoHtml(html) {
+  if (!html || typeof html !== 'string') return null;
+  const ths = [];
+  const re = /<th[^>]*>([\s\S]*?)<\/th>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    ths.push(String(m[1]).replace(/<[^>]+>/g, '').trim());
+  }
+  if (ths.length < 9) return null;
+  function num(raw) {
+    const n = Number(String(raw).replace(/[^\d.-]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  }
+  const rangoM = html.match(/Datos desde las\s+([^<]+)/i);
+  return {
+    metricas: {
+      totalLlamadas: num(ths[0]),
+      contestadas: num(ths[1]),
+      noContestadas: num(ths[2]),
+      agentesConectados: num(ths[3]),
+      tmoSeg: num(ths[4]),
+      llamadasEspera: num(ths[5]),
+      accesibilidadPct: num(ths[6]),
+      ocupacionPct: num(ths[7]),
+      nivelServicioPct: num(ths[8]),
+    },
+    rangoDatos: rangoM ? String(rangoM[1]).replace(/\s+/g, ' ').trim() : undefined,
+  };
+}
+
+async function fetchDesempenoHtml(url) {
+  const target = String(url || DESEMPENO_URL_DEFAULT).trim() || DESEMPENO_URL_DEFAULT;
+  const safe = forzarHttpLan(target);
+  const res = await fetch(safe, { cache: 'no-store', credentials: 'omit' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const html = await res.text();
+  const parsed = parseDesempenoHtml(html);
+  if (!parsed) throw new Error('HTML cmstat sin métricas esperadas');
+  return { html, metricas: parsed.metricas, rangoDatos: parsed.rangoDatos, url: safe };
+}
+
+async function injectDesempenoResult(payload) {
+  const crmTabs = await chrome.tabs.query({ url: CRM_TAB_URLS });
+  crmTabs.forEach((tab) => {
+    chrome.tabs
+      .sendMessage(tab.id, { type: 'INJECT_DESEMPENO', payload })
+      .catch(() => {});
+  });
+}
 
 function esHostLanPlanta(hostname) {
   const h = String(hostname || '');
@@ -188,6 +240,34 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) =>
         sendResponse({ ok: false, error: String(e && e.message ? e.message : e) })
       );
+    return true;
+  }
+  if (msg.type === 'FETCH_DESEMPENO') {
+    const requestId = msg.requestId || null;
+    fetchDesempenoHtml(msg.url)
+      .then((r) => {
+        const payload = {
+          tipo: 'MTPS_DESEMPENO_RESULT',
+          ok: true,
+          requestId,
+          html: r.html,
+          metricas: r.metricas,
+          rangoDatos: r.rangoDatos,
+          url: r.url,
+        };
+        injectDesempenoResult(payload);
+        sendResponse(payload);
+      })
+      .catch((e) => {
+        const payload = {
+          tipo: 'MTPS_DESEMPENO_RESULT',
+          ok: false,
+          requestId,
+          error: String(e && e.message ? e.message : e),
+        };
+        injectDesempenoResult(payload);
+        sendResponse(payload);
+      });
     return true;
   }
   return false;

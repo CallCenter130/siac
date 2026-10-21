@@ -1,7 +1,7 @@
 /**
  * Llamada entrante mientras el agente no está disponible.
  *
- * Pausa: el bridge 1.3.6 manda `estadoAgente` (y `tipoPausa` / `estadoDesdeMs`
+ * Pausa: el bridge 1.4.1 manda `estadoAgente` (y `tipoPausa` / `estadoDesdeMs`
  * si los leyó) en el INICIO y, antes de la llamada, en `MTPS_AGENT_STATE`.
  * Calificando: la llamada anterior ya colgó (evento FIN) y la gestión de
  * esa llamada todavía no se cerró en el escritorio, o la planta dice calificando.

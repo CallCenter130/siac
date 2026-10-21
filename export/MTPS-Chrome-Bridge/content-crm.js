@@ -1,6 +1,6 @@
 /**
  * Content script — SIAC / CRM
- * v1.3.6 — pestaña planta (HTTP/HTTPS) + estado de agente + tip vista dividida
+ * v1.4.1 — snapshots desempeño planta (1.4.0) + estado de agente (pausa)
  */
 (function () {
   if (window.__MTPS_BRIDGE_CRM__) return;
@@ -80,7 +80,7 @@
           dmsTab: !!(r && r.dmsTabOpen),
           enabled: r ? r.enabled !== false : true,
           autoSplit: r ? r.autoSplitCallcenter !== false : true,
-          version: '1.3.6',
+          version: '1.4.1',
         };
         window.postMessage(payload, '*');
         try {
@@ -101,6 +101,20 @@
     }
     if (msg.type === 'INJECT_AGENT_STATE' && msg.payload) {
       window.postMessage(msg.payload, '*');
+      try {
+        window.top.postMessage(msg.payload, '*');
+      } catch (e) {
+        /* cross-origin */
+      }
+      sendResponse({ ok: true });
+    }
+    if (msg.type === 'INJECT_DESEMPENO' && msg.payload) {
+      window.postMessage(msg.payload, '*');
+      try {
+        window.top.postMessage(msg.payload, '*');
+      } catch (e) {
+        /* ignore */
+      }
       sendResponse({ ok: true });
     }
     if (msg.type === 'SHOW_SPLIT_HINT') {
@@ -131,6 +145,33 @@
         /* ignore */
       }
     }
+    if (d.tipo === 'MTPS_REQUEST_DESEMPENO') {
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: 'FETCH_DESEMPENO',
+            requestId: d.requestId || null,
+            url: d.url ? String(d.url) : null,
+          },
+          function (r) {
+            void chrome.runtime.lastError;
+            if (r && r.tipo === 'MTPS_DESEMPENO_RESULT') {
+              window.postMessage(r, '*');
+            }
+          }
+        );
+      } catch (e) {
+        window.postMessage(
+          {
+            tipo: 'MTPS_DESEMPENO_RESULT',
+            ok: false,
+            requestId: d.requestId || null,
+            error: 'Extensión no disponible',
+          },
+          '*'
+        );
+      }
+    }
   });
 
   function patchHistory(fnName) {
@@ -154,7 +195,7 @@
     pedirPestanaPlanta(false);
   });
 
-  window.dispatchEvent(new CustomEvent('mtps-bridge-ready', { detail: { version: '1.3.6' } }));
+  window.dispatchEvent(new CustomEvent('mtps-bridge-ready', { detail: { version: '1.4.1' } }));
   publicarEstado();
   setInterval(publicarEstado, 2000);
   setTimeout(function () {

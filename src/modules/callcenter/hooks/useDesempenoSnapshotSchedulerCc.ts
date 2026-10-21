@@ -57,7 +57,7 @@ function pedirHtmlAlBridge(url: string): Promise<BridgeResult> {
       }
     }
     const timer = window.setTimeout(() => {
-      finish({ ok: false, error: 'Timeout bridge (¿extensión recargada v1.4+?)' })
+      finish({ ok: false, error: 'Timeout bridge (¿extensión recargada v1.4.1?)' })
     }, BRIDGE_TIMEOUT_MS)
     window.addEventListener('message', onMsg)
     window.postMessage(
@@ -132,7 +132,7 @@ export function useDesempenoSnapshotSchedulerCc(opts: {
           } catch {
             throw new Error(
               bridge.error ||
-                'No se pudo leer planta (bridge v1.4+ en LAN o Tablero en red MTPS)'
+                'No se pudo leer planta (bridge v1.4.1 en LAN o Tablero en red MTPS)'
             )
           }
         }

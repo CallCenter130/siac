@@ -466,7 +466,7 @@ export function PanelTableroHibridoCc() {
       )}
 
       <p className="text-[10px] text-slate-500">
-        Snapshots KPI (no imagen) a las 06 / 09 / 13 / 15 / 18 — Bridge v1.4 en LAN. URL certificada
+        Snapshots KPI (no imagen) a las 06 / 09 / 13 / 15 / 18 — Bridge v1.4.1 en LAN. URL certificada
         en Mantenimiento (hoy HTTP; mañana HTTPS proxy). Recargue la extensión en{' '}
         <code>chrome://extensions</code>.
       </p>

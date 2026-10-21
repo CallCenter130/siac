@@ -3,13 +3,14 @@
  * Lee ANI + Call ID + extensión del DOM y notifica al background
  * (sin tocar código del servidor DMS)
  *
- * v1.3.6 — también lee la etiqueta de estado del agente (pausa / disponible).
+ * v1.4.1 — también lee la etiqueta de estado del agente (pausa / disponible).
+ * Los snapshots de desempeño (1.4.0) viven en background.js y content-crm.js.
  * Si la consola dice que no encontró la etiqueta, ajuste SOLO `ESTADO_AGENTE_CFG`.
  * El HTML real de agente.php no está en el repo: los selectores son los que
  * esta extensión ya usaba para el ANI, más una lista de respaldo.
  */
 (function () {
-  var BRIDGE_VER = '1.3.6';
+  var BRIDGE_VER = '1.4.1';
 
   /**
    * Dónde leer pausa / disponible / tipo de pausa.
