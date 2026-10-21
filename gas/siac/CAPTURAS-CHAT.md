@@ -86,7 +86,7 @@ Subir el binario con la API de Chat (`media.upload`) sí mostraría la imagen en
 La URL `/exec` no cambia. No cree otra implementación de Web App.
 
 1. Probar en local: `npm run dev`. El botón aparece con sesión de personal. Confirme la vista previa, el campo **Motivo de la captura**, **Cancelar** y **Enviar**.
-2. Desde la raíz del repo: `clasp push` (o `clasp push --force`).
+2. Desde la raíz del repo: `clasp push` (o `clasp push --force`). `gas/appsscript.json` debe conservar el bloque `webapp` (`executeAs`: `USER_DEPLOYING`, `access`: `ANYONE_ANONYMOUS`). Es el que tiene el proyecto en vivo; si falta, el push lo borra.
 3. En el editor de Apps Script: **Implementar → Administrar implementaciones →** el lápiz de la Web App **existente** (la de `VITE_SIAC_GAS_URL`) → **Versión: Nueva versión** → **Implementar**. Ejecutar como yo, acceso de cualquiera, igual que hoy.
 4. El front de Hosting se publica al fusionar este cambio en `main` (workflow de Firebase Hosting). No hace falta una variable nueva.
 
