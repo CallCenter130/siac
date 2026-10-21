@@ -9,10 +9,12 @@ import {
   orderBy,
   query,
   setDoc,
+  where,
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore'
 import { getSiacFirestore, logAdminAction, ROLES_AUDIENCE_MENSAJE_CC } from '@/core'
+import { clavesAcuseLectura } from '../lib/cintilloAlertas'
 import type { SiacUserProfile } from '@/types/siac'
 import {
   ACCION_CONFIRMAR_LECTURA,
@@ -289,12 +291,28 @@ export async function fetchAlertasEventos(opts?: {
   const max = opts?.max ?? 80
   const col = collection(db(), 'alertaEventos')
   // Solo orderBy: evita índice compuesto; filtro alertaKey en cliente.
+  // Esta ventana global NO sirve para saber si un usuario ya confirmó:
+  // un acuse viejo se cae del tope. Usar fetchAcusesLecturaDelUsuario.
   const snap = await getDocs(query(col, orderBy('at', 'desc'), limit(Math.max(max, 200))))
   let rows = snap.docs.map((d) => mapEvento(d.id, d.data() as Record<string, unknown>))
   if (opts?.alertaKey) {
     rows = rows.filter((e) => e.alertaKey === opts.alertaKey)
   }
   return rows.slice(0, max)
+}
+
+/**
+ * Acuses de lectura de un uid. Igualdad en `uid` (índice automático);
+ * no recorta por fecha, así el acuse sigue valiendo en otro equipo.
+ */
+export async function fetchAcusesLecturaDelUsuario(uid: string): Promise<Set<string>> {
+  const u = uid.trim()
+  if (!u) return new Set()
+  const snap = await getDocs(
+    query(collection(db(), 'alertaEventos'), where('uid', '==', u))
+  )
+  const eventos = snap.docs.map((d) => mapEvento(d.id, d.data() as Record<string, unknown>))
+  return new Set(clavesAcuseLectura(eventos))
 }
 
 /** UIDs que ya confirmaron lectura de las alertas dadas. */

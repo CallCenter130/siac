@@ -24,7 +24,7 @@ Auth y roles: Firebase Auth + `users.roles` → `AGENTE_CC` | `SUPERVISOR_CC` | 
 | Centro | `FormularioCapturaCc` + `SeccionServicioCcForm` | 7 tipos operativos |
 | Derecha | `PanelHistorialCc` + `PanelAlertasCc` (stub) | SLA → F2.4 |
 
-Pestañas superiores: **Escritorio** · **Mis gestiones** · **CRM legacy**.  
+Pestañas superiores: **Escritorio** · **Mis gestiones** · **Mensajes**. (La pestaña «Sistema anterior» / CRM legacy se retiró; `VITE_CALLCENTER_CRM_URL` sigue solo como respaldo de consulta de teléfono.)  
 En Escritorio, columna izquierda: tabs **Llamada | Buzones** (espejo CRM `Index.html`).
 
 ### Anónimo (dos niveles, como CRM)

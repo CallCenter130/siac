@@ -4,8 +4,18 @@ import {
   fichaPersonalPendiente,
   showFichaPersonalHeaderAlert,
 } from '@/core/auth/fichaPersonal'
-import type { SiacAlertaManual, SiacAlertaVista } from '../types'
-import { ALERTA_SECCIONES } from '../types'
+import { ALERTA_SECCIONES, type SiacAlertaManual, type SiacAlertaVista } from '../types'
+import { loadAlertasVistas } from './cintilloAlertas'
+
+export {
+  alertasParaCintillo,
+  clavesAcuseLectura,
+  loadAcusesLocales,
+  loadAlertasVistas,
+  markAcuseLocal,
+  markAlertasVistas,
+  saveAcusesLocales,
+} from './cintilloAlertas'
 
 function seccionLabel(id: string): string {
   return ALERTA_SECCIONES.find((s) => s.id === id)?.label || id
@@ -143,25 +153,6 @@ export function mergeAlertas(
   return [...automaticas, ...manuales].sort(
     (a, b) => a.prioridad - b.prioridad || a.titulo.localeCompare(b.titulo)
   )
-}
-
-const VISTAS_KEY = 'siac.alertas.vistas'
-
-export function loadAlertasVistas(): Set<string> {
-  try {
-    const raw = localStorage.getItem(VISTAS_KEY)
-    if (!raw) return new Set()
-    const arr = JSON.parse(raw) as unknown
-    return new Set(Array.isArray(arr) ? arr.map(String) : [])
-  } catch {
-    return new Set()
-  }
-}
-
-export function markAlertasVistas(ids: string[]): void {
-  const set = loadAlertasVistas()
-  ids.forEach((id) => set.add(id))
-  localStorage.setItem(VISTAS_KEY, JSON.stringify([...set]))
 }
 
 /**
