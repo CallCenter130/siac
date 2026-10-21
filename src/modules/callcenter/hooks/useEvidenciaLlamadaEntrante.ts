@@ -1,12 +1,15 @@
 import { useCallback, useRef } from 'react'
 import { useAuth } from '@/core'
-import type { DmsCallPayload } from './useDmsBridge'
+import type { DmsAgentState, DmsCallPayload } from './useDmsBridge'
 import type { EstadoLlamadaCc } from '../lib/faseLlamadaCc'
 import { dispararEvidenciaLlamada, logEvidencia } from '../lib/dispararEvidenciaLlamada'
 import {
+  clasificarEstadoPlanta,
   debeRegistrarEvidencia,
   esReenvioDeLaMismaLlamada,
   idEvidenciaEstable,
+  resolverEstadoAlEntrar,
+  type EstadoPlantaRecordado,
 } from '../lib/evidenciaLlamadaEstado'
 
 /**
@@ -18,6 +21,27 @@ export function useEvidenciaLlamadaEntrante() {
   const gestionCerrada = useRef(false)
   const vistas = useRef(new Set<string>())
   const ultima = useRef<{ id: string; telefono: string; at: number } | null>(null)
+  const planta = useRef<EstadoPlantaRecordado | null>(null)
+
+  const onEstadoPlanta = useCallback((s: DmsAgentState) => {
+    const texto = (s.estadoAgente || '').trim()
+    const tipo = (s.tipoPausa || '').trim()
+    if (!texto && !tipo) return
+    const clas = clasificarEstadoPlanta(texto) || (!texto ? clasificarEstadoPlanta(tipo) : null)
+    if (clas?.estado === 'pausa') {
+      const previo = planta.current
+      const etiqueta = texto || tipo
+      const tipoResuelto = clas.tipoPausa || tipo
+      const mismo = previo && previo.estadoAgente === etiqueta && previo.tipoPausa === tipoResuelto
+      const desde =
+        (s.estadoDesdeMs && s.estadoDesdeMs > 0 ? s.estadoDesdeMs : null) ||
+        (mismo ? previo?.desdeMs : null) ||
+        Date.now()
+      planta.current = { estadoAgente: etiqueta, tipoPausa: tipoResuelto, desdeMs: desde }
+      return
+    }
+    if (texto) planta.current = null
+  }, [])
 
   const onLlamadaFin = useCallback((habiaLlamada: boolean) => {
     if (!habiaLlamada || gestionCerrada.current) return
@@ -32,11 +56,18 @@ export function useEvidenciaLlamadaEntrante() {
   const onLlamadaEntrante = useCallback(
     (call: DmsCallPayload, prev: EstadoLlamadaCc) => {
       const misma = esReenvioDeLaMismaLlamada(prev, call)
+      const resuelto = resolverEstadoAlEntrar(call, planta.current)
       const decision = debeRegistrarEvidencia({
-        estadoPlanta: call.estadoAgente,
+        estadoPlanta: resuelto.estadoAgente,
+        tipoPausaPlanta: resuelto.tipoPausa,
+        pausaDesdeMs: resuelto.pausaDesdeMs,
         wrapDesdeMs: wrapDesde.current,
         mismaLlamada: misma,
       })
+      const textoLlamada = (call.estadoAgente || '').trim()
+      if (textoLlamada && clasificarEstadoPlanta(textoLlamada)?.estado !== 'pausa') {
+        planta.current = null
+      }
       if (!decision) {
         if (!misma) {
           gestionCerrada.current = false
@@ -88,5 +119,5 @@ export function useEvidenciaLlamadaEntrante() {
     [auth.profile, auth.user]
   )
 
-  return { onLlamadaEntrante, onLlamadaFin, onGestionCerrada }
+  return { onLlamadaEntrante, onLlamadaFin, onGestionCerrada, onEstadoPlanta }
 }

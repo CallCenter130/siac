@@ -138,6 +138,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
 
   const { status: bridgeStatus } = useDmsBridge({
     enabled: vista === 'escritorio' || vista === 'mis',
+    onAgentState: (estado) => evidencia.onEstadoPlanta(estado),
     onCallStart: (call) => {
       evidencia.onLlamadaEntrante(call, llamadaRef.current)
       // Si llega otra llamada distinta, cerrar la abierta en FS antes de abrir la nueva.

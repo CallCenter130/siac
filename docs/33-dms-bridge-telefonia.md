@@ -38,8 +38,8 @@ Duplicados de referencia (no instalar dos veces): `MTPS-Chrome-Bridge - copia`, 
 
 | Archivo | Rol |
 |---------|-----|
-| `content-dms.js` | MutationObserver + poll 1,5 s en `agente.php` → `CALL_EVENT` |
-| `background.js` | Webhook opcional + `tabs.sendMessage(INJECT_CALL)` a pestañas CRM/SIAC |
+| `content-dms.js` | MutationObserver + poll 1,5 s en `agente.php` → `CALL_EVENT`. Desde v1.3.6 también lee el estado del agente (`ESTADO_AGENTE_CFG`) y manda `AGENT_STATE`. |
+| `background.js` | Webhook opcional + `tabs.sendMessage(INJECT_CALL)` a pestañas CRM/SIAC. `AGENT_STATE` solo va a esas pestañas (`INJECT_AGENT_STATE`), sin webhook. |
 | `content-crm.js` | Marca `data-mtps-bridge=1`, reenvía payload con `window.postMessage`, status periódico |
 | `popup.*` | Enable + URL webhook (histórico GAS) |
 
@@ -123,6 +123,24 @@ Teléfono: solo dígitos, **últimos 8** si viene con prefijo país.
 ```
 
 Aliases aceptados en receptor (compat CRM): `CALL_DATA`, campos `numero` / `ani`, `codigo` como callId.
+
+Campos opcionales desde el bridge **1.3.6** (un SIAC viejo los ignora; un bridge viejo simplemente no los trae): `estadoAgente`, `tipoPausa`, `estadoDesde`, `estadoDesdeMs`.
+
+### 4.4 Estado del agente (sin llamada)
+
+```json
+{
+  "tipo": "MTPS_AGENT_STATE",
+  "evento": "ESTADO",
+  "estadoAgente": "Pausa activa",
+  "tipoPausa": "Alimenticia",
+  "estadoDesdeMs": 1729530000000,
+  "extension": "3801",
+  "origen": "EXTENSION_DMS"
+}
+```
+
+Sirve para que SIAC conozca la pausa antes de que suene el teléfono. No se publica en el webhook del CRM. La copia que distribuye este repo es `export/MTPS-Chrome-Bridge/` (y el zip homónimo). Hay que sustituir la carpeta canónica de la PC y recargar; el detalle de selectores y la prueba en `agente.php` están en `gas/siac/EVIDENCIA-LLAMADA-ESTADO.md`.
 
 ---
 

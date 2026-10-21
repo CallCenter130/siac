@@ -19,7 +19,7 @@
 </head>
 <body>
   <h1>Extensión MTPS Bridge DMS</h1>
-  <p class="ver">Call Center 130 · v1.3.5 · SIAC + planta telefónica</p>
+  <p class="ver">Call Center 130 · v1.3.6 · SIAC + planta telefónica · lee la pausa del agente</p>
 
   <p>
     <a class="btn" href="./MTPS-Chrome-Bridge.zip" download>Descargar MTPS-Chrome-Bridge.zip</a>
@@ -32,8 +32,9 @@
       <li>Abra <code>edge://extensions</code> o <code>chrome://extensions</code>.</li>
       <li>Active <strong>Modo de desarrollador</strong>.</li>
       <li><strong>Cargar extensión sin empaquetar</strong> → elija la carpeta descomprimida.</li>
-      <li>Debe mostrar versión <strong>1.3.5</strong>.</li>
+      <li>Debe mostrar versión <strong>1.3.6</strong>. Si dice 1.3.5, está cargada la carpeta anterior (esa no lee la pausa).</li>
       <li>Abra SIAC <code>/callcenter</code> · use Vista dividida · inicie sesión en DMS.</li>
+      <li>En la consola de <code>agente.php</code> (F12) busque <code>[MTPS Bridge 1.3.6] estado agente</code>. El campo <code>via</code> dice qué selector coincidió. Si dice que no encontró etiqueta, hay que ajustar <code>ESTADO_AGENTE_CFG</code> en <code>content-dms.js</code>.</li>
     </ol>
   </div>
 

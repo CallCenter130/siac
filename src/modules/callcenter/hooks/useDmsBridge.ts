@@ -22,12 +22,25 @@ export type DmsCallPayload = {
   origen: string
   evento: 'INICIO' | 'FIN' | string
   /**
-   * Estado del agente en la planta, si el bridge lo manda.
-   * La extensión 1.3.4 no lo envía: la pausa del softphone no llega a SIAC.
+   * Estado del agente en la planta. El bridge 1.3.6 lo manda; uno anterior no.
+   * Vacío: usar el último `MTPS_AGENT_STATE` si era pausa.
    */
   estadoAgente?: string
+  /** Motivo de la pausa, si la planta lo muestra aparte del estado. */
+  tipoPausa?: string
+  /** Epoch ms en que el bridge vio la pausa por primera vez en esta página. */
+  estadoDesdeMs?: number | null
   /** Cola, si el bridge la manda. Hoy no viene en el DOM que lee la extensión. */
   cola?: string
+}
+
+/** Aviso de pausa/disponible sin llamada, para recordarlo antes del INICIO. */
+export type DmsAgentState = {
+  estadoAgente: string
+  tipoPausa: string
+  estadoDesde: string
+  estadoDesdeMs: number | null
+  extension: string
 }
 
 export type DmsBridgeStatus = {
@@ -96,11 +109,26 @@ export function esAniDePrueba(
 
 function esLlamada(d: Record<string, unknown>): boolean {
   const tipo = String(d.tipo || '')
+  if (tipo === 'MTPS_AGENT_STATE' || tipo === 'MTPS_BRIDGE_STATUS') return false
   return (
     tipo === 'MTPS_CALL' ||
     tipo === 'CALL_DATA' ||
     !!(d.telefono || d.numero || d.ani)
   )
+}
+
+function leerEpochMs(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  if (!Number.isFinite(n) || n <= 0) return null
+  return n
+}
+
+function tipoPausaDesdePayload(d: Record<string, unknown>): string {
+  return String(d.tipoPausa || d.tipo_pausa || '').trim()
+}
+
+function estadoDesdeMsDesdePayload(d: Record<string, unknown>): number | null {
+  return leerEpochMs(d.estadoDesdeMs ?? d.estado_desde_ms ?? d.pausaDesdeMs)
 }
 
 function leerMarcaDom(): boolean {
@@ -111,6 +139,7 @@ export function parseDmsMessage(raw: unknown): {
   status?: Pick<DmsBridgeStatus, 'extension' | 'dmsTab' | 'enabled'>
   call?: DmsCallPayload
   fin?: boolean
+  agentState?: DmsAgentState
 } | null {
   const d0 = tryParse(raw)
   if (!d0) return null
@@ -127,6 +156,18 @@ export function parseDmsMessage(raw: unknown): {
         extension: !!d.extension,
         dmsTab: !!d.dmsTab,
         enabled: d.enabled !== false,
+      },
+    }
+  }
+
+  if (String(d.tipo || '') === 'MTPS_AGENT_STATE') {
+    return {
+      agentState: {
+        estadoAgente: estadoAgenteDesdePayload(d),
+        tipoPausa: tipoPausaDesdePayload(d),
+        estadoDesde: String(d.estadoDesde || d.estado_desde || '').trim(),
+        estadoDesdeMs: estadoDesdeMsDesdePayload(d),
+        extension: String(d.extension || ''),
       },
     }
   }
@@ -170,6 +211,8 @@ export function parseDmsMessage(raw: unknown): {
       origen,
       evento: evento || 'INICIO',
       estadoAgente: estadoAgenteDesdePayload(d),
+      tipoPausa: tipoPausaDesdePayload(d),
+      estadoDesdeMs: estadoDesdeMsDesdePayload(d),
       cola: colaDesdePayload(d),
     },
   }
@@ -181,13 +224,15 @@ type Options = {
   probeMs?: number
   onCallStart?: (call: DmsCallPayload) => void
   onCallEnd?: () => void
+  /** Pausa o disponible avisados sin llamada (`MTPS_AGENT_STATE`). */
+  onAgentState?: (state: DmsAgentState) => void
 }
 
 /**
  * Escucha postMessage del content-crm y diagnostica extensión + pestaña DMS.
  */
 export function useDmsBridge(options: Options = {}) {
-  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd } = options
+  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd, onAgentState } = options
   const [status, setStatus] = useState<DmsBridgeStatus>({
     extension: false,
     dmsTab: false,
@@ -197,8 +242,10 @@ export function useDmsBridge(options: Options = {}) {
   const [lastCall, setLastCall] = useState<DmsCallPayload | null>(null)
   const startRef = useRef(onCallStart)
   const endRef = useRef(onCallEnd)
+  const agentRef = useRef(onAgentState)
   startRef.current = onCallStart
   endRef.current = onCallEnd
+  agentRef.current = onAgentState
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return
@@ -231,6 +278,11 @@ export function useDmsBridge(options: Options = {}) {
           ...parsed.status!,
           probed: true,
         }))
+        return
+      }
+
+      if (parsed.agentState) {
+        agentRef.current?.(parsed.agentState)
         return
       }
 

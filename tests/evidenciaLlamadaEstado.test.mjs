@@ -7,6 +7,7 @@ import {
   esReenvioDeLaMismaLlamada,
   estadoAgenteDesdePayload,
   idEvidenciaEstable,
+  resolverEstadoAlEntrar,
   idEvidenciaLlamada,
   marcaTiempoElSalvador,
   textoAvisoLlamada,
@@ -101,6 +102,60 @@ describe('evidencia de llamada fuera de turno', () => {
     assert.match(texto, /70123456/)
     assert.match(texto, /-06:00/)
     assert.match(texto, /no expuesta por la planta/)
+  })
+
+  it('usa la pausa recordada y la marca de inicio que manda el bridge', () => {
+    const recordada = {
+      estadoAgente: 'Pausa activa',
+      tipoPausa: 'PAUSA_ALIMENTICIA',
+      desdeMs: 8_000,
+    }
+    assert.deepEqual(resolverEstadoAlEntrar({}, recordada), {
+      estadoAgente: 'Pausa activa',
+      tipoPausa: 'PAUSA_ALIMENTICIA',
+      pausaDesdeMs: 8_000,
+    })
+    assert.deepEqual(
+      resolverEstadoAlEntrar({ estadoAgente: 'Disponible' }, recordada),
+      { estadoAgente: 'Disponible', tipoPausa: '', pausaDesdeMs: null }
+    )
+    assert.deepEqual(
+      resolverEstadoAlEntrar({ estadoAgente: 'En llamada' }, recordada),
+      { estadoAgente: 'En llamada', tipoPausa: '', pausaDesdeMs: null }
+    )
+    assert.deepEqual(
+      resolverEstadoAlEntrar({ estadoAgente: 'Pausa activa', estadoDesdeMs: 9_000 }, recordada),
+      { estadoAgente: 'Pausa activa', tipoPausa: 'PAUSA_ALIMENTICIA', pausaDesdeMs: 9_000 }
+    )
+    assert.deepEqual(
+      debeRegistrarEvidencia({
+        estadoPlanta: 'Pausa activa',
+        tipoPausaPlanta: 'Alimenticia',
+        pausaDesdeMs: 9_000,
+        wrapDesdeMs: null,
+        mismaLlamada: false,
+      }),
+      { estado: 'pausa', tipoPausa: 'PAUSA_ALIMENTICIA', desdeMs: 9_000 }
+    )
+    assert.deepEqual(
+      debeRegistrarEvidencia({
+        tipoPausaPlanta: 'Pausa médica',
+        pausaDesdeMs: 4_000,
+        wrapDesdeMs: null,
+        mismaLlamada: false,
+      }),
+      { estado: 'pausa', tipoPausa: 'PAUSA_MEDICA', desdeMs: 4_000 }
+    )
+    assert.equal(
+      debeRegistrarEvidencia({
+        estadoPlanta: 'Disponible',
+        tipoPausaPlanta: 'Alimenticia',
+        pausaDesdeMs: 9_000,
+        wrapDesdeMs: null,
+        mismaLlamada: false,
+      }),
+      null
+    )
   })
 
   it('lee estado y cola solo si el mensaje los trae', () => {

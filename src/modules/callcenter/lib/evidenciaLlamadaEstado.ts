@@ -1,10 +1,10 @@
 /**
  * Llamada entrante mientras el agente no está disponible.
  *
- * Pausa: solo si el mensaje de la planta trae el estado (hoy la extensión
- * MTPS-Chrome-Bridge 1.3.4 no lo envía).
+ * Pausa: el bridge 1.3.6 manda `estadoAgente` (y `tipoPausa` / `estadoDesdeMs`
+ * si los leyó) en el INICIO y, antes de la llamada, en `MTPS_AGENT_STATE`.
  * Calificando: la llamada anterior ya colgó (evento FIN) y la gestión de
- * esa llamada todavía no se cerró en el escritorio.
+ * esa llamada todavía no se cerró en el escritorio, o la planta dice calificando.
  */
 
 export type EstadoNoDisponibleCc = 'pausa' | 'calificando'
@@ -102,16 +102,67 @@ export function esReenvioDeLaMismaLlamada(
   return prevId === nextId
 }
 
+export type EstadoPlantaRecordado = {
+  estadoAgente: string
+  tipoPausa: string
+  desdeMs: number | null
+}
+
+/**
+ * El texto que venga en la llamada gana.
+ * Si viene vacío, se usa la pausa que el bridge avisó antes (MTPS_AGENT_STATE).
+ * «Disponible» u otra etiqueta que no es pausa no hereda la pausa anterior.
+ */
+export function resolverEstadoAlEntrar(
+  call: { estadoAgente?: string; tipoPausa?: string; estadoDesdeMs?: number | null },
+  remembered: EstadoPlantaRecordado | null
+): { estadoAgente: string; tipoPausa: string; pausaDesdeMs: number | null } {
+  const delMensaje = String(call.estadoAgente || '').trim()
+  const tipoMensaje = String(call.tipoPausa || '').trim()
+  const desdeMensaje =
+    call.estadoDesdeMs && Number.isFinite(call.estadoDesdeMs) && call.estadoDesdeMs > 0
+      ? call.estadoDesdeMs
+      : null
+  if (delMensaje) {
+    const esPausa = clasificarEstadoPlanta(delMensaje)?.estado === 'pausa'
+    return {
+      estadoAgente: delMensaje,
+      tipoPausa: tipoMensaje || (esPausa ? remembered?.tipoPausa || '' : ''),
+      pausaDesdeMs: desdeMensaje || (esPausa ? remembered?.desdeMs || null : null),
+    }
+  }
+  return {
+    estadoAgente: remembered?.estadoAgente || '',
+    tipoPausa: tipoMensaje || remembered?.tipoPausa || '',
+    pausaDesdeMs: desdeMensaje || remembered?.desdeMs || null,
+  }
+}
+
 export function debeRegistrarEvidencia(input: {
   estadoPlanta?: string
+  /** Texto de tipo de pausa, si el estado vino vacío o sin el motivo. */
+  tipoPausaPlanta?: string
+  /** Epoch ms en que el bridge vio la pausa por primera vez. */
+  pausaDesdeMs?: number | null
   /** Epoch ms en que empezó la calificación (FIN sin gestión cerrada). */
   wrapDesdeMs: number | null
   mismaLlamada: boolean
 }): DecisionEvidenciaLlamada | null {
   if (input.mismaLlamada) return null
-  const planta = clasificarEstadoPlanta(input.estadoPlanta || '')
-  if (planta?.estado === 'pausa') {
-    return { estado: 'pausa', tipoPausa: planta.tipoPausa, desdeMs: null }
+  const texto = String(input.estadoPlanta || '').trim()
+  const tipoTxt = String(input.tipoPausaPlanta || '').trim()
+  const planta = clasificarEstadoPlanta(texto)
+  const porTipo = clasificarEstadoPlanta(tipoTxt)
+  const desdePausa =
+    input.pausaDesdeMs && Number.isFinite(input.pausaDesdeMs) && input.pausaDesdeMs > 0
+      ? input.pausaDesdeMs
+      : null
+  if (planta?.estado === 'pausa' || (!texto && porTipo?.estado === 'pausa')) {
+    return {
+      estado: 'pausa',
+      tipoPausa: planta?.tipoPausa || porTipo?.tipoPausa || tipoTxt || null,
+      desdeMs: desdePausa,
+    }
   }
   if (planta?.estado === 'calificando' || input.wrapDesdeMs) {
     return {
