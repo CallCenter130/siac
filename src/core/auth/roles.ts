@@ -428,6 +428,22 @@ export function canAccessTableroCc(roles: string[] | undefined): boolean {
   return hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
 }
 
+/**
+ * Captura de pantalla hacia Chat. Solo personal de Call Center.
+ * No incluye ROOT/ADMIN: entran al módulo, pero no son planta CC.
+ * No hay rol «coordinador»: la jefatura es JEFE_CC y el piso es SUPERVISOR_CC.
+ */
+export const ROLES_CAPTURA_PANTALLA_CC = [
+  'AGENTE_CC',
+  'SUPERVISOR_CC',
+  'JEFE_CC',
+  'CORREO_CC',
+] as const
+
+export function puedeCapturarPantallaCc(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, [...ROLES_CAPTURA_PANTALLA_CC])
+}
+
 /** Roles destinatarios de mensajes Call Center (broadcast). */
 export const ROLES_AUDIENCE_MENSAJE_CC = ['AGENTE_CC', 'SUPERVISOR_CC', 'CORREO_CC'] as const
 

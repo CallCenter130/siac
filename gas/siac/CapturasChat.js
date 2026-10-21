@@ -1,0 +1,488 @@
+/**
+ * SIAC — captura de pantalla → Drive + Google Chat.
+ * Entrada HTTP: doPost en WebApi.js, action enviarCapturaPantalla.
+ * Guía de operación: gas/siac/CAPTURAS-CHAT.md
+ *
+ * Enfoque (simple de operar):
+ *   1. Verifica el ID token de Firebase (mismo verificarFirebaseIdTokenSiac_ de MarcasSicap.js).
+ *   2. Guarda el PNG en una carpeta de Drive de la cuenta que ejecuta el script
+ *      (asesorialaboral@mtps.gob.sv). El archivo hereda los permisos de la carpeta.
+ *   3. Comprueba en Firestore (users/{uid}, base siac) que el perfil tenga un rol
+ *      de Call Center: AGENTE_CC, SUPERVISOR_CC, JEFE_CC o CORREO_CC.
+ *      No usa los roles que mande el navegador. ROOT y ADMIN no bastan.
+ *   4. Publica una tarjeta en el espacio con el webhook de entrada.
+ *
+ * No se usa el widget de imagen de la tarjeta: Chat descarga esa URL desde sus
+ * servidores y un PNG de Drive restringido al dominio no es legible. Hacer el
+ * archivo público expondría datos de ciudadanos que salen en la pantalla.
+ * La tarjeta lleva el enlace de Drive.
+ *
+ * Alternativa no usada: Chat API (media.upload) mostraría la imagen dentro del
+ * mensaje, pero exige scope chat.messages, reautorizar el script y que la cuenta
+ * dueña sea miembro del espacio o haya una app de Chat instalada. El webhook
+ * solo necesita la URL en Script Properties.
+ *
+ * Script Properties (nunca en el repo ni en VITE_*):
+ *   CHAT_CAPTURAS_WEBHOOK_URL  — ya configurada en el proyecto. No se lee ni se escribe aquí con un valor fijo.
+ *   CAPTURAS_DRIVE_FOLDER_ID   — opcional. Si falta, la primera captura crea
+ *     09_CAPTURAS_PANTALLA (bajo ID_FOLDER_ROOT, o en Mi unidad) y guarda el id.
+ * Requiere además FIREBASE_WEB_API_KEY (ya usada por las marcas SICAP).
+ */
+
+var CAPTURAS_CHAT_TZ_ = 'America/El_Salvador';
+var CAPTURAS_CHAT_MAX_BYTES_ = 4 * 1024 * 1024;
+var CAPTURAS_CARPETA_NOMBRE_ = '09_CAPTURAS_PANTALLA';
+/** Misma lista que ROLES_CAPTURA_PANTALLA_CC en src/core/auth/roles.ts. */
+var ROLES_CAPTURA_CC_ = ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'];
+
+function handleEnviarCapturaPantallaPost_(body) {
+  try {
+    return enviarCapturaPantallaSiac_(body || {});
+  } catch (err) {
+    return {
+      success: false,
+      message: String(err && err.message ? err.message : err)
+    };
+  }
+}
+
+/**
+ * Opcional, en el editor: fuerza una carpeta ya existente.
+ * No toca CHAT_CAPTURAS_WEBHOOK_URL.
+ *   fijarCarpetaCapturasSiac('idDeCarpeta')
+ */
+function fijarCarpetaCapturasSiac(folderId) {
+  var folder = String(folderId || '').trim();
+  if (!folder || folder.length < 15) {
+    return { success: false, message: 'ID de carpeta Drive vacío o demasiado corto.' };
+  }
+  try {
+    var f = DriveApp.getFolderById(folder);
+    if (f.isTrashed()) return { success: false, message: 'La carpeta está en la papelera.' };
+    PropertiesService.getScriptProperties().setProperty('CAPTURAS_DRIVE_FOLDER_ID', folder);
+    return {
+      success: true,
+      folderId: folder,
+      folderName: f.getName(),
+      folderUrl: 'https://drive.google.com/drive/folders/' + folder,
+      message: 'CAPTURAS_DRIVE_FOLDER_ID guardado. El webhook no se modificó.'
+    };
+  } catch (e) {
+    return {
+      success: false,
+      message: 'No se pudo abrir la carpeta. Compártala con la cuenta que ejecuta el script.'
+    };
+  }
+}
+
+/**
+ * Crea (o reutiliza) la carpeta y guarda CAPTURAS_DRIVE_FOLDER_ID.
+ * La primera captura también la llama si la propiedad no existe.
+ * No cambia permisos: comparta la carpeta con quien deba abrir los enlaces.
+ */
+function crearCarpetaCapturasSiac() {
+  try {
+    var folder = carpetaCapturasSiac_();
+    return {
+      success: true,
+      folderId: folder.getId(),
+      folderName: folder.getName(),
+      folderUrl: 'https://drive.google.com/drive/folders/' + folder.getId(),
+      message:
+        'Carpeta lista en CAPTURAS_DRIVE_FOLDER_ID. Compártala con el espacio (lectura). CHAT_CAPTURAS_WEBHOOK_URL no se toca.'
+    };
+  } catch (err) {
+    return { success: false, message: String(err && err.message ? err.message : err) };
+  }
+}
+
+/** Carpeta de destino. Si no hay id guardado, la crea y persiste el id. */
+function carpetaCapturasSiac_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) {
+    throw new Error('Ocupado al preparar la carpeta de capturas. Reintente.');
+  }
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var existing = String(props.getProperty('CAPTURAS_DRIVE_FOLDER_ID') || '').trim();
+    if (existing) {
+      try {
+        var actual = DriveApp.getFolderById(existing);
+        if (!actual.isTrashed()) return actual;
+      } catch (ignoreMissing) {
+        /* id viejo o sin acceso: se crea otra y se reemplaza la propiedad */
+      }
+    }
+    var folder = buscarOCrearCarpetaCapturas_();
+    props.setProperty('CAPTURAS_DRIVE_FOLDER_ID', folder.getId());
+    return folder;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function raizDriveSiac_() {
+  var rootId = '';
+  try {
+    if (typeof getProp === 'function') rootId = String(getProp('ID_FOLDER_ROOT') || '').trim();
+  } catch (ignoreProp) {
+    rootId = '';
+  }
+  if (!rootId) {
+    rootId = String(PropertiesService.getScriptProperties().getProperty('ID_FOLDER_ROOT') || '').trim();
+  }
+  if (!rootId) return null;
+  try {
+    return DriveApp.getFolderById(rootId);
+  } catch (ignoreRoot) {
+    return null;
+  }
+}
+
+function buscarOCrearCarpetaCapturas_() {
+  var root = raizDriveSiac_();
+  if (root) {
+    var hijos = root.getFoldersByName(CAPTURAS_CARPETA_NOMBRE_);
+    if (hijos.hasNext()) return hijos.next();
+    return root.createFolder(CAPTURAS_CARPETA_NOMBRE_);
+  }
+  return DriveApp.createFolder(CAPTURAS_CARPETA_NOMBRE_);
+}
+
+/** Diagnóstico. No devuelve la URL del webhook. */
+function estadoCapturasChatSiac() {
+  var props = PropertiesService.getScriptProperties();
+  var hook = String(props.getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || '').trim();
+  var folder = String(props.getProperty('CAPTURAS_DRIVE_FOLDER_ID') || '').trim();
+  var folderOk = false;
+  var folderName = '';
+  var folderError = '';
+  if (folder) {
+    try {
+      var f = DriveApp.getFolderById(folder);
+      folderOk = !f.isTrashed();
+      folderName = f.getName();
+      if (!folderOk) folderError = 'La carpeta está en la papelera.';
+    } catch (e) {
+      folderError = String(e && e.message ? e.message : e);
+    }
+  }
+  return {
+    webhookConfigured: webhookCapturasOk_(hook),
+    folderConfigured: !!folder,
+    folderOk: folderOk,
+    folderId: folderOk ? folder : '',
+    folderName: folderName,
+    folderUrl: folderOk ? 'https://drive.google.com/drive/folders/' + folder : '',
+    folderError: folderError,
+    folderAutoCreate: !folder
+  };
+}
+
+/**
+ * Perfil users/{uid} en Firestore db siac. El uid sale del ID token ya verificado.
+ * @returns {{ nombre: string, roles: string }}
+ */
+function perfilCapturaCcSiac_(idToken, emailVerificado) {
+  var claims = siacJwtPayload_(idToken);
+  var uid = String(claims.sub || '').trim();
+  if (!uid) throw new Error('ID token: sin usuario.');
+  if (typeof siacFsGetDocument !== 'function') {
+    throw new Error('No se pudo consultar su perfil. Intente de nuevo.');
+  }
+  var got = siacFsGetDocument('users', uid);
+  if (!got || got.success === false) {
+    console.log('captura perfil: ' + (got && got.error ? got.error : 'sin respuesta'));
+    throw new Error('No se pudo consultar su perfil. Intente de nuevo.');
+  }
+  var data = got.data;
+  if (!data) throw new Error('Solo el personal de Call Center puede enviar capturas.');
+  if (data.activo === false) throw new Error('Su usuario no está activo.');
+  var mailDoc = String(data.email || '').trim().toLowerCase();
+  var mailTok = String(emailVerificado || '').trim().toLowerCase();
+  if (mailDoc && mailDoc !== mailTok) {
+    throw new Error('El perfil no corresponde a la sesión.');
+  }
+  var roles = [];
+  if (Object.prototype.toString.call(data.roles) === '[object Array]') {
+    for (var i = 0; i < data.roles.length; i++) {
+      var codigo = String(data.roles[i] || '').trim();
+      if (codigo) roles.push(codigo);
+    }
+  }
+  var permitido = false;
+  for (var j = 0; j < roles.length; j++) {
+    if (ROLES_CAPTURA_CC_.indexOf(roles[j]) !== -1) permitido = true;
+  }
+  if (!permitido) throw new Error('Solo el personal de Call Center puede enviar capturas.');
+  var partes = [];
+  if (data.nombres) partes.push(String(data.nombres));
+  if (data.apellidos) partes.push(String(data.apellidos));
+  var etiquetas = [];
+  for (var k = 0; k < roles.length; k++) etiquetas.push(etiquetaRolCaptura_(roles[k]));
+  return {
+    nombre: textoPlanoChat_(partes.join(' '), 120),
+    roles: textoPlanoChat_(etiquetas.join(', '), 200)
+  };
+}
+
+function etiquetaRolCaptura_(codigo) {
+  var map = {
+    AGENTE_CC: 'AGENTE CC',
+    SUPERVISOR_CC: 'SUPERVISOR CC',
+    JEFE_CC: 'JEFE CC',
+    CORREO_CC: 'CORREO CC',
+    ROOT: 'OWNER',
+    ADMIN: 'ADMINISTRADOR',
+    ADMIN_SEDE: 'SEDE ADMINISTRADOR',
+    SUPERVISOR: 'SUPERVISOR SIAC',
+    VENTANILLA: 'AGENTE SIAC',
+    AUDITOR: 'AUDITOR',
+    ADMIN_COMUNICACION: 'COMUNICACIONES',
+    NORMATIVA: 'NORMATIVA',
+    EDITOR_DG: 'EDITOR DIRECCIÓN',
+    REVISOR_DG: 'REVISOR DIRECCIÓN',
+    COLABORADOR: 'CONTACTO',
+    ETICA: 'ETICA'
+  };
+  var c = String(codigo || '').trim();
+  return map[c] || c;
+}
+
+function enviarCapturaPantallaSiac_(body) {
+  var email = verificarFirebaseIdTokenSiac_(body.idToken);
+  var perfil = perfilCapturaCcSiac_(body.idToken, email);
+  var b64 = normalizarBase64Png_(body.imageBase64);
+  var bytes = Utilities.base64Decode(b64);
+  if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
+  if (bytes.length > CAPTURAS_CHAT_MAX_BYTES_) {
+    throw new Error('La captura supera el tamaño permitido (4 MB).');
+  }
+  if (!esPng_(bytes)) throw new Error('El archivo no es un PNG.');
+
+  var webhook = String(
+    PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+  ).trim();
+  if (!webhookCapturasOk_(webhook)) {
+    throw new Error(
+      'CHAT_CAPTURAS_WEBHOOK_URL no está configurada o no es un webhook de Google Chat. Revísela en las propiedades del script; no la copie al repositorio.'
+    );
+  }
+  var folder = carpetaCapturasSiac_();
+
+  var ahora = new Date();
+  var tsIso = marcaTiempoElSalvador_(ahora);
+  var stampFile = Utilities.formatDate(ahora, CAPTURAS_CHAT_TZ_, 'yyyyMMdd_HHmmss');
+  var nombre = perfil.nombre || textoPlanoChat_(body.nombre, 120);
+  if (!nombre) nombre = 'Sin nombre en la ficha';
+  var motivo = textoMotivoChat_(body.motivo || body.comentario, 800);
+  var ruta = textoPlanoChat_(body.ruta, 200);
+  var roles = perfil.roles;
+  var modo = String(body.modo || '') === 'pantalla' ? 'pantalla' : 'vista';
+  var filename = nombreArchivoCaptura_(email, stampFile);
+
+  var blob = Utilities.newBlob(bytes, 'image/png', filename);
+  var file = folder.createFile(blob);
+  file.setDescription('Captura SIAC ' + tsIso + ' ' + email);
+
+  var url = file.getUrl();
+  var publicado;
+  try {
+    publicado = publicarCapturaEnChat_(webhook, {
+      email: email,
+      nombre: nombre,
+      motivo: motivo,
+      ruta: ruta,
+      roles: roles,
+      modo: modo,
+      tsIso: tsIso,
+      url: url,
+      cardId: 'captura' + stampFile
+    });
+  } catch (chatErr) {
+    return {
+      success: false,
+      message:
+        'La imagen quedó en Drive, pero no se pudo publicar en Chat: ' +
+        String(chatErr && chatErr.message ? chatErr.message : chatErr),
+      fileUrl: url,
+      ts: tsIso
+    };
+  }
+
+  try {
+    if (typeof logAction === 'function') {
+      logAction('INFO', 'enviarCapturaPantalla', email + ' ' + file.getId());
+    }
+  } catch (logErr) {
+    console.log('enviarCapturaPantalla log: ' + logErr);
+  }
+
+  return {
+    success: true,
+    message: 'Captura enviada al espacio de Chat.',
+    fileUrl: url,
+    ts: tsIso,
+    email: email,
+    chat: publicado || ''
+  };
+}
+
+/**
+ * Hora civil de El Salvador. El país no cambia de horario: el offset es -06:00.
+ * Se concatena el offset (no se usa Z ni la zona del script) para que Chat lo muestre tal cual.
+ */
+function marcaTiempoElSalvador_(fecha) {
+  var base = Utilities.formatDate(fecha || new Date(), CAPTURAS_CHAT_TZ_, "yyyy-MM-dd'T'HH:mm:ss");
+  return base + '-06:00';
+}
+
+function publicarCapturaEnChat_(webhook, d) {
+  var modoLabel = d.modo === 'pantalla' ? 'Pantalla completa' : 'Vista de la aplicación';
+  var donde = modoLabel + (d.ruta ? ' · ' + d.ruta : '');
+  var nombre = d.nombre || 'Sin nombre en la ficha';
+  var widgets = [
+    { decoratedText: { topLabel: 'Nombre', text: nombre } },
+    { decoratedText: { topLabel: 'Correo', text: d.email } },
+    { decoratedText: { topLabel: 'Fecha y hora (El Salvador)', text: d.tsIso } },
+    { decoratedText: { topLabel: 'Vista', text: donde } }
+  ];
+  if (d.roles) widgets.push({ decoratedText: { topLabel: 'Roles', text: d.roles } });
+  var sections = [{ widgets: widgets }];
+  if (d.motivo) {
+    sections.push({
+      header: 'Motivo de la captura',
+      widgets: [{ textParagraph: { text: motivoHtmlChat_(d.motivo) } }]
+    });
+  }
+  sections.push({
+    widgets: [
+      {
+        buttonList: {
+          buttons: [
+            {
+              text: 'Abrir captura en Drive',
+              onClick: { openLink: { url: d.url } }
+            }
+          ]
+        }
+      }
+    ]
+  });
+
+  var texto = 'Captura SIAC\nNombre: ' + nombre + '\nCorreo: ' + d.email + '\nHora: ' + d.tsIso;
+  if (d.motivo) texto += '\nMotivo: ' + d.motivo;
+  texto += '\n' + d.url;
+
+  var payload = {
+    text: texto,
+    cardsV2: [
+      {
+        cardId: d.cardId || 'captura',
+        card: {
+          header: {
+            title: 'Captura de pantalla SIAC',
+            subtitle: nombre + ' · ' + d.email
+          },
+          sections: sections
+        }
+      }
+    ]
+  };
+
+  var resp = UrlFetchApp.fetch(webhook, {
+    method: 'post',
+    contentType: 'application/json; charset=utf-8',
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  var code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    throw new Error('Chat respondió HTTP ' + code + '. ' + resumirErrorHttp_(resp.getContentText()));
+  }
+  var chatName = '';
+  try {
+    var parsed = JSON.parse(resp.getContentText() || '{}');
+    chatName = String(parsed.name || '');
+  } catch (ignoreJson) {
+    chatName = '';
+  }
+  return chatName;
+}
+
+function webhookCapturasOk_(url) {
+  var u = String(url || '').trim();
+  if (u.length < 40 || u.length > 2000) return false;
+  if (!/^https:\/\/chat\.googleapis\.com\/v1\/spaces\/[A-Za-z0-9_-]+\/messages\?/.test(u)) return false;
+  if (u.indexOf('key=') === -1 || u.indexOf('token=') === -1) return false;
+  return true;
+}
+
+function normalizarBase64Png_(raw) {
+  var s = String(raw || '').trim();
+  var marker = 'base64,';
+  var at = s.indexOf(marker);
+  if (s.indexOf('data:') === 0 && at !== -1) s = s.substring(at + marker.length);
+  s = s.replace(/\s+/g, '');
+  if (!s) throw new Error('Falta la imagen.');
+  if (s.length > 5600000) throw new Error('La captura supera el tamaño permitido.');
+  if (!/^[A-Za-z0-9+/]+=*$/.test(s)) throw new Error('La imagen no es un PNG en base64.');
+  return s;
+}
+
+function esPng_(bytes) {
+  function b(i) {
+    var v = Number(bytes[i]);
+    if (v < 0) v += 256;
+    return v;
+  }
+  return b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47;
+}
+
+function textoMotivoChat_(s, max) {
+  var t = String(s || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/[<>]/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  var n = Number(max) || 0;
+  if (n > 0 && t.length > n) t = t.substring(0, n);
+  return t;
+}
+
+function motivoHtmlChat_(s) {
+  return textoMotivoChat_(s, 800).replace(/\n/g, '<br>');
+}
+
+function textoPlanoChat_(s, max) {
+  var t = String(s || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  var n = Number(max) || 0;
+  if (n > 0 && t.length > n) t = t.substring(0, n);
+  return t;
+}
+
+function resumirErrorHttp_(text) {
+  var t = String(text || '')
+    .replace(/key=[^&\s"]+/gi, 'key=…')
+    .replace(/token=[^&\s"]+/gi, 'token=…');
+  t = t.replace(/\s+/g, ' ').trim();
+  if (t.length > 180) t = t.substring(0, 180);
+  return t;
+}
+
+function nombreArchivoCaptura_(email, stampFile) {
+  var local = String(email || 'usuario').split('@')[0].replace(/[^a-z0-9._-]/gi, '');
+  if (!local) local = 'usuario';
+  if (local.length > 40) local = local.substring(0, 40);
+  var stamp = String(stampFile || '').replace(/[^0-9_]/g, '');
+  return 'SIAC_captura_' + stamp + '_' + local + '.png';
+}

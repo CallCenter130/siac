@@ -1,7 +1,8 @@
 # GAS — SIAC + puente ATUS
 
 `clasp` usa `"rootDir": "gas"` (ver `.clasp.json` en la raíz de TomaTurno).  
-`appsscript.json` queda en esta carpeta; el código vive en subcarpetas.
+`appsscript.json` queda en esta carpeta; el código vive en subcarpetas.  
+Ese manifiesto debe conservar `webapp.executeAs` = `USER_DEPLOYING` y `webapp.access` = `ANYONE_ANONYMOUS`. Sin ese bloque, `clasp push` borra la configuración del Web App que está en vivo.
 
 ```text
 gas/
@@ -53,6 +54,7 @@ Si aparece `invalid_grant` / `invalid_rapt`: `clasp.cmd login` y reintentar.
 | `HistoricoPersistente.js` | F1.4 — gestiones + casos cerrados → HIST; orquesta fin de día completo |
 | `ServiciosSync.js` | F1.2 — hoja SERVICIOS → `servicios/*` |
 | `Menu.js` | Menú **SIAC** en Spreadsheet |
+| `CapturasChat.js` | PNG de pantalla → Drive + tarjeta en Google Chat (`doPost`) |
 
 ## Archivos puente ATUS (`atus/`)
 
