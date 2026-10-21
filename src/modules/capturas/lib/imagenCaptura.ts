@@ -63,7 +63,6 @@ export type CuerpoCapturaInput = {
   comentario?: string
   nombre?: string
   ruta?: string
-  roles?: string
   modo?: ModoCaptura
 }
 
@@ -82,7 +81,6 @@ export function armarCuerpoCaptura(input: CuerpoCapturaInput): Record<string, st
     motivo: limitarMotivo(input.motivo || input.comentario || '', CAPTURA_COMENTARIO_MAX),
     nombre: limitarTexto(input.nombre || '', 120),
     ruta: limitarTexto(input.ruta || '', 200),
-    roles: limitarTexto(input.roles || '', 200),
     modo: input.modo === 'pantalla' ? 'pantalla' : 'vista',
   }
 }

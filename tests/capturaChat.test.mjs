@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { puedeCapturarPantallaCc } from '../src/core/auth/roles.ts'
 import { siacGasPostInit } from '../src/core/siacGasClient.ts'
+import { esRutaCallCenter } from '../src/modules/capturas/lib/rutaCallCenter.ts'
 import {
   CAPTURA_MAX_BYTES,
   armarCuerpoCaptura,
@@ -43,7 +45,6 @@ describe('captura de pantalla', () => {
       comentario: '  falla   al guardar  ',
       nombre: 'Ana Pérez',
       ruta: '/callcenter',
-      roles: 'Agente CC',
       modo: 'pantalla',
     })
     assert.deepEqual(Object.keys(cuerpo).sort(), [
@@ -53,9 +54,9 @@ describe('captura de pantalla', () => {
       'modo',
       'motivo',
       'nombre',
-      'roles',
       'ruta',
     ])
+    assert.equal('roles' in cuerpo, false)
     assert.equal(cuerpo.action, 'enviarCapturaPantalla')
     assert.equal(cuerpo.imageBase64, PNG_1X1)
     assert.equal(cuerpo.motivo, 'falla al guardar')
@@ -68,6 +69,26 @@ describe('captura de pantalla', () => {
     assert.throws(() => armarCuerpoCaptura({ idToken: '  ', imageBase64: PNG_1X1 }), /Sesión/)
     const enorme = PNG_1X1.replace(/=+$/, '') + 'A'.repeat(5_000_000)
     assert.throws(() => armarCuerpoCaptura({ idToken: 'tok', imageBase64: enorme }), /demasiado grande/)
+  })
+
+  it('autoriza solo roles de Call Center y solo sus rutas', () => {
+    for (const rol of ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC']) {
+      assert.equal(puedeCapturarPantallaCc([rol]), true, rol)
+    }
+    assert.equal(puedeCapturarPantallaCc(['AGENTE_CC', 'VENTANILLA']), true)
+    assert.equal(puedeCapturarPantallaCc(['ROOT']), false)
+    assert.equal(puedeCapturarPantallaCc(['ADMIN']), false)
+    assert.equal(puedeCapturarPantallaCc(['VENTANILLA']), false)
+    assert.equal(puedeCapturarPantallaCc(['SUPERVISOR']), false)
+    assert.equal(puedeCapturarPantallaCc(undefined), false)
+    assert.equal(esRutaCallCenter('/callcenter'), true)
+    assert.equal(esRutaCallCenter('/callcenter/'), true)
+    assert.equal(esRutaCallCenter('/call'), true)
+    assert.equal(esRutaCallCenter('/cc'), true)
+    assert.equal(esRutaCallCenter('/supervision'), false)
+    assert.equal(esRutaCallCenter('/ventanilla'), false)
+    assert.equal(esRutaCallCenter('/'), false)
+    assert.equal(esRutaCallCenter('/callcenter-otro'), false)
   })
 
   it('conserva el motivo con saltos de línea y lo recorta', () => {

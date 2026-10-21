@@ -7,7 +7,10 @@
  *   1. Verifica el ID token de Firebase (mismo verificarFirebaseIdTokenSiac_ de MarcasSicap.js).
  *   2. Guarda el PNG en una carpeta de Drive de la cuenta que ejecuta el script
  *      (asesorialaboral@mtps.gob.sv). El archivo hereda los permisos de la carpeta.
- *   3. Publica una tarjeta en el espacio con el webhook de entrada.
+ *   3. Comprueba en Firestore (users/{uid}, base siac) que el perfil tenga un rol
+ *      de Call Center: AGENTE_CC, SUPERVISOR_CC, JEFE_CC o CORREO_CC.
+ *      No usa los roles que mande el navegador. ROOT y ADMIN no bastan.
+ *   4. Publica una tarjeta en el espacio con el webhook de entrada.
  *
  * No se usa el widget de imagen de la tarjeta: Chat descarga esa URL desde sus
  * servidores y un PNG de Drive restringido al dominio no es legible. Hacer el
@@ -29,6 +32,8 @@
 var CAPTURAS_CHAT_TZ_ = 'America/El_Salvador';
 var CAPTURAS_CHAT_MAX_BYTES_ = 4 * 1024 * 1024;
 var CAPTURAS_CARPETA_NOMBRE_ = '09_CAPTURAS_PANTALLA';
+/** Misma lista que ROLES_CAPTURA_PANTALLA_CC en src/core/auth/roles.ts. */
+var ROLES_CAPTURA_CC_ = ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'];
 
 function handleEnviarCapturaPantallaPost_(body) {
   try {
@@ -174,8 +179,79 @@ function estadoCapturasChatSiac() {
   };
 }
 
+/**
+ * Perfil users/{uid} en Firestore db siac. El uid sale del ID token ya verificado.
+ * @returns {{ nombre: string, roles: string }}
+ */
+function perfilCapturaCcSiac_(idToken, emailVerificado) {
+  var claims = siacJwtPayload_(idToken);
+  var uid = String(claims.sub || '').trim();
+  if (!uid) throw new Error('ID token: sin usuario.');
+  if (typeof siacFsGetDocument !== 'function') {
+    throw new Error('No se pudo consultar su perfil. Intente de nuevo.');
+  }
+  var got = siacFsGetDocument('users', uid);
+  if (!got || got.success === false) {
+    console.log('captura perfil: ' + (got && got.error ? got.error : 'sin respuesta'));
+    throw new Error('No se pudo consultar su perfil. Intente de nuevo.');
+  }
+  var data = got.data;
+  if (!data) throw new Error('Solo el personal de Call Center puede enviar capturas.');
+  if (data.activo === false) throw new Error('Su usuario no está activo.');
+  var mailDoc = String(data.email || '').trim().toLowerCase();
+  var mailTok = String(emailVerificado || '').trim().toLowerCase();
+  if (mailDoc && mailDoc !== mailTok) {
+    throw new Error('El perfil no corresponde a la sesión.');
+  }
+  var roles = [];
+  if (Object.prototype.toString.call(data.roles) === '[object Array]') {
+    for (var i = 0; i < data.roles.length; i++) {
+      var codigo = String(data.roles[i] || '').trim();
+      if (codigo) roles.push(codigo);
+    }
+  }
+  var permitido = false;
+  for (var j = 0; j < roles.length; j++) {
+    if (ROLES_CAPTURA_CC_.indexOf(roles[j]) !== -1) permitido = true;
+  }
+  if (!permitido) throw new Error('Solo el personal de Call Center puede enviar capturas.');
+  var partes = [];
+  if (data.nombres) partes.push(String(data.nombres));
+  if (data.apellidos) partes.push(String(data.apellidos));
+  var etiquetas = [];
+  for (var k = 0; k < roles.length; k++) etiquetas.push(etiquetaRolCaptura_(roles[k]));
+  return {
+    nombre: textoPlanoChat_(partes.join(' '), 120),
+    roles: textoPlanoChat_(etiquetas.join(', '), 200)
+  };
+}
+
+function etiquetaRolCaptura_(codigo) {
+  var map = {
+    AGENTE_CC: 'AGENTE CC',
+    SUPERVISOR_CC: 'SUPERVISOR CC',
+    JEFE_CC: 'JEFE CC',
+    CORREO_CC: 'CORREO CC',
+    ROOT: 'OWNER',
+    ADMIN: 'ADMINISTRADOR',
+    ADMIN_SEDE: 'SEDE ADMINISTRADOR',
+    SUPERVISOR: 'SUPERVISOR SIAC',
+    VENTANILLA: 'AGENTE SIAC',
+    AUDITOR: 'AUDITOR',
+    ADMIN_COMUNICACION: 'COMUNICACIONES',
+    NORMATIVA: 'NORMATIVA',
+    EDITOR_DG: 'EDITOR DIRECCIÓN',
+    REVISOR_DG: 'REVISOR DIRECCIÓN',
+    COLABORADOR: 'CONTACTO',
+    ETICA: 'ETICA'
+  };
+  var c = String(codigo || '').trim();
+  return map[c] || c;
+}
+
 function enviarCapturaPantallaSiac_(body) {
   var email = verificarFirebaseIdTokenSiac_(body.idToken);
+  var perfil = perfilCapturaCcSiac_(body.idToken, email);
   var b64 = normalizarBase64Png_(body.imageBase64);
   var bytes = Utilities.base64Decode(b64);
   if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
@@ -197,11 +273,11 @@ function enviarCapturaPantallaSiac_(body) {
   var ahora = new Date();
   var tsIso = marcaTiempoElSalvador_(ahora);
   var stampFile = Utilities.formatDate(ahora, CAPTURAS_CHAT_TZ_, 'yyyyMMdd_HHmmss');
-  var nombre = textoPlanoChat_(body.nombre, 120);
+  var nombre = perfil.nombre || textoPlanoChat_(body.nombre, 120);
   if (!nombre) nombre = 'Sin nombre en la ficha';
   var motivo = textoMotivoChat_(body.motivo || body.comentario, 800);
   var ruta = textoPlanoChat_(body.ruta, 200);
-  var roles = textoPlanoChat_(body.roles, 200);
+  var roles = perfil.roles;
   var modo = String(body.modo || '') === 'pantalla' ? 'pantalla' : 'vista';
   var filename = nombreArchivoCaptura_(email, stampFile);
 

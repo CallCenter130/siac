@@ -13,4 +13,4 @@ El puente Sheet ATUS → espejo está en [`../atus/`](../atus/).
 
 **Correos CC:** `notifyGestion` (kind `oficina`|`cita`) exige el mismo token.
 
-**Capturas a Chat:** botón del header → `POST` `action=enviarCapturaPantalla` (mismo `/exec`). `CHAT_CAPTURAS_WEBHOOK_URL` ya está en las propiedades del script (no va en el repo). `CAPTURAS_DRIVE_FOLDER_ID` se crea solo en el primer envío. Detalle: [CAPTURAS-CHAT.md](CAPTURAS-CHAT.md).
+**Capturas a Chat:** solo personal CC (`AGENTE_CC`, `SUPERVISOR_CC`, `JEFE_CC`, `CORREO_CC`) dentro de `/callcenter` (alias `/call` y `/cc`). `POST` `action=enviarCapturaPantalla` al mismo `/exec`. `CHAT_CAPTURAS_WEBHOOK_URL` ya está en las propiedades del script. `CAPTURAS_DRIVE_FOLDER_ID` se crea solo en el primer envío. El servidor lee los roles en Firestore `users/{uid}`. Detalle: [CAPTURAS-CHAT.md](CAPTURAS-CHAT.md).

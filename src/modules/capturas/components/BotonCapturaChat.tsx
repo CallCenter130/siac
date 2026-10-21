@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { roleLabel, useAuth } from '@/core'
+import { useLocation } from 'react-router-dom'
+import { puedeCapturarPantallaCc, useAuth } from '@/core'
 import { enviarCapturaPantalla } from '../api/enviarCaptura'
 import { armarCuerpoCaptura, mensajeErrorCaptura, type ModoCaptura } from '../lib/imagenCaptura'
 import { capturarPantallaCompleta, capturarVistaApp } from '../lib/tomarCaptura'
+import { esRutaCallCenter } from '../lib/rutaCallCenter'
 
 type Trabajo = 'vista' | 'pantalla' | 'envio'
 
@@ -13,6 +15,7 @@ type Trabajo = 'vista' | 'pantalla' | 'envio'
  */
 export function BotonCapturaChat() {
   const auth = useAuth()
+  const { pathname } = useLocation()
   const panelId = useId()
   const btnRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -111,7 +114,6 @@ export function BotonCapturaChat() {
         motivo,
         nombre: ficha || auth.user.displayName || '',
         ruta: window.location.pathname,
-        roles: (auth.profile?.roles || []).map(roleLabel).join(', '),
         modo,
       })
       await enviarCapturaPantalla(cuerpo)
@@ -123,7 +125,9 @@ export function BotonCapturaChat() {
     }
   }
 
-  if (!auth.isAuthenticated || !auth.user) return null
+  const puede =
+    puedeCapturarPantallaCc(auth.profile?.roles) && esRutaCallCenter(pathname)
+  if (!auth.isAuthenticated || !auth.user || !puede) return null
 
   return (
     <div className="relative flex shrink-0 items-center">

@@ -1,11 +1,23 @@
 # Capturas de pantalla → Google Chat
 
-El personal autenticado ve **Captura** en el encabezado de SIAC. Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda el PNG al Web App. **Cancelar** descarta la imagen.
+**Captura** está en el encabezado, solo para personal de Call Center y solo dentro del módulo (`/callcenter`, y los alias `/call` y `/cc`). En Supervisión, Ventanilla u otra ruta no aparece, aunque la persona tenga sesión.
+
+Roles que pueden usarla (los de planta CC en `src/core/auth/roles.ts`, constante `ROLES_CAPTURA_PANTALLA_CC`):
+
+- `AGENTE_CC`
+- `SUPERVISOR_CC` (supervisor de piso; no hay un rol aparte de coordinador)
+- `JEFE_CC`
+- `CORREO_CC`
+
+`ROOT` y `ADMIN` entran al módulo Call Center, pero no son personal de Call Center: no ven el botón y el servidor los rechaza si no tienen además uno de esos cuatro roles.
+
+Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda el PNG al Web App. **Cancelar** descarta la imagen.
 
 El mensaje en el espacio incluye siempre:
 
-- **Nombre** de la ficha (o el nombre de la cuenta de Google; si no hay ninguno, «Sin nombre en la ficha»)
+- **Nombre** de la ficha en Firestore (`users/{uid}`); si no hay nombres, el que trae la sesión; si tampoco, «Sin nombre en la ficha»
 - **Correo** verificado con el ID token de Firebase (no se confía en el correo que escriba el navegador)
+- **Roles** leídos de `users/{uid}` en la base `siac`. Los que mande el navegador se ignoran.
 - **Fecha y hora** en `America/El_Salvador`, con offset fijo `-06:00` (El Salvador no usa horario de verano), por ejemplo `2026-10-21T08:43:00-06:00`
 - **Motivo de la captura**, solo si la persona lo escribió
 
@@ -18,7 +30,9 @@ La tarjeta también indica si fue vista de la aplicación o pantalla completa, l
 | `doPost` | `gas/siac/WebApi.js` | Entrada HTTP del `/exec` actual. Lee JSON `text/plain` y siempre responde `ContentService` JSON dentro de `try/catch`. |
 | `siacWebJson_` | `gas/siac/WebApi.js` | Arma esa respuesta JSON (sin JSONP). |
 | `handleEnviarCapturaPantallaPost_` | `gas/siac/CapturasChat.js` | Envuelve la acción `enviarCapturaPantalla`. |
-| `enviarCapturaPantallaSiac_` | `gas/siac/CapturasChat.js` | Verifica el ID token, guarda el PNG y publica la tarjeta. |
+| `enviarCapturaPantallaSiac_` | `gas/siac/CapturasChat.js` | Verifica el ID token, exige rol CC, guarda el PNG y publica la tarjeta. |
+| `perfilCapturaCcSiac_` | `gas/siac/CapturasChat.js` | Lee `users/{uid}` con `siacFsGetDocument` (`gas/siac/Firestore.js`) y rechaza quien no tenga rol de Call Center. |
+| `etiquetaRolCaptura_` | `gas/siac/CapturasChat.js` | Etiqueta en español de los roles del perfil, para la tarjeta. |
 | `carpetaCapturasSiac_` | `gas/siac/CapturasChat.js` | Resuelve la carpeta. Si no hay id, la crea y guarda `CAPTURAS_DRIVE_FOLDER_ID`. |
 | `crearCarpetaCapturasSiac` | `gas/siac/CapturasChat.js` | Igual, para ejecutarla a mano en el editor y compartir la carpeta antes del primer envío. |
 | `fijarCarpetaCapturasSiac` | `gas/siac/CapturasChat.js` | Opcional. Fija un id de carpeta ya existente. No modifica el webhook. |
@@ -31,11 +45,13 @@ En el front:
 
 | Pieza | Archivo |
 |---|---|
+| Quién puede (roles) | `puedeCapturarPantallaCc` en `src/core/auth/roles.ts` |
+| Dónde se muestra (rutas `/callcenter`, `/call`, `/cc`) | `esRutaCallCenter` en `src/modules/capturas/lib/rutaCallCenter.ts` |
 | Botón y diálogo | `src/modules/capturas/components/BotonCapturaChat.tsx` |
 | POST `text/plain` al mismo `/exec` | `src/core/siacGasClient.ts` (`siacGasPost`) |
 | Captura de la vista (`html2canvas`) y, si la persona lo pide, pantalla completa (`getDisplayMedia`) | `src/modules/capturas/lib/tomarCaptura.ts` |
 
-El botón está en `AppLayout`, que solo monta `StaffAuthGate` con sesión de personal (incluye `AGENTE_CC` y el resto de roles operativos). Kiosco, TV y la fila virtual no lo muestran.
+El botón vive en `AppLayout`, pero solo se pinta si `puedeCapturarPantallaCc` y `esRutaCallCenter` son verdaderos. El servidor repite el control de rol antes de crear el archivo. Kiosco, TV y la fila virtual no lo muestran.
 
 ## Propiedades del script
 

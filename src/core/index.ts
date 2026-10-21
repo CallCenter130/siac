@@ -22,6 +22,8 @@ export {
   canAccessModule,
   canAccessBuzonesCc,
   canAccessTableroCc,
+  puedeCapturarPantallaCc,
+  ROLES_CAPTURA_PANTALLA_CC,
   canGestionarAlertas,
   canPublicarAlertas,
   canProponerMensajeCc,
