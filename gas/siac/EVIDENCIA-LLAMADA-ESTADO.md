@@ -65,6 +65,18 @@ Si no hay rótulo, una sola vez:
 
 Ahí se imprime el objeto de config. Copie el rótulo real de la planta a `etiquetasEstado` (o el id a `valorDirecto`) y recargue. No adivine otro selector hasta ver ese log.
 
+## Versión que pide el escritorio
+
+SIAC compara la versión que la extensión ya manda en `MTPS_BRIDGE_STATUS` (`version`) con la constante **`VERSION_BRIDGE_REQUERIDA`** en `src/modules/callcenter/lib/versionBridgeCc.ts`. Hoy es **1.4.1**. No hubo que cambiar la extensión para este aviso: la 1.4.1 ya informa esa versión.
+
+Al subir otra compilación hay que dejar el mismo número en los cuatro sitios:
+
+1. `export/MTPS-Chrome-Bridge/manifest.json` (y los textos del popup, README y logs `[MTPS Bridge …]`).
+2. Los dos zip idénticos: `export/MTPS-Chrome-Bridge.zip` y `public/extensiones/MTPS-Chrome-Bridge.zip`.
+3. `VERSION_BRIDGE_REQUERIDA` en `versionBridgeCc.ts`.
+
+En `/callcenter`, si pasan unos segundos y no aparece la extensión, o si la versión es menor, el escritorio muestra una franja ámbar (no tapa la llamada) con **Descargar** (`/extensiones/MTPS-Chrome-Bridge.zip?v=1.4.1`), los pasos y **Ocultar**. Ocultar dura esa vista; al recargar la página el aviso vuelve si sigue desactualizada. Con la versión al día no se muestra nada.
+
 ## Instalar o actualizar la extensión
 
 Cada PC de agente. La carpeta que ya tengan en 1.4.0 (en la documentación histórica, `D:\2026\Clientes\mtps\MTPS-Chrome-Bridge\`) hay que **reemplazarla** con estos archivos y recargar. Si se recarga la carpeta 1.4.0, Chrome sigue sin leer la pausa. Si se carga la 1.3.6, se pierden los snapshots de desempeño.

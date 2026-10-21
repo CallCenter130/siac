@@ -21,3 +21,5 @@ Parte de la **1.4.0** (la que está instalada en las PCs) y suma la lectura de p
 ### Actualizar
 
 Sustituya la carpeta de la 1.4.0 y recargue en `chrome://extensions`. Debe decir **1.4.1**. La 1.3.6 no sirve: no trae los snapshots.
+
+Al publicar otra versión, el mismo número tiene que quedar en `manifest.json`, en estos textos, en los dos zip (`export/` y `public/extensiones/`) y en `VERSION_BRIDGE_REQUERIDA` (`src/modules/callcenter/lib/versionBridgeCc.ts`). SIAC lee `version` del mensaje `MTPS_BRIDGE_STATUS`.

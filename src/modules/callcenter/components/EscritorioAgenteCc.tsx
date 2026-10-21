@@ -36,6 +36,7 @@ import {
   limpiarSnapshotEscritorioCc,
 } from '../lib/persistenciaEscritorioCc'
 import { useDmsBridge } from '../hooks/useDmsBridge'
+import { AvisoExtensionBridge } from './AvisoExtensionBridge'
 import { useEvidenciaLlamadaEntrante } from '../hooks/useEvidenciaLlamadaEntrante'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { useSiacPaneLayoutOptional, type SiacCols } from '../lib/siacPaneLayout'
@@ -401,6 +402,7 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
 
   return (
     <div className="flex flex-col gap-3">
+      <AvisoExtensionBridge status={bridgeStatus} />
       {mostrarBanner ? (
         <div
           role="alert"

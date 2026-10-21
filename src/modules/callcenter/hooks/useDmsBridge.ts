@@ -55,6 +55,11 @@ export type DmsBridgeStatus = {
    * Si false, aún puede estar cargando el content script.
    */
   probed: boolean
+  /**
+   * `MTPS_BRIDGE_STATUS.version` o el detalle de `mtps-bridge-ready`.
+   * null hasta que la extensión la informe.
+   */
+  version?: string | null
 }
 
 export function bridgeListo(status: DmsBridgeStatus): boolean {
@@ -131,12 +136,21 @@ function estadoDesdeMsDesdePayload(d: Record<string, unknown>): number | null {
   return leerEpochMs(d.estadoDesdeMs ?? d.estado_desde_ms ?? d.pausaDesdeMs)
 }
 
+function versionReportada(d: Record<string, unknown>): string | null {
+  const raw = d.version ?? d.bridgeVersion
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null
+  const s = String(raw).trim()
+  return s || null
+}
+
 function leerMarcaDom(): boolean {
   return document.documentElement.getAttribute('data-mtps-bridge') === '1'
 }
 
 export function parseDmsMessage(raw: unknown): {
-  status?: Pick<DmsBridgeStatus, 'extension' | 'dmsTab' | 'enabled'>
+  status?: Pick<DmsBridgeStatus, 'extension' | 'dmsTab' | 'enabled'> & {
+    version: string | null
+  }
   call?: DmsCallPayload
   fin?: boolean
   agentState?: DmsAgentState
@@ -156,6 +170,7 @@ export function parseDmsMessage(raw: unknown): {
         extension: !!d.extension,
         dmsTab: !!d.dmsTab,
         enabled: d.enabled !== false,
+        version: versionReportada(d),
       },
     }
   }
@@ -238,6 +253,7 @@ export function useDmsBridge(options: Options = {}) {
     dmsTab: false,
     enabled: true,
     probed: false,
+    version: null,
   })
   const [lastCall, setLastCall] = useState<DmsCallPayload | null>(null)
   const startRef = useRef(onCallStart)
@@ -264,8 +280,16 @@ export function useDmsBridge(options: Options = {}) {
       attributeFilter: ['data-mtps-bridge'],
     })
 
-    function onReady() {
-      marcarExtension()
+    function onReady(ev: Event) {
+      const detail = (ev as CustomEvent<{ version?: string }>).detail
+      const version =
+        detail && typeof detail.version === 'string' ? detail.version.trim() : ''
+      setStatus((prev) => ({
+        ...prev,
+        extension: true,
+        version: version || prev.version || null,
+        probed: version ? true : prev.probed,
+      }))
     }
 
     function onMessage(ev: MessageEvent) {
@@ -275,7 +299,10 @@ export function useDmsBridge(options: Options = {}) {
       if (parsed.status) {
         setStatus((prev) => ({
           ...prev,
-          ...parsed.status!,
+          extension: parsed.status!.extension,
+          dmsTab: parsed.status!.dmsTab,
+          enabled: parsed.status!.enabled,
+          version: parsed.status!.version ?? prev.version ?? null,
           probed: true,
         }))
         return

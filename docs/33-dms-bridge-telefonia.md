@@ -142,6 +142,8 @@ Campos opcionales desde el bridge **1.4.1** (un SIAC viejo los ignora; la 1.4.0 
 
 Sirve para que SIAC conozca la pausa antes de que suene el teléfono. No se publica en el webhook del CRM. La copia que distribuye este repo es `export/MTPS-Chrome-Bridge/` (y el zip homónimo). Hay que sustituir la carpeta canónica de la PC y recargar; el detalle de selectores y la prueba en `agente.php` están en `gas/siac/EVIDENCIA-LLAMADA-ESTADO.md`.
 
+`MTPS_BRIDGE_STATUS` incluye `version`. El escritorio la compara con `VERSION_BRIDGE_REQUERIDA` (`src/modules/callcenter/lib/versionBridgeCc.ts`). Si no hay extensión, o es menor, muestra el aviso de actualización en `/callcenter`.
+
 ---
 
 ## 5. Flujo operativo del agente
