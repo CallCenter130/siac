@@ -3,11 +3,10 @@ import { useAuth } from '@/core'
 import { useAlertasSiac } from '@/modules/alertas/hooks/useAlertasSiac'
 import {
   ACCION_CONFIRMAR_LECTURA,
-  fetchAlertasEventos,
+  fetchAcusesLecturaDelUsuario,
   subscribeAlertasManualesActivas,
-  uidsConAcuseLectura,
 } from '@/modules/alertas/api/alertasSiac'
-import { mensajeCcAudienceOk } from '@/modules/alertas/lib/alertasLogic'
+import { loadAcusesLocales, mensajeCcAudienceOk } from '@/modules/alertas/lib/alertasLogic'
 import type { SiacAlertaManual } from '@/modules/alertas/types'
 
 type Props = {
@@ -44,21 +43,23 @@ export function PanelMensajesCc({ agenteEmail }: Props) {
       return
     }
     let cancelled = false
+    const locales = loadAcusesLocales(uid)
+    if (locales.size) {
+      setAcks((prev) => {
+        const next = new Set(prev)
+        for (const key of locales) next.add(key)
+        return next
+      })
+    }
     void (async () => {
       try {
-        const eventos = await fetchAlertasEventos({ max: 500 })
+        const mine = await fetchAcusesLecturaDelUsuario(uid)
         if (cancelled) return
-        const map = uidsConAcuseLectura(
-          eventos,
-          rows.map((r) => r.alertaId)
-        )
-        const mine = new Set<string>()
-        for (const r of rows) {
-          if (map.get(r.alertaId)?.has(uid)) mine.add(r.alertaId)
-        }
-        setAcks(mine)
+        setAcks((prev) => new Set([...prev, ...loadAcusesLocales(uid), ...mine]))
       } catch {
-        if (!cancelled) setAcks(new Set())
+        if (!cancelled) {
+          setAcks((prev) => new Set([...prev, ...loadAcusesLocales(uid)]))
+        }
       }
     })()
     return () => {
