@@ -14,6 +14,6 @@ Gestiones remotas canal 130 (voz, correo, redes).
 
 **Pendiente:** reply Gmail desde SIAC · F2.3c correo CR · F2.4 SLA · F2.5 PDF.
 
-**Env:** `VITE_SIAC_GAS_URL` (buzones + notify + NumLookup). Opcional `VITE_SIAC_BUZONES_TOKEN`. `VITE_CALLCENTER_CRM_URL` solo «Sistema anterior».
+**Env:** `VITE_SIAC_GAS_URL` (buzones + notify + NumLookup). Opcional `VITE_SIAC_BUZONES_TOKEN`. `VITE_CALLCENTER_CRM_URL` queda solo como respaldo JSONP de teléfono internacional (`identidadCc`); la pestaña «Sistema anterior» se retiró.
 
 Doc: `docs/06-rbac` · `docs/manuales/tecnicos/07-INTEGRACIONES.md`. Plantilla de referencia (no runtime): carpeta `CallCenter/` fuera del deploy SIAC.

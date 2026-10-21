@@ -64,7 +64,7 @@ Si se programó una cita presencial, el ciudadano abre el enlace del correo (sin
 
 ### Sistema anterior
 
-Pestaña de respaldo del sistema previo. El escritorio actual **no depende** de ella para atender llamadas.
+La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensajes**. No hay otra ruta para abrir el CRM anterior desde esta pantalla.
 
 **Detalle técnico (TI):** `docs/manuales/tecnicos/07-INTEGRACIONES.md`.
 

@@ -8,7 +8,6 @@ import { ListaGestionesCc } from './ListaGestionesCc'
 import { PanelOmniIzqCc, type OmniTabCc } from './PanelOmniIzqCc'
 import { PanelMensajesCc } from './PanelMensajesCc'
 import { PanelEstadoOperativoCc } from './PanelEstadoOperativoCc'
-import { resolveCrmBridgeConfig } from '../lib/crmBridge'
 import { normalizarTelefonoCc } from '../lib/identidadCc'
 import {
   LLAMADA_INICIAL,
@@ -39,7 +38,7 @@ import { useDmsBridge } from '../hooks/useDmsBridge'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { useSiacPaneLayoutOptional, type SiacCols } from '../lib/siacPaneLayout'
 
-type Vista = 'escritorio' | 'mis' | 'mensajes' | 'legacy'
+type Vista = 'escritorio' | 'mis' | 'mensajes'
 
 type Props = {
   agenteEmail: string
@@ -96,7 +95,6 @@ function estadoInicialEscritorio(): {
 export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const auth = useAuth()
   const puedeBuzones = canAccessBuzonesCc(auth.profile?.roles)
-  const crmLegacy = resolveCrmBridgeConfig()
   const paneLayout = useSiacPaneLayoutOptional()
   const cols: SiacCols = paneLayout?.cols ?? 3
   const init = useRef(estadoInicialEscritorio()).current
@@ -427,7 +425,6 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
             { id: 'escritorio' as const, label: 'Escritorio' },
             { id: 'mis' as const, label: 'Mis gestiones' },
             { id: 'mensajes' as const, label: 'Mensajes' },
-            { id: 'legacy' as const, label: 'Sistema anterior' },
           ] satisfies { id: Vista; label: string }[]
         ).map(({ id, label }) => (
           <button
@@ -579,39 +576,6 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
       ) : null}
 
       {vista === 'mensajes' ? <PanelMensajesCc agenteEmail={agenteEmail} /> : null}
-
-      {vista === 'legacy' ? (
-        crmLegacy.enabled ? (
-          <div className="flex min-h-[65vh] flex-col overflow-hidden border border-mtps-line bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/40 px-3 py-2 text-xs text-slate-600">
-              <span>Pantalla completa del sistema anterior (si la necesita de respaldo)</span>
-              <a
-                href={crmLegacy.legacyWebAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-mtps-navy underline underline-offset-2"
-              >
-                Abrir en pestaña nueva
-              </a>
-            </div>
-            <iframe
-              title="CRM Call Center MTPS"
-              src={crmLegacy.legacyWebAppUrl}
-              className="min-h-[65vh] w-full flex-1 border-0"
-              allow="clipboard-read; clipboard-write"
-              referrerPolicy="strict-origin-when-cross-origin"
-            />
-          </div>
-        ) : (
-          <div className="border border-amber-200 bg-amber-50 px-5 py-6 text-sm text-amber-950">
-            <p className="font-semibold">Sistema anterior no disponible</p>
-            <p className="mt-2 leading-relaxed">
-              Si necesita esa pantalla de respaldo, solicite a soporte que la habilite. Mientras
-              tanto use el Escritorio de esta misma página.
-            </p>
-          </div>
-        )
-      ) : null}
     </div>
   )
 }

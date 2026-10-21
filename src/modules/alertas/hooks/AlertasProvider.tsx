@@ -2,19 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useAuth, useFichaPersonalConfig, useSystemStatus } from '@/core'
 import {
   ACCION_CONFIRMAR_LECTURA,
-  fetchAlertasEventos,
+  fetchAcusesLecturaDelUsuario,
   registrarAlertaEvento,
   subscribeAlertasManualesActivas,
-  uidsConAcuseLectura,
 } from '../api/alertasSiac'
 import {
+  alertasParaCintillo,
   alertasPendientesAck,
   buildAlertasAutomaticas,
   countAlertasNoVistas,
+  loadAcusesLocales,
   loadAlertasVistas,
   manualesAVista,
+  markAcuseLocal,
   markAlertasVistas,
   mergeAlertas,
+  saveAcusesLocales,
 } from '../lib/alertasLogic'
 import type { SiacAlertaManual } from '../types'
 import { AlertasContext, type AlertasContextValue } from './alertasContext'
@@ -88,20 +91,35 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
     }
 
     const gen = ++ackFetchGen.current
+    const locales = loadAcusesLocales(actor.uid)
+    setAcksConfirmados((prev) => {
+      const next = new Set(prev)
+      for (const key of locales) next.add(key)
+      return next
+    })
     setAcksHydrated(false)
     let cancelled = false
     void (async () => {
       try {
-        const eventos = await fetchAlertasEventos({ max: 500 })
+        const server = await fetchAcusesLecturaDelUsuario(actor.uid)
         if (cancelled || gen !== ackFetchGen.current) return
-        const byAlerta = uidsConAcuseLectura(eventos, requireKeys)
-        const mine = new Set<string>()
-        for (const key of requireKeys) {
-          if (byAlerta.get(key)?.has(actor.uid)) mine.add(key)
-        }
-        setAcksConfirmados(mine)
+        setAcksConfirmados((prev) => {
+          const merged = new Set<string>([
+            ...prev,
+            ...loadAcusesLocales(actor.uid),
+            ...server,
+          ])
+          saveAcusesLocales(actor.uid, merged)
+          return merged
+        })
       } catch {
-        if (!cancelled && gen === ackFetchGen.current) setAcksConfirmados(new Set())
+        if (!cancelled && gen === ackFetchGen.current) {
+          setAcksConfirmados((prev) => {
+            const next = new Set(prev)
+            for (const key of loadAcusesLocales(actor.uid)) next.add(key)
+            return next
+          })
+        }
       } finally {
         if (!cancelled && gen === ackFetchGen.current) setAcksHydrated(true)
       }
@@ -121,7 +139,14 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
     return mergeAlertas(auto, man)
   }, [auth.profile, status, fichaConfig.enabled, manuales])
 
-  const cintillo = useMemo(() => alertas.filter((a) => a.mostrarCintillo), [alertas])
+  const cintillo = useMemo(() => {
+    void vistasTick
+    return alertasParaCintillo(alertas, {
+      acksConfirmados,
+      acksHydrated,
+      vistas: loadAlertasVistas(),
+    })
+  }, [alertas, acksConfirmados, acksHydrated, vistasTick])
 
   const pendientesAck = useMemo(
     () => (acksHydrated ? alertasPendientesAck(alertas, acksConfirmados) : []),
@@ -153,6 +178,7 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
         accion: ACCION_CONFIRMAR_LECTURA,
         detalle: 'Confirmó lectura del mensaje Call Center',
       })
+      markAcuseLocal(actor.uid, alertaKey)
       setAcksConfirmados((prev) => new Set(prev).add(alertaKey))
       markAlertasVistas([vistaId.startsWith('manual:') ? vistaId : `manual:${alertaKey}`])
       setAckFocusId((cur) => (cur === vistaId || cur === `manual:${alertaKey}` ? null : cur))

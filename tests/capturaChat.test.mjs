@@ -76,6 +76,10 @@ describe('captura de pantalla', () => {
       assert.equal(puedeCapturarPantallaCc([rol]), true, rol)
     }
     assert.equal(puedeCapturarPantallaCc(['AGENTE_CC', 'VENTANILLA']), true)
+    assert.equal(
+      puedeCapturarPantallaCc(['AGENTE_CC', 'VENTANILLA', 'SUPERVISOR_CC', 'CORREO_CC']),
+      true
+    )
     assert.equal(puedeCapturarPantallaCc(['ROOT']), false)
     assert.equal(puedeCapturarPantallaCc(['ADMIN']), false)
     assert.equal(puedeCapturarPantallaCc(['VENTANILLA']), false)

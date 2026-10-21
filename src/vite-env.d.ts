@@ -11,7 +11,7 @@ interface ImportMetaEnv {
   readonly VITE_SIAC_GAS_URL?: string
   /** Token Script Property SIAC_BUZONES_TOKEN (obligatorio en API JSONP GAS). */
   readonly VITE_SIAC_BUZONES_TOKEN?: string
-  /** Opcional: CRM legacy solo pestaña «Sistema anterior». */
+  /** Opcional: respaldo JSONP de teléfono internacional. La pestaña «Sistema anterior» ya no existe. */
   readonly VITE_CALLCENTER_CRM_URL?: string
   /** Opcional: override de la URL /exec de SICAP para el enlace «Asistencia». */
   readonly VITE_SICAP_ASISTENCIA_URL?: string
