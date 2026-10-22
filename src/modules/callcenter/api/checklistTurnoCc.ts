@@ -22,7 +22,7 @@ export type TurnoCc = (typeof TURNOS_CC)[number]
 
 export const ITEMS_APERTURA_CC = [
   { id: 'cierre_anterior', label: 'Cierre / pendientes del turno anterior' },
-  { id: 'asistencia', label: 'Asistencia vs programación' },
+  { id: 'asistencia', label: 'Cobertura vs programación' },
   { id: 'telefonia', label: 'Telefonía / planta DMS' },
   { id: 'siac_crm', label: 'SIAC escritorio + Bridge ANI' },
   { id: 'grabacion', label: 'Announcement / grabación planta' },
