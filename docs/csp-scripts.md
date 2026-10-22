@@ -6,4 +6,4 @@ Siguen permitidos los hosts de reCAPTCHA Enterprise y App Check: `https://www.go
 
 `style-src` conserva `'unsafe-inline'`: la página de la extensión trae un `<style>` y la UI usa estilos en el elemento. Este hallazgo no pedía quitarlo.
 
-pdfobject 2.1.1 no está en el proyecto. Los PDF de ventanilla y supervisión los genera `jspdf`, empaquetado por Vite, sin CDN. No hay URL a la que poner `integrity`.
+Los PDF de ventanilla y supervisión los arma `jspdf` en el mismo bundle (`doc.save`). Esa librería trae, sin usarlo, un modo `pdfobjectnewwindow` que cargaba `pdfobject` 2.1.1 desde cdnjs. El build reescribe esa URL a `/vendor/pdfobject-2.1.1.min.js` (mismo origen, `script-src 'self'`). No hace falta `integrity` porque ya no sale a un CDN.

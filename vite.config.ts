@@ -33,7 +33,17 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'siac-pdfobject-local',
+        transform(code) {
+          const cdn = 'https://cdnjs.cloudflare.com/ajax/libs/pdfobject/2.1.1/pdfobject.min.js'
+          if (!code.includes(cdn)) return null
+          return code.replaceAll(cdn, '/vendor/pdfobject-2.1.1.min.js')
+        },
+      },
+    ],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
