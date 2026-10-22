@@ -398,6 +398,97 @@ function estadoCapturasChatSiac() {
 }
 
 /**
+ * Diagnóstico manual desde el editor de Apps Script: diagCapturasSiac()
+ * No recibe argumentos. Escribe en el registro de la ejecución y devuelve un resumen.
+ * Publica un mensaje real en el espacio («Prueba de diagnóstico de capturas SIAC»)
+ * y deja un PNG 1×1 en la papelera. Nunca escribe la URL del webhook.
+ */
+function diagCapturasSiac() {
+  var resumen = {
+    estado: null,
+    carpeta: '',
+    archivoId: '',
+    enPapelera: false,
+    chatHttp: null,
+    chatRespuesta: '',
+    errores: []
+  };
+
+  try {
+    var estado = estadoCapturasChatSiac();
+    resumen.estado = estado;
+    console.log('diagCapturasSiac estado: ' + JSON.stringify(estado));
+  } catch (errEstado) {
+    var msgEstado = detalleDiagCapturas_(errEstado);
+    resumen.errores.push('estado: ' + msgEstado);
+    console.log('diagCapturasSiac estado error: ' + msgEstado);
+  }
+
+  var folder = null;
+  try {
+    folder = carpetaCapturasSiac_();
+    resumen.carpeta = folder.getName();
+    console.log('diagCapturasSiac carpeta: ' + folder.getName());
+  } catch (errCarpeta) {
+    var msgCarpeta = detalleDiagCapturas_(errCarpeta);
+    resumen.errores.push('carpeta: ' + msgCarpeta);
+    console.log('diagCapturasSiac carpeta error: ' + msgCarpeta);
+  }
+
+  try {
+    if (!folder) throw new Error('Sin carpeta de capturas.');
+    var png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    var stamp = Utilities.formatDate(new Date(), CAPTURAS_CHAT_TZ_, 'yyyyMMdd_HHmmss');
+    var blob = Utilities.newBlob(Utilities.base64Decode(png), 'image/png', 'SIAC_diag_' + stamp + '.png');
+    var file = folder.createFile(blob);
+    resumen.archivoId = file.getId();
+    console.log('diagCapturasSiac archivo: ' + file.getId());
+    file.setTrashed(true);
+    resumen.enPapelera = true;
+    console.log('diagCapturasSiac papelera ok');
+  } catch (errArchivo) {
+    var msgArchivo = detalleDiagCapturas_(errArchivo);
+    resumen.errores.push('archivo: ' + msgArchivo);
+    console.log('diagCapturasSiac archivo error: ' + msgArchivo);
+  }
+
+  try {
+    var webhook = String(
+      PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+    ).trim();
+    if (!webhookCapturasOk_(webhook)) {
+      throw new Error('CHAT_CAPTURAS_WEBHOOK_URL no está configurada o no es un webhook de Google Chat.');
+    }
+    var resp = UrlFetchApp.fetch(webhook, {
+      method: 'post',
+      contentType: 'application/json; charset=utf-8',
+      payload: JSON.stringify({ text: 'Prueba de diagnóstico de capturas SIAC' }),
+      muteHttpExceptions: true,
+      followRedirects: true
+    });
+    var code = resp.getResponseCode();
+    var corto = detalleDiagCapturas_(resp.getContentText());
+    resumen.chatHttp = code;
+    resumen.chatRespuesta = corto;
+    console.log('diagCapturasSiac chat HTTP ' + code + ' ' + corto);
+  } catch (errChat) {
+    var msgChat = detalleDiagCapturas_(errChat);
+    resumen.errores.push('chat: ' + msgChat);
+    console.log('diagCapturasSiac chat error: ' + msgChat);
+  }
+
+  console.log('diagCapturasSiac resumen: ' + JSON.stringify(resumen));
+  return resumen;
+}
+
+/** Texto de diagnóstico sin la URL del webhook (key y token ya los tapa resumirErrorHttp_). */
+function detalleDiagCapturas_(textOrErr) {
+  var raw = textOrErr && textOrErr.message ? textOrErr.message : textOrErr;
+  return resumirErrorHttp_(raw).replace(/https?:\/\/chat\.googleapis\.com\S*/gi, '[webhook]');
+}
+
+/**
  * Perfil users/{uid} en Firestore db siac. El uid sale del ID token ya verificado.
  * @returns {{ nombre: string, roles: string }}
  */

@@ -51,6 +51,7 @@ La tarjeta también indica si fue vista de la aplicación o pantalla completa, l
 | `crearCarpetaCapturasSiac` | `gas/siac/CapturasChat.js` | Igual, para ejecutarla a mano en el editor y compartir la carpeta antes del primer envío. |
 | `fijarCarpetaCapturasSiac` | `gas/siac/CapturasChat.js` | Opcional. Fija un id de carpeta ya existente. No modifica el webhook. |
 | `estadoCapturasChatSiac` | `gas/siac/CapturasChat.js` | Diagnóstico. Dice si el webhook está configurado y, si ya existe, el id y la URL de la carpeta. No devuelve la URL del webhook. |
+| `diagCapturasSiac` | `gas/siac/CapturasChat.js` | Diagnóstico completo para el editor. Llama a `estadoCapturasChatSiac`, abre la carpeta, crea un PNG 1×1 y lo manda a la papelera, y hace POST de prueba al webhook. Cada etapa va en su `try/catch`. No registra la URL del webhook. |
 | `marcaTiempoElSalvador_` | `gas/siac/CapturasChat.js` | `yyyy-MM-dd'T'HH:mm:ss` en `America/El_Salvador` más `-06:00`. |
 | `publicarCapturaEnChat_` | `gas/siac/CapturasChat.js` | Arma el texto y la tarjeta (`cardsV2`) y hace `UrlFetchApp` al webhook. |
 | `verificarFirebaseIdTokenSiac_` | `gas/siac/MarcasSicap.js` | Ya existía. La captura reutiliza esa verificación. |
@@ -107,5 +108,18 @@ En **Ejecuciones**, una captura que llega al script deja líneas `captura: recib
 4. El front de Hosting se publica al fusionar este cambio en `main` (workflow de Firebase Hosting). No hace falta una variable nueva.
 
 `estadoCapturasChatSiac()` debe responder `webhookConfigured: true`. `folderConfigured` pasa a `true` cuando ya se creó la carpeta.
+
+### Diagnóstico desde el editor
+
+Después del `clasp push` (no hace falta una versión nueva del Web App para una función que solo se corre a mano), en el editor elija `diagCapturasSiac` y **Ejecutar**. No lleva argumentos.
+
+Hace cuatro etapas. Si una falla, la anota y sigue con la siguiente. El registro de esa ejecución muestra:
+
+1. `diagCapturasSiac estado:` más el JSON de `estadoCapturasChatSiac()` (sin la URL del webhook).
+2. `diagCapturasSiac carpeta:` y el nombre que devuelve `carpetaCapturasSiac_()` (si no hay id, la crea).
+3. `diagCapturasSiac archivo:` con el id de un PNG de 1×1 creado en esa carpeta, y `diagCapturasSiac papelera ok` cuando ya está en la papelera.
+4. `diagCapturasSiac chat HTTP` con el código y el cuerpo resumido por `resumirErrorHttp_`. El POST lleva `muteHttpExceptions: true` y el texto exacto `Prueba de diagnóstico de capturas SIAC`. Ese mensaje **sí aparece en el espacio**.
+
+La función devuelve `{ estado, carpeta, archivoId, enPapelera, chatHttp, chatRespuesta, errores }`. Un error de etapa queda en `errores` y en una línea `… error:`. Ni el log ni el resumen incluyen la URL de `CHAT_CAPTURAS_WEBHOOK_URL`.
 
 La acción `enviarCapturaPantallaAutomatica` (llamada entrante en pausa o calificando) usa el mismo webhook y la misma carpeta. El detalle está en `gas/siac/EVIDENCIA-LLAMADA-ESTADO.md`.
