@@ -507,12 +507,9 @@ function handleSiacBuzonesApi_(e) {
   if (action === 'pingBuzones') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'pingBuzones');
     } catch (authErr) {
-      return {
-        success: false,
-        message: String(authErr && authErr.message ? authErr.message : authErr),
-        gmailOk: false
-      };
+      return { success: false, message: 'No autorizado' };
     }
     return {
       success: true,
@@ -529,6 +526,7 @@ function handleSiacBuzonesApi_(e) {
       e.parameter.agenteEmail || e.parameter.email,
       e.parameter.token
     );
+    if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
     var filtro = String(e.parameter.filtro || e.parameter.filtroBuzon || 'general');
     var limite = Number(e.parameter.limite || SIAC_BUZONES_MAX_HILOS_) || SIAC_BUZONES_MAX_HILOS_;
     if (action === 'listCorreos') return siacListCorreos_(filtro, limite);
@@ -545,11 +543,15 @@ function handleSiacBuzonesApi_(e) {
       });
     }
   } catch (err) {
-    return {
-      success: false,
-      message: String(err && err.message ? err.message : err),
-      data: []
-    };
+    var msg = String(err && err.message ? err.message : err);
+    if (
+      msg.indexOf('Token API SIAC') !== -1 ||
+      msg.indexOf('API SIAC no configurada') !== -1 ||
+      msg === 'No autorizado'
+    ) {
+      return { success: false, message: 'No autorizado', data: [] };
+    }
+    return { success: false, message: msg, data: [] };
   }
-  return { success: false, message: 'Acción desconocida', data: [] };
+  return { success: false, message: 'No autorizado', data: [] };
 }

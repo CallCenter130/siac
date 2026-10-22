@@ -5,11 +5,6 @@ import { asegurarColaRegistroUsuario } from '../api/catalog'
 import { resembrarSeedMinimo, setSystemStatus } from '../api/ops'
 import { SiacOperativoPanel } from './SiacOperativoPanel'
 
-const CONFIG_URL =
-  'https://docs.google.com/spreadsheets/d/1ryfVvyvoW72aoo_Ai8vGz_zbdEYHaj6LnXnZWCi_bHw/edit'
-const LISTAS_URL =
-  'https://docs.google.com/spreadsheets/d/1fLKjO_rwXAZ9Q-G7T_LvL1z897l2cXZ1Tqp3sFnWpLg/edit'
-
 type ConfigPanelProps = {
   canRoot: boolean
   canWrite?: boolean
@@ -229,20 +224,13 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
 
       <section className="space-y-2">
         <p>
-          La configuración de infraestructura (IDs Drive, flags) vive en Google Sheets (patrón SIGEP)
-          y se sincroniza a Script Properties del GAS SIAC con <code>syncConfigFromSheet</code>.
+          La configuración de infraestructura (IDs de Sheets y Drive, flags) vive en el GAS SIAC.
+          Se sincroniza con <code>syncConfigFromSheet</code> desde el editor. Esos IDs no van en
+          el bundle del navegador.
         </p>
         <ul className="list-disc space-y-2 pl-5">
-          <li>
-            <a className="text-emerald-700 hover:underline" href={CONFIG_URL} target="_blank" rel="noreferrer">
-              SIAC_CONFIG · TBL_CONFIGURACION
-            </a>
-          </li>
-          <li>
-            <a className="text-emerald-700 hover:underline" href={LISTAS_URL} target="_blank" rel="noreferrer">
-              SIAC_LISTAS_MAESTRAS · LISTAS_MAESTRAS
-            </a>
-          </li>
+          <li>SIAC_CONFIG · TBL_CONFIGURACION — abrir desde el proyecto GAS.</li>
+          <li>SIAC_LISTAS_MAESTRAS · LISTAS_MAESTRAS — abrir desde el proyecto GAS.</li>
         </ul>
         <p className="text-xs text-slate-500">
           Flags citas: <code>CITAS_LOOKUP_ENABLED=N</code> hasta contrato DTIC (semana ≥ 2026-07-28).
@@ -276,11 +264,8 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
         </p>
         <ol className="list-decimal space-y-1 pl-5 text-xs text-slate-600">
           <li>
-            Abrí{' '}
-            <a className="text-emerald-700 hover:underline" href={CONFIG_URL} target="_blank" rel="noreferrer">
-              SIAC_CONFIG
-            </a>{' '}
-            → menú <strong>SIAC</strong> → <em>Fin de día → HIST completo</em> (o el trigger 23:20).
+            Abrí el Sheet SIAC_CONFIG desde el editor GAS → menú <strong>SIAC</strong> →{' '}
+            <em>Fin de día → HIST completo</em> (o el trigger 23:20).
           </li>
           <li>
             Archiva a Drive <code>03_HISTORICOS</code>: turnos, gestiones y casos cerrados (+ CSV).

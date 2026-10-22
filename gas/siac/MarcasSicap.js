@@ -64,6 +64,22 @@ function verificarFirebaseIdTokenSiac_(idToken) {
   if (claims.iat && Number(claims.iat) > nowSec + 300) throw new Error('ID token: iat futuro.');
   if (!claims.sub) throw new Error('ID token: sin sub.');
 
+  var cacheKey = '';
+  try {
+    var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, tok);
+    var hex = '';
+    var di;
+    for (di = 0; di < digest.length; di++) {
+      var b = digest[di] & 255;
+      hex += (b < 16 ? '0' : '') + b.toString(16);
+    }
+    cacheKey = 'siacIdTok:' + hex;
+    var cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached) return cached;
+  } catch (ignoreCache) {
+    cacheKey = '';
+  }
+
   var apiKey = String(
     PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_API_KEY') || ''
   ).trim();
@@ -91,6 +107,11 @@ function verificarFirebaseIdTokenSiac_(idToken) {
   // accounts:lookup usa emailVerified (boolean); el JWT trae email_verified
   if (u.emailVerified !== true && claims.email_verified !== true) {
     throw new Error('Email no verificado.');
+  }
+  if (cacheKey && claims.exp && Number(claims.exp) > Math.floor(Date.now() / 1000) + 90) {
+    try {
+      CacheService.getScriptCache().put(cacheKey, email, 300);
+    } catch (ignorePut) {}
   }
   return email;
 }
@@ -152,7 +173,10 @@ function handleMarcarPrimerAccesoApi_(e) {
     var email = verificarFirebaseIdTokenSiac_(idToken);
     return marcarPrimerAccesoSiac_(email);
   } catch (err) {
-    return { success: false, message: String(err && err.message ? err.message : err) };
+    return {
+      success: false,
+      message: typeof mensajePublicoApi_ === 'function' ? mensajePublicoApi_(err) : 'No autorizado'
+    };
   }
 }
 
@@ -219,7 +243,10 @@ function handleMarcarCierreSesionApi_(e) {
     var email = verificarFirebaseIdTokenSiac_(idToken);
     return marcarCierreSesionSiac_(email);
   } catch (err) {
-    return { success: false, message: String(err && err.message ? err.message : err) };
+    return {
+      success: false,
+      message: typeof mensajePublicoApi_ === 'function' ? mensajePublicoApi_(err) : 'No autorizado'
+    };
   }
 }
 

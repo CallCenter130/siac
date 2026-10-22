@@ -27,5 +27,4 @@ export const SEED_SEDES: Sede[] = [
 
 export const SEED_LISTAS_META = {
   version: 0,
-  sheetId: '1fLKjO_rwXAZ9Q-G7T_LvL1z897l2cXZ1Tqp3sFnWpLg',
 }

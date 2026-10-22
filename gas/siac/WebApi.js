@@ -30,6 +30,36 @@ function jsonpOrJson_(e, obj) {
   return ContentService.createTextOutput(body).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Respuesta fija si no hay token ni identidad. Sin nombres de acción ni ayuda de uso. */
+function respuestaNoAutorizado_(e) {
+  return jsonpOrJson_(e, { success: false, message: 'No autorizado' });
+}
+
+function siacErrorEsTokenApi_(err) {
+  var m = String(err && err.message ? err.message : err);
+  return m.indexOf('Token API SIAC') !== -1 || m.indexOf('API SIAC no configurada') !== -1 || m === 'No autorizado';
+}
+
+/** Fallos de token o de identidad. No incluye errores de negocio (rol, cupo, imagen). */
+function siacErrorEsIdentidad_(err) {
+  if (siacErrorEsTokenApi_(err)) return true;
+  var m = String(err && err.message ? err.message : err);
+  if (!m) return true;
+  if (m.indexOf('Falta idToken') === 0) return true;
+  if (m.indexOf('ID token') === 0) return true;
+  if (m.indexOf('FIREBASE_WEB_API_KEY') !== -1) return true;
+  if (m === 'Usuario deshabilitado.') return true;
+  if (m.indexOf('Solo cuentas ') === 0) return true;
+  if (m === 'Email no verificado.') return true;
+  return false;
+}
+
+/** No revela nombres de Script Properties ni el catálogo de acciones. */
+function mensajePublicoApi_(err) {
+  if (siacErrorEsIdentidad_(err)) return 'No autorizado';
+  return String(err && err.message ? err.message : err);
+}
+
 /**
  * Punto de entrada HTTP del Web App SIAC.
  * ?page=api&action=lookupPhone&phone=+1…
@@ -49,39 +79,29 @@ function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
 
   if (page === 'api' && action === 'ping') {
-    try {
-      assertSiacApiToken_(e);
-      return jsonpOrJson_(e, {
-        success: true,
-        app: 'SIAC',
-        authenticated: true,
-        numLookupConfigured: !!String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim(),
-        gmailCuentaBuzones: typeof siacGmailCuentaBuzones_ === 'function' ? siacGmailCuentaBuzones_() : '',
-        gmailBuzonesOk: typeof siacGmailServicioOk_ === 'function' ? siacGmailServicioOk_() : false
-      });
-    } catch (authErr) {
-      return jsonpOrJson_(e, { success: true, app: 'SIAC', authenticated: false });
-    }
+    return jsonpOrJson_(e, { success: true });
   }
 
   if (page === 'api' && action === 'marcarPrimerAcceso') {
     try {
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'marcarPrimerAcceso');
       return jsonpOrJson_(e, handleMarcarPrimerAccesoApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
         success: false,
-        message: String(err && err.message ? err.message : err)
+        message: mensajePublicoApi_(err)
       });
     }
   }
 
   if (page === 'api' && action === 'marcarCierreSesion') {
     try {
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'marcarCierreSesion');
       return jsonpOrJson_(e, handleMarcarCierreSesionApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
         success: false,
-        message: String(err && err.message ? err.message : err)
+        message: mensajePublicoApi_(err)
       });
     }
   }
@@ -98,14 +118,16 @@ function doGet(e) {
   if (page === 'api' && action === 'lookupPhone') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'lookupPhone');
       const phone = (e.parameter && (e.parameter.phone || e.parameter.telefono)) || '';
       const out = lookupPhoneSiac_(phone);
       return jsonpOrJson_(e, out);
     } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
       return jsonpOrJson_(e, {
         success: false,
         country: 'Internacional (Error)',
-        message: String(err && err.message ? err.message : err)
+        message: mensajePublicoApi_(err)
       });
     }
   }
@@ -113,14 +135,16 @@ function doGet(e) {
   if (page === 'api' && action === 'notifyGestion') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'notifyGestion');
       const gestionId = (e.parameter && e.parameter.gestionId) || '';
       const kind = (e.parameter && e.parameter.kind) || '';
       const out = notifyGestionCc(gestionId, kind);
       return jsonpOrJson_(e, out);
     } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
       return jsonpOrJson_(e, {
         success: false,
-        message: String(err && err.message ? err.message : err)
+        message: mensajePublicoApi_(err)
       });
     }
   }
@@ -128,14 +152,16 @@ function doGet(e) {
   if (page === 'api' && action === 'notifyAcceso') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'notifyAcceso');
       const one = (e.parameter && e.parameter.email) || '';
       const many = (e.parameter && e.parameter.emails) || '';
       const out = notifyAccesoSiac(many || one);
       return jsonpOrJson_(e, out);
     } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
       return jsonpOrJson_(e, {
         success: false,
-        message: String(err && err.message ? err.message : err)
+        message: mensajePublicoApi_(err)
       });
     }
   }
@@ -143,6 +169,7 @@ function doGet(e) {
   if (page === 'api' && action === 'productividadHist') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'productividadHist');
       const out = siacProductividadHist_({
         sedeId: (e.parameter && e.parameter.sedeId) || '',
         desde: (e.parameter && e.parameter.desde) || '',
@@ -154,18 +181,15 @@ function doGet(e) {
       });
       return jsonpOrJson_(e, out);
     } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
       return jsonpOrJson_(e, {
         success: false,
-        message: String(err && err.message ? err.message : err),
+        message: mensajePublicoApi_(err),
       });
     }
   }
 
-  return jsonpOrJson_(e, {
-    success: false,
-    message:
-      'SIAC Web API. GET page=api&action=ping|lookupPhone|marcarPrimerAcceso|marcarCierreSesion|notifyGestion|notifyAcceso|productividadHist|listCorreos|syncCorreos|detalleCorreo|pingBuzones|cerrarCorreo. POST JSON action=enviarCapturaPantalla|enviarCapturaPantallaAutomatica'
-  });
+  return respuestaNoAutorizado_(e);
 }
 
 function lookupPhoneSiac_(phone) {
@@ -291,6 +315,20 @@ function doPost(e) {
       return responderPostCaptura_(traza, { success: false, ok: false, message: 'Cuerpo JSON inválido.' });
     }
     var action = String(body.action || '').trim();
+    if (
+      (action === 'enviarCapturaPantalla' || action === 'enviarCapturaPantallaAutomatica') &&
+      typeof exigirIdentidadSiac_ === 'function'
+    ) {
+      exigirIdentidadSiac_(
+        {
+          parameter: {
+            idToken: body.idToken,
+            appCheckToken: body.appCheckToken || body.appCheck || ''
+          }
+        },
+        action
+      );
+    }
     try {
       if (typeof anotarTrazaCaptura_ === 'function') {
         anotarTrazaCaptura_(traza, 'parse', 'action=' + (action || 'vacia') + ' bytes=' + raw.length);
@@ -302,11 +340,7 @@ function doPost(e) {
     } else if (action === 'enviarCapturaPantallaAutomatica') {
       resultado = handleEnviarCapturaPantallaAutomaticaPost_(body);
     } else {
-      resultado = {
-        success: false,
-        ok: false,
-        message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla o enviarCapturaPantallaAutomatica.'
-      };
+      resultado = { success: false, ok: false, message: 'No autorizado' };
     }
     return responderPostCaptura_(traza, resultado);
   } catch (err) {
@@ -317,7 +351,7 @@ function doPost(e) {
       return responderPostCaptura_(traza, {
         success: false,
         ok: false,
-        message: String(err && err.message ? err.message : err).substring(0, 300)
+        message: mensajePublicoApi_(err).substring(0, 300)
       });
     } catch (errSalida) {
       try {

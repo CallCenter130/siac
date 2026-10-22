@@ -33,6 +33,38 @@ export function applySiacGasAuth(u: URL): void {
   attachSiacGasToken(u, siacGasToken())
 }
 
+/**
+ * El ID token y App Check van en el query (JSONP no puede mandar cabeceras sin
+ * preflight, y el Web App no responde OPTIONS). No pisa un idToken ya puesto.
+ * Si la URL superaría 7500 caracteres, se omite App Check: el ID token tiene prioridad.
+ */
+export function aplicarAppCheckSiCabe(u: URL, appCheckToken: string, maxLen = 7500): boolean {
+  const token = String(appCheckToken || '').trim()
+  if (!token || u.searchParams.get('appCheckToken')) return false
+  const probe = new URL(u.toString())
+  probe.searchParams.set('appCheckToken', token)
+  if (probe.toString().length > maxLen) return false
+  u.searchParams.set('appCheckToken', token)
+  return true
+}
+
+async function leerIdentidadCliente_(): Promise<{ idToken: string; appCheckToken: string }> {
+  try {
+    const mod = await import('./firebase')
+    const [idToken, appCheckToken] = await Promise.all([mod.getSiacIdToken(), mod.getSiacAppCheckToken()])
+    return { idToken: String(idToken || ''), appCheckToken: String(appCheckToken || '') }
+  } catch {
+    return { idToken: '', appCheckToken: '' }
+  }
+}
+
+/** Añade idToken y appCheckToken de la sesión. No lanza. */
+export async function adjuntarIdentidadSiac(u: URL): Promise<void> {
+  const id = await leerIdentidadCliente_()
+  if (id.idToken && !u.searchParams.get('idToken')) u.searchParams.set('idToken', id.idToken)
+  aplicarAppCheckSiCabe(u, id.appCheckToken)
+}
+
 export function siacGasMissingConfigMessage(): string {
   if (!siacGasUrl()) return 'Sin VITE_SIAC_GAS_URL'
   if (!siacGasToken()) return 'Sin VITE_SIAC_BUZONES_TOKEN'
@@ -49,6 +81,8 @@ export type SiacGasJsonpOptions = {
    * marcarPrimerAcceso y marcarCierreSesion deben pasar false.
    */
   withSharedToken?: boolean
+  /** Default true. Adjunta el ID token y App Check de la sesión Firebase. */
+  withIdentity?: boolean
 }
 
 /**
@@ -67,6 +101,8 @@ export function siacGasJsonp<T = unknown>(
   const withSharedToken = options.withSharedToken !== false
 
   return new Promise<T>((resolve, reject) => {
+    void (async () => {
+    try {
     const cbName = `_siacGasCb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     const script = document.createElement('script')
     let settled = false
@@ -109,10 +145,15 @@ export function siacGasJsonp<T = unknown>(
       }
     }
     if (withSharedToken) applySiacGasAuth(u)
+    if (options.withIdentity !== false) await adjuntarIdentidadSiac(u)
 
     script.async = true
     script.src = u.toString()
     document.body.appendChild(script)
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)))
+    }
+    })()
   })
 }
 
@@ -140,8 +181,19 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
   if (!base) throw new Error('Sin VITE_SIAC_GAS_URL')
   const ctrl = new AbortController()
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
+  let payload = body
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const id = await leerIdentidadCliente_()
+    const rec = payload as Record<string, unknown>
+    const idToken = String(rec.idToken || id.idToken || '')
+    payload = {
+      ...rec,
+      ...(idToken ? { idToken } : {}),
+      ...(!rec.appCheckToken && id.appCheckToken ? { appCheckToken: id.appCheckToken } : {}),
+    }
+  }
   try {
-    const res = await fetch(base, { ...siacGasPostInit(body), signal: ctrl.signal })
+    const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
     const text = await res.text()
     const trimmed = text.trim()
     if (!trimmed || trimmed.startsWith('<')) {

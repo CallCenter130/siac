@@ -8,7 +8,7 @@
 
 ## 1. Objetivo
 
-Organizar el [Drive SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT) y los libros Sheet; sincronizar `TBL_CONFIGURACION` ↔ Script Properties.
+Organizar el [Drive SIAC](https://drive.google.com/drive/folders/id-en-gas) y los libros Sheet; sincronizar `TBL_CONFIGURACION` ↔ Script Properties.
 
 **Creación automatizada:** ejecutar en GAS `bootstrapSiacDriveInfrastructure()` (`gas/siac/SetupDrive.js`). Ver `gas/README.md`.
 
@@ -22,7 +22,7 @@ Organizar el [Drive SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCO
 |-------|-------|
 | Hosting | https://siac-mtps.web.app |
 | Firestore | DB `siac` · us-central1 · Enterprise |
-| GAS | `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou` |
+| GAS | `id-en-gas` |
 
 ## 4. Históricos y logs
 

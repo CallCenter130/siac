@@ -6,6 +6,7 @@ import {
   saveSiacOperativo,
 } from '../api/siacOperativo'
 import { correosDeEstadoCierre } from '@/modules/callcenter/lib/correosPorEstadoCierreCc'
+import { pbxAgenteUrl, pbxOrigen } from '@/core/pbxEnv'
 
 type Props = {
   canRoot: boolean
@@ -14,11 +15,6 @@ type Props = {
   currentEmail?: string
   currentUid?: string
 }
-
-const CONFIG_SHEET =
-  'https://docs.google.com/spreadsheets/d/1ryfVvyvoW72aoo_Ai8vGz_zbdEYHaj6LnXnZWCi_bHw/edit'
-const GAS_SIAC_EDIT =
-  'https://script.google.com/home/projects/16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou/edit'
 
 export function SiacOperativoPanel({
   canRoot,
@@ -105,23 +101,14 @@ export function SiacOperativoPanel({
       <div className="rounded border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-700">
         <p className="font-semibold text-mtps-navy">Secretos e integración (GAS SIAC)</p>
         <ul className="mt-1 list-disc space-y-1 pl-4">
-          <li>
-            Editor GAS:{' '}
-            <a className="text-emerald-700 hover:underline" href={GAS_SIAC_EDIT} target="_blank" rel="noreferrer">
-              proyecto 16xTfH… (SIAC)
-            </a>
-          </li>
+          <li>Editor GAS SIAC: el proyecto ligado a clasp. El id del script no va en el bundle.</li>
           <li>
             Property <code>NUM_LOOKUP_API_KEY</code> — ejecutar en el editor{' '}
             <code>configurarNumLookupSiac('tu_clave')</code> (ver <code>gas/siac/WebApi.js</code>).
           </li>
           <li>
-            Desplegar Web App → URL <code>/exec</code> en{' '}
-            <code>VITE_SIAC_GAS_URL</code> (y opcionalmente Sheet{' '}
-            <a className="text-emerald-700 hover:underline" href={CONFIG_SHEET} target="_blank" rel="noreferrer">
-              GAS_WEBAPP_URL
-            </a>
-            ).
+            Desplegar Web App → URL <code>/exec</code> en <code>VITE_SIAC_GAS_URL</code>. La
+            property <code>GAS_WEBAPP_URL</code> se edita en el Sheet desde el editor GAS.
           </li>
           <li>
             Estado env:{' '}
@@ -159,6 +146,7 @@ export function SiacOperativoPanel({
             ['dmsAgenteUrl', 'URL planta telefónica (agente.php) · LAN Bridge'],
             ['plantaUrlCertificada', 'URL planta certificada (público / proxy TLS)'],
             ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat) · LAN'],
+            ['sicapAsistenciaUrl', 'URL de Operación SICAP (/exec)'],
             ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
             ['tableroAgentesUrl', 'Tablero · URL agentes / cola · LAN'],
           ] as const
@@ -172,12 +160,14 @@ export function SiacOperativoPanel({
               onChange={(e) => setField(key, e.target.value)}
               placeholder={
                 key === 'dmsAgenteUrl'
-                  ? 'http://172.16.0.1/CallCenterV2/agente.php'
+                  ? pbxAgenteUrl()
                   : key === 'plantaUrlCertificada'
-                    ? 'http://172.16.0.1  →  https://callcenter.mtps.gob.sv'
+                    ? `${pbxOrigen()}  →  https://pbx.<dominio interno>`
                     : key === 'tableroLookerUrl'
                       ? 'https://lookerstudio.google.com/embed/reporting/…'
-                      : undefined
+                      : key === 'sicapAsistenciaUrl'
+                        ? 'https://script.google.com/…/exec'
+                        : undefined
               }
             />
             {key === 'dmsAgenteUrl' ? (
@@ -187,11 +177,10 @@ export function SiacOperativoPanel({
             ) : null}
             {key === 'plantaUrlCertificada' ? (
               <span className="block text-[10px] text-slate-500">
-                <strong>Hoy:</strong> sin certificado (HTTP LAN, p. ej.{' '}
-                <code>http://172.16.0.1</code>). <strong>Futuro:</strong> cambiar a{' '}
-                <code>https://callcenter.mtps.gob.sv</code> cuando exista el proxy TLS. Mientras sea
-                HTTP, SIAC en HTTPS no embebe planta (abrir en pestaña). Ranking, productividad y
-                snapshots cmstat vía Bridge siguen activos.
+                <strong>Hoy:</strong> HTTP en LAN (<code>{pbxOrigen()}</code>). <strong>Futuro:</strong>{' '}
+                IT publica <code>https://pbx.&lt;dominio interno&gt;</code> y se cambia esta URL.
+                Mientras sea HTTP, SIAC en HTTPS no embebe planta (abrir en pestaña). Ranking,
+                productividad y snapshots cmstat vía Bridge siguen activos.
               </span>
             ) : null}
             {key === 'tableroLookerUrl' ? (

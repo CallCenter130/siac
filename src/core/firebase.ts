@@ -6,7 +6,7 @@
  */
 
 import { initializeApp, type FirebaseApp } from 'firebase/app'
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check'
 import { getAuth, type Auth } from 'firebase/auth'
 import { getFirestore, type Firestore } from 'firebase/firestore'
 
@@ -30,6 +30,7 @@ function createFirebaseApp(): FirebaseApp {
 let app: FirebaseApp | undefined
 let auth: Auth | undefined
 let db: Firestore | undefined
+let appCheck: AppCheck | undefined
 let appCheckReady = false
 
 function ensureAppCheck(): void {
@@ -46,10 +47,33 @@ function ensureAppCheck(): void {
     ;(self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true
   }
 
-  initializeAppCheck(getFirebaseApp(), {
+  appCheck = initializeAppCheck(getFirebaseApp(), {
     provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
     isTokenAutoRefreshEnabled: true,
   })
+}
+
+/** ID token de la sesión actual. Vacío si no hay usuario. */
+export async function getSiacIdToken(): Promise<string> {
+  try {
+    const user = getFirebaseAuth().currentUser
+    if (!user) return ''
+    return await user.getIdToken()
+  } catch {
+    return ''
+  }
+}
+
+/** Token de App Check. Vacío si no está inicializado o reCAPTCHA no respondió. */
+export async function getSiacAppCheckToken(): Promise<string> {
+  try {
+    getFirebaseApp()
+    if (!appCheck) return ''
+    const result = await getToken(appCheck, false)
+    return String(result.token || '')
+  } catch {
+    return ''
+  }
 }
 
 export function getFirebaseApp(): FirebaseApp {

@@ -2,8 +2,8 @@
 
 **Producto:** Sistema Integral de Atención al Ciudadano (**SIAC**)  
 **Fecha:** 2026-07-24 (rev. infraestructura Drive/Firebase/GAS)  
-**Hosting:** https://siac-mtps.web.app · Firestore DB `siac` · [Drive SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT)  
-**GAS:** `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou` · Config híbrida Properties↔Sheet (SIGEP)  
+**Hosting:** https://siac-mtps.web.app · Firestore DB `siac` · [Drive SIAC](https://drive.google.com/drive/folders/id-en-gas)  
+**GAS:** `id-en-gas` · Config híbrida Properties↔Sheet (SIGEP)  
 **Principio:** Infra + Mantenimiento + listas + RBAC **antes** de lógica ciudadana.  
 **Alcance de código:** **desarrollo desde cero** (prototipos = didácticos; ver [doc 19](19-decision-desarrollo-desde-cero.md)).
 
@@ -251,7 +251,7 @@ Desde el día 1 de cada módulo:
 
 ## Próximo paso inmediato
 
-1. **F0.0** — Crear subcarpetas y Sheets en [Drive SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT) (**preferible manual / Other Models**).  
+1. **F0.0** — Crear subcarpetas y Sheets en [Drive SIAC](https://drive.google.com/drive/folders/id-en-gas) (**preferible manual / Other Models**).  
 2. **F0.1 / F0.1b** — Scaffold React → `siac-mtps.web.app` + GAS Properties↔CONFIG (**Other Models**; Composer solo revisión corta).  
 3. Hardware lab en paralelo.  
 4. Cuota Cursor: seguir [doc 20](20-uso-cuota-cursor-siac.md) — no re-analizar; ejecutar F0.x acotado.

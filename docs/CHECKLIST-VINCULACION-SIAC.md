@@ -4,7 +4,7 @@
 **Repo:** https://github.com/CallCenter130/siac.git  
 **Hosting:** https://siac-mtps.web.app  
 **Firestore DB:** `siac`  
-**GAS:** script `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou`
+**GAS:** script `id-en-gas`
 
 No hay un botón único que “envie todo a todos lados”. Cada canal tiene su pasarela:
 

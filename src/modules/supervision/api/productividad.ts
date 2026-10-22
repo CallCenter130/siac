@@ -15,7 +15,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
-import { applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
+import { adjuntarIdentidadSiac, applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
 import {
   construirKeyAtus,
   etiquetaTipoDocumento,
@@ -264,6 +264,7 @@ async function consultarTurnosProductividadHist(
   u.searchParams.set('tipoDoc', docNorm ? tipo : '')
   u.searchParams.set('documento', docNorm)
   applySiacGasAuth(u)
+  await adjuntarIdentidadSiac(u)
 
   const res = await fetch(u.toString(), { method: 'GET' })
   if (!res.ok) {
