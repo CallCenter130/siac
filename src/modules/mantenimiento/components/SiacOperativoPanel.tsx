@@ -146,7 +146,7 @@ export function SiacOperativoPanel({
             ['dmsAgenteUrl', 'URL planta telefónica (agente.php) · LAN Bridge'],
             ['plantaUrlCertificada', 'URL planta certificada (público / proxy TLS)'],
             ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat) · LAN'],
-            ['sicapAsistenciaUrl', 'URL de Operación SICAP (/exec)'],
+            ['sicapAsistenciaUrl', 'URL de Operatividad SICAP (/exec)'],
             ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
             ['tableroAgentesUrl', 'Tablero · URL agentes / cola · LAN'],
           ] as const

@@ -144,9 +144,9 @@ function AppLayoutShell({ children }: AppLayoutProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                   className={navClass(false)}
-                  title="Abre SICAP (operación) en pestaña nueva"
+                  title="Abre SICAP (operatividad) en pestaña nueva"
                 >
-                  Operación
+                  Operatividad
                 </a>
               ) : null}
             </div>
