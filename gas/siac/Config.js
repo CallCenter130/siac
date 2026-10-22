@@ -90,19 +90,60 @@ function saveConfigProperty(key, value, description) {
   }
 }
 
-/** Append log — no debe romper el flujo llamador. */
+/**
+ * True mientras corre doPost. logAction no abre la hoja en ese tramo:
+ * SpreadsheetApp.openById de un archivo sin permiso anota el error y, aun
+ * dentro de try/catch, el runtime igual termina la ejecución.
+ */
+var siacDoPostActivo_ = false;
+
+/** Append log. Nunca relanza: un fallo de hoja no puede tumbar al llamador. */
 function logAction(tipo, funcion, detalle, sedeId) {
   try {
-    let email = '';
+    registrarLogAction_(tipo, funcion, detalle, sedeId);
+  } catch (e) {
     try {
-      email = Session.getActiveUser().getEmail();
-    } catch (ex) {}
-    const logId = getProp('ID_FILE_LOG');
-    if (!logId) {
+      console.log('[SIAC LOG ERROR] ' + (e && e.message ? e.message : e));
+    } catch (ignore) {}
+  }
+}
+
+function registrarLogAction_(tipo, funcion, detalle, sedeId) {
+  if (typeof siacDoPostActivo_ !== 'undefined' && siacDoPostActivo_) {
+    try {
+      console.log('[SIAC LOG] omitido en doPost ' + String(funcion || '') + ' ' + String(tipo || ''));
+    } catch (ignorePost) {}
+    return;
+  }
+  var email = '';
+  try {
+    email = Session.getActiveUser().getEmail();
+  } catch (exUsuario) {
+    email = '';
+  }
+  var logId = '';
+  try {
+    logId = String(getProp('ID_FILE_LOG') || '');
+  } catch (exProp) {
+    logId = '';
+  }
+  if (!logId) {
+    try {
       console.log('[SIAC LOG]', tipo, funcion, detalle);
-      return;
-    }
-    const sheet = SpreadsheetApp.openById(logId).getSheetByName('TBL_LOG_HISTORICO');
+    } catch (ignoreVacio) {}
+    return;
+  }
+  // Si Drive no ve el archivo, no llamar a SpreadsheetApp: ese permiso se escapa del catch.
+  try {
+    DriveApp.getFileById(logId).getName();
+  } catch (sinAcceso) {
+    try {
+      console.log('[SIAC LOG ERROR] ' + (sinAcceso && sinAcceso.message ? sinAcceso.message : sinAcceso));
+    } catch (ignoreDrive) {}
+    return;
+  }
+  try {
+    var sheet = SpreadsheetApp.openById(logId).getSheetByName('TBL_LOG_HISTORICO');
     if (!sheet) return;
     sheet.appendRow([
       fmtDate(),
@@ -112,8 +153,10 @@ function logAction(tipo, funcion, detalle, sedeId) {
       detalle || '',
       sedeId || '',
     ]);
-  } catch (e) {
-    console.log('[SIAC LOG ERROR] ' + e.message);
+  } catch (sheetErr) {
+    try {
+      console.log('[SIAC LOG ERROR] ' + (sheetErr && sheetErr.message ? sheetErr.message : sheetErr));
+    } catch (ignoreHoja) {}
   }
 }
 

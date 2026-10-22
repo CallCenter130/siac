@@ -248,30 +248,54 @@ function estadoNumLookupSiac() {
 /**
  * POST del Web App existente (/exec). No crear otra implementación.
  * El front envía Content-Type text/plain y un JSON en el cuerpo.
- * Cualquier error sale como JSON (el cliente no puede leer un 500 HTML).
+ * Siempre devuelve ContentService JSON. No llama a logAction.
+ * La primera línea de traza se escribe antes de JSON.parse.
  */
 function doPost(e) {
-  if (typeof nuevaTrazaCaptura_ === 'function') trazaCapturaActual_ = nuevaTrazaCaptura_('doPost');
-  var traza = typeof trazaCaptura_ === 'function' ? trazaCaptura_() : null;
+  siacDoPostActivo_ = true;
+  var traza = null;
   try {
-    var raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : '';
-    if (typeof anotarTrazaCaptura_ === 'function') {
-      anotarTrazaCaptura_(traza, 'inicio', 'body=' + raw.length);
+    if (typeof nuevaTrazaCaptura_ === 'function') {
+      trazaCapturaActual_ = nuevaTrazaCaptura_('doPost');
+      traza = trazaCapturaActual_;
     }
+  } catch (ignoreNueva) {
+    traza = null;
+  }
+  var raw = '';
+  try {
+    raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : '';
+  } catch (ignoreRaw) {
+    raw = '';
+  }
+  try {
+    if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'inicio', 'bytes=' + raw.length);
+  } catch (ignoreInicio) {}
+  try {
     if (!raw) {
-      return responderPostCaptura_(traza, { success: false, message: 'Cuerpo JSON vacío.' });
+      return responderPostCaptura_(traza, { success: false, ok: false, message: 'Cuerpo JSON vacío.' });
     }
     var body;
     try {
       body = JSON.parse(raw);
     } catch (parseErr) {
-      if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', parseErr);
-      return responderPostCaptura_(traza, { success: false, message: 'El cuerpo no es JSON.' });
+      try {
+        if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', parseErr);
+      } catch (ignoreParseLog) {}
+      try {
+        if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'parse', 'invalido');
+      } catch (ignoreParseEtapa) {}
+      return responderPostCaptura_(traza, { success: false, ok: false, message: 'El cuerpo no es JSON.' });
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return responderPostCaptura_(traza, { success: false, message: 'Cuerpo JSON inválido.' });
+      return responderPostCaptura_(traza, { success: false, ok: false, message: 'Cuerpo JSON inválido.' });
     }
     var action = String(body.action || '').trim();
+    try {
+      if (typeof anotarTrazaCaptura_ === 'function') {
+        anotarTrazaCaptura_(traza, 'parse', 'action=' + (action || 'vacia') + ' bytes=' + raw.length);
+      }
+    } catch (ignoreAccion) {}
     var resultado;
     if (action === 'enviarCapturaPantalla') {
       resultado = handleEnviarCapturaPantallaPost_(body);
@@ -280,36 +304,77 @@ function doPost(e) {
     } else {
       resultado = {
         success: false,
+        ok: false,
         message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla o enviarCapturaPantallaAutomatica.'
       };
     }
     return responderPostCaptura_(traza, resultado);
   } catch (err) {
-    if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', err);
+    try {
+      if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', err);
+    } catch (ignoreErr) {}
     try {
       return responderPostCaptura_(traza, {
         success: false,
-        message: String(err && err.message ? err.message : err)
+        ok: false,
+        message: String(err && err.message ? err.message : err).substring(0, 300)
       });
     } catch (errSalida) {
-      if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', errSalida);
-      throw errSalida;
+      try {
+        if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', errSalida);
+      } catch (ignoreSalida) {}
+      return ContentService.createTextOutput('{"success":false,"ok":false,"message":"Error al responder."}').setMimeType(
+        ContentService.MimeType.JSON
+      );
     }
+  } finally {
+    siacDoPostActivo_ = false;
   }
 }
 
-/** Arma el JSON de doPost y deja en la traza el antes y el después. */
+/** Quita imagen, token y cualquier campo largo. El front solo necesita success y message. */
+function respuestaCapturaCorta_(obj) {
+  var src = obj && typeof obj === 'object' ? obj : {};
+  var url = String(src.url || src.fileUrl || '').substring(0, 300);
+  var fileId = String(src.fileId || '').substring(0, 80);
+  var out = {
+    success: src.success === true,
+    ok: src.success === true,
+    message: String(src.message || '').substring(0, 300)
+  };
+  if (fileId) out.fileId = fileId;
+  if (url) {
+    out.url = url;
+    out.fileUrl = url;
+  }
+  if (src.code) out.code = String(src.code).substring(0, 40);
+  if (src.ts) out.ts = String(src.ts).substring(0, 40);
+  return out;
+}
+
+/** Arma el JSON de doPost. No llama a getContent ni a la hoja de log. */
 function responderPostCaptura_(traza, obj) {
-  if (typeof anotarTrazaCaptura_ === 'function') {
-    anotarTrazaCaptura_(traza, 'antes de return', obj && obj.success ? 'ok' : 'fail');
-  }
-  var salida = siacWebJson_(obj);
-  var n = 0;
+  var corto = respuestaCapturaCorta_(obj);
+  var salida;
   try {
-    n = String(salida.getContent() || '').length;
-  } catch (ignore) {}
-  if (typeof anotarTrazaCaptura_ === 'function') {
-    anotarTrazaCaptura_(traza, 'después de construir la salida', 'chars=' + n);
+    salida = siacWebJson_(corto);
+  } catch (errJson) {
+    try {
+      if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', errJson);
+    } catch (ignoreJson) {}
+    salida = ContentService.createTextOutput('{"success":false,"ok":false,"message":"Error al responder."}').setMimeType(
+      ContentService.MimeType.JSON
+    );
   }
+  try {
+    if (typeof anotarTrazaCaptura_ === 'function') {
+      anotarTrazaCaptura_(traza, 'respuesta', 'chars=' + JSON.stringify(corto).length);
+    }
+  } catch (ignoreResp) {}
+  try {
+    if (typeof anotarTrazaCaptura_ === 'function') {
+      anotarTrazaCaptura_(traza, 'antes de return', corto.success ? 'ok' : 'fail');
+    }
+  } catch (ignoreRet) {}
   return salida;
 }
