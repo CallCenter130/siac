@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { AccessDeniedProvider, roleLabel, useAccessDenied, useAuth, useIdentity, useUiCopy } from '@/core'
-import { MtpsLogo } from '@/modules/shared-ui'
+import { MtpsLogo, RecaptchaNotice } from '@/modules/shared-ui'
 import { AlertasCintillo, AlertasProvider, HeaderAlertasBell } from '@/modules/alertas'
 import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
 import { BotonCapturaChat } from '@/modules/capturas'
@@ -162,7 +162,10 @@ function AppLayoutShell({ children }: AppLayoutProps) {
           {children ?? <Outlet />}
         </main>
         <footer className="border-t border-mtps-line bg-mtps-paper py-3 text-center text-[11px] text-mtps-ink/70">
-          {t('app.footer')}
+          <p>{t('app.footer')}</p>
+          <div className="mt-1 flex justify-center">
+            <RecaptchaNotice />
+          </div>
         </footer>
       </div>
     </AlertasProvider>

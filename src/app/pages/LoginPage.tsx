@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useAuth, useIdentity, useUiCopy } from '@/core'
-import { MaintenanceBanner, MtpsLogo } from '@/modules/shared-ui'
+import { MaintenanceBanner, MtpsLogo, RecaptchaNotice } from '@/modules/shared-ui'
 
 /**
  * Única UI visible sin sesión: nada del sistema (menú, módulos) detrás.
@@ -129,7 +129,10 @@ export function LoginPage() {
       </main>
 
       <footer className="border-t border-mtps-line bg-mtps-paper py-4 text-center text-[11px] text-mtps-ink/70">
-        © {t('app.footer')}
+        <p>© {t('app.footer')}</p>
+        <div className="mt-1 flex justify-center">
+          <RecaptchaNotice />
+        </div>
       </footer>
     </div>
   )
