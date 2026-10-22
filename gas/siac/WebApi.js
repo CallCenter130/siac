@@ -75,6 +75,7 @@ function mensajePublicoApi_(err) {
  *   CapturasChat.js — Drive + webhook de Google Chat. Siempre responde JSON.
  *   { action: 'consultaSupervisionSicap', token, agenteEmail, fecha, telefono?, correo? }
  *   { action: 'consultaSupervisionRangoSicap', token, desdeSv, hastaSv, agenteEmail }
+ *   { action: 'consultaFoliosMqSicap', token, agenteEmail, desdeEvento, hastaEvento }
  *   SupervisionSicap.js — SOLO LECTURA, token propio SICAP_SERVICE_TOKEN (sin idToken/App
  *   Check, independiente de SIAC_AUTH_MODE). Ver gas/docs/API-SUPERVISION-SICAP.md.
  */
@@ -346,6 +347,12 @@ function doPost(e) {
       typeof handleConsultaSupervisionRangoSicapPost_ === 'function'
     ) {
       return sicapResponderPost_(handleConsultaSupervisionRangoSicapPost_, body);
+    }
+    if (
+      action === 'consultaFoliosMqSicap' &&
+      typeof handleConsultaFoliosMqSicapPost_ === 'function'
+    ) {
+      return sicapResponderPost_(handleConsultaFoliosMqSicapPost_, body);
     }
     var resultado;
     if (action === 'enviarCapturaPantalla') {

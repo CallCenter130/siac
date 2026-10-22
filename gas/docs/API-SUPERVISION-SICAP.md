@@ -1,7 +1,8 @@
 # API de supervisión SICAP (solo lectura, servidor a servidor)
 
 Endpoint de **solo lectura** para que SICAP consulte datos de supervisión del Call Center
-(formularios F-02/F-03): gestiones del día y, si existe, la hora de ingreso del agente.
+(formularios F-02/F-03): gestiones del día y, si existe, la hora de ingreso del agente; y
+folios de monitoreo de calidad (sin texto libre ni listas de hallazgos).
 
 No crea ningún deployment ni URL nueva: vive en el mismo Web App `/exec`
 (`executeAs: USER_DEPLOYING`, `access: ANYONE_ANONYMOUS`; `appsscript.json` no cambia). Se
@@ -34,7 +35,7 @@ ninguna property nueva más allá de las dos de arriba.
 
 ## Acciones
 
-Ambas devuelven **siempre** JSON por `ContentService`, dentro de `try/catch`. No usan
+Las tres devuelven **siempre** JSON por `ContentService`, dentro de `try/catch`. No usan
 `responderPostCaptura_`/`respuestaCapturaCorta_` (esas funciones truncan la respuesta a
 `{success, ok, message, url, fileId, code, ts}` y no sirven para este contrato).
 
@@ -172,6 +173,93 @@ Response (datos **ficticios**, truncado por ejemplo):
 Agrupación por día SV y, dentro de cada día, el mismo objeto de gestión enmascarado que en
 `consultaSupervisionSicap`. Cada día trae su propio `horaIngreso` (o `null`).
 
+### `consultaFoliosMqSicap` — folios de monitoreo de calidad (ccMonitoreoCalidad), solo lectura
+
+Mismo token de servicio, mismo límite de 60 solicitudes/minuto y misma bitácora mínima que las
+dos acciones anteriores. **Solo lectura**: esta acción nunca escribe en `ccMonitoreoCalidad`.
+
+Request:
+
+```json
+{
+  "action": "consultaFoliosMqSicap",
+  "token": "••••••••••••••••",
+  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "desdeEvento": "2026-10-01",
+  "hastaEvento": "2026-10-21"
+}
+```
+
+- `agenteEmail` (obligatorio): mismas reglas que las otras acciones (`@mtps.gob.sv`, en
+  minúsculas).
+- `desdeEvento` / `hastaEvento` (obligatorios): `yyyy-MM-dd`, fecha calendario real, **ambos
+  extremos inclusive**. Filtran por el campo `fechaEvento` del documento (fecha del evento/
+  gestión evaluada, no la fecha de registro de la evaluación).
+- Tope de **31 días** entre `desdeEvento` y `hastaEvento` (inclusive).
+- Tope de **500 registros** por respuesta; si se excede, la respuesta trae `truncado: true` y
+  solo los primeros 500 (ordenados por `fechaEvento` ascendente).
+
+Response (datos **ficticios**):
+
+```json
+{
+  "ok": true,
+  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "desdeEvento": "2026-10-01",
+  "hastaEvento": "2026-10-21",
+  "truncado": false,
+  "folios": [
+    {
+      "folio": "MQ-2026-10-05-0001",
+      "fechaEvento": "2026-10-05",
+      "fechaEvaluacion": "2026-10-06",
+      "evaluadorEmail": "supervisor.ejemplo@mtps.gob.sv",
+      "canal": "Voz",
+      "referenciaEnmascarada": "****3456",
+      "tipoInteraccion": "consulta_laboral",
+      "resultadoInteraccion": "resuelto_primer_contacto",
+      "puntaje": 92,
+      "aprobado": true,
+      "incumplimientoCritico": false
+    }
+  ]
+}
+```
+
+- `fechaEvaluacion` es el campo `fecha` del documento (fecha en que se registró/realizó la
+  evaluación), distinto de `fechaEvento` (fecha del evento evaluado).
+- `referenciaEnmascarada`: si el documento tiene `telefono`, se normaliza (misma lógica que
+  `telefonoFmtCc.ts`) y se enmascara como `****<últimos 4 dígitos>`; si no hay teléfono pero hay
+  `correoContacto`, se enmascara el correo (`c***@d***.test`). Para documentos con
+  `esquema: 'v1_legacy'` que no tienen `telefono`/`correoContacto` por separado, se usa el campo
+  legado `llamadaRef`, distinguiendo correo de teléfono por la presencia de `'@'`. `null` si no
+  hay ninguna referencia en el documento.
+- `puntaje` es el campo `score` del documento (0–100). `aprobado` e `incumplimientoCritico` son
+  los campos booleanos homónimos del documento.
+- **Esquema `v1_legacy`**: los documentos de monitoreo de calidad creados antes de agregar un
+  campo (por ejemplo, sin `folio`, `canal`, `tipoInteraccion`, `resultadoInteraccion`,
+  `aprobado` o `incumplimientoCritico`) devuelven `null` en ese campo específico — nunca se
+  inventa un valor por defecto.
+- **Nunca** se incluyen, bajo ningún esquema: texto libre (`hechoObservado`, `evidencia`,
+  `impacto`, `comentario`, `asuntoCorreo`), la lista de `items` por criterio, `banderasRojas`
+  ni `erroresCriticos`. Esta acción es de **solo lectura**: en ningún momento escribe, actualiza
+  ni borra documentos de `ccMonitoreoCalidad`.
+
+Filtro en Firestore: colección `ccMonitoreoCalidad`, `agenteEmail == <agenteEmail>` AND
+`fechaEvento` dentro de `[desdeEvento, hastaEvento]` (ambos extremos inclusive). A diferencia de
+`registradoEn` en `gestiones` (timestamp ISO completo), `fechaEvento` se guarda como string
+`'YYYY-MM-DD'` sin componente de hora, así que la comparación lexicográfica de Firestore ya es
+cronológicamente correcta — **no** aplica el desfase de día UTC/SV que sí afecta a
+`registradoEn`.
+
+**Índice compuesto requerido**: esta consulta combina una igualdad (`agenteEmail`) con un rango
+(`fechaEvento`), lo que exige un índice compuesto en Firestore. Se agregó a
+`firestore.indexes.json` (`collectionGroup: ccMonitoreoCalidad`, campos `agenteEmail` ASC +
+`fechaEvento` ASC). **Hay que desplegarlo** (`firebase deploy --only firestore:indexes`, o desde
+la consola de Firebase) antes de usar esta acción en un entorno donde no exista ya ese índice;
+si no, Firestore responde con un error pidiendo crear el índice (la llamada fallará con el
+mensaje genérico `No autorizado` de este endpoint, sin detalle interno).
+
 #### Por qué no hay filtro por `unidad`
 
 Se revisó `users/{uid}` (`src/types/siac.ts`, `SiacUserProfile`) y no existe un campo escalar
@@ -198,6 +286,8 @@ Siempre JSON, siempre con `ok: false`:
 | `hastaSv` no posterior a `desdeSv` | `{"ok":false,"error":"hastaSv debe ser posterior a desdeSv."}` |
 | Rango mayor a 31 días | `{"ok":false,"error":"rango máximo 31 días."}` |
 | Rango sin `agenteEmail` (y con `unidad` en su lugar) | `{"ok":false,"error":"agenteEmail es requerido (unidad no soportado en esta versión; ver gas/docs/API-SUPERVISION-SICAP.md)."}` |
+| `desdeEvento`/`hastaEvento` inválidos (`consultaFoliosMqSicap`) | `{"ok":false,"error":"desdeEvento/hastaEvento inválidos; use yyyy-MM-dd."}` |
+| `hastaEvento` anterior a `desdeEvento` (`consultaFoliosMqSicap`) | `{"ok":false,"error":"hastaEvento debe ser igual o posterior a desdeEvento."}` |
 | Más de 60 solicitudes por minuto con el mismo token | `{"ok":false,"error":"Demasiadas solicitudes, intente de nuevo en un minuto."}` |
 
 Los mensajes de validación/límite son deliberadamente específicos (ayudan a SICAP a corregir
@@ -207,10 +297,11 @@ genérico `No autorizado`, para no revelar detalles internos.
 ## Límites
 
 - **60 solicitudes/minuto** por token (contador en `CacheService`, ventana de 1 minuto, clave =
-  hash SHA-256 del token — nunca el valor).
-- **31 días** máximo de rango en `consultaSupervisionRangoSicap`.
-- **500 gestiones** máximo por respuesta en `consultaSupervisionRangoSicap` (con
-  `truncado: true` si se alcanza).
+  hash SHA-256 del token — nunca el valor). Aplica a las tres acciones de este endpoint.
+- **31 días** máximo de rango en `consultaSupervisionRangoSicap` y en `consultaFoliosMqSicap`
+  (en esta última, `desdeEvento`/`hastaEvento` inclusive).
+- **500 gestiones/registros** máximo por respuesta en `consultaSupervisionRangoSicap` y en
+  `consultaFoliosMqSicap` (con `truncado: true` si se alcanza).
 - Bitácora mínima (en `CacheService`, nunca en Sheets ni en Script Properties con el token):
   últimas 50 consultas con `{fecha, accion, agenteEmail, conteo}`. Se puede revisar desde el
   editor con `verBitacoraSicap()` (nunca expone el token).
@@ -236,6 +327,11 @@ endpoint:
 
 Este endpoint entra en el **mismo** `/exec`. No crear un deployment nuevo.
 
+0. **Desplegar el índice compuesto de Firestore** que exige `consultaFoliosMqSicap`
+   (`ccMonitoreoCalidad`: `agenteEmail` ASC + `fechaEvento` ASC, ya agregado a
+   `firestore.indexes.json`): `firebase deploy --only firestore:indexes` (o crearlo manualmente
+   desde la consola de Firebase → Firestore → Índices). Sin este índice, esa acción específica
+   falla (las otras dos acciones de este endpoint no lo necesitan).
 1. **Configurar Script Properties** en el editor de Apps Script — primero en **SIAC DEV**,
    validar, y luego en **SIAC PROD**:
    - `SICAP_SERVICE_TOKEN` — token de servicio (≥16 caracteres). Pegarlo a mano.
@@ -273,6 +369,14 @@ normalización de correo y `keyAtus` `MAIL-`, cálculo del rango de día SV y fo
 `-06:00`, parseo de `desdeSv`/`hastaSv`, validación de `agenteEmail`/fecha, rechazo sin token o
 con token incorrecto, rotación (token vigente + anterior), límite de 60/min, y que
 `estadoServicioSicap()` nunca incluye el valor del token.
+
+Además cubre `consultaFoliosMqSicap`: días inclusive entre fechas, `referenciaEnmascarada`
+(teléfono, correo y el fallback `llamadaRef` del esquema `v1_legacy`), la salida completa del
+folio (incluyendo que nunca aparecen `hechoObservado`/`evidencia`/`impacto`/`comentario`/
+`asuntoCorreo`/`items`/`banderasRojas`/`erroresCriticos` aunque estén en el documento de
+origen) y, con un stub ligero del cliente Firestore REST (`_siacFsFetch_`/`_siacFsFromFields_`,
+sin red real), el handler completo de extremo a extremo: filtrado por agente/rango, truncado a
+500, bitácora sin token, y rechazo por token/agenteEmail/fechas inválidas o rango > 31 días.
 
 `tests/gasClaspSyntax.test.mjs` (global, sin cambios) ya cubre este archivo nuevo: rechaza
 cualquier literal `BigInt` (sufijo `n`) en todo `gas/`.

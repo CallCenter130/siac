@@ -181,6 +181,14 @@
       ]
     },
     {
+      "collectionGroup": "ccMonitoreoCalidad",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "agenteEmail", "order": "ASCENDING" },
+        { "fieldPath": "fechaEvento", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "ccCoaching",
       "queryScope": "COLLECTION",
       "fields": [

@@ -265,3 +265,345 @@ describe('supervisión SICAP — límite de tasa', () => {
     assert.throws(() => ctx.sicapLimitarTasa_('token-vigente-16ch'), /LIMITE/)
   })
 })
+
+describe('supervisión SICAP — días inclusive entre fechas', () => {
+  const ctx = cargarSupervisionSicap()
+
+  it('mismo día cuenta como 1; un día después como 2', () => {
+    assert.equal(ctx.sicapDiasEntreFechasInclusive_('2026-10-21', '2026-10-21'), 1)
+    assert.equal(ctx.sicapDiasEntreFechasInclusive_('2026-10-21', '2026-10-22'), 2)
+  })
+
+  it('un rango de 21 días calendario (1 al 21) cuenta 21', () => {
+    assert.equal(ctx.sicapDiasEntreFechasInclusive_('2026-10-01', '2026-10-21'), 21)
+  })
+
+  it('hasta anterior a desde da un valor menor a 1 (el llamador lo rechaza)', () => {
+    assert.ok(ctx.sicapDiasEntreFechasInclusive_('2026-10-21', '2026-10-20') < 1)
+  })
+
+  it('cruza fin de mes/año correctamente', () => {
+    assert.equal(ctx.sicapDiasEntreFechasInclusive_('2026-12-31', '2027-01-01'), 2)
+  })
+})
+
+describe('supervisión SICAP — referenciaEnmascarada de folios MQ', () => {
+  const ctx = cargarSupervisionSicap()
+
+  it('usa telefono normalizado y enmascarado cuando está presente', () => {
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ telefono: '7012-3456' }), '****3456')
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ telefono: '+50370129988' }), '****9988')
+  })
+
+  it('usa correoContacto enmascarado cuando no hay telefono', () => {
+    assert.equal(
+      ctx.sicapFolioMqReferenciaEnmascarada_({ telefono: '', correoContacto: 'ana@dominio.test' }),
+      'a***@d***.test'
+    )
+  })
+
+  it('esquema v1_legacy: usa llamadaRef, distinguiendo correo de teléfono por el "@"', () => {
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ llamadaRef: 'ciudadano@correo.test' }), 'c***@c***.test')
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ llamadaRef: '7012-3456' }), '****3456')
+  })
+
+  it('null si no hay ninguna referencia', () => {
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({}), null)
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ telefono: '', correoContacto: '', llamadaRef: '' }), null)
+  })
+})
+
+describe('supervisión SICAP — salida de folios MQ (null en campos faltantes)', () => {
+  const ctx = cargarSupervisionSicap()
+
+  it('expone solo los campos del contrato, con los valores del documento', () => {
+    const out = ctx.sicapFolioMqSalida_({
+      folio: 'MQ-2026-10-05-0001',
+      fechaEvento: '2026-10-05',
+      fecha: '2026-10-06',
+      evaluadorEmail: 'supervisor@mtps.gob.sv',
+      canal: 'Voz',
+      telefono: '7012-3456',
+      correoContacto: '',
+      tipoInteraccion: 'consulta_laboral',
+      resultadoInteraccion: 'resuelto_primer_contacto',
+      score: 92,
+      aprobado: true,
+      incumplimientoCritico: false,
+      // Campos sensibles que NUNCA deben aparecer en la salida, aunque estén en el documento.
+      hechoObservado: 'texto libre sensible',
+      evidencia: 'texto libre sensible',
+      impacto: 'texto libre sensible',
+      comentario: 'texto libre sensible',
+      asuntoCorreo: 'texto libre sensible',
+      items: { saludo: 5 },
+      banderasRojas: ['posible_soborno'],
+      erroresCriticos: ['info_incorrecta'],
+    })
+    assert.deepEqual(Object.keys(out).sort(), [
+      'aprobado',
+      'canal',
+      'evaluadorEmail',
+      'fechaEvaluacion',
+      'fechaEvento',
+      'folio',
+      'incumplimientoCritico',
+      'puntaje',
+      'referenciaEnmascarada',
+      'resultadoInteraccion',
+      'tipoInteraccion',
+    ])
+    assert.equal(out.folio, 'MQ-2026-10-05-0001')
+    assert.equal(out.fechaEvento, '2026-10-05')
+    assert.equal(out.fechaEvaluacion, '2026-10-06')
+    assert.equal(out.evaluadorEmail, 'supervisor@mtps.gob.sv')
+    assert.equal(out.canal, 'Voz')
+    assert.equal(out.referenciaEnmascarada, '****3456')
+    assert.equal(out.tipoInteraccion, 'consulta_laboral')
+    assert.equal(out.resultadoInteraccion, 'resuelto_primer_contacto')
+    assert.equal(out.puntaje, 92)
+    assert.equal(out.aprobado, true)
+    assert.equal(out.incumplimientoCritico, false)
+  })
+
+  it('esquema v1_legacy: devuelve null en los campos que falten (no inventa valores)', () => {
+    const out = ctx.sicapFolioMqSalida_({
+      agenteEmail: 'agente.ejemplo@mtps.gob.sv',
+      fechaEvento: '2026-10-10',
+      fecha: '2026-10-10',
+      evaluadorEmail: 'supervisor@mtps.gob.sv',
+      llamadaRef: 'ciudadano@correo.test',
+      score: 65,
+      esquema: 'v1_legacy',
+      // Sin folio, canal, tipoInteraccion, resultadoInteraccion, aprobado, incumplimientoCritico.
+    })
+    assert.equal(out.folio, null)
+    assert.equal(out.canal, null)
+    assert.equal(out.tipoInteraccion, null)
+    assert.equal(out.resultadoInteraccion, null)
+    assert.equal(out.aprobado, null)
+    assert.equal(out.incumplimientoCritico, null)
+    assert.equal(out.puntaje, 65)
+    assert.equal(out.fechaEvaluacion, '2026-10-10')
+    assert.equal(out.referenciaEnmascarada, 'c***@c***.test')
+  })
+})
+
+function construirValorFirestore_(v) {
+  if (v === null || v === undefined) return { nullValue: null }
+  if (typeof v === 'boolean') return { booleanValue: v }
+  if (typeof v === 'number') {
+    return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }
+  }
+  return { stringValue: String(v) }
+}
+
+function construirCamposFirestore_(obj) {
+  const fields = {}
+  for (const k of Object.keys(obj)) fields[k] = construirValorFirestore_(obj[k])
+  return fields
+}
+
+function valorDesdeFirestore_(f) {
+  if (!f) return null
+  if ('stringValue' in f) return f.stringValue
+  if ('integerValue' in f) return Number(f.integerValue)
+  if ('doubleValue' in f) return f.doubleValue
+  if ('booleanValue' in f) return f.booleanValue
+  if ('nullValue' in f) return null
+  return null
+}
+
+function camposDesdeFirestore_(fields) {
+  const out = {}
+  if (!fields) return out
+  for (const k of Object.keys(fields)) out[k] = valorDesdeFirestore_(fields[k])
+  return out
+}
+
+/**
+ * Carga SupervisionSicap.js y además stubea el cliente Firestore REST (normalmente en
+ * Firestore.js, otro archivo del mismo proyecto GAS) para poder probar los handlers completos
+ * de extremo a extremo sin red real. `docsPorColeccion` = { [collectionId]: [objetoPlano, ...] }.
+ */
+function cargarSupervisionSicapConFirestore(propsIniciales, docsPorColeccion) {
+  const ctx = cargarSupervisionSicap(propsIniciales)
+  ctx._siacFsProjectId = () => 'test-project'
+  ctx._siacFsDatabaseId = () => 'siac'
+  ctx._siacFsFromFields_ = camposDesdeFirestore_
+  ctx._siacFsFetch_ = (_url, opts) => {
+    const body = typeof opts.payload === 'string' ? JSON.parse(opts.payload) : opts.payload
+    const coleccion = body.structuredQuery.from[0].collectionId
+    const docs = (docsPorColeccion && docsPorColeccion[coleccion]) || []
+    const limite = body.structuredQuery.limit
+    const recortados = typeof limite === 'number' ? docs.slice(0, limite) : docs
+    return recortados.map((d, i) => ({
+      document: {
+        name:
+          'projects/test-project/databases/siac/documents/' + coleccion + '/' + (d.__docId || 'doc' + i),
+        fields: construirCamposFirestore_(d),
+      },
+    }))
+  }
+  return ctx
+}
+
+describe('supervisión SICAP — consultaFoliosMqSicap (handler completo, Firestore stub)', () => {
+  const agenteEmail = 'agente.ejemplo@mtps.gob.sv'
+  const docBase = {
+    agenteEmail,
+    folio: 'MQ-2026-10-05-0001',
+    fechaEvento: '2026-10-05',
+    fecha: '2026-10-06',
+    evaluadorEmail: 'supervisor@mtps.gob.sv',
+    canal: 'Voz',
+    telefono: '7012-3456',
+    tipoInteraccion: 'consulta_laboral',
+    resultadoInteraccion: 'resuelto_primer_contacto',
+    score: 92,
+    aprobado: true,
+    incumplimientoCritico: false,
+  }
+
+  it('devuelve los folios del agente dentro del rango, con el contrato completo', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    const out = ctx.handleConsultaFoliosMqSicapPost_({
+      token: 'token-vigente-16ch',
+      agenteEmail,
+      desdeEvento: '2026-10-01',
+      hastaEvento: '2026-10-21',
+    })
+    assert.equal(out.ok, true)
+    assert.equal(out.truncado, false)
+    assert.equal(out.folios.length, 1)
+    assert.equal(out.folios[0].folio, 'MQ-2026-10-05-0001')
+    assert.equal(out.folios[0].referenciaEnmascarada, '****3456')
+    assert.equal(out.folios[0].puntaje, 92)
+  })
+
+  it('trunca a 500 registros y marca truncado:true cuando hay más', () => {
+    const docs = []
+    for (let i = 0; i < 501; i++) {
+      docs.push({ ...docBase, folio: 'MQ-' + i })
+    }
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: docs }
+    )
+    const out = ctx.handleConsultaFoliosMqSicapPost_({
+      token: 'token-vigente-16ch',
+      agenteEmail,
+      desdeEvento: '2026-10-01',
+      hastaEvento: '2026-10-21',
+    })
+    assert.equal(out.truncado, true)
+    assert.equal(out.folios.length, 500)
+  })
+
+  it('registra en la bitácora (sin el token) la acción consultaFoliosMqSicap', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    ctx.handleConsultaFoliosMqSicapPost_({
+      token: 'token-vigente-16ch',
+      agenteEmail,
+      desdeEvento: '2026-10-01',
+      hastaEvento: '2026-10-21',
+    })
+    const bitacora = ctx.verBitacoraSicap()
+    const ultima = bitacora[bitacora.length - 1]
+    assert.equal(ultima.accion, 'consultaFoliosMqSicap')
+    assert.equal(ultima.agenteEmail, agenteEmail)
+    assert.equal(ultima.conteo, 1)
+    assert.equal(JSON.stringify(bitacora).includes('token-vigente-16ch'), false)
+  })
+
+  it('rechaza sin token / con token incorrecto', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    assert.throws(
+      () =>
+        ctx.handleConsultaFoliosMqSicapPost_({
+          token: 'token-incorrecto',
+          agenteEmail,
+          desdeEvento: '2026-10-01',
+          hastaEvento: '2026-10-21',
+        }),
+      /No autorizado/
+    )
+  })
+
+  it('rechaza agenteEmail inválido', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    assert.throws(
+      () =>
+        ctx.handleConsultaFoliosMqSicapPost_({
+          token: 'token-vigente-16ch',
+          agenteEmail: 'Agente@mtps.gob.sv',
+          desdeEvento: '2026-10-01',
+          hastaEvento: '2026-10-21',
+        }),
+      /VALIDACION/
+    )
+  })
+
+  it('rechaza fechas inválidas', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    assert.throws(
+      () =>
+        ctx.handleConsultaFoliosMqSicapPost_({
+          token: 'token-vigente-16ch',
+          agenteEmail,
+          desdeEvento: '2026-02-30',
+          hastaEvento: '2026-10-21',
+        }),
+      /VALIDACION/
+    )
+  })
+
+  it('rechaza hastaEvento anterior a desdeEvento', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    assert.throws(
+      () =>
+        ctx.handleConsultaFoliosMqSicapPost_({
+          token: 'token-vigente-16ch',
+          agenteEmail,
+          desdeEvento: '2026-10-21',
+          hastaEvento: '2026-10-01',
+        }),
+      /VALIDACION/
+    )
+  })
+
+  it('rechaza rango mayor a 31 días', () => {
+    const ctx = cargarSupervisionSicapConFirestore(
+      { SICAP_SERVICE_TOKEN: 'token-vigente-16ch' },
+      { ccMonitoreoCalidad: [docBase] }
+    )
+    assert.throws(
+      () =>
+        ctx.handleConsultaFoliosMqSicapPost_({
+          token: 'token-vigente-16ch',
+          agenteEmail,
+          desdeEvento: '2026-01-01',
+          hastaEvento: '2026-03-01',
+        }),
+      /VALIDACION/
+    )
+  })
+})

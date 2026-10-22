@@ -5,6 +5,10 @@
  * Content-Type text/plain, cuerpo JSON. Acciones:
  *   consultaSupervisionSicap       — un agente, un día SV.
  *   consultaSupervisionRangoSicap  — un agente, rango de días SV (tope 31 días / 500 gestiones).
+ *   consultaFoliosMqSicap          — folios de monitoreo de calidad (ccMonitoreoCalidad) de un
+ *                                    agente en un rango de fechaEvento (tope 31 días / 500
+ *                                    registros). Nunca escribe en ccMonitoreoCalidad; nunca
+ *                                    devuelve texto libre ni listas de hallazgos (ver abajo).
  *
  * Autenticación: token de servicio PROPIO (independiente de SIAC_API_TOKEN / SIAC_AUTH_MODE,
  * sin ID token ni App Check). Script Properties (cargar a mano, nunca por código):
@@ -196,6 +200,19 @@ function sicapRangoDiaSvUtc_(fecha) {
     desdeIso: fecha + 'T06:00:00.000Z',
     hastaIso: siguiente + 'T06:00:00.000Z',
   };
+}
+
+/**
+ * Días calendario entre dos fechas 'YYYY-MM-DD', AMBAS inclusive (en UTC puro, sin
+ * Utilities/Intl). Ej. mismo día → 1; un día después → 2. Negativo o cero si hasta < desde
+ * (el llamador decide si eso es un error).
+ */
+function sicapDiasEntreFechasInclusive_(desde, hasta) {
+  var pD = String(desde).split('-');
+  var pH = String(hasta).split('-');
+  var msD = Date.UTC(Number(pD[0]), Number(pD[1]) - 1, Number(pD[2]));
+  var msH = Date.UTC(Number(pH[0]), Number(pH[1]) - 1, Number(pH[2]));
+  return Math.round((msH - msD) / 86400000) + 1;
 }
 
 /** ms UTC → 'YYYY-MM-DDTHH:mm:ss-06:00' (hora SV, offset fijo, sin Utilities/Intl). */
@@ -523,6 +540,59 @@ function sicapFsExtensionesPorGestionIds_(gestionIds) {
   return mapa;
 }
 
+/**
+ * ccMonitoreoCalidad: agenteEmail=X AND fechaEvento en [desdeEvento, hastaEvento], AMBOS
+ * extremos inclusive (fechaEvento se guarda como string 'YYYY-MM-DD', no como timestamp:
+ * comparación lexicográfica = comparación cronológica, sin el desfase de día UTC/SV).
+ * SOLO LECTURA: esta consulta nunca escribe en ccMonitoreoCalidad.
+ */
+function sicapFsQueryFoliosMq_(agenteEmail, desdeEvento, hastaEvento, limiteFilas) {
+  var body = {
+    structuredQuery: {
+      from: [{ collectionId: 'ccMonitoreoCalidad' }],
+      where: {
+        compositeFilter: {
+          op: 'AND',
+          filters: [
+            {
+              fieldFilter: {
+                field: { fieldPath: 'agenteEmail' },
+                op: 'EQUAL',
+                value: { stringValue: agenteEmail },
+              },
+            },
+            {
+              fieldFilter: {
+                field: { fieldPath: 'fechaEvento' },
+                op: 'GREATER_THAN_OR_EQUAL',
+                value: { stringValue: desdeEvento },
+              },
+            },
+            {
+              fieldFilter: {
+                field: { fieldPath: 'fechaEvento' },
+                op: 'LESS_THAN_OR_EQUAL',
+                value: { stringValue: hastaEvento },
+              },
+            },
+          ],
+        },
+      },
+      orderBy: [{ field: { fieldPath: 'fechaEvento' }, direction: 'ASCENDING' }],
+      limit: limiteFilas,
+    },
+  };
+  var parsed = _siacFsFetch_(sicapFsUrlRunQuery_(), { method: 'post', payload: body });
+  var out = [];
+  if (!parsed || !parsed.length) return out;
+  for (var i = 0; i < parsed.length; i++) {
+    var item = parsed[i];
+    if (!item.document || !item.document.fields) continue;
+    out.push(_siacFsFromFields_(item.document.fields));
+  }
+  return out;
+}
+
 /* ───────────────────────── MARCAS_SIAC (horaIngreso de PRIMER_ACCESO) ───────────────────────── */
 
 /** Lee (sin escribir) la fila PRIMER_ACCESO de MARCAS_SIAC para fecha+email; null si no existe. */
@@ -574,6 +644,60 @@ function sicapSalidaGestion_(g, extensiones) {
     extension: (extensiones && extensiones[g.gestionId]) || '',
     telefonoEnmascarado: sicapMaskTelefono_(g.telefonoLlamada),
     correoEnmascarado: sicapMaskCorreo_(correoOrigen),
+  };
+}
+
+/**
+ * referenciaEnmascarada de un folio de monitoreo de calidad: teléfono normalizado y
+ * enmascarado (si hay `telefono`), o correo enmascarado (si hay `correoContacto`). Si el
+ * registro es esquema v1_legacy (sin canalContacto/telefono/correoContacto separados), usa el
+ * campo `llamadaRef` legado, distinguiendo correo de teléfono por la presencia de '@'. Null si
+ * no hay ninguna referencia.
+ */
+function sicapFolioMqReferenciaEnmascarada_(d) {
+  var telefono = d.telefono ? String(d.telefono).trim() : '';
+  if (telefono) {
+    var maskedTel = sicapMaskTelefono_(sicapNormalizarTelefono_(telefono));
+    if (maskedTel) return maskedTel;
+  }
+  var correo = d.correoContacto ? String(d.correoContacto).trim() : '';
+  if (correo) {
+    var maskedCorreo = sicapMaskCorreo_(correo);
+    if (maskedCorreo) return maskedCorreo;
+  }
+  var legado = d.llamadaRef ? String(d.llamadaRef).trim() : '';
+  if (legado) {
+    if (legado.indexOf('@') !== -1) {
+      var maskedLegadoCorreo = sicapMaskCorreo_(legado);
+      if (maskedLegadoCorreo) return maskedLegadoCorreo;
+    } else {
+      var maskedLegadoTel = sicapMaskTelefono_(sicapNormalizarTelefono_(legado));
+      if (maskedLegadoTel) return maskedLegadoTel;
+    }
+  }
+  return null;
+}
+
+/**
+ * Salida de UN folio de ccMonitoreoCalidad para SICAP. SOLO estos campos — nunca texto libre
+ * (hechoObservado/evidencia/impacto/comentario/asuntoCorreo), nunca items/banderasRojas/
+ * erroresCriticos. Esquema v1_legacy: devuelve null en cualquier campo que falte en el
+ * documento (no inventa valores por defecto).
+ */
+function sicapFolioMqSalida_(d) {
+  var g = d || {};
+  return {
+    folio: g.folio ? String(g.folio) : null,
+    fechaEvento: g.fechaEvento ? String(g.fechaEvento) : null,
+    fechaEvaluacion: g.fecha ? String(g.fecha) : null,
+    evaluadorEmail: g.evaluadorEmail ? String(g.evaluadorEmail) : null,
+    canal: g.canal ? String(g.canal) : null,
+    referenciaEnmascarada: sicapFolioMqReferenciaEnmascarada_(g),
+    tipoInteraccion: g.tipoInteraccion ? String(g.tipoInteraccion) : null,
+    resultadoInteraccion: g.resultadoInteraccion ? String(g.resultadoInteraccion) : null,
+    puntaje: typeof g.score === 'number' ? g.score : null,
+    aprobado: typeof g.aprobado === 'boolean' ? g.aprobado : null,
+    incumplimientoCritico: typeof g.incumplimientoCritico === 'boolean' ? g.incumplimientoCritico : null,
   };
 }
 
@@ -711,6 +835,52 @@ function handleConsultaSupervisionRangoSicapPost_(body) {
     hastaSv: String(b.hastaSv || ''),
     truncado: truncado,
     dias: diasOut,
+  };
+}
+
+/**
+ * {token, agenteEmail, desdeEvento:'yyyy-MM-dd', hastaEvento:'yyyy-MM-dd'}. SOLO LECTURA:
+ * nunca escribe en ccMonitoreoCalidad. Tope 31 días / 500 registros (truncado:true). No
+ * devuelve texto libre ni listas de hallazgos — ver gas/docs/API-SUPERVISION-SICAP.md.
+ */
+function handleConsultaFoliosMqSicapPost_(body) {
+  var b = body || {};
+  assertSicapServiceToken_(b.token);
+  sicapLimitarTasa_(b.token);
+
+  var agenteEmail = String(b.agenteEmail || '').trim();
+  if (!sicapAgenteEmailValido_(agenteEmail)) {
+    throw new Error('VALIDACION: agenteEmail inválido; debe ser @mtps.gob.sv en minúsculas.');
+  }
+
+  var desdeEvento = String(b.desdeEvento || '').trim();
+  var hastaEvento = String(b.hastaEvento || '').trim();
+  if (!sicapFechaValida_(desdeEvento) || !sicapFechaValida_(hastaEvento)) {
+    throw new Error('VALIDACION: desdeEvento/hastaEvento inválidos; use yyyy-MM-dd.');
+  }
+  var dias = sicapDiasEntreFechasInclusive_(desdeEvento, hastaEvento);
+  if (dias < 1) {
+    throw new Error('VALIDACION: hastaEvento debe ser igual o posterior a desdeEvento.');
+  }
+  if (dias > SICAP_RANGO_DIAS_MAX_) {
+    throw new Error('VALIDACION: rango máximo ' + SICAP_RANGO_DIAS_MAX_ + ' días.');
+  }
+
+  var docs = sicapFsQueryFoliosMq_(agenteEmail, desdeEvento, hastaEvento, SICAP_RANGO_GESTIONES_MAX_ + 1);
+  var truncado = docs.length > SICAP_RANGO_GESTIONES_MAX_;
+  if (truncado) docs = docs.slice(0, SICAP_RANGO_GESTIONES_MAX_);
+
+  var folios = docs.map(sicapFolioMqSalida_);
+
+  sicapBitacoraAgregar_('consultaFoliosMqSicap', agenteEmail, folios.length);
+
+  return {
+    ok: true,
+    agenteEmail: agenteEmail,
+    desdeEvento: desdeEvento,
+    hastaEvento: hastaEvento,
+    truncado: truncado,
+    folios: folios,
   };
 }
 
