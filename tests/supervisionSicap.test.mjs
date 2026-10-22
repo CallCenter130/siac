@@ -38,7 +38,12 @@ function crearCacheStub() {
 }
 
 function cargarSupervisionSicap(propsIniciales) {
-  const code = fs.readFileSync(new URL('../gas/siac/SupervisionSicap.js', import.meta.url), 'utf8')
+  // Mismo proyecto GAS: SupervisionSicap.js y HistoricoPersistente.js comparten el
+  // ámbito global en producción (clasp concatena todos los .js de gas/siac/). Se cargan
+  // ambos en el mismo contexto vm para que sicapRangoDiaSvUtc_ pueda delegar en
+  // _siacRangoDiaSvUtc_ (definida en HistoricoPersistente.js) tal como ocurre en GAS real.
+  const codeHistorico = fs.readFileSync(new URL('../gas/siac/HistoricoPersistente.js', import.meta.url), 'utf8')
+  const codeSicap = fs.readFileSync(new URL('../gas/siac/SupervisionSicap.js', import.meta.url), 'utf8')
   const context = {
     Utilities: {
       DigestAlgorithm: { SHA_256: 'SHA_256' },
@@ -56,11 +61,15 @@ function cargarSupervisionSicap(propsIniciales) {
         throw new Error('sin spreadsheet en pruebas')
       },
     },
+    DriveApp: {},
+    LockService: {},
+    ScriptApp: {},
     UrlFetchApp: {},
     console,
   }
   vm.createContext(context)
-  vm.runInContext(code, context)
+  vm.runInContext(codeHistorico, context)
+  vm.runInContext(codeSicap, context)
   return context
 }
 

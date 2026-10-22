@@ -221,25 +221,15 @@ function sicapFechaValida_(fecha) {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-function sicapFechaSiguienteUtc_(fecha) {
-  var p = String(fecha).split('-');
-  var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.getUTCFullYear() + '-' + sicapPad2_(d.getUTCMonth() + 1) + '-' + sicapPad2_(d.getUTCDate());
-}
-
 /**
  * Rango UTC del día SV 'fecha': [D T06:00:00.000Z, D+1 T06:00:00.000Z).
- * Corrige el desfase de las funciones existentes (_siacFsQueryPorRangoIso_ compara
- * contra fronteras de día UTC, no de día SV) — solo para las funciones nuevas de este archivo.
+ * Valida aquí (propio de este endpoint: mensaje VALIDACION: puntual) y delega el cálculo
+ * del rango a _siacRangoDiaSvUtc_ (gas/siac/HistoricoPersistente.js) — misma fórmula,
+ * mismo proyecto GAS (ámbito global compartido), para no mantener dos implementaciones.
  */
 function sicapRangoDiaSvUtc_(fecha) {
   if (!sicapFechaValida_(fecha)) throw new Error('VALIDACION: fecha inválida, use yyyy-MM-dd.');
-  var siguiente = sicapFechaSiguienteUtc_(fecha);
-  return {
-    desdeIso: fecha + 'T06:00:00.000Z',
-    hastaIso: siguiente + 'T06:00:00.000Z',
-  };
+  return _siacRangoDiaSvUtc_(fecha);
 }
 
 /**
