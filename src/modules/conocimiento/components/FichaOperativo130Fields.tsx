@@ -31,7 +31,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
 
       <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
         Código LIST_TRAM (tramiteCod)
-        <input
+        <input id="fichaoperativo130fields-tramitecod" name="fichaoperativo130fields-tramitecod"
           className={field}
           value={ficha.tramiteCod}
           disabled={disabled}
@@ -41,7 +41,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
       </label>
 
       <label className="flex items-center gap-2 text-sm">
-        <input
+        <input id="fichaoperativo130fields-true" name="fichaoperativo130fields-true"
           type="checkbox"
           checked={op.esTramiteParaguas === true}
           disabled={disabled}
@@ -61,7 +61,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
             <span className="text-xs font-semibold uppercase text-mtps-navy/70">
               Título en selector 130
             </span>
-            <input
+            <input id="fichaoperativo130fields-titulolisttram" name="fichaoperativo130fields-titulolisttram"
               className={field}
               disabled={disabled}
               placeholder={ficha.nombre || 'Igual que nombre del servicio'}
@@ -75,7 +75,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
             />
           </label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input
+            <input id="fichaoperativo130fields-false" name="fichaoperativo130fields-false"
               type="checkbox"
               checked={op.cubreKb !== false}
               disabled={disabled}
@@ -92,7 +92,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
             <span className="text-xs font-semibold uppercase text-mtps-navy/70">
               Patrones regex (uno por línea)
             </span>
-            <textarea
+            <textarea id="fichaoperativo130fields-n" name="fichaoperativo130fields-n"
               className={`${field} font-mono text-xs`}
               rows={2}
               disabled={disabled}
@@ -114,7 +114,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
       ) : null}
 
       <label className="flex items-center gap-2 text-sm">
-        <input
+        <input id="fichaoperativo130fields-true-2" name="fichaoperativo130fields-true-2"
           type="checkbox"
           checked={op.esMotivoConsulta === true}
           disabled={disabled}
@@ -134,7 +134,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
             <span className="text-xs font-semibold uppercase text-mtps-navy/70">
               Trámite padre
             </span>
-            <input
+            <input id="fichaoperativo130fields-tramitecod-2" name="fichaoperativo130fields-tramitecod-2"
               className={field}
               disabled={disabled}
               placeholder="REN_VOL"
@@ -151,7 +151,7 @@ export function FichaOperativo130Fields({ ficha, onChange, disabled }: Props) {
             <span className="text-xs font-semibold uppercase text-mtps-navy/70">
               Código MOT (opcional)
             </span>
-            <input
+            <input id="fichaoperativo130fields-motivocod" name="fichaoperativo130fields-motivocod"
               className={field}
               disabled={disabled}
               placeholder="MOT_042 — se asigna al publicar si vacío"

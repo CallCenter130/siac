@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { OrgUnidad, Sede, SedeUnidad, Servicio } from '@/types/siac'
 import { useConfirm } from '@/modules/shared-ui'
 import { upsertOrgUnidad, upsertSedeUnidad, upsertServicio, deleteOrgUnidad, fetchSedeUnidades } from '../api/catalog'
@@ -66,6 +66,7 @@ function SedeOfertaChecks({
   onChange: (next: string[]) => void
   busy: boolean
 }) {
+  const instanceId = useId()
   const activas = sedes.filter((s) => s.activo !== false)
   return (
     <fieldset className="min-w-[16rem] flex-1 space-y-1.5">
@@ -77,9 +78,10 @@ function SedeOfertaChecks({
         {activas.map((s) => {
           const locked = s.sedeId === KB_SEDE_CASA_DEFAULT
           const checked = locked || value.includes(s.sedeId)
+          const fieldId = `${instanceId}-${s.sedeId}`
           return (
             <label key={s.sedeId} className="flex items-center gap-2 text-sm">
-              <input
+              <input id={fieldId} name={fieldId}
                 type="checkbox"
                 checked={checked}
                 disabled={busy || locked}
@@ -1003,7 +1005,7 @@ export function OrgTreeEditor({
               <span className="siac-field-label">
                 Dirección a la que pertenece <span className="text-red-600">*</span>
               </span>
-              <select
+              <select id="orgtreeeditor-formdirid" name="orgtreeeditor-formdirid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={formDirId}
                 onChange={(e) => {
@@ -1026,7 +1028,7 @@ export function OrgTreeEditor({
           {formKind === 'JEFATURA' || formKind === 'OFICINA' || formKind === 'SERVICIO' ? (
             <label className="block text-sm">
               <span className="siac-field-label">Departamento (opcional)</span>
-              <select
+              <select id="orgtreeeditor-formdeptoid" name="orgtreeeditor-formdeptoid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={formDeptoId}
                 onChange={(e) => {
@@ -1051,7 +1053,7 @@ export function OrgTreeEditor({
           {formKind === 'SERVICIO' ? (
             <label className="block text-sm">
               <span className="siac-field-label">Jefatura / oficina (opcional)</span>
-              <select
+              <select id="orgtreeeditor-formjefid" name="orgtreeeditor-formjefid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={formJefId}
                 onChange={(e) => setFormJefId(e.target.value)}
@@ -1081,7 +1083,7 @@ export function OrgTreeEditor({
             <div className="flex flex-wrap items-end gap-3">
               <label className="min-w-[12rem] flex-1 text-sm">
                 <span className="siac-field-label">Nombre del servicio</span>
-                <input
+                <input id="orgtreeeditor-srvnombre" name="orgtreeeditor-srvnombre"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   placeholder="Nombre que ve el ciudadano"
                   value={srvNombre}
@@ -1091,7 +1093,7 @@ export function OrgTreeEditor({
               </label>
               <label className="min-w-[9rem] text-sm">
                 <span className="siac-field-label">Trámite ATUS (LIST_TRAM)</span>
-                <input
+                <input id="orgtreeeditor-srvtramitecod" name="orgtreeeditor-srvtramitecod"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs uppercase"
                   placeholder="ej. ORI_LABORAL"
                   list="org-tramites-atus"
@@ -1130,7 +1132,7 @@ export function OrgTreeEditor({
                   const checked = srvCampos.includes(id)
                   return (
                     <label key={id} className="inline-flex items-center gap-1.5">
-                      <input
+                      <input name="orgtreeeditor-checked"
                         type="checkbox"
                         className="accent-mtps-navy"
                         checked={checked}
@@ -1184,7 +1186,7 @@ export function OrgTreeEditor({
               <span className="siac-field-label">
                 Dirección <span className="text-red-600">*</span>
               </span>
-              <select
+              <select id="orgtreeeditor-formdireccioncatalogoid" name="orgtreeeditor-formdireccioncatalogoid"
                 className="w-full max-w-md rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                 value={formDireccionCatalogoId}
                 onChange={(e) => {
@@ -1226,7 +1228,7 @@ export function OrgTreeEditor({
         ) : (
           <label className="block text-sm">
             <span className="siac-field-label">Nombre</span>
-            <input
+            <input id="orgtreeeditor-formnombre" name="orgtreeeditor-formnombre"
               className="w-full max-w-md rounded border border-slate-300 px-2 py-1.5 text-sm"
               placeholder={
                 formTipo === 'DEPARTAMENTO'
@@ -1267,7 +1269,7 @@ export function OrgTreeEditor({
             ).map(([key, label]) => (
               <label key={key} className="text-sm text-slate-600">
                 <span className="siac-field-label">{label}</span>
-                <input
+                <input id={`orgtreeeditor-field-${key}`} name={`orgtreeeditor-field-${key}`}
                   className="w-full rounded border border-slate-300 px-2 py-1 text-sm"
                   value={contact[key] || ''}
                   onChange={(e) => setContact((c) => ({ ...c, [key]: e.target.value }))}
@@ -1337,7 +1339,7 @@ export function OrgTreeEditor({
           <div className="flex flex-wrap items-end gap-3">
             <label className="min-w-[16rem] flex-1 text-sm">
               <span className="siac-field-label">Unidad del catálogo</span>
-              <select
+              <select id="orgtreeeditor-vincularunidadid" name="orgtreeeditor-vincularunidadid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={vincularUnidadId}
                 onChange={(e) => setVincularUnidadId(e.target.value)}

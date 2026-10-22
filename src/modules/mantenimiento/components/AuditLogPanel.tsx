@@ -95,7 +95,7 @@ export function AuditLogPanel({ canView, entries, loading, error, onReload }: Au
       <div className="flex flex-wrap items-end gap-3 rounded border border-slate-200 bg-white p-3">
         <label className="text-sm">
           <span className="siac-field-label">Módulo</span>
-          <select
+          <select id="auditlogpanel-modulo" name="auditlogpanel-modulo"
             className="rounded border border-slate-300 bg-white px-2 py-1.5"
             value={modulo}
             onChange={(e) => setModulo(e.target.value)}
@@ -110,7 +110,7 @@ export function AuditLogPanel({ canView, entries, loading, error, onReload }: Au
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Acción</span>
-          <select
+          <select id="auditlogpanel-accion" name="auditlogpanel-accion"
             className="rounded border border-slate-300 bg-white px-2 py-1.5"
             value={accion}
             onChange={(e) => setAccion(e.target.value)}
@@ -125,7 +125,7 @@ export function AuditLogPanel({ canView, entries, loading, error, onReload }: Au
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Correo</span>
-          <input
+          <input id="auditlogpanel-actor" name="auditlogpanel-actor"
             className="rounded border border-slate-300 bg-white px-2 py-1.5"
             placeholder="buscar…"
             value={actor}

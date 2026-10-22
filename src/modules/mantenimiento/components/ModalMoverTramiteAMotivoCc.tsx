@@ -76,7 +76,7 @@ export function ModalMoverTramiteAMotivoCc({
         </div>
         <label className="mt-3 block text-xs">
           <span className="siac-field-label">Trámite padre (paraguas)</span>
-          <select
+          <select id="modalmovertramiteamotivocc-padrecod" name="modalmovertramiteamotivocc-padrecod"
             className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
             value={padreCod}
             disabled={busy || !paraguas.length}

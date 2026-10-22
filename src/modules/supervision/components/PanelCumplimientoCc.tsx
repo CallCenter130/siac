@@ -265,7 +265,7 @@ export function PanelCumplimientoCc() {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Agente</span>
-            <select
+            <select id="panelcumplimientocc-agenteemail" name="panelcumplimientocc-agenteemail"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={agenteEmail}
               onChange={(e) => setAgenteEmail(e.target.value)}
@@ -280,7 +280,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Tipo de servicio</span>
-            <select
+            <select id="panelcumplimientocc-servicio" name="panelcumplimientocc-servicio"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={servicio}
               onChange={(e) => setServicio(e.target.value)}
@@ -295,7 +295,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Dirección</span>
-            <select
+            <select id="panelcumplimientocc-direccion" name="panelcumplimientocc-direccion"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={direccion}
               onChange={(e) => setDireccion(e.target.value)}
@@ -310,7 +310,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Área</span>
-            <input
+            <input id="panelcumplimientocc-area" name="panelcumplimientocc-area"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={area}
               onChange={(e) => setArea(e.target.value)}
@@ -332,7 +332,7 @@ export function PanelCumplimientoCc() {
               {coachings.map((c) => (
                 <li key={c.id}>
                   <label className="flex gap-2">
-                    <input
+                    <input id={`panelcumplimientocc-id-${c.id}`} name={`panelcumplimientocc-id-${c.id}`}
                       type="checkbox"
                       checked={coachSel.includes(c.id)}
                       onChange={() =>
@@ -361,7 +361,7 @@ export function PanelCumplimientoCc() {
               {qas.map((q) => (
                 <li key={q.id}>
                   <label className="flex gap-2">
-                    <input
+                    <input id={`panelcumplimientocc-id-2-${q.id}`} name={`panelcumplimientocc-id-2-${q.id}`}
                       type="checkbox"
                       checked={qaSel.includes(q.id)}
                       onChange={() =>
@@ -390,7 +390,7 @@ export function PanelCumplimientoCc() {
                 {it.label}{' '}
                 <span className="text-xs text-slate-500">({it.peso}%)</span>
               </span>
-              <select
+              <select id={`panelcumplimientocc-id-3-${it.id}`} name={`panelcumplimientocc-id-3-${it.id}`}
                 className={`rounded border px-2 py-1 ${
                   !items[it.id] ? 'border-amber-400 bg-amber-50' : 'border-slate-300'
                 }`}
@@ -412,7 +412,7 @@ export function PanelCumplimientoCc() {
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Tipo de incumplimiento</span>
-            <select
+            <select id="panelcumplimientocc-tipoinc" name="panelcumplimientocc-tipoinc"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={tipoInc}
               onChange={(e) => setTipoInc(e.target.value as TipoIncumplimientoCc | '')}
@@ -427,7 +427,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Gravedad</span>
-            <select
+            <select id="panelcumplimientocc-gravedad" name="panelcumplimientocc-gravedad"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={gravedad}
               onChange={(e) => setGravedad(e.target.value)}
@@ -440,7 +440,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Evidencia</span>
-            <input
+            <input id="panelcumplimientocc-evidencia" name="panelcumplimientocc-evidencia"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={evidencia}
               onChange={(e) => setEvidencia(e.target.value)}
@@ -448,7 +448,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Acción requerida</span>
-            <input
+            <input id="panelcumplimientocc-accionreq" name="panelcumplimientocc-accionreq"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={accionReq}
               onChange={(e) => setAccionReq(e.target.value)}
@@ -456,7 +456,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Fecha límite</span>
-            <input
+            <input id="panelcumplimientocc-fechalimite" name="panelcumplimientocc-fechalimite"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={fechaLimite}
@@ -487,7 +487,7 @@ export function PanelCumplimientoCc() {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Agente</span>
-            <select
+            <select id="panelcumplimientocc-agenteemail-2" name="panelcumplimientocc-agenteemail-2"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={acAgente || agenteEmail}
               onChange={(e) => setAcAgente(e.target.value)}
@@ -502,7 +502,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Problema</span>
-            <textarea
+            <textarea id="panelcumplimientocc-acproblema" name="panelcumplimientocc-acproblema"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={acProblema}
@@ -511,7 +511,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Causa</span>
-            <input
+            <input id="panelcumplimientocc-accausa" name="panelcumplimientocc-accausa"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={acCausa}
               onChange={(e) => setAcCausa(e.target.value)}
@@ -519,7 +519,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Fecha compromiso</span>
-            <input
+            <input id="panelcumplimientocc-accompromiso" name="panelcumplimientocc-accompromiso"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={acCompromiso}
@@ -528,7 +528,7 @@ export function PanelCumplimientoCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Acción</span>
-            <textarea
+            <textarea id="panelcumplimientocc-acaccion" name="panelcumplimientocc-acaccion"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={acAccion}

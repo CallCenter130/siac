@@ -167,7 +167,7 @@ export function AtencionColectivaPanel({
 
       <label className="block text-xs">
         <span className="mb-0.5 block font-medium">Empresa / lote</span>
-        <input
+        <input id="atencioncolectivapanel-empresa" name="atencioncolectivapanel-empresa"
           className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
           value={empresa}
           onChange={(e) => setEmpresa(e.target.value)}
@@ -188,9 +188,9 @@ export function AtencionColectivaPanel({
                 key={p.keyAtus}
                 className="flex items-center gap-2 rounded border border-slate-100 px-2 py-1 text-xs"
               >
-                <input
+                <input id={`atencioncolectivapanel-esrepresentante-${p.keyAtus}`} name={`atencioncolectivapanel-esrepresentante-${p.keyAtus}`}
                   type="radio"
-                  name="rep-colectivo"
+                 
                   checked={p.esRepresentante}
                   onChange={() => marcarRepresentante(p.keyAtus)}
                   disabled={working || !canWrite}
@@ -221,7 +221,7 @@ export function AtencionColectivaPanel({
 
       <label className="block text-xs">
         <span className="mb-0.5 block font-medium">Servicio destino</span>
-        <select
+        <select id="atencioncolectivapanel-servicioid" name="atencioncolectivapanel-servicioid"
           className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
           value={servicioId}
           onChange={(e) => setServicioId(e.target.value)}

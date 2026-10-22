@@ -351,7 +351,7 @@ export function DispositivosPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm">
               <span className="siac-field-label">Tipo</span>
-              <select
+              <select id="dispositivospanel-tipo" name="dispositivospanel-tipo"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={tipo}
                 onChange={(e) => setTipo(e.target.value as DeviceTipo)}
@@ -363,7 +363,7 @@ export function DispositivosPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Etiqueta</span>
-              <input
+              <input id="dispositivospanel-etiqueta" name="dispositivospanel-etiqueta"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="ej. TV sala 1"
                 value={etiqueta}
@@ -375,7 +375,7 @@ export function DispositivosPanel({
               <span className="siac-field-label">
                 MAC inventario{tipo === 'TV' ? ' (obligatoria)' : ''}
               </span>
-              <input
+              <input id="dispositivospanel-mac" name="dispositivospanel-mac"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
                 placeholder={tipo === 'TV' ? 'AA:BB:CC:DD:EE:FF' : 'Opcional'}
                 value={mac}
@@ -386,7 +386,7 @@ export function DispositivosPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Sede</span>
-              <select
+              <select id="dispositivospanel-sedeid" name="dispositivospanel-sedeid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={sedeId}
                 onChange={(e) => setSedeId(e.target.value)}
@@ -401,7 +401,7 @@ export function DispositivosPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Edificio</span>
-              <input
+              <input id="dispositivospanel-edificio" name="dispositivospanel-edificio"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="2"
                 value={edificio}
@@ -411,7 +411,7 @@ export function DispositivosPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Nivel</span>
-              <input
+              <input id="dispositivospanel-nivel" name="dispositivospanel-nivel"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="1"
                 value={nivel}
@@ -422,7 +422,7 @@ export function DispositivosPanel({
             {tipo === 'TV' ? (
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Alcance de anuncio</span>
-                <select
+                <select id="dispositivospanel-alcancetv" name="dispositivospanel-alcancetv"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   value={alcanceTv}
                   onChange={(e) => {
@@ -443,7 +443,7 @@ export function DispositivosPanel({
             {tipo === 'KIOSCO' ? (
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Alcance menú</span>
-                <select
+                <select id="dispositivospanel-alcancekiosco" name="dispositivospanel-alcancekiosco"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   value={alcanceKiosco}
                   onChange={(e) => {
@@ -485,7 +485,7 @@ export function DispositivosPanel({
               <div className="flex max-h-36 flex-wrap gap-3 overflow-y-auto rounded border border-slate-200 bg-white p-2">
                 {colas.map((c) => (
                   <label key={c.colaId} className="inline-flex items-center gap-1.5 text-sm">
-                    <input
+                    <input id={`dispositivospanel-colaid-${c.colaId}`} name={`dispositivospanel-colaid-${c.colaId}`}
                       type="checkbox"
                       checked={colaIds.includes(c.colaId)}
                       onChange={() => toggleCola(c.colaId)}

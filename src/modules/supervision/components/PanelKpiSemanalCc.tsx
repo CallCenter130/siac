@@ -266,7 +266,7 @@ export function PanelKpiSemanalCc() {
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-sm">
             <span className="siac-field-label">Desde</span>
-            <input
+            <input id="panelkpisemanalcc-desde" name="panelkpisemanalcc-desde"
               type="date"
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={desde}
@@ -276,7 +276,7 @@ export function PanelKpiSemanalCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Hasta</span>
-            <input
+            <input id="panelkpisemanalcc-hasta" name="panelkpisemanalcc-hasta"
               type="date"
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={hasta}

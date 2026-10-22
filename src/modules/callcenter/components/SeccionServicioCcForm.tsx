@@ -482,7 +482,7 @@ export function SeccionServicioCcForm({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-sm">
                 <span className="siac-field-label">Personería *</span>
-                <select
+                <select id="seccionservicioccform-personeria" name="seccionservicioccform-personeria"
                   className={field}
                   value={emp.personeria || ''}
                   onChange={(e) => patchEmp({ personeria: e.target.value })}
@@ -499,7 +499,7 @@ export function SeccionServicioCcForm({
                 <span className="siac-field-label">
                   {emp.personeria ? labelIdPatrono(emp.personeria) : 'ID patrono (DUI o NIT) *'}
                 </span>
-                <input
+                <input id="seccionservicioccform-patrono" name="seccionservicioccform-patrono"
                   className={`${field} font-mono`}
                   value={emp.patrono || ''}
                   onChange={(e) => patchEmp({ patrono: e.target.value.toUpperCase() })}
@@ -514,7 +514,7 @@ export function SeccionServicioCcForm({
                     ? labelNombrePatrono(emp.personeria)
                     : 'Nombre del patrono / razón social *'}
                 </span>
-                <input
+                <input id="seccionservicioccform-nombre" name="seccionservicioccform-nombre"
                   className={field}
                   value={emp.nombre || ''}
                   onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
@@ -522,7 +522,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Dirección empresa (casa matriz) *</span>
-                <input
+                <input id="seccionservicioccform-direccion" name="seccionservicioccform-direccion"
                   className={field}
                   value={emp.direccion || ''}
                   onChange={(e) => patchEmp({ direccion: e.target.value.toUpperCase() })}
@@ -530,7 +530,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Nombre comercial</span>
-                <input
+                <input id="seccionservicioccform-comercial" name="seccionservicioccform-comercial"
                   className={field}
                   value={emp.comercial || ''}
                   onChange={(e) => patchEmp({ comercial: e.target.value.toUpperCase() })}
@@ -538,7 +538,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Correo empresa</span>
-                <input
+                <input id="seccionservicioccform-emailempresa" name="seccionservicioccform-emailempresa"
                   className={field}
                   type="email"
                   value={emp.emailEmpresa || ''}
@@ -547,7 +547,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Teléfono empresa</span>
-                <input
+                <input id="seccionservicioccform-telefonoempresa" name="seccionservicioccform-telefonoempresa"
                   className={field}
                   value={emp.telefonoEmpresa || ''}
                   onChange={(e) => patchEmp({ telefonoEmpresa: e.target.value })}
@@ -555,7 +555,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Sector económico</span>
-                <select
+                <select id="seccionservicioccform-sector" name="seccionservicioccform-sector"
                   className={field}
                   value={emp.sector || ''}
                   onChange={(e) => patchEmp({ sector: e.target.value })}
@@ -570,7 +570,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Clasificación</span>
-                <select
+                <select id="seccionservicioccform-clasificacion" name="seccionservicioccform-clasificacion"
                   className={field}
                   value={emp.clasificacion || ''}
                   onChange={(e) => patchEmp({ clasificacion: e.target.value })}
@@ -585,7 +585,7 @@ export function SeccionServicioCcForm({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Lugar denunciado *</span>
-                <select
+                <select id="seccionservicioccform-lugardenuncia" name="seccionservicioccform-lugardenuncia"
                   className={field}
                   value={emp.tipoLugarDenuncia || emp.lugarDenuncia || ''}
                   onChange={(e) => {
@@ -632,7 +632,7 @@ export function SeccionServicioCcForm({
               {(emp.tipoLugarDenuncia || emp.lugarDenuncia) === 'SUCURSAL' ? (
                 <label className="text-sm sm:col-span-2">
                   <span className="siac-field-label">Dirección de la sucursal / denuncia</span>
-                  <input
+                  <input id="seccionservicioccform-direcciondenuncia" name="seccionservicioccform-direcciondenuncia"
                     className={field}
                     value={emp.direccionDenuncia || ''}
                     onChange={(e) =>
@@ -652,7 +652,7 @@ export function SeccionServicioCcForm({
                 obligatorios.
               </p>
               <label className="flex items-center gap-2 text-sm font-medium">
-                <input
+                <input id="seccionservicioccform-denunciaanonima" name="seccionservicioccform-denunciaanonima"
                   type="checkbox"
                   checked={denunciaAnonima}
                   onChange={(e) => {
@@ -671,7 +671,7 @@ export function SeccionServicioCcForm({
                 <div className="grid gap-2 sm:grid-cols-2">
                   <label className="text-sm sm:col-span-2">
                     <span className="siac-field-label">Nombre completo *</span>
-                    <input
+                    <input id="seccionservicioccform-nombre-2" name="seccionservicioccform-nombre-2"
                       className={field}
                       value={du.nombre || ''}
                       onChange={(e) => patchDu({ nombre: e.target.value.toUpperCase() })}
@@ -682,7 +682,7 @@ export function SeccionServicioCcForm({
                   </label>
                   <label className="text-sm">
                     <span className="siac-field-label">DUI / documento *</span>
-                    <input
+                    <input id="seccionservicioccform-dui" name="seccionservicioccform-dui"
                       className={field}
                       value={du.dui || ''}
                       onChange={(e) => patchDu({ dui: e.target.value })}
@@ -698,7 +698,7 @@ export function SeccionServicioCcForm({
                   </div>
                   <label className="text-sm">
                     <span className="siac-field-label">Cargo en la empresa</span>
-                    <input
+                    <input id="seccionservicioccform-cargo" name="seccionservicioccform-cargo"
                       className={field}
                       value={du.cargo || ''}
                       onChange={(e) => patchDu({ cargo: e.target.value.toUpperCase() })}
@@ -706,7 +706,7 @@ export function SeccionServicioCcForm({
                   </label>
                   <label className="text-sm">
                     <span className="siac-field-label">Celular *</span>
-                    <input
+                    <input id="seccionservicioccform-celular" name="seccionservicioccform-celular"
                       className={field}
                       value={du.celular || ''}
                       onChange={(e) => patchDu({ celular: e.target.value })}
@@ -714,7 +714,7 @@ export function SeccionServicioCcForm({
                   </label>
                   <label className="text-sm">
                     <span className="siac-field-label">Teléfono fijo</span>
-                    <input
+                    <input id="seccionservicioccform-fijo" name="seccionservicioccform-fijo"
                       className={field}
                       value={du.fijo || ''}
                       onChange={(e) => patchDu({ fijo: e.target.value })}
@@ -722,7 +722,7 @@ export function SeccionServicioCcForm({
                   </label>
                   <label className="text-sm sm:col-span-2">
                     <span className="siac-field-label">Correo</span>
-                    <input
+                    <input id="seccionservicioccform-correo" name="seccionservicioccform-correo"
                       className={field}
                       type="email"
                       value={du.correo || ''}
@@ -756,7 +756,7 @@ export function SeccionServicioCcForm({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block text-sm sm:col-span-2">
             <span className="siac-field-label">Tipo de llamada</span>
-            <select
+            <select id="seccionservicioccform-tipollamada" name="seccionservicioccform-tipollamada"
               className={field}
               value={sec.tipoLlamada || ''}
               onChange={(e) => {
@@ -781,7 +781,7 @@ export function SeccionServicioCcForm({
           {esTransferencia ? (
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Extensión destino *</span>
-              <input
+              <input id="seccionservicioccform-extensiondestino" name="seccionservicioccform-extensiondestino"
                 className={`${field} font-mono`}
                 value={String(sec.extensionDestino || '')}
                 onChange={(e) =>
@@ -808,7 +808,7 @@ export function SeccionServicioCcForm({
         <div className="grid gap-2">
           <label className="text-sm">
             <span className="siac-field-label">Centro de recreación</span>
-            <select
+            <select id="seccionservicioccform-centrorecreacion" name="seccionservicioccform-centrorecreacion"
               className={field}
               value={sec.centroRecreacion || ''}
               onChange={(e) => patchSec({ centroRecreacion: e.target.value })}
@@ -822,7 +822,7 @@ export function SeccionServicioCcForm({
             </select>
           </label>
           <label className="flex items-center gap-2 text-sm">
-            <input
+            <input id="seccionservicioccform-solicitainfo" name="seccionservicioccform-solicitainfo"
               type="checkbox"
               checked={Boolean(sec.solicitaInfo)}
               onChange={(e) => patchSec({ solicitaInfo: e.target.checked })}
@@ -836,7 +836,7 @@ export function SeccionServicioCcForm({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Alcaldía (municipio)</span>
-            <select
+            <select id="seccionservicioccform-alcaldia" name="seccionservicioccform-alcaldia"
               className={field}
               value={sec.alcaldia || ''}
               onChange={(e) => {
@@ -863,7 +863,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Distrito</span>
-            <select
+            <select id="seccionservicioccform-distrito" name="seccionservicioccform-distrito"
               className={field}
               value={sec.distrito || ''}
               disabled={!sec.alcaldia}
@@ -881,7 +881,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Puesto</span>
-            <input
+            <input id="seccionservicioccform-puesto" name="seccionservicioccform-puesto"
               className={field}
               value={sec.puesto || ''}
               onChange={(e) => patchSec({ puesto: e.target.value.toUpperCase() })}
@@ -889,7 +889,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Régimen</span>
-            <input
+            <input id="seccionservicioccform-regimen" name="seccionservicioccform-regimen"
               className={field}
               value={sec.regimen || ''}
               onChange={(e) => patchSec({ regimen: e.target.value.toUpperCase() })}
@@ -897,7 +897,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Años</span>
-            <input
+            <input id="seccionservicioccform-anios" name="seccionservicioccform-anios"
               className={field}
               value={sec.anios || ''}
               onChange={(e) => patchSec({ anios: e.target.value })}
@@ -905,14 +905,14 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Meses</span>
-            <input
+            <input id="seccionservicioccform-meses" name="seccionservicioccform-meses"
               className={field}
               value={sec.meses || ''}
               onChange={(e) => patchSec({ meses: e.target.value })}
             />
           </label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input
+            <input id="seccionservicioccform-solicitainfo-2" name="seccionservicioccform-solicitainfo-2"
               type="checkbox"
               checked={Boolean(sec.solicitaInfo)}
               onChange={(e) => patchSec({ solicitaInfo: e.target.checked })}
@@ -926,7 +926,7 @@ export function SeccionServicioCcForm({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Sede</span>
-            <select
+            <select id="seccionservicioccform-sede" name="seccionservicioccform-sede"
               className={field}
               value={sec.quejas?.sede || ''}
               onChange={(e) => {
@@ -951,7 +951,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Dirección denunciada</span>
-            <select
+            <select id="seccionservicioccform-direccion-2" name="seccionservicioccform-direccion-2"
               className={field}
               value={sec.quejas?.direccion || ''}
               onChange={(e) =>
@@ -970,7 +970,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Área</span>
-            <input
+            <input id="seccionservicioccform-quejaarea" name="seccionservicioccform-quejaarea"
               className={field}
               value={sec.quejas?.area || emp.quejaArea || ''}
               onChange={(e) => {
@@ -982,7 +982,7 @@ export function SeccionServicioCcForm({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Funcionario</span>
-            <input
+            <input id="seccionservicioccform-funcionario" name="seccionservicioccform-funcionario"
               className={field}
               value={sec.quejas?.funcionario || ''}
               onChange={(e) =>
@@ -998,7 +998,7 @@ export function SeccionServicioCcForm({
       {panel === 'sinPanel' ? (
         <label className="block text-sm">
           <span className="siac-field-label">Detalle</span>
-          <input
+          <input id="seccionservicioccform-detalle" name="seccionservicioccform-detalle"
             className={field}
             value={sec.detalle || ''}
             onChange={(e) => patchSec({ detalle: e.target.value })}

@@ -109,7 +109,7 @@ export function BuscadorNormativaPanel() {
           Buscar en normativas
         </label>
         <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-stretch">
-          <input
+          <input name="buscadornormativapanel-query"
             id="buscador-normativa"
             type="search"
             value={query}

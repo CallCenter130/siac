@@ -575,7 +575,7 @@ export function MatrizOperativaCcPanel({
 
           <span className="siac-field-label">Buscar</span>
 
-          <input
+          <input id="matrizoperativaccpanel-q" name="matrizoperativaccpanel-q"
 
             className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
 
@@ -593,7 +593,7 @@ export function MatrizOperativaCcPanel({
 
           <span className="siac-field-label">Trámite padre (simular CC)</span>
 
-          <select
+          <select id="matrizoperativaccpanel-tramitepadre" name="matrizoperativaccpanel-tramitepadre"
 
             className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
 
@@ -623,7 +623,7 @@ export function MatrizOperativaCcPanel({
 
           <span className="siac-field-label">Categoría</span>
 
-          <select
+          <select id="matrizoperativaccpanel-categoria" name="matrizoperativaccpanel-categoria"
 
             className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
 
@@ -653,7 +653,7 @@ export function MatrizOperativaCcPanel({
 
           <span className="siac-field-label">Origen</span>
 
-          <select
+          <select id="matrizoperativaccpanel-origen" name="matrizoperativaccpanel-origen"
 
             className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
 
@@ -681,7 +681,7 @@ export function MatrizOperativaCcPanel({
 
         <label className="flex items-center gap-1.5">
 
-          <input
+          <input id="matrizoperativaccpanel-soloparaguas" name="matrizoperativaccpanel-soloparaguas"
 
             type="checkbox"
 
@@ -697,7 +697,7 @@ export function MatrizOperativaCcPanel({
 
         <label className="flex items-center gap-1.5">
 
-          <input
+          <input id="matrizoperativaccpanel-soloconmarca" name="matrizoperativaccpanel-soloconmarca"
 
             type="checkbox"
 
@@ -713,7 +713,7 @@ export function MatrizOperativaCcPanel({
 
         <label className="flex items-center gap-1.5">
 
-          <input
+          <input id="matrizoperativaccpanel-soloactivos" name="matrizoperativaccpanel-soloactivos"
 
             type="checkbox"
 
@@ -729,7 +729,7 @@ export function MatrizOperativaCcPanel({
 
         <label className="flex items-center gap-1.5">
 
-          <input
+          <input id="matrizoperativaccpanel-vertodaslistas" name="matrizoperativaccpanel-vertodaslistas"
 
             type="checkbox"
 
@@ -1016,7 +1016,7 @@ export function MatrizOperativaCcPanel({
 
                         <label className="flex items-center gap-1">
 
-                          <input
+                          <input id={`matrizoperativaccpanel-vinculado-${f.id}`} name={`matrizoperativaccpanel-vinculado-${f.id}`}
 
                             type="checkbox"
 
@@ -1198,7 +1198,7 @@ export function MatrizOperativaCcPanel({
                     <tr key={d.lista.codLista} className="border-t border-orange-100">
                       {canWrite ? (
                         <td className="px-2 py-1.5">
-                          <input
+                          <input id={`matrizoperativaccpanel-codlista-${d.lista.codLista}`} name={`matrizoperativaccpanel-codlista-${d.lista.codLista}`}
                             type="checkbox"
                             checked={homologSel.has(d.lista.codLista)}
                             disabled={homologBusy || busy}

@@ -929,7 +929,7 @@ export function ListasPanel({
       <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-[14rem] flex-1 text-sm sm:max-w-md">
             <span className="siac-field-label">Buscar ítem</span>
-            <input
+            <input id="listaspanel-filtrotexto" name="listaspanel-filtrotexto"
               type="search"
               className="mt-0.5 block w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               placeholder="Nombre, código, categoría, extra…"
@@ -940,7 +940,7 @@ export function ListasPanel({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Categoría</span>
-            <select
+            <select id="listaspanel-filtrocategoria" name="listaspanel-filtrocategoria"
               className="mt-0.5 block min-w-[10rem] rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={filtroCategoria}
               onChange={(e) => setFiltroCategoria(e.target.value)}
@@ -955,7 +955,7 @@ export function ListasPanel({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Tipo</span>
-            <select
+            <select id="listaspanel-filtrotipo" name="listaspanel-filtrotipo"
               className="mt-0.5 block min-w-[8rem] rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={filtroTipo}
               onChange={(e) =>
@@ -970,7 +970,7 @@ export function ListasPanel({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Estado</span>
-            <select
+            <select id="listaspanel-filtroestado" name="listaspanel-filtroestado"
               className="mt-0.5 block min-w-[8rem] rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={filtroEstado}
               onChange={(e) =>
@@ -984,7 +984,7 @@ export function ListasPanel({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Vínculo paraguas</span>
-            <select
+            <select id="listaspanel-filtroparaguas" name="listaspanel-filtroparaguas"
               className="mt-0.5 block min-w-[14rem] max-w-[18rem] rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={filtroParaguas}
               onChange={(e) => setFiltroParaguas(e.target.value)}
@@ -1203,7 +1203,7 @@ export function ListasPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm">
               <span className="siac-field-label">Cód. categoría</span>
-              <input
+              <input id="listaspanel-codcategoria" name="listaspanel-codcategoria"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
                 list="lista-categorias"
                 placeholder="TIPOS_DOC"
@@ -1227,7 +1227,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Nombre categoría</span>
-              <input
+              <input id="listaspanel-categoria" name="listaspanel-categoria"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="Tipos de documento"
                 value={categoria}
@@ -1237,7 +1237,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Cód. lista</span>
-              <input
+              <input id="listaspanel-codlista" name="listaspanel-codlista"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
                 placeholder={codCategoria === CC_CAT_TRAMITE ? 'REN_VOL' : 'MOT_001'}
                 value={codLista}
@@ -1254,7 +1254,7 @@ export function ListasPanel({
                     ? 'Nombre motivo de consulta (visible al agente 130)'
                     : 'Nombre lista'}
               </span>
-              <input
+              <input id="listaspanel-lista" name="listaspanel-lista"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder={
                   codCategoria === CC_CAT_TRAMITE
@@ -1271,7 +1271,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Notas (texto libre)</span>
-              <input
+              <input id="listaspanel-descripcion" name="listaspanel-descripcion"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="Opcional — visible solo en mantenimiento"
                 value={descripcion}
@@ -1281,7 +1281,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Valor extra</span>
-              <input
+              <input id="listaspanel-valorextra" name="listaspanel-valorextra"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="VISITA | AUDIENCIA | CORRESPONDENCIA"
                 value={valorExtra}
@@ -1291,7 +1291,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Dirección que atiende el trámite</span>
-              <select
+              <select id="listaspanel-direccionvinculada" name="listaspanel-direccionvinculada"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={direccionVinculada}
                 onChange={(e) => setDireccionVinculada(e.target.value)}
@@ -1307,7 +1307,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Unidad organizativa (solo LIST_DIREC)</span>
-              <select
+              <select id="listaspanel-unidadid" name="listaspanel-unidadid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={unidadId}
                 onChange={(e) => setUnidadId(e.target.value)}
@@ -1323,7 +1323,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Orden</span>
-              <input
+              <input id="listaspanel-orden" name="listaspanel-orden"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 type="number"
                 value={orden}
@@ -1333,7 +1333,7 @@ export function ListasPanel({
             </label>
             <label className="text-sm sm:col-span-2 lg:col-span-2">
               <span className="siac-field-label">Sede (opcional)</span>
-              <select
+              <select id="listaspanel-sedeid" name="listaspanel-sedeid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={sedeId}
                 onChange={(e) => setSedeId(e.target.value)}
@@ -1360,7 +1360,7 @@ export function ListasPanel({
                 </p>
               </div>
               <label className="flex items-center gap-2 text-sm">
-                <input
+                <input id="listaspanel-opparaguas" name="listaspanel-opparaguas"
                   type="checkbox"
                   checked={opParaguas}
                   onChange={(e) => setOpParaguas(e.target.checked)}
@@ -1412,7 +1412,7 @@ export function ListasPanel({
                     </summary>
                     <div className="mt-2 space-y-2">
                       <label className="flex items-center gap-2 text-sm">
-                        <input
+                        <input id="listaspanel-opcubrekb" name="listaspanel-opcubrekb"
                           type="checkbox"
                           checked={opCubreKb}
                           onChange={(e) => setOpCubreKb(e.target.checked)}
@@ -1429,7 +1429,7 @@ export function ListasPanel({
                         <span className="siac-field-label">
                           Patrones regex (solo si no usa servicioId arriba)
                         </span>
-                        <textarea
+                        <textarea id="listaspanel-oppatrones" name="listaspanel-oppatrones"
                           className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
                           rows={2}
                           placeholder="denuncia anonima|solicitud de inspeccion especial"
@@ -1456,7 +1456,7 @@ export function ListasPanel({
               </div>
               <label className="block text-sm">
                 <span className="siac-field-label">Trámite padre (paraguas LIST_TRAM)</span>
-                <select
+                <select id="listaspanel-optramitepadre" name="listaspanel-optramitepadre"
                   className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   value={opTramitePadre}
                   onChange={(e) => {

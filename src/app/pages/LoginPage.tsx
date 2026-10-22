@@ -80,7 +80,7 @@ export function LoginPage() {
             <form className="space-y-3" onSubmit={(e) => void onPassword(e)}>
               <label className="block text-sm">
                 <span className="mb-1 block text-slate-600">Correo</span>
-                <input
+                <input id="loginpage-email" name="loginpage-email"
                   type="email"
                   autoComplete="username"
                   required
@@ -93,7 +93,7 @@ export function LoginPage() {
               </label>
               <label className="block text-sm">
                 <span className="mb-1 block text-slate-600">Contraseña</span>
-                <input
+                <input id="loginpage-password" name="loginpage-password"
                   type="password"
                   autoComplete="current-password"
                   required

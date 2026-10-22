@@ -241,7 +241,7 @@ export function PanelTableroHibridoCc() {
           </span>
           <label className="flex items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2 py-1">
             <span className="text-white/80">Zoom agentes</span>
-            <select
+            <select id="paneltablerohibridocc-zoomagentes" name="paneltablerohibridocc-zoomagentes"
               className="rounded border-0 bg-mtps-navy-mid px-1.5 py-0.5 text-xs font-semibold text-white outline-none"
               value={String(zoomAgentes)}
               onChange={(e) => setZoomAgentes(Number(e.target.value))}

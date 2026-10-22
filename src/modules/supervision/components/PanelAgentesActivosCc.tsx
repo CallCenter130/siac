@@ -179,7 +179,7 @@ export function PanelAgentesActivosCc() {
         <div className="flex flex-wrap items-end gap-2 text-sm">
           <label className="text-xs">
             <span className="siac-field-label">Auto-cierre (min)</span>
-            <input
+            <input id="panelagentesactivoscc-minstale" name="panelagentesactivoscc-minstale"
               type="number"
               min={STALE_MIN_MIN}
               max={STALE_MIN_MAX}

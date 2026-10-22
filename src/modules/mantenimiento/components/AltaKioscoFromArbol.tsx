@@ -219,7 +219,7 @@ export function AltaKioscoFromArbol({
         <div className="grid gap-2 sm:grid-cols-12">
           <label className="text-sm sm:col-span-6">
             <span className="siac-field-label">Nombre de la cola</span>
-            <input
+            <input id="altakioscofromarbol-nombre" name="altakioscofromarbol-nombre"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
@@ -228,7 +228,7 @@ export function AltaKioscoFromArbol({
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Prefijo</span>
-            <input
+            <input id="altakioscofromarbol-prefijo" name="altakioscofromarbol-prefijo"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
               value={prefijo}
               maxLength={4}
@@ -238,7 +238,7 @@ export function AltaKioscoFromArbol({
           </label>
           <label className="text-sm sm:col-span-4">
             <span className="siac-field-label">Quién atiende</span>
-            <select
+            <select id="altakioscofromarbol-modoatencion" name="altakioscofromarbol-modoatencion"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
               value={modoAtencion}
               onChange={(e) => setModoAtencion(e.target.value as Cola['modoAtencion'])}
@@ -251,7 +251,7 @@ export function AltaKioscoFromArbol({
           </label>
           <label className="text-sm sm:col-span-6">
             <span className="siac-field-label">Edificio (zona TV)</span>
-            <input
+            <input id="altakioscofromarbol-edificio" name="altakioscofromarbol-edificio"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
               placeholder={sedeTieneZonas ? 'Requerido en esta sede' : 'Opcional en regionales'}
               value={edificio}
@@ -265,7 +265,7 @@ export function AltaKioscoFromArbol({
           </label>
           <label className="text-sm sm:col-span-6">
             <span className="siac-field-label">Nivel</span>
-            <input
+            <input id="altakioscofromarbol-nivel" name="altakioscofromarbol-nivel"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
               placeholder={sedeTieneZonas ? 'Requerido en esta sede' : 'Opcional'}
               value={nivel}
@@ -289,7 +289,7 @@ export function AltaKioscoFromArbol({
           <fieldset className="space-y-1.5 text-xs">
             <legend className="font-semibold text-slate-700">¿Hay TV en esa zona?</legend>
             <label className="mr-3 inline-flex items-center gap-1.5">
-              <input
+              <input id="altakioscofromarbol-true" name="altakioscofromarbol-true"
                 type="radio"
                 checked={hayTvZona === true}
                 onChange={() => {
@@ -301,7 +301,7 @@ export function AltaKioscoFromArbol({
               Sí — anunciar en el lugar
             </label>
             <label className="mr-3 inline-flex items-center gap-1.5">
-              <input
+              <input id="altakioscofromarbol-false" name="altakioscofromarbol-false"
                 type="radio"
                 checked={hayTvZona === false}
                 onChange={() => {
@@ -313,7 +313,7 @@ export function AltaKioscoFromArbol({
               No — TV vinculada de respaldo
             </label>
             <label className="inline-flex items-center gap-1.5">
-              <input
+              <input id="altakioscofromarbol-null" name="altakioscofromarbol-null"
                 type="radio"
                 checked={hayTvZona === null}
                 onChange={() => {
@@ -337,7 +337,7 @@ export function AltaKioscoFromArbol({
             ) : null}
             {hayTvZona === false ? (
               tvsSede.length > 0 ? (
-                <select
+                <select id="altakioscofromarbol-tvanuncioid" name="altakioscofromarbol-tvanuncioid"
                   className="max-w-md rounded border border-slate-300 bg-white px-2 py-1.5"
                   value={tvAnuncioId}
                   onChange={(e) => setTvAnuncioId(e.target.value)}
@@ -384,7 +384,7 @@ export function AltaKioscoFromArbol({
       </p>
       <label className="block text-sm">
         <span className="siac-field-label">Cola</span>
-        <select
+        <select id="altakioscofromarbol-colaid" name="altakioscofromarbol-colaid"
           className="w-full max-w-md rounded border border-slate-300 bg-white px-2 py-1.5"
           value={colaId}
           onChange={(e) => setColaId(e.target.value)}

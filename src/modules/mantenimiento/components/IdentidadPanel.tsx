@@ -333,7 +333,7 @@ export function IdentidadPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="text-sm">
               <span className="siac-field-label">Nombre oficial</span>
-              <input
+              <input id="identidadpanel-nombreoficial" name="identidadpanel-nombreoficial"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={form.nombreOficial}
                 onChange={(e) => setForm((f) => ({ ...f, nombreOficial: e.target.value }))}
@@ -343,7 +343,7 @@ export function IdentidadPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Acrónimo</span>
-              <input
+              <input id="identidadpanel-acronimo" name="identidadpanel-acronimo"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={form.acronimo}
                 onChange={(e) => setForm((f) => ({ ...f, acronimo: e.target.value }))}
@@ -353,7 +353,7 @@ export function IdentidadPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Eslogan (opcional)</span>
-              <input
+              <input id="identidadpanel-eslogan" name="identidadpanel-eslogan"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={form.eslogan || ''}
                 onChange={(e) => setForm((f) => ({ ...f, eslogan: e.target.value }))}
@@ -407,7 +407,7 @@ export function IdentidadPanel({
                     )}
                     <label className="flex-1 text-sm">
                       <span className="siac-field-label">{label}</span>
-                      <input
+                      <input id="identidadpanel-url" name="identidadpanel-url"
                         className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
                         placeholder="https://…"
                         value={asset?.url || ''}
@@ -427,7 +427,7 @@ export function IdentidadPanel({
                     ).map(([side, sideLabel]) => (
                       <label key={side} className="text-[10px] text-slate-500">
                         {sideLabel}
-                        <input
+                        <input id="identidadpanel-0" name="identidadpanel-0"
                           type="number"
                           min={0}
                           className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1 py-1 text-xs"
@@ -440,7 +440,7 @@ export function IdentidadPanel({
                   </div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-1.5">
                     <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
-                      <input
+                      <input id="identidadpanel-fondovisible" name="identidadpanel-fondovisible"
                         type="checkbox"
                         checked={fondoVisible}
                         onChange={(e) => patchLogoFondo(key, { fondoVisible: e.target.checked })}
@@ -450,7 +450,7 @@ export function IdentidadPanel({
                     </label>
                     <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
                       Color
-                      <input
+                      <input id="identidadpanel-fondocolor" name="identidadpanel-fondocolor"
                         type="color"
                         className="h-5 w-7 rounded border border-slate-300"
                         value={fondoColor}
@@ -459,7 +459,7 @@ export function IdentidadPanel({
                       />
                     </label>
                     <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
-                      <input
+                      <input id="identidadpanel-invertir" name="identidadpanel-invertir"
                         type="checkbox"
                         checked={!!asset?.invertir}
                         onChange={(e) => patchLogoFondo(key, { invertir: e.target.checked })}
@@ -490,7 +490,7 @@ export function IdentidadPanel({
                     />
                     <div className="min-w-0 flex-1">
                       <span className="siac-field-label mb-0.5">{label}</span>
-                      <input
+                      <input id="identidadpanel-hex" name="identidadpanel-hex"
                         className={`w-full rounded border px-2 py-1 font-mono text-xs uppercase ${
                           valid ? 'border-slate-300' : 'border-red-400'
                         }`}
@@ -502,7 +502,7 @@ export function IdentidadPanel({
                     </div>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-500">{hint}</p>
-                  <input
+                  <input id="identidadpanel-pantone" name="identidadpanel-pantone"
                     className="mt-1 w-full rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-500"
                     placeholder="Pantone (opcional)"
                     value={token?.pantone || ''}
@@ -526,7 +526,7 @@ export function IdentidadPanel({
                 </p>
                 <label className="block text-sm">
                   <span className="siac-field-label">Familia</span>
-                  <input
+                  <input id={`identidadpanel-which-${which}`} name={`identidadpanel-which-${which}`}
                     className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                     value={form.tipografia[which].family}
                     onChange={(e) =>
@@ -543,7 +543,7 @@ export function IdentidadPanel({
                 </label>
                 <label className="block text-sm">
                   <span className="siac-field-label">URL Google Fonts (opcional, si no está precargada)</span>
-                  <input
+                  <input id={`identidadpanel-which-2-${which}`} name={`identidadpanel-which-2-${which}`}
                     className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
                     placeholder="https://fonts.googleapis.com/css2?family=…"
                     value={form.tipografia[which].googleFontsUrl || ''}
@@ -583,7 +583,7 @@ export function IdentidadPanel({
           <div className="space-y-2">
             {iconRows.map((row, idx) => (
               <div key={idx} className="flex items-center gap-2">
-                <input
+                <input id={`identidadpanel-clave-${idx}`} name={`identidadpanel-clave-${idx}`}
                   className="w-40 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
                   placeholder="clave (ej. turnos)"
                   value={row.clave}
@@ -592,7 +592,7 @@ export function IdentidadPanel({
                   }
                   disabled={disabledField}
                 />
-                <input
+                <input id={`identidadpanel-url-${idx}`} name={`identidadpanel-url-${idx}`}
                   className="flex-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
                   placeholder="https://…/icono.svg"
                   value={row.url}
@@ -622,7 +622,7 @@ export function IdentidadPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="text-sm">
               <span className="siac-field-label">Margen mínimo (%)</span>
-              <input
+              <input id="identidadpanel-0-2" name="identidadpanel-0-2"
                 type="number"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={form.proteccion.margenMinPct ?? 0}
@@ -637,7 +637,7 @@ export function IdentidadPanel({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Restricciones (una por línea)</span>
-              <textarea
+              <textarea id="identidadpanel-restriccionestext" name="identidadpanel-restriccionestext"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 rows={3}
                 value={restriccionesText}
@@ -662,7 +662,7 @@ export function IdentidadPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Mensaje del riel inferior (TV)</span>
-              <input
+              <input id="identidadpanel-tvmensajerail" name="identidadpanel-tvmensajerail"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="Ministerio de Trabajo y Previsión Social"
                 value={form.medios.tvMensajeRail || ''}
@@ -681,7 +681,7 @@ export function IdentidadPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Privacidad del video</span>
-              <select
+              <select id="identidadpanel-unlisted" name="identidadpanel-unlisted"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={form.medios.tvYoutubePrivacy || 'unlisted'}
                 onChange={(e) =>
@@ -696,7 +696,7 @@ export function IdentidadPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Recorte superior chrome YT (px)</span>
-              <input
+              <input id="identidadpanel-55" name="identidadpanel-55"
                 type="number"
                 min={0}
                 max={120}
@@ -713,7 +713,7 @@ export function IdentidadPanel({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Recorte inferior chrome YT (px)</span>
-              <input
+              <input id="identidadpanel-58" name="identidadpanel-58"
                 type="number"
                 min={0}
                 max={120}
@@ -744,7 +744,7 @@ export function IdentidadPanel({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Voz</span>
-              <select
+              <select id="identidadpanel-vozuri" name="identidadpanel-vozuri"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={form.medios.locucion?.vozUri || ''}
                 onChange={(e) =>
@@ -776,7 +776,7 @@ export function IdentidadPanel({
               <span className="siac-field-label">
                 Velocidad ({(form.medios.locucion?.velocidad ?? 0.95).toFixed(2)})
               </span>
-              <input
+              <input id="identidadpanel-100" name="identidadpanel-100"
                 type="range"
                 min={70}
                 max={130}
@@ -827,9 +827,9 @@ export function IdentidadPanel({
                     activo ? 'border-mtps-navy bg-mtps-mist/60' : 'border-slate-200 bg-white'
                   }`}
                 >
-                  <input
+                  <input id={`identidadpanel-activo-${p.id}`} name={`identidadpanel-activo-${p.id}`}
                     type="radio"
-                    name="dingId"
+                   
                     className="mt-1"
                     checked={activo}
                     disabled={disabledField}
@@ -885,7 +885,7 @@ export function IdentidadPanel({
                 <span className="siac-field-label">
                   Bajada · volumen del video al anunciar ({Math.round(calibracion.atenuacionVideo * 100)} %)
                 </span>
-                <input
+                <input id="identidadpanel-100-2" name="identidadpanel-100-2"
                   type="range"
                   min={0}
                   max={100}
@@ -902,7 +902,7 @@ export function IdentidadPanel({
 
               <label className="text-sm">
                 <span className="siac-field-label">Subida · espera antes de devolver el volumen (ms)</span>
-                <input
+                <input id="identidadpanel-liberarvideoms" name="identidadpanel-liberarvideoms"
                   type="number"
                   min={CALIBRACION_LIMITES.liberarVideoMs.min}
                   max={CALIBRACION_LIMITES.liberarVideoMs.max}
@@ -919,7 +919,7 @@ export function IdentidadPanel({
 
               <label className="text-sm">
                 <span className="siac-field-label">Refuerzo de voz (×{calibracion.boostVoz.toFixed(2)})</span>
-                <input
+                <input id="identidadpanel-100-3" name="identidadpanel-100-3"
                   type="range"
                   min={Math.round(CALIBRACION_LIMITES.boostVoz.min * 100)}
                   max={Math.round(CALIBRACION_LIMITES.boostVoz.max * 100)}
@@ -939,7 +939,7 @@ export function IdentidadPanel({
                 <span className="siac-field-label">
                   Nivel del ding ({Math.round(calibracion.gananciaDing * 100)} % del deslizador)
                 </span>
-                <input
+                <input id="identidadpanel-100-4" name="identidadpanel-100-4"
                   type="range"
                   min={0}
                   max={100}
@@ -971,7 +971,7 @@ export function IdentidadPanel({
                   <span className="mt-1.5 w-5 shrink-0 text-center text-[11px] font-semibold text-slate-400">
                     {i + 1}
                   </span>
-                  <input
+                  <input id={`identidadpanel-vid-${vid}`} name={`identidadpanel-vid-${vid}`}
                     className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
                     placeholder="ID o URL de YouTube"
                     value={vid}

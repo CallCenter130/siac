@@ -114,7 +114,7 @@ export function SelectorMotivos130({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <input id="selectormotivos130-q" name="selectormotivos130-q"
           type="search"
           className="min-w-[12rem] flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
           placeholder="Buscar motivo por nombre, código o dirección…"
@@ -123,7 +123,7 @@ export function SelectorMotivos130({
           disabled={disabled}
         />
         <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
-          <input
+          <input id="selectormotivos130-solovinculados" name="selectormotivos130-solovinculados"
             type="checkbox"
             checked={soloVinculados}
             onChange={(e) => {
@@ -136,7 +136,7 @@ export function SelectorMotivos130({
         </label>
         {dir ? (
           <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
-            <input
+            <input id="selectormotivos130-solovinculados-2" name="selectormotivos130-solovinculados-2"
               type="checkbox"
               checked={soloDireccion && !soloVinculados}
               onChange={(e) => {
@@ -170,7 +170,7 @@ export function SelectorMotivos130({
                   vinculado ? 'bg-blue-50 ring-1 ring-blue-200' : ''
                 }`}
               >
-                <input
+                <input id={`selectormotivos130-vinculado-${m.codLista}`} name={`selectormotivos130-vinculado-${m.codLista}`}
                   type="checkbox"
                   checked={vinculado}
                   disabled={disabled || bloqueado}

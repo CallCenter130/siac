@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   DEFAULT_DOCUMENTO_CMS,
   DEFAULT_DOCUMENTO_PLANTILLA_MTPS,
@@ -169,7 +169,7 @@ export function DocumentosPanel({
               <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {INFORME_PDF_LABELS[inf]}
               </span>
-              <select
+              <select id={`documentospanel-inf-${inf}`} name={`documentospanel-inf-${inf}`}
                 className="w-full rounded border border-mtps-line px-2 py-1.5 text-sm"
                 disabled={!canWrite}
                 value={form.usos[inf] || ''}
@@ -242,7 +242,7 @@ export function DocumentosPanel({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h3 className="text-sm font-bold text-mtps-navy">Editar: {selected.nombre}</h3>
               <label className="flex items-center gap-2 text-sm">
-                <input
+                <input id="documentospanel-false" name="documentospanel-false"
                   type="checkbox"
                   checked={selected.activo !== false}
                   disabled={!canWrite}
@@ -288,7 +288,7 @@ export function DocumentosPanel({
                 <span className="mb-1 block text-xs font-semibold uppercase text-slate-500">
                   Orientación por defecto
                 </span>
-                <select
+                <select id="documentospanel-orientaciondefault" name="documentospanel-orientaciondefault"
                   className="w-full rounded border border-mtps-line px-2 py-1.5"
                   disabled={!canWrite}
                   value={selected.orientacionDefault}
@@ -417,7 +417,7 @@ export function DocumentosPanel({
               <span className="mb-1 block text-xs font-semibold uppercase text-slate-500">
                 Notas internas
               </span>
-              <textarea
+              <textarea id="documentospanel-notasinternas" name="documentospanel-notasinternas"
                 className="min-h-[72px] w-full rounded border border-mtps-line px-2 py-1.5 text-sm"
                 disabled={!canWrite}
                 value={selected.notasInternas}
@@ -436,7 +436,7 @@ export function DocumentosPanel({
           Texto editable que Comunicación / diseño debe seguir al entregar arte (fondo, márgenes,
           zonas dinámicas).
         </p>
-        <textarea
+        <textarea id="documentospanel-especificacionesdisenador" name="documentospanel-especificacionesdisenador"
           className="min-h-[220px] w-full rounded border border-mtps-line px-3 py-2 font-mono text-xs leading-relaxed"
           disabled={!canWrite}
           value={form.especificacionesDisenador}
@@ -495,10 +495,11 @@ function Field({
   className?: string
   hint?: string
 }) {
+  const fieldId = useId()
   return (
     <label className={`block text-sm ${className}`}>
       <span className="mb-1 block text-xs font-semibold uppercase text-slate-500">{label}</span>
-      <input
+      <input id={fieldId} name={fieldId}
         className="w-full rounded border border-mtps-line px-2 py-1.5 text-sm"
         value={value}
         disabled={disabled}

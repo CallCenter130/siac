@@ -297,7 +297,7 @@ export function PanelMonitoreoCc() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-sm">
             <span className="siac-field-label">Fecha del evento / gestión</span>
-            <input
+            <input id="panelmonitoreocc-fechaevento" name="panelmonitoreocc-fechaevento"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={fechaEvento}
@@ -307,7 +307,7 @@ export function PanelMonitoreoCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Agente evaluado</span>
-            <select
+            <select id="panelmonitoreocc-agenteemail" name="panelmonitoreocc-agenteemail"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={agenteEmail}
               onChange={(e) => setAgenteEmail(e.target.value)}
@@ -330,7 +330,7 @@ export function PanelMonitoreoCc() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-sm">
             <span className="siac-field-label">Canal de contacto</span>
-            <select
+            <select id="panelmonitoreocc-canalcontacto" name="panelmonitoreocc-canalcontacto"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={canalContacto}
               onChange={(e) => setCanalContacto(e.target.value as CanalContactoQa | '')}
@@ -345,7 +345,7 @@ export function PanelMonitoreoCc() {
           {canalContacto === 'telefono' ? (
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Referencia de gestión · Nº teléfono</span>
-              <input
+              <input id="panelmonitoreocc-telefono" name="panelmonitoreocc-telefono"
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono"
                 value={telefono}
                 onChange={(e) => setTelefono(e.target.value)}
@@ -357,7 +357,7 @@ export function PanelMonitoreoCc() {
             <>
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Referencia de gestión · Correo</span>
-                <input
+                <input id="panelmonitoreocc-correocontacto" name="panelmonitoreocc-correocontacto"
                   type="email"
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                   value={correoContacto}
@@ -367,7 +367,7 @@ export function PanelMonitoreoCc() {
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Fecha del correo (original / enviado)</span>
-                <input
+                <input id="panelmonitoreocc-fechacorreo" name="panelmonitoreocc-fechacorreo"
                   type="date"
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                   value={fechaCorreo}
@@ -377,7 +377,7 @@ export function PanelMonitoreoCc() {
               </label>
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Asunto del correo</span>
-                <input
+                <input id="panelmonitoreocc-asuntocorreo" name="panelmonitoreocc-asuntocorreo"
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                   value={asuntoCorreo}
                   onChange={(e) => setAsuntoCorreo(e.target.value)}
@@ -390,7 +390,7 @@ export function PanelMonitoreoCc() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm">
             <span className="siac-field-label">Tipo de interacción</span>
-            <select
+            <select id="panelmonitoreocc-tipoix" name="panelmonitoreocc-tipoix"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={tipoIx}
               onChange={(e) => setTipoIx(e.target.value as TipoInteraccionQa | '')}
@@ -405,7 +405,7 @@ export function PanelMonitoreoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Resultado</span>
-            <select
+            <select id="panelmonitoreocc-resultadoix" name="panelmonitoreocc-resultadoix"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={resultadoIx}
               onChange={(e) => setResultadoIx(e.target.value as ResultadoInteraccionQa | '')}
@@ -420,7 +420,7 @@ export function PanelMonitoreoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Medio</span>
-            <select
+            <select id="panelmonitoreocc-medio" name="panelmonitoreocc-medio"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={medio}
               onChange={(e) => setMedio(e.target.value as MedioEvaluacionQa | '')}
@@ -436,7 +436,7 @@ export function PanelMonitoreoCc() {
           {medio === 'queja_agente' ? (
             <label className="text-sm">
               <span className="siac-field-label">Origen de la queja</span>
-              <input
+              <input id="panelmonitoreocc-origenqueja" name="panelmonitoreocc-origenqueja"
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                 value={origenQueja}
                 onChange={(e) => setOrigenQueja(e.target.value)}
@@ -464,7 +464,7 @@ export function PanelMonitoreoCc() {
                     5: {it.rubrica5} · 3: {it.rubrica3} · 1: {it.rubrica1}
                   </p>
                 </div>
-                <select
+                <select id={`panelmonitoreocc-itemmonitoreoid-${it.id}`} name={`panelmonitoreocc-itemmonitoreoid-${it.id}`}
                   className={`rounded border px-2 py-1 text-sm ${
                     (items[it.id as ItemMonitoreoId] || 0) === 0
                       ? 'border-amber-400 bg-amber-50'
@@ -491,7 +491,7 @@ export function PanelMonitoreoCc() {
 
         <div className="mt-4 rounded border border-amber-200 bg-amber-50/40 p-3">
           <label className="flex items-center gap-2 text-sm font-semibold text-amber-950">
-            <input
+            <input id="panelmonitoreocc-0" name="panelmonitoreocc-0"
               type="checkbox"
               checked={critico || errores.length > 0}
               onChange={(e) => setCritico(e.target.checked)}
@@ -508,7 +508,7 @@ export function PanelMonitoreoCc() {
                     : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
-                <input
+                <input id={`panelmonitoreocc-b-${b}`} name={`panelmonitoreocc-b-${b}`}
                   type="checkbox"
                   className="mr-1.5"
                   checked={errores.includes(b)}
@@ -532,7 +532,7 @@ export function PanelMonitoreoCc() {
                     : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
-                <input
+                <input id={`panelmonitoreocc-b-2-${b}`} name={`panelmonitoreocc-b-2-${b}`}
                   type="checkbox"
                   className="mr-1.5"
                   checked={banderas.includes(b)}
@@ -547,7 +547,7 @@ export function PanelMonitoreoCc() {
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <label className="text-sm">
             <span className="siac-field-label">Hecho observado</span>
-            <textarea
+            <textarea id="panelmonitoreocc-hecho" name="panelmonitoreocc-hecho"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={3}
               value={hecho}
@@ -556,7 +556,7 @@ export function PanelMonitoreoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Evidencia</span>
-            <textarea
+            <textarea id="panelmonitoreocc-evidencia" name="panelmonitoreocc-evidencia"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={3}
               value={evidencia}
@@ -565,7 +565,7 @@ export function PanelMonitoreoCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Impacto</span>
-            <textarea
+            <textarea id="panelmonitoreocc-impacto" name="panelmonitoreocc-impacto"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={3}
               value={impacto}
@@ -576,7 +576,7 @@ export function PanelMonitoreoCc() {
 
         <label className="mt-2 block text-sm">
           <span className="siac-field-label">Observación / recomendación</span>
-          <textarea
+          <textarea id="panelmonitoreocc-comentario" name="panelmonitoreocc-comentario"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             rows={2}
             value={comentario}
@@ -608,7 +608,7 @@ export function PanelMonitoreoCc() {
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs">
               Desde
-              <input
+              <input id="panelmonitoreocc-filtrodesde" name="panelmonitoreocc-filtrodesde"
                 type="date"
                 className="ml-1 rounded border border-slate-300 px-1.5 py-1"
                 value={filtroDesde}
@@ -617,7 +617,7 @@ export function PanelMonitoreoCc() {
             </label>
             <label className="text-xs">
               Hasta
-              <input
+              <input id="panelmonitoreocc-filtrohasta" name="panelmonitoreocc-filtrohasta"
                 type="date"
                 className="ml-1 rounded border border-slate-300 px-1.5 py-1"
                 value={filtroHasta}

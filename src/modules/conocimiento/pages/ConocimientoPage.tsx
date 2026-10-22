@@ -536,7 +536,7 @@ export function ConocimientoPage() {
 
       <label className="text-xs font-semibold uppercase text-mtps-navy/70">
         Filtrar por Dirección
-        <select
+        <select id="conocimientopage-filtrodireccionid" name="conocimientopage-filtrodireccionid"
           className="mt-1 block min-w-[14rem] border border-mtps-line px-3 py-2 text-sm font-normal normal-case"
           value={filtroDireccionId}
           onChange={(e) => setFiltroDireccionId(e.target.value)}
@@ -656,7 +656,7 @@ export function ConocimientoPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
               Dirección
-              <select
+              <select id="conocimientopage-direccionid" name="conocimientopage-direccionid"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={editing.direccionId}
                 disabled={busy || !canEditBody || (!esAlta && !nacional)}
@@ -690,7 +690,7 @@ export function ConocimientoPage() {
             </div>
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
               Servicio
-              <select
+              <select id="conocimientopage-servicioid" name="conocimientopage-servicioid"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={editing.servicioId}
                 disabled={busy || !canEditBody || !editing.direccionId}
@@ -735,7 +735,7 @@ export function ConocimientoPage() {
             ) : null}
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
               ID ficha
-              <input
+              <input id="conocimientopage-servicioid-2" name="conocimientopage-servicioid-2"
                 className="mt-1 w-full border border-mtps-line bg-slate-50 px-3 py-2 text-sm"
                 value={editing.servicioId}
                 readOnly
@@ -744,7 +744,7 @@ export function ConocimientoPage() {
             </label>
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
               Nombre corto
-              <input
+              <input id="conocimientopage-nombrecorto" name="conocimientopage-nombrecorto"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={editing.nombreCorto}
                 onChange={(e) => setEditing({ ...editing, nombreCorto: e.target.value })}
@@ -753,7 +753,7 @@ export function ConocimientoPage() {
             </label>
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
               Público objetivo
-              <select
+              <select id="conocimientopage-publicoobjetivo" name="conocimientopage-publicoobjetivo"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={editing.publicoObjetivo}
                 disabled={busy || !canEditBody}
@@ -783,7 +783,7 @@ export function ConocimientoPage() {
             />
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
               Descripción (uso interno)
-              <textarea
+              <textarea id="conocimientopage-descripcion" name="conocimientopage-descripcion"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 rows={2}
                 value={editing.descripcion}
@@ -793,7 +793,7 @@ export function ConocimientoPage() {
             </label>
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
               Qué decirle al ciudadano (borrador)
-              <textarea
+              <textarea id="conocimientopage-descripcionciudadano" name="conocimientopage-descripcionciudadano"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 rows={2}
                 value={editing.descripcionCiudadano}
@@ -823,7 +823,7 @@ export function ConocimientoPage() {
           {acciones.some((a) => a.requiereComentario) ? (
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
               Comentario de observación
-              <textarea
+              <textarea id="conocimientopage-comentariorevision" name="conocimientopage-comentariorevision"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm font-normal normal-case"
                 rows={2}
                 value={comentarioRevision}

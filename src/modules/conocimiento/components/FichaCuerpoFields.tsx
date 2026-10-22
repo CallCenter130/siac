@@ -24,10 +24,12 @@ const LABEL = 'block text-xs font-semibold uppercase text-mtps-navy/70'
 function visSelect(
   value: KbVisibilidad,
   onChange: (v: KbVisibilidad) => void,
-  disabled: boolean
+  disabled: boolean,
+  idSuffix: string
 ) {
+  const fieldId = `fichacuerpofields-vis-${idSuffix}`
   return (
-    <select
+    <select id={fieldId} name={fieldId}
       className="border border-mtps-line px-2 py-1 text-xs"
       value={value}
       disabled={disabled}
@@ -72,7 +74,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <div className="mt-1 flex flex-wrap gap-3">
           {KB_CANALES.map((c) => (
             <label key={c} className="inline-flex items-center gap-1.5 text-sm">
-              <input
+              <input id={`fichacuerpofields-c-${c}`} name={`fichacuerpofields-c-${c}`}
                 type="checkbox"
                 className="accent-[rgb(var(--mtps-navy))]"
                 checked={ficha.canales.includes(c)}
@@ -93,7 +95,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <ul className="space-y-2">
           {ficha.requisitos.map((r, i) => (
             <li key={r.requisitoId} className="grid gap-2 rounded border border-mtps-line p-2 sm:grid-cols-12">
-              <input
+              <input id={`fichacuerpofields-texto-${r.requisitoId}`} name={`fichacuerpofields-texto-${r.requisitoId}`}
                 className={`${FIELD} mt-0 sm:col-span-6`}
                 placeholder="Requisito"
                 value={r.texto}
@@ -105,7 +107,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                   patch({ requisitos })
                 }}
               />
-              <select
+              <select id={`fichacuerpofields-clase-${r.requisitoId}`} name={`fichacuerpofields-clase-${r.requisitoId}`}
                 className={`${FIELD} mt-0 sm:col-span-3`}
                 value={r.clase}
                 disabled={disabled}
@@ -128,7 +130,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                     j === i ? { ...x, visibilidad: v } : x
                   )
                   patch({ requisitos })
-                }, disabled)}
+                }, disabled, r.requisitoId)}
                 <button
                   type="button"
                   className="text-xs text-red-800 underline disabled:opacity-50"
@@ -174,7 +176,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
             <li key={l.legalId} className="space-y-2 rounded border border-mtps-line p-2">
               <label className="block text-xs font-semibold text-mtps-navy/80">
                 Corpus Normativa (enlace tipado)
-                <select
+                <select id={`fichacuerpofields-corpusfuente-${l.legalId}`} name={`fichacuerpofields-corpusfuente-${l.legalId}`}
                   className={`${FIELD} mt-0.5`}
                   value={l.corpusFuente || ''}
                   disabled={disabled}
@@ -202,7 +204,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                 </select>
               </label>
               <div className="grid gap-2 sm:grid-cols-3">
-                <input
+                <input id={`fichacuerpofields-instrumento-${l.legalId}`} name={`fichacuerpofields-instrumento-${l.legalId}`}
                   className={`${FIELD} mt-0`}
                   placeholder="Instrumento (ley, acuerdo…)"
                   value={l.instrumento}
@@ -214,7 +216,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                     patch({ legal })
                   }}
                 />
-                <input
+                <input id={`fichacuerpofields-articulo-${l.legalId}`} name={`fichacuerpofields-articulo-${l.legalId}`}
                   className={`${FIELD} mt-0`}
                   placeholder="Artículo"
                   value={l.articulo}
@@ -226,7 +228,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                     patch({ legal })
                   }}
                 />
-                <input
+                <input id={`fichacuerpofields-disposicion-${l.legalId}`} name={`fichacuerpofields-disposicion-${l.legalId}`}
                   className={`${FIELD} mt-0`}
                   placeholder="Disposición"
                   value={l.disposicion}
@@ -239,7 +241,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                   }}
                 />
               </div>
-              <input
+              <input id={`fichacuerpofields-relacionservicio-${l.legalId}`} name={`fichacuerpofields-relacionservicio-${l.legalId}`}
                 className={`${FIELD} mt-0`}
                 placeholder="Relación con este servicio"
                 value={l.relacionServicio}
@@ -255,7 +257,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                 {visSelect(l.visibilidad, (v) => {
                   const legal = ficha.legal.map((x, j) => (j === i ? { ...x, visibilidad: v } : x))
                   patch({ legal })
-                }, disabled)}
+                }, disabled, l.legalId)}
                 <button
                   type="button"
                   className="text-xs text-red-800 underline disabled:opacity-50"
@@ -302,7 +304,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className={LABEL}>
             Tiempo de respuesta (atención / estimado)
-            <textarea
+            <textarea id="fichacuerpofields-tiemporespuesta" name="fichacuerpofields-tiemporespuesta"
               className={FIELD}
               rows={2}
               value={ficha.tiempoRespuesta}
@@ -312,7 +314,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
           </label>
           <label className={LABEL}>
             Plazo legal (si aplica)
-            <textarea
+            <textarea id="fichacuerpofields-plazolegal" name="fichacuerpofields-plazolegal"
               className={FIELD}
               rows={2}
               value={ficha.plazoLegal}
@@ -336,7 +338,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         title="Descripción del proceso"
         hint="Quién recibe, revisa, procesa, autoriza y emite. Texto libre en esta etapa."
       >
-        <textarea
+        <textarea id="fichacuerpofields-procesotexto" name="fichacuerpofields-procesotexto"
           className={FIELD}
           rows={4}
           value={ficha.procesoTexto}
@@ -353,7 +355,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <ul className="space-y-2">
           {ficha.sistemas.map((s, i) => (
             <li key={s.sistemaId} className="space-y-2 rounded border border-mtps-line p-2">
-              <input
+              <input id={`fichacuerpofields-nombre-${s.sistemaId}`} name={`fichacuerpofields-nombre-${s.sistemaId}`}
                 className={`${FIELD} mt-0`}
                 placeholder="Nombre del sistema"
                 value={s.nombre}
@@ -366,7 +368,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                 }}
               />
               <label className="inline-flex items-center gap-1.5 text-sm">
-                <input
+                <input id={`fichacuerpofields-puedecallcenter-${s.sistemaId}`} name={`fichacuerpofields-puedecallcenter-${s.sistemaId}`}
                   type="checkbox"
                   className="accent-[rgb(var(--mtps-navy))]"
                   checked={s.puedeCallCenter}
@@ -380,7 +382,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                 />
                 El 130 puede operar en este sistema
               </label>
-              <textarea
+              <textarea id={`fichacuerpofields-nopuedecallcenter-${s.sistemaId}`} name={`fichacuerpofields-nopuedecallcenter-${s.sistemaId}`}
                 className={`${FIELD} mt-0`}
                 rows={2}
                 placeholder="Qué no puede el Call Center"
@@ -399,7 +401,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                     j === i ? { ...x, visibilidad: v } : x
                   )
                   patch({ sistemas })
-                }, disabled)}
+                }, disabled, s.sistemaId)}
                 <button
                   type="button"
                   className="text-xs text-red-800 underline disabled:opacity-50"
@@ -444,7 +446,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <ul className="space-y-2">
           {ficha.faq.map((f, i) => (
             <li key={f.faqId} className="space-y-2 rounded border border-mtps-line p-2">
-              <input
+              <input id={`fichacuerpofields-pregunta-${f.faqId}`} name={`fichacuerpofields-pregunta-${f.faqId}`}
                 className={`${FIELD} mt-0`}
                 placeholder="Pregunta"
                 value={f.pregunta}
@@ -454,7 +456,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                   patch({ faq })
                 }}
               />
-              <textarea
+              <textarea id={`fichacuerpofields-respuesta-${f.faqId}`} name={`fichacuerpofields-respuesta-${f.faqId}`}
                 className={`${FIELD} mt-0`}
                 rows={2}
                 placeholder="Respuesta"
@@ -466,7 +468,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                 }}
               />
               <div className="flex flex-wrap items-center gap-2">
-                <select
+                <select id={`fichacuerpofields-audiencia-${f.faqId}`} name={`fichacuerpofields-audiencia-${f.faqId}`}
                   className="border border-mtps-line px-2 py-1 text-xs"
                   value={f.audiencia}
                   disabled={disabled}
@@ -486,7 +488,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                 {visSelect(f.visibilidad, (v) => {
                   const faq = ficha.faq.map((x, j) => (j === i ? { ...x, visibilidad: v } : x))
                   patch({ faq })
-                }, disabled)}
+                }, disabled, f.faqId)}
                 <button
                   type="button"
                   className="text-xs text-red-800 underline disabled:opacity-50"
@@ -530,7 +532,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
         <ul className="space-y-2">
           {ficha.escalamiento.map((esc, i) => (
             <li key={esc.escalamientoId} className="grid gap-2 rounded border border-mtps-line p-2 sm:grid-cols-2">
-              <textarea
+              <textarea id={`fichacuerpofields-cuando-${esc.escalamientoId}`} name={`fichacuerpofields-cuando-${esc.escalamientoId}`}
                 className={`${FIELD} mt-0`}
                 rows={2}
                 placeholder="Cuándo escalar"
@@ -543,7 +545,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                   patch({ escalamiento })
                 }}
               />
-              <textarea
+              <textarea id={`fichacuerpofields-hacia-${esc.escalamientoId}`} name={`fichacuerpofields-hacia-${esc.escalamientoId}`}
                 className={`${FIELD} mt-0`}
                 rows={2}
                 placeholder="Hacia quién / área"
@@ -562,7 +564,7 @@ export function FichaCuerpoFields({ ficha, onChange, disabled }: Props) {
                     j === i ? { ...x, visibilidad: v } : x
                   )
                   patch({ escalamiento })
-                }, disabled)}
+                }, disabled, esc.escalamientoId)}
                 <button
                   type="button"
                   className="text-xs text-red-800 underline disabled:opacity-50"
@@ -622,7 +624,7 @@ function DocList({
       <ul className="space-y-2">
         {rows.map((d, i) => (
           <li key={d.documentoId} className="grid gap-2 rounded border border-mtps-line p-2 sm:grid-cols-12">
-            <input
+            <input id={`fichacuerpofields-nombre-2-${d.documentoId}`} name={`fichacuerpofields-nombre-2-${d.documentoId}`}
               className={`${FIELD} mt-0 sm:col-span-5`}
               placeholder="Nombre del documento"
               value={d.nombre}
@@ -632,7 +634,7 @@ function DocList({
                 setDocs(next)
               }}
             />
-            <input
+            <input id={`fichacuerpofields-notas-${d.documentoId}`} name={`fichacuerpofields-notas-${d.documentoId}`}
               className={`${FIELD} mt-0 sm:col-span-4`}
               placeholder="Notas"
               value={d.notas}
@@ -646,7 +648,7 @@ function DocList({
               {visSelect(d.visibilidad, (v) => {
                 const next = rows.map((x, j) => (j === i ? { ...x, visibilidad: v } : x))
                 setDocs(next)
-              }, disabled)}
+              }, disabled, d.documentoId)}
               <button
                 type="button"
                 className="text-xs text-red-800 underline disabled:opacity-50"

@@ -566,7 +566,7 @@ export function AlertasPanel({
               <p className="text-xs font-semibold uppercase text-mtps-navy/70">Destinatarios</p>
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="inline-flex items-center gap-2">
-                  <input
+                  <input id="alertaspanel-todos"
                     type="radio"
                     name="audienceMode"
                     checked={audienceMode === 'todos'}
@@ -578,7 +578,7 @@ export function AlertasPanel({
                   Todos (roles CC)
                 </label>
                 <label className="inline-flex items-center gap-2">
-                  <input
+                  <input id="alertaspanel-uids"
                     type="radio"
                     name="audienceMode"
                     checked={audienceMode === 'uids'}
@@ -617,7 +617,7 @@ export function AlertasPanel({
                   <div className="flex flex-col gap-1">
                     {usuariosCc.map((u) => (
                       <label key={u.uid} className="inline-flex items-start gap-2 text-xs">
-                        <input
+                        <input id={`alertaspanel-uid-${u.uid}`} name={`alertaspanel-uid-${u.uid}`}
                           type="checkbox"
                           className="mt-0.5"
                           checked={audienceUids.includes(u.uid)}
@@ -653,7 +653,7 @@ export function AlertasPanel({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
               Título
-              <input
+              <input id="alertaspanel-titulo" name="alertaspanel-titulo"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={form.titulo}
                 onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
@@ -661,7 +661,7 @@ export function AlertasPanel({
             </label>
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
               Mensaje
-              <textarea
+              <textarea id="alertaspanel-mensaje" name="alertaspanel-mensaje"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 rows={3}
                 value={form.mensaje}
@@ -672,7 +672,7 @@ export function AlertasPanel({
               <>
                 <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
                   Sección
-                  <select
+                  <select id="alertaspanel-seccion" name="alertaspanel-seccion"
                     className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                     value={form.seccion}
                     onChange={(e) => setForm((f) => ({ ...f, seccion: e.target.value }))}
@@ -686,7 +686,7 @@ export function AlertasPanel({
                 </label>
                 <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
                   Link (ruta)
-                  <input
+                  <input id="alertaspanel-linkto" name="alertaspanel-linkto"
                     className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                     value={form.linkTo}
                     onChange={(e) => setForm((f) => ({ ...f, linkTo: e.target.value }))}
@@ -697,7 +697,7 @@ export function AlertasPanel({
             ) : (
               <label className="block text-xs font-semibold uppercase text-mtps-navy/70 sm:col-span-2">
                 Link opcional (ruta)
-                <input
+                <input id="alertaspanel-linkto-2" name="alertaspanel-linkto-2"
                   className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                   value={form.linkTo}
                   onChange={(e) => setForm((f) => ({ ...f, linkTo: e.target.value }))}
@@ -707,7 +707,7 @@ export function AlertasPanel({
             )}
             <label className="block text-xs font-semibold uppercase text-mtps-navy/70">
               Prioridad (menor = primero)
-              <input
+              <input id="alertaspanel-prioridad" name="alertaspanel-prioridad"
                 type="number"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={form.prioridad}
@@ -719,7 +719,7 @@ export function AlertasPanel({
             <div className="flex flex-wrap items-end gap-4 pb-1">
               {formMode === 'general' && !soloProponerCc ? (
                 <label className="inline-flex items-center gap-2 text-sm text-mtps-ink">
-                  <input
+                  <input id="alertaspanel-activa" name="alertaspanel-activa"
                     type="checkbox"
                     checked={form.activa}
                     onChange={(e) => setForm((f) => ({ ...f, activa: e.target.checked }))}
@@ -728,7 +728,7 @@ export function AlertasPanel({
                 </label>
               ) : null}
               <label className="inline-flex items-center gap-2 text-sm text-mtps-ink">
-                <input
+                <input id="alertaspanel-mostrarcintillo" name="alertaspanel-mostrarcintillo"
                   type="checkbox"
                   checked={form.mostrarCintillo}
                   onChange={(e) => setForm((f) => ({ ...f, mostrarCintillo: e.target.checked }))}
@@ -746,7 +746,7 @@ export function AlertasPanel({
                   <div className="mt-1 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
                     {sedes.map((s) => (
                       <label key={s.sedeId} className="inline-flex items-center gap-1.5 text-xs">
-                        <input
+                        <input id={`alertaspanel-sedeid-${s.sedeId}`} name={`alertaspanel-sedeid-${s.sedeId}`}
                           type="checkbox"
                           checked={form.sedeIds.includes(s.sedeId)}
                           onChange={() =>
@@ -766,7 +766,7 @@ export function AlertasPanel({
                   <div className="mt-1 flex max-h-28 flex-wrap gap-2 overflow-y-auto">
                     {direcciones.map((d) => (
                       <label key={d.unidadId} className="inline-flex items-center gap-1.5 text-xs">
-                        <input
+                        <input id={`alertaspanel-unidadid-${d.unidadId}`} name={`alertaspanel-unidadid-${d.unidadId}`}
                           type="checkbox"
                           checked={form.direccionIds.includes(d.unidadId)}
                           onChange={() =>
@@ -792,7 +792,7 @@ export function AlertasPanel({
                     ) : (
                       jefaturas.map((j) => (
                         <label key={j.unidadId} className="inline-flex items-center gap-1.5 text-xs">
-                          <input
+                          <input id={`alertaspanel-unidadid-2-${j.unidadId}`} name={`alertaspanel-unidadid-2-${j.unidadId}`}
                             type="checkbox"
                             checked={form.jefaturaIds.includes(j.unidadId)}
                             onChange={() =>
@@ -1013,7 +1013,7 @@ export function AlertasPanel({
               Persistente en Firebase. Incluye timestamp, quién y qué hizo.
             </p>
           </div>
-          <input
+          <input id="alertaspanel-histfilter" name="alertaspanel-histfilter"
             className="border border-mtps-line px-2 py-1 text-xs"
             placeholder="Filtrar por alerta, correo…"
             value={histFilter}
