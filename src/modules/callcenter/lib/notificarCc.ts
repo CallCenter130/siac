@@ -1,11 +1,12 @@
 /**
  * Notificaciones CC vía Web App GAS SIAC (best-effort JSONP).
  */
-import { applySiacGasAuth, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
+import { adjuntarIdentidadSiac, applySiacGasAuth, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
 
 function jsonpNotify(urlBase: string, params: Record<string, string>): Promise<{ success: boolean; message?: string }> {
   return new Promise((resolve) => {
+    void (async () => {
     const cb = `_mtpsCcNotify_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     const script = document.createElement('script')
     const timer = window.setTimeout(() => {
@@ -39,8 +40,10 @@ function jsonpNotify(urlBase: string, params: Record<string, string>): Promise<{
     u.searchParams.set('callback', cb)
     applySiacGasAuth(u)
     Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v))
+    await adjuntarIdentidadSiac(u)
     script.src = u.toString()
     document.body.appendChild(script)
+    })()
   })
 }
 

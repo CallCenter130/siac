@@ -84,6 +84,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'marcarPrimerAcceso') {
     try {
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'marcarPrimerAcceso');
       return jsonpOrJson_(e, handleMarcarPrimerAccesoApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
@@ -95,6 +96,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'marcarCierreSesion') {
     try {
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'marcarCierreSesion');
       return jsonpOrJson_(e, handleMarcarCierreSesionApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
@@ -116,6 +118,7 @@ function doGet(e) {
   if (page === 'api' && action === 'lookupPhone') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'lookupPhone');
       const phone = (e.parameter && (e.parameter.phone || e.parameter.telefono)) || '';
       const out = lookupPhoneSiac_(phone);
       return jsonpOrJson_(e, out);
@@ -132,6 +135,7 @@ function doGet(e) {
   if (page === 'api' && action === 'notifyGestion') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'notifyGestion');
       const gestionId = (e.parameter && e.parameter.gestionId) || '';
       const kind = (e.parameter && e.parameter.kind) || '';
       const out = notifyGestionCc(gestionId, kind);
@@ -148,6 +152,7 @@ function doGet(e) {
   if (page === 'api' && action === 'notifyAcceso') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'notifyAcceso');
       const one = (e.parameter && e.parameter.email) || '';
       const many = (e.parameter && e.parameter.emails) || '';
       const out = notifyAccesoSiac(many || one);
@@ -164,6 +169,7 @@ function doGet(e) {
   if (page === 'api' && action === 'productividadHist') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'productividadHist');
       const out = siacProductividadHist_({
         sedeId: (e.parameter && e.parameter.sedeId) || '',
         desde: (e.parameter && e.parameter.desde) || '',
@@ -309,6 +315,20 @@ function doPost(e) {
       return responderPostCaptura_(traza, { success: false, ok: false, message: 'Cuerpo JSON inválido.' });
     }
     var action = String(body.action || '').trim();
+    if (
+      (action === 'enviarCapturaPantalla' || action === 'enviarCapturaPantallaAutomatica') &&
+      typeof exigirIdentidadSiac_ === 'function'
+    ) {
+      exigirIdentidadSiac_(
+        {
+          parameter: {
+            idToken: body.idToken,
+            appCheckToken: body.appCheckToken || body.appCheck || ''
+          }
+        },
+        action
+      );
+    }
     try {
       if (typeof anotarTrazaCaptura_ === 'function') {
         anotarTrazaCaptura_(traza, 'parse', 'action=' + (action || 'vacia') + ' bytes=' + raw.length);

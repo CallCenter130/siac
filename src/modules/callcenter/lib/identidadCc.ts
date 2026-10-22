@@ -5,7 +5,7 @@
  * Lookup: NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY en Script Properties).
  */
 
-import { applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
+import { adjuntarIdentidadSiac, applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
 import {
   analizarTelefonoCc,
@@ -39,6 +39,8 @@ export type LookupPaisTelCc = {
 
 function jsonpLookup(urlBase: string, phone: string, withSiacToken: boolean): Promise<LookupPaisTelCc> {
   return new Promise((resolve, reject) => {
+    void (async () => {
+    try {
     const cb = `_mtpsPhoneCb_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`
     const script = document.createElement('script')
     const timer = window.setTimeout(() => {
@@ -83,8 +85,13 @@ function jsonpLookup(urlBase: string, phone: string, withSiacToken: boolean): Pr
     u.searchParams.set('phone', phone)
     u.searchParams.set('callback', cb)
     if (withSiacToken) applySiacGasAuth(u)
+    if (withSiacToken) await adjuntarIdentidadSiac(u)
     script.src = u.toString()
     document.body.appendChild(script)
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)))
+    }
+    })()
   })
 }
 

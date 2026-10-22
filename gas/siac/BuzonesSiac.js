@@ -507,6 +507,7 @@ function handleSiacBuzonesApi_(e) {
   if (action === 'pingBuzones') {
     try {
       assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'pingBuzones');
     } catch (authErr) {
       return { success: false, message: 'No autorizado' };
     }
@@ -525,6 +526,7 @@ function handleSiacBuzonesApi_(e) {
       e.parameter.agenteEmail || e.parameter.email,
       e.parameter.token
     );
+    if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
     var filtro = String(e.parameter.filtro || e.parameter.filtroBuzon || 'general');
     var limite = Number(e.parameter.limite || SIAC_BUZONES_MAX_HILOS_) || SIAC_BUZONES_MAX_HILOS_;
     if (action === 'listCorreos') return siacListCorreos_(filtro, limite);
