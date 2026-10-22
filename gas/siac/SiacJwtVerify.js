@@ -12,6 +12,11 @@
 
 var SIAC_APPCHECK_JWKS_URL_ = 'https://firebaseappcheck.googleapis.com/v1/jwks';
 var SIAC_APPCHECK_JWKS_CACHE_ = 'siacAppCheckJwks';
+/** clasp/esprima no acepta el sufijo de BigInt. BigInt() sí. */
+var BI0_ = BigInt(0);
+var BI1_ = BigInt(1);
+var BI8_ = BigInt(8);
+var BI255_ = BigInt(255);
 
 function siacByte_(n) {
   return n & 255;
@@ -28,9 +33,9 @@ function siacB64UrlToBytes_(b64url) {
 }
 
 function siacBigIntFromBytes_(bytes) {
-  var n = 0n;
+  var n = BI0_;
   var i;
-  for (i = 0; i < bytes.length; i++) n = (n << 8n) + BigInt(siacByte_(bytes[i]));
+  for (i = 0; i < bytes.length; i++) n = (n << BI8_) + BigInt(siacByte_(bytes[i]));
   return n;
 }
 
@@ -39,8 +44,8 @@ function siacBytesFromBigInt_(n, len) {
   var x = n;
   var i;
   for (i = 0; i < len; i++) {
-    out.push(Number(x & 255n));
-    x = x >> 8n;
+    out.push(Number(x & BI255_));
+    x = x >> BI8_;
   }
   out.reverse();
   return out;
@@ -63,12 +68,12 @@ function siacBytesEqual_(a, b) {
 }
 
 function siacModPow_(base, exp, mod) {
-  var result = 1n;
+  var result = BI1_;
   var b = base % mod;
   var e = exp;
-  while (e > 0n) {
-    if (e & 1n) result = (result * b) % mod;
-    e = e >> 1n;
+  while (e > BI0_) {
+    if (e & BI1_) result = (result * b) % mod;
+    e = e >> BI1_;
     b = (b * b) % mod;
   }
   return result;
@@ -87,7 +92,7 @@ function siacVerifyRs256Pkcs1_(signingInput, sigB64, nB64, eB64) {
   if (sig.length !== k) return false;
   var n = siacBigIntFromBytes_(nBytes);
   var e = siacBigIntFromBytes_(eBytes);
-  if (n <= 1n || e <= 0n) return false;
+  if (n <= BI1_ || e <= BI0_) return false;
   var m = siacModPow_(siacBigIntFromBytes_(sig), e, n);
   var em = siacBytesFromBigInt_(m, k);
   var hash = siacSha256Utf8_(signingInput);
