@@ -236,7 +236,7 @@ export function PanelLlamadaCc({
 
       <label className="text-sm">
         <span className="siac-field-label">Teléfono de la llamada</span>
-        <input
+        <input id="panelllamadacc-telefono" name="panelllamadacc-telefono"
           className={`${field} font-mono`}
           value={value.telefono}
           onChange={(e) =>
@@ -254,7 +254,7 @@ export function PanelLlamadaCc({
       <div className="grid grid-cols-2 gap-2">
         <label className="text-sm">
           <span className="siac-field-label">Extensión</span>
-          <input
+          <input id="panelllamadacc-extension" name="panelllamadacc-extension"
             className={field}
             value={value.extension}
             onChange={(e) => onChange({ ...value, extension: e.target.value })}
@@ -263,7 +263,7 @@ export function PanelLlamadaCc({
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Call ID</span>
-          <input
+          <input id="panelllamadacc-callid" name="panelllamadacc-callid"
             className={`${field} font-mono text-xs`}
             value={value.callId}
             onChange={(e) => onChange({ ...value, callId: e.target.value })}

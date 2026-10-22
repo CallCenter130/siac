@@ -173,7 +173,7 @@ export function PanelIncidentesCc() {
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="text-sm">
             <span className="siac-field-label">Servicios afectados</span>
-            <select
+            <select id="panelincidentescc-servicio" name="panelincidentescc-servicio"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={servicio}
               onChange={(e) => setServicio(e.target.value as TipoIncidenteCc)}
@@ -187,7 +187,7 @@ export function PanelIncidentesCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Severidad</span>
-            <select
+            <select id="panelincidentescc-severidad" name="panelincidentescc-severidad"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={severidad}
               onChange={(e) => setSeveridad(Number(e.target.value) as SeveridadIncidenteCc)}
@@ -201,7 +201,7 @@ export function PanelIncidentesCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Usuarios afectados</span>
-            <select
+            <select id="panelincidentescc-usuariosaf" name="panelincidentescc-usuariosaf"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={usuariosAf}
               onChange={(e) => setUsuariosAf(e.target.value)}
@@ -219,7 +219,7 @@ export function PanelIncidentesCc() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm">
             <span className="siac-field-label">Alcance</span>
-            <select
+            <select id="panelincidentescc-alcance" name="panelincidentescc-alcance"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={alcance}
               onChange={(e) => {
@@ -242,7 +242,7 @@ export function PanelIncidentesCc() {
             <div className="text-sm sm:col-span-2 lg:col-span-1">
               <span className="siac-field-label">Agentes CC</span>
               <label className="mt-1 flex items-center gap-2 text-xs font-semibold">
-                <input
+                <input id="panelincidentescc-agentestodos" name="panelincidentescc-agentestodos"
                   type="checkbox"
                   checked={agentesTodos}
                   onChange={(e) => {
@@ -259,7 +259,7 @@ export function PanelIncidentesCc() {
                   ) : (
                     agentes.map((a) => (
                       <label key={a.email} className="flex gap-1.5 py-0.5">
-                        <input
+                        <input id={`panelincidentescc-email-${a.email}`} name={`panelincidentescc-email-${a.email}`}
                           type="checkbox"
                           checked={agentesSel.includes(a.email)}
                           onChange={() => toggleAgente(a.email)}
@@ -274,7 +274,7 @@ export function PanelIncidentesCc() {
           ) : null}
           <label className="text-sm">
             <span className="siac-field-label">Turno afectado</span>
-            <select
+            <select id="panelincidentescc-turno" name="panelincidentescc-turno"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={turno}
               onChange={(e) => setTurno(e.target.value as TurnoCc | '')}
@@ -289,7 +289,7 @@ export function PanelIncidentesCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Escalado a</span>
-            <input
+            <input id="panelincidentescc-escaladoa" name="panelincidentescc-escaladoa"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={escaladoA}
               onChange={(e) => setEscaladoA(e.target.value)}
@@ -302,7 +302,7 @@ export function PanelIncidentesCc() {
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <label className="text-sm sm:col-span-3 lg:col-span-1">
             <span className="siac-field-label">Descripción (hecho objetivo)</span>
-            <textarea
+            <textarea id="panelincidentescc-descripcion" name="panelincidentescc-descripcion"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={3}
               value={descripcion}
@@ -312,7 +312,7 @@ export function PanelIncidentesCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Afectación</span>
-            <select
+            <select id="panelincidentescc-afectacion" name="panelincidentescc-afectacion"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={afectacion}
               onChange={(e) => setAfectacion(e.target.value)}
@@ -324,7 +324,7 @@ export function PanelIncidentesCc() {
               ))}
             </select>
             {afectacion === 'Otro' ? (
-              <input
+              <input id="panelincidentescc-afectacionotro" name="panelincidentescc-afectacionotro"
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                 value={afectacionOtro}
                 onChange={(e) => setAfectacionOtro(e.target.value)}
@@ -334,7 +334,7 @@ export function PanelIncidentesCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Acción inmediata</span>
-            <textarea
+            <textarea id="panelincidentescc-accion" name="panelincidentescc-accion"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={3}
               value={accion}

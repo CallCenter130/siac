@@ -3,7 +3,7 @@
  * Checklist: Funcional / No funciona (no checkboxes vacíos).
  * Flash = semáforo intradía; Incidentes = ticket formal (pestaña aparte).
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useAuth } from '@/core'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
@@ -41,10 +41,11 @@ function ItemSelect({
   value: ItemCheckEstado
   onChange: (v: ItemCheckEstado) => void
 }) {
+  const fieldId = useId()
   return (
     <label className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line/50 py-1.5 text-sm last:border-0">
       <span className="min-w-0 flex-1 text-slate-800">{label}</span>
-      <select
+      <select id={fieldId} name={fieldId}
         className={`shrink-0 rounded border px-2 py-1 text-xs font-semibold ${
           value === 'ok'
             ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
@@ -225,7 +226,7 @@ export function PanelPisoSupervisorCc() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
           <span className="siac-field-label">Turno</span>
-          <select
+          <select id="panelpisosupervisorcc-turno" name="panelpisosupervisorcc-turno"
             className="mt-1 block rounded border border-slate-300 px-2 py-1.5"
             value={turno}
             onChange={(e) => setTurno(e.target.value as TurnoCc)}
@@ -267,7 +268,7 @@ export function PanelPisoSupervisorCc() {
           ).map(([key, val, set, label]) => (
             <label key={key} className="text-sm">
               <span className="siac-field-label">{label}</span>
-              <input
+              <input id="panelpisosupervisorcc-val" name="panelpisosupervisorcc-val"
                 type="number"
                 min={0}
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
@@ -290,7 +291,7 @@ export function PanelPisoSupervisorCc() {
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Foco del día (huddle — una conducta observable)</span>
-            <input
+            <input id="panelpisosupervisorcc-foco" name="panelpisosupervisorcc-foco"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={foco}
               onChange={(e) => setFoco(e.target.value)}
@@ -299,7 +300,7 @@ export function PanelPisoSupervisorCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Resultado ayer</span>
-            <input
+            <input id="panelpisosupervisorcc-resultadoayer" name="panelpisosupervisorcc-resultadoayer"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={resultadoAyer}
               onChange={(e) => setResultadoAyer(e.target.value)}
@@ -307,7 +308,7 @@ export function PanelPisoSupervisorCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Reconocimiento</span>
-            <input
+            <input id="panelpisosupervisorcc-reconocimiento" name="panelpisosupervisorcc-reconocimiento"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={reconocimiento}
               onChange={(e) => setReconocimiento(e.target.value)}
@@ -315,7 +316,7 @@ export function PanelPisoSupervisorCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Comunicados</span>
-            <input
+            <input id="panelpisosupervisorcc-comunicados" name="panelpisosupervisorcc-comunicados"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={comunicados}
               onChange={(e) => setComunicados(e.target.value)}
@@ -344,7 +345,7 @@ export function PanelPisoSupervisorCc() {
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm">
             <span className="siac-field-label">Estado</span>
-            <select
+            <select id="panelpisosupervisorcc-flashestado" name="panelpisosupervisorcc-flashestado"
               className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5"
               value={flashEstado}
               onChange={(e) => setFlashEstado(e.target.value as EstadoFlashCc)}
@@ -358,7 +359,7 @@ export function PanelPisoSupervisorCc() {
           </label>
           <label className="text-sm lg:col-span-2">
             <span className="siac-field-label">Señal / causa breve</span>
-            <input
+            <input id="panelpisosupervisorcc-flashcausa" name="panelpisosupervisorcc-flashcausa"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={flashCausa}
               onChange={(e) => setFlashCausa(e.target.value)}
@@ -367,7 +368,7 @@ export function PanelPisoSupervisorCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Próxima actualización</span>
-            <input
+            <input id="panelpisosupervisorcc-flashprox" name="panelpisosupervisorcc-flashprox"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={flashProx}
               onChange={(e) => setFlashProx(e.target.value)}
@@ -376,7 +377,7 @@ export function PanelPisoSupervisorCc() {
           </label>
           <label className="text-sm sm:col-span-2 lg:col-span-4">
             <span className="siac-field-label">Acciones tomadas</span>
-            <input
+            <input id="panelpisosupervisorcc-flashacciones" name="panelpisosupervisorcc-flashacciones"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={flashAcciones}
               onChange={(e) => setFlashAcciones(e.target.value)}
@@ -409,7 +410,7 @@ export function PanelPisoSupervisorCc() {
         </h3>
         <label className="mb-2 block text-sm">
           <span className="siac-field-label">Escuchas en vivo (mín. 3 recomendado)</span>
-          <input
+          <input id="panelpisosupervisorcc-escuchas" name="panelpisosupervisorcc-escuchas"
             type="number"
             min={0}
             className="mt-1 w-32 rounded border border-slate-300 px-2 py-1.5"
@@ -429,7 +430,7 @@ export function PanelPisoSupervisorCc() {
         </div>
         <label className="mt-3 block text-sm">
           <span className="siac-field-label">Resumen (opcional — detalle en Incidentes)</span>
-          <textarea
+          <textarea id="panelpisosupervisorcc-incidentesresumen" name="panelpisosupervisorcc-incidentesresumen"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             rows={2}
             value={incidentesResumen}
@@ -439,7 +440,7 @@ export function PanelPisoSupervisorCc() {
         </label>
         <label className="mt-2 block text-sm">
           <span className="siac-field-label">Handover al siguiente turno</span>
-          <textarea
+          <textarea id="panelpisosupervisorcc-handover" name="panelpisosupervisorcc-handover"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             rows={2}
             value={handover}

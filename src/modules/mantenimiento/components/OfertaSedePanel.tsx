@@ -213,7 +213,7 @@ export function OfertaSedePanel({
             <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Enlace (nombre)</span>
-                <input
+                <input id="ofertasedepanel-enlacenombre" name="ofertasedepanel-enlacenombre"
                   className="w-full rounded border border-slate-300 px-2 py-1.5"
                   value={draft.enlaceNombre}
                   disabled={!canWrite || busy}
@@ -222,7 +222,7 @@ export function OfertaSedePanel({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Teléfono</span>
-                <input
+                <input id="ofertasedepanel-telefono" name="ofertasedepanel-telefono"
                   className="w-full rounded border border-slate-300 px-2 py-1.5"
                   value={draft.telefono}
                   disabled={!canWrite || busy}
@@ -231,7 +231,7 @@ export function OfertaSedePanel({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Celular</span>
-                <input
+                <input id="ofertasedepanel-celular" name="ofertasedepanel-celular"
                   className="w-full rounded border border-slate-300 px-2 py-1.5"
                   value={draft.celular}
                   disabled={!canWrite || busy}
@@ -240,7 +240,7 @@ export function OfertaSedePanel({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Extensión</span>
-                <input
+                <input id="ofertasedepanel-extension" name="ofertasedepanel-extension"
                   className="w-full rounded border border-slate-300 px-2 py-1.5"
                   value={draft.extension}
                   disabled={!canWrite || busy}
@@ -249,7 +249,7 @@ export function OfertaSedePanel({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Correo</span>
-                <input
+                <input id="ofertasedepanel-correo" name="ofertasedepanel-correo"
                   type="email"
                   className="w-full rounded border border-slate-300 px-2 py-1.5"
                   value={draft.correo}
@@ -258,7 +258,7 @@ export function OfertaSedePanel({
                 />
               </label>
               <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                <input
+                <input id="ofertasedepanel-activo" name="ofertasedepanel-activo"
                   type="checkbox"
                   className="accent-[rgb(var(--mtps-navy))]"
                   checked={draft.activo}
@@ -292,7 +292,7 @@ export function OfertaSedePanel({
                           on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
                         }`}
                       >
-                        <input
+                        <input id={`ofertasedepanel-on-${s.servicioId}`} name={`ofertasedepanel-on-${s.servicioId}`}
                           type="checkbox"
                           className="accent-[rgb(var(--mtps-navy))]"
                           checked={on}

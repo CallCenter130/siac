@@ -150,7 +150,7 @@ export function PanelProductividadCc() {
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-sm">
             <span className="siac-field-label">Desde</span>
-            <input
+            <input id="panelproductividadcc-desde" name="panelproductividadcc-desde"
               type="date"
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={desde}
@@ -164,7 +164,7 @@ export function PanelProductividadCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Hasta</span>
-            <input
+            <input id="panelproductividadcc-hasta" name="panelproductividadcc-hasta"
               type="date"
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={hasta}

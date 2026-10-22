@@ -224,7 +224,7 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
           <label className="siac-field-label" htmlFor="manuales-buscar">
             Buscar
           </label>
-          <input
+          <input name="manualespanel-query"
             id="manuales-buscar"
             type="search"
             value={query}

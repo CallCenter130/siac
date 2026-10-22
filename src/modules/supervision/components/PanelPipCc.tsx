@@ -223,7 +223,7 @@ export function PanelPipCc() {
       <section className="border border-mtps-line bg-white p-3">
         <label className="block text-sm">
           <span className="siac-field-label">Agente</span>
-          <select
+          <select id="panelpipcc-agenteemail" name="panelpipcc-agenteemail"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             value={agenteEmail}
             onChange={(e) => setAgenteEmail(e.target.value)}
@@ -248,7 +248,7 @@ export function PanelPipCc() {
               {coachings.map((c) => (
                 <li key={c.id}>
                   <label className="flex gap-2">
-                    <input
+                    <input id={`panelpipcc-id-${c.id}`} name={`panelpipcc-id-${c.id}`}
                       type="checkbox"
                       checked={coachSel.includes(c.id)}
                       onChange={() =>
@@ -278,7 +278,7 @@ export function PanelPipCc() {
               {qas.map((q) => (
                 <li key={q.id}>
                   <label className="flex gap-2">
-                    <input
+                    <input id={`panelpipcc-id-2-${q.id}`} name={`panelpipcc-id-2-${q.id}`}
                       type="checkbox"
                       checked={qaSel.includes(q.id)}
                       onChange={() =>
@@ -306,7 +306,7 @@ export function PanelPipCc() {
               {cumplimientos.map((c) => (
                 <li key={c.id}>
                   <label className="flex gap-2">
-                    <input
+                    <input id={`panelpipcc-id-3-${c.id}`} name={`panelpipcc-id-3-${c.id}`}
                       type="checkbox"
                       checked={cumpSel.includes(c.id)}
                       onChange={() =>
@@ -337,7 +337,7 @@ export function PanelPipCc() {
                     : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
-                <input
+                <input id={`panelpipcc-id-4-${c.id}`} name={`panelpipcc-id-4-${c.id}`}
                   type="checkbox"
                   className="mr-1.5"
                   checked={criteriosFoco.includes(c.id)}
@@ -352,7 +352,7 @@ export function PanelPipCc() {
 
         <label className="mt-3 block text-sm">
           <span className="siac-field-label">Diagnóstico (rendimiento, no conducta grave)</span>
-          <textarea
+          <textarea id="panelpipcc-diagnostico" name="panelpipcc-diagnostico"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             rows={2}
             value={diagnostico}
@@ -364,7 +364,7 @@ export function PanelPipCc() {
           <p className="text-xs font-semibold uppercase text-mtps-navy">Objetivos (máx. 3)</p>
           {objs.map((o, i) => (
             <div key={i} className="grid gap-2 rounded border border-slate-200 p-2 sm:grid-cols-4">
-              <select
+              <select id={`panelpipcc-criterioid-${i}`} name={`panelpipcc-criterioid-${i}`}
                 className="rounded border border-slate-300 px-2 py-1 text-sm sm:col-span-4"
                 value={o.criterioId}
                 onChange={(e) => {
@@ -383,7 +383,7 @@ export function PanelPipCc() {
                   </option>
                 ))}
               </select>
-              <input
+              <input id={`panelpipcc-texto-${i}`} name={`panelpipcc-texto-${i}`}
                 className="rounded border border-slate-300 px-2 py-1 text-sm sm:col-span-4"
                 placeholder={`Objetivo ${i + 1}`}
                 value={o.texto}
@@ -393,7 +393,7 @@ export function PanelPipCc() {
                   setObjs(next)
                 }}
               />
-              <input
+              <input id={`panelpipcc-lineabase-${i}`} name={`panelpipcc-lineabase-${i}`}
                 className="rounded border border-slate-300 px-2 py-1 text-sm"
                 placeholder="Línea base"
                 value={o.lineaBase}
@@ -403,7 +403,7 @@ export function PanelPipCc() {
                   setObjs(next)
                 }}
               />
-              <input
+              <input id={`panelpipcc-meta-${i}`} name={`panelpipcc-meta-${i}`}
                 className="rounded border border-slate-300 px-2 py-1 text-sm"
                 placeholder="Meta día 30"
                 value={o.meta}
@@ -413,7 +413,7 @@ export function PanelPipCc() {
                   setObjs(next)
                 }}
               />
-              <input
+              <input id={`panelpipcc-fuente-${i}`} name={`panelpipcc-fuente-${i}`}
                 className="rounded border border-slate-300 px-2 py-1 text-sm sm:col-span-2"
                 placeholder="Fuente (QA / gestiones)"
                 value={o.fuente}
@@ -438,7 +438,7 @@ export function PanelPipCc() {
 
         <label className="mt-3 block text-sm">
           <span className="siac-field-label">Apoyo de la empresa (obligatorio)</span>
-          <textarea
+          <textarea id="panelpipcc-apoyo" name="panelpipcc-apoyo"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
             rows={2}
             value={apoyo}

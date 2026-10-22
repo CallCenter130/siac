@@ -825,7 +825,7 @@ export function FormularioAtusSiac({
           {!integradoEnVentanilla ? (
             <label className="text-xs">
               <span className="siac-field-label">Sede</span>
-              <select
+              <select id="formularioatussiac-sedeid" name="formularioatussiac-sedeid"
                 className="ml-2 rounded border border-slate-300 bg-white px-2 py-1"
                 value={sedeId}
                 onChange={(e) => setSedeId(e.target.value)}
@@ -845,7 +845,7 @@ export function FormularioAtusSiac({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Tipo documento *</span>
-            <select
+            <select id="formularioatussiac-tipodoc" name="formularioatussiac-tipodoc"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={tipoDoc}
               onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAtus)}
@@ -860,7 +860,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Documento de identidad *</span>
-            <input
+            <input id="formularioatussiac-numero" name="formularioatussiac-numero"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
               value={numero}
               onChange={(e) => {
@@ -882,7 +882,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Nombres *</span>
-            <input
+            <input id="formularioatussiac-nombres" name="formularioatussiac-nombres"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
               value={nombres}
               onChange={(e) => setNombres(e.target.value)}
@@ -891,7 +891,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Apellidos *</span>
-            <input
+            <input id="formularioatussiac-apellidos" name="formularioatussiac-apellidos"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
               value={apellidos}
               onChange={(e) => setApellidos(e.target.value)}
@@ -900,7 +900,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Sexo *</span>
-            <select
+            <select id="formularioatussiac-sexo" name="formularioatussiac-sexo"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={sexo}
               onChange={(e) => setSexo(e.target.value)}
@@ -916,7 +916,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Característica (opcional)</span>
-            <select
+            <select id="formularioatussiac-caracteristica" name="formularioatussiac-caracteristica"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={caracteristica}
               onChange={(e) => setCaracteristica(e.target.value)}
@@ -931,7 +931,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Teléfono (opcional)</span>
-            <input
+            <input id="formularioatussiac-telefono" name="formularioatussiac-telefono"
               className="w-full rounded-lg border border-slate-300 px-3 py-2"
               value={telefono}
               onChange={(e) => setTelefono(e.target.value)}
@@ -940,7 +940,7 @@ export function FormularioAtusSiac({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Correo electrónico (opcional)</span>
-            <input
+            <input id="formularioatussiac-correo" name="formularioatussiac-correo"
               type="email"
               className="w-full rounded-lg border border-slate-300 px-3 py-2"
               value={correo}
@@ -999,7 +999,7 @@ export function FormularioAtusSiac({
             Gestión colectiva
           </button>
           <label className="ml-auto flex cursor-pointer items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-950">
-            <input
+            <input id="formularioatussiac-colectivo" name="formularioatussiac-colectivo"
               type="checkbox"
               className="h-4 w-4 accent-sky-800"
               checked={colectivo}
@@ -1084,7 +1084,7 @@ export function FormularioAtusSiac({
           ) : (
             <>
               <label className="mb-3 flex items-center gap-2 text-sm">
-                <input
+                <input id="formularioatussiac-prioridad" name="formularioatussiac-prioridad"
                   type="checkbox"
                   checked={prioridad}
                   onChange={(e) => setPrioridad(e.target.checked)}
@@ -1161,7 +1161,7 @@ export function FormularioAtusSiac({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Trámite *</span>
-              <select
+              <select id="formularioatussiac-tramitecod" name="formularioatussiac-tramitecod"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                 value={tramiteCod}
                 onChange={(e) => setTramiteCod(e.target.value)}
@@ -1177,7 +1177,7 @@ export function FormularioAtusSiac({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Oficina / Dirección *</span>
-              <select
+              <select id="formularioatussiac-oficinacod" name="formularioatussiac-oficinacod"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                 value={oficinaCod}
                 onChange={(e) => setOficinaCod(e.target.value)}
@@ -1195,7 +1195,7 @@ export function FormularioAtusSiac({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Proviene</span>
-              <input
+              <input id="formularioatussiac-proviene" name="formularioatussiac-proviene"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
                 value={proviene}
                 onChange={(e) => setProviene(e.target.value)}
@@ -1205,7 +1205,7 @@ export function FormularioAtusSiac({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Teléfono contacto (opcional)</span>
-              <input
+              <input id="formularioatussiac-telcontacto" name="formularioatussiac-telcontacto"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 value={telContacto}
                 onChange={(e) => setTelContacto(e.target.value)}
@@ -1214,7 +1214,7 @@ export function FormularioAtusSiac({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Email contacto (opcional)</span>
-              <input
+              <input id="formularioatussiac-emailcontacto" name="formularioatussiac-emailcontacto"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 value={emailContacto}
                 onChange={(e) => setEmailContacto(e.target.value)}
@@ -1225,7 +1225,7 @@ export function FormularioAtusSiac({
               <span className="siac-field-label">
                 Comentario {comOblig ? '*' : '(opcional en visitas de cola)'}
               </span>
-              <textarea
+              <textarea id="formularioatussiac-comentario" name="formularioatussiac-comentario"
                 className="min-h-[5rem] w-full rounded-lg border border-slate-300 px-3 py-2"
                 value={comentario}
                 onChange={(e) => setComentario(e.target.value)}
@@ -1237,7 +1237,7 @@ export function FormularioAtusSiac({
             {valorExtra === 'AUDIENCIA' ? (
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Tipo de audiencia *</span>
-                <select
+                <select id="formularioatussiac-tipoaudiencia" name="formularioatussiac-tipoaudiencia"
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                   value={tipoAudiencia}
                   onChange={(e) => setTipoAudiencia(e.target.value)}
@@ -1258,7 +1258,7 @@ export function FormularioAtusSiac({
                 <p className="siac-field-label sm:col-span-2">Detalles de correspondencia</p>
                 <label className="text-sm">
                   <span className="siac-field-label">Fecha documento</span>
-                  <input
+                  <input id="formularioatussiac-fechadocumento" name="formularioatussiac-fechadocumento"
                     type="date"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                     value={fechaDocumento}
@@ -1268,7 +1268,7 @@ export function FormularioAtusSiac({
                 </label>
                 <label className="text-sm">
                   <span className="siac-field-label">Referencia</span>
-                  <input
+                  <input id="formularioatussiac-refdocumento" name="formularioatussiac-refdocumento"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2"
                     value={refDocumento}
                     onChange={(e) => setRefDocumento(e.target.value)}
@@ -1277,7 +1277,7 @@ export function FormularioAtusSiac({
                 </label>
                 <label className="text-sm">
                   <span className="siac-field-label">Remitente *</span>
-                  <input
+                  <input id="formularioatussiac-remitente" name="formularioatussiac-remitente"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
                     value={remitente}
                     onChange={(e) => setRemitente(e.target.value)}
@@ -1286,7 +1286,7 @@ export function FormularioAtusSiac({
                 </label>
                 <label className="text-sm">
                   <span className="siac-field-label">Destinatario *</span>
-                  <input
+                  <input id="formularioatussiac-destinatario" name="formularioatussiac-destinatario"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
                     value={destinatario}
                     onChange={(e) => setDestinatario(e.target.value)}
@@ -1295,7 +1295,7 @@ export function FormularioAtusSiac({
                 </label>
                 <label className="text-sm sm:col-span-2">
                   <span className="siac-field-label">Asunto *</span>
-                  <input
+                  <input id="formularioatussiac-asunto" name="formularioatussiac-asunto"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
                     value={asunto}
                     onChange={(e) => setAsunto(e.target.value)}
@@ -1304,7 +1304,7 @@ export function FormularioAtusSiac({
                 </label>
                 <label className="text-sm sm:col-span-2">
                   <span className="siac-field-label">Tipo correspondencia *</span>
-                  <select
+                  <select id="formularioatussiac-tipocorr" name="formularioatussiac-tipocorr"
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
                     value={tipoCorr}
                     onChange={(e) => setTipoCorr(e.target.value)}

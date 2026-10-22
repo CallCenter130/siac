@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { fetchKbPublicado, type KbPublicado } from '@/modules/conocimiento/api/kbPublicado'
 
 function fold(s: string): string {
@@ -43,6 +43,7 @@ type Props = SingleProps | MultiProps
  * Sustituye escribir servicioId a mano.
  */
 export function SelectorFichasKb130(props: Props) {
+  const instanceId = useId()
   const {
     tramiteCod,
     disabled,
@@ -148,7 +149,7 @@ export function SelectorFichasKb130(props: Props) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <input id={`${instanceId}-q`} name={`${instanceId}-q`}
           type="search"
           className="min-w-[12rem] flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
           placeholder="Buscar ficha por nombre o servicioId…"
@@ -158,7 +159,7 @@ export function SelectorFichasKb130(props: Props) {
         />
         {cod && sugerirPorTramite ? (
           <label className="flex items-center gap-1.5 text-[11px] text-slate-600">
-            <input
+            <input id={`${instanceId}-solotramite`} name={`${instanceId}-solotramite`}
               type="checkbox"
               checked={soloTramite}
               onChange={(e) => setSoloTramite(e.target.checked)}
@@ -179,9 +180,9 @@ export function SelectorFichasKb130(props: Props) {
                   checked ? 'bg-emerald-50 ring-1 ring-emerald-200' : ''
                 }`}
               >
-                <input
+                <input id={`${instanceId}-checked-${r.servicioId}`} name={`${instanceId}-checked-${r.servicioId}`}
                   type={props.multiple ? 'checkbox' : 'radio'}
-                  name={props.multiple ? undefined : 'kb-ficha-130'}
+                 
                   checked={checked}
                   onChange={() => toggle(r.servicioId)}
                   disabled={disabled}

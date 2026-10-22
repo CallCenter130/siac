@@ -282,7 +282,7 @@ export function RolesPanel({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-xs">
                 <span className="mb-0.5 block font-medium">Código *</span>
-                <input
+                <input id="rolespanel-codigo" name="rolespanel-codigo"
                   className="w-full rounded border border-slate-300 px-2 py-1.5 font-mono uppercase"
                   value={codigo}
                   onChange={(e) => setCodigo(e.target.value)}
@@ -292,7 +292,7 @@ export function RolesPanel({
               </label>
               <label className="text-xs">
                 <span className="mb-0.5 block font-medium">Etiqueta *</span>
-                <input
+                <input id="rolespanel-etiqueta" name="rolespanel-etiqueta"
                   className="w-full rounded border border-slate-300 px-2 py-1.5"
                   value={etiqueta}
                   onChange={(e) => setEtiqueta(e.target.value)}
@@ -303,7 +303,7 @@ export function RolesPanel({
             </div>
             <label className="block text-xs">
               <span className="mb-0.5 block font-medium">Descripción</span>
-              <textarea
+              <textarea id="rolespanel-descripcion" name="rolespanel-descripcion"
                 className="h-16 w-full rounded border border-slate-300 px-2 py-1.5"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
@@ -312,7 +312,7 @@ export function RolesPanel({
             </label>
             <label className="block text-xs">
               <span className="mb-0.5 block font-medium">Alcance territorial</span>
-              <select
+              <select id="rolespanel-alcance" name="rolespanel-alcance"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={alcance}
                 onChange={(e) => setAlcance(e.target.value as typeof alcance)}
@@ -328,7 +328,7 @@ export function RolesPanel({
               <div className="flex flex-wrap gap-2">
                 {MODULES_UI.map((m) => (
                   <label key={m} className="flex items-center gap-1">
-                    <input
+                    <input id={`rolespanel-m-${m}`} name={`rolespanel-m-${m}`}
                       type="checkbox"
                       checked={modulos.includes(m)}
                       onChange={() => toggleModulo(m)}
@@ -341,7 +341,7 @@ export function RolesPanel({
             </div>
             <label className="block text-xs">
               <span className="mb-0.5 block font-medium">Justificación</span>
-              <input
+              <input id="rolespanel-justificacion" name="rolespanel-justificacion"
                 className="w-full rounded border border-slate-300 px-2 py-1.5"
                 value={justificacion}
                 onChange={(e) => setJustificacion(e.target.value)}

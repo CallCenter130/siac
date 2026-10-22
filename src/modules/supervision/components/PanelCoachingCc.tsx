@@ -241,7 +241,7 @@ export function PanelCoachingCc() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-sm">
             <span className="siac-field-label">Fecha sesión</span>
-            <input
+            <input id="panelcoachingcc-fechasesion" name="panelcoachingcc-fechasesion"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={fechaSesion}
@@ -251,7 +251,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Agente</span>
-            <select
+            <select id="panelcoachingcc-agenteemail" name="panelcoachingcc-agenteemail"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={agenteEmail}
               onChange={(e) => setAgenteEmail(e.target.value)}
@@ -266,7 +266,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Tipo</span>
-            <select
+            <select id="panelcoachingcc-tipo" name="panelcoachingcc-tipo"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={tipo}
               onChange={(e) => setTipo(e.target.value as 'formal' | 'informal')}
@@ -277,7 +277,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Origen</span>
-            <select
+            <select id="panelcoachingcc-origen" name="panelcoachingcc-origen"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={origen}
               onChange={(e) => setOrigen(e.target.value)}
@@ -291,7 +291,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Resultado seguimiento</span>
-            <select
+            <select id="panelcoachingcc-resultadoseg" name="panelcoachingcc-resultadoseg"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={resultadoSeg}
               onChange={(e) =>
@@ -307,7 +307,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Periodo QA desde</span>
-            <input
+            <input id="panelcoachingcc-periododesde" name="panelcoachingcc-periododesde"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={periodoDesde}
@@ -316,7 +316,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Periodo QA hasta</span>
-            <input
+            <input id="panelcoachingcc-periodohasta" name="panelcoachingcc-periodohasta"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={periodoHasta}
@@ -325,7 +325,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Fecha seguimiento</span>
-            <input
+            <input id="panelcoachingcc-proximoseguimiento" name="panelcoachingcc-proximoseguimiento"
               type="date"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={proximoSeguimiento}
@@ -347,7 +347,7 @@ export function PanelCoachingCc() {
               {qasAgente.map((q) => (
                 <li key={q.id}>
                   <label className="flex cursor-pointer items-start gap-2">
-                    <input
+                    <input id={`panelcoachingcc-id-${q.id}`} name={`panelcoachingcc-id-${q.id}`}
                       type="checkbox"
                       className="mt-1"
                       checked={qaSel.includes(q.id)}
@@ -378,7 +378,7 @@ export function PanelCoachingCc() {
                     : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
-                <input
+                <input id={`panelcoachingcc-id-2-${c.id}`} name={`panelcoachingcc-id-2-${c.id}`}
                   type="checkbox"
                   className="mr-1.5"
                   checked={criteriosFoco.includes(c.id)}
@@ -402,7 +402,7 @@ export function PanelCoachingCc() {
                     : 'border-slate-200 bg-white text-slate-700'
                 }`}
               >
-                <input
+                <input id={`panelcoachingcc-m-${m}`} name={`panelcoachingcc-m-${m}`}
                   type="checkbox"
                   className="mr-1.5"
                   checked={motivos.includes(m)}
@@ -417,7 +417,7 @@ export function PanelCoachingCc() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Hecho objetivo</span>
-            <input
+            <input id="panelcoachingcc-motivoobjetivo" name="panelcoachingcc-motivoobjetivo"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={motivoObjetivo}
               onChange={(e) => setMotivoObjetivo(e.target.value)}
@@ -425,7 +425,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Brecha</span>
-            <textarea
+            <textarea id="panelcoachingcc-brecha" name="panelcoachingcc-brecha"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={brecha}
@@ -434,7 +434,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Comportamiento esperado</span>
-            <textarea
+            <textarea id="panelcoachingcc-esperado" name="panelcoachingcc-esperado"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={esperado}
@@ -443,7 +443,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Causa</span>
-            <select
+            <select id="panelcoachingcc-causa" name="panelcoachingcc-causa"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={causa}
               onChange={(e) => setCausa(e.target.value as CausaCoaching | '')}
@@ -458,7 +458,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Área de desarrollo</span>
-            <select
+            <select id="panelcoachingcc-areadev" name="panelcoachingcc-areadev"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={areaDev}
               onChange={(e) => setAreaDev(e.target.value as AreaDesarrolloCoaching | '')}
@@ -476,7 +476,7 @@ export function PanelCoachingCc() {
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-sm">
             <span className="siac-field-label">Fortalezas</span>
-            <textarea
+            <textarea id="panelcoachingcc-fortalezas" name="panelcoachingcc-fortalezas"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={fortalezas}
@@ -485,7 +485,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Mejoras</span>
-            <textarea
+            <textarea id="panelcoachingcc-mejoras" name="panelcoachingcc-mejoras"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={mejoras}
@@ -494,7 +494,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Acción de mejora</span>
-            <textarea
+            <textarea id="panelcoachingcc-planaccion" name="panelcoachingcc-planaccion"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={planAccion}
@@ -503,7 +503,7 @@ export function PanelCoachingCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Compromiso del agente</span>
-            <textarea
+            <textarea id="panelcoachingcc-compromiso" name="panelcoachingcc-compromiso"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={compromiso}
@@ -533,7 +533,7 @@ export function PanelCoachingCc() {
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs">
               Desde
-              <input
+              <input id="panelcoachingcc-filtrodesde" name="panelcoachingcc-filtrodesde"
                 type="date"
                 className="ml-1 rounded border border-slate-300 px-1.5 py-1"
                 value={filtroDesde}
@@ -542,7 +542,7 @@ export function PanelCoachingCc() {
             </label>
             <label className="text-xs">
               Hasta
-              <input
+              <input id="panelcoachingcc-filtrohasta" name="panelcoachingcc-filtrohasta"
                 type="date"
                 className="ml-1 rounded border border-slate-300 px-1.5 py-1"
                 value={filtroHasta}

@@ -199,9 +199,9 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
             <div className="flex flex-wrap items-end gap-3">
               {([58, 80] as TicketAnchoMm[]).map((a) => (
                 <label key={a} className="inline-flex items-center gap-1.5 text-sm font-medium">
-                  <input
+                  <input id={`ticketpanel-a-${a}`} name={`ticketpanel-a-${a}`}
                     type="radio"
-                    name="anchoMm"
+                   
                     checked={form.anchoMm === a}
                     onChange={() => onAncho(a)}
                     disabled={busy || !canWrite}
@@ -211,7 +211,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
               ))}
               <label className="text-sm">
                 <span className="siac-field-label">Caracteres por línea</span>
-                <input
+                <input id="ticketpanel-anchocaracteres" name="ticketpanel-anchocaracteres"
                   type="number"
                   min={20}
                   max={64}
@@ -223,7 +223,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Margen lateral (columnas)</span>
-                <input
+                <input id="ticketpanel-margenlateralch" name="ticketpanel-margenlateralch"
                   type="number"
                   min={0}
                   max={10}
@@ -235,7 +235,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Densidad (largo del ticket)</span>
-                <select
+                <select id="ticketpanel-densidad" name="ticketpanel-densidad"
                   className="rounded border border-slate-300 bg-white px-2 py-1"
                   value={form.densidad}
                   onChange={(e) => setForm((f) => ({ ...f, densidad: e.target.value as 'compacta' | 'normal' }))}
@@ -256,7 +256,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                 return (
                   <div key={k} className="space-y-1 border-b border-slate-100 pb-2">
                     <label className="inline-flex items-center gap-1.5 text-sm font-medium">
-                      <input
+                      <input id={`ticketpanel-visible-${k}`} name={`ticketpanel-visible-${k}`}
                         type="checkbox"
                         checked={cfg.visible}
                         onChange={(e) => patchCampo(k, { visible: e.target.checked })}
@@ -265,7 +265,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                       {CAMPO_LABEL[k]}
                     </label>
                     <div className="flex flex-wrap gap-2 pl-5">
-                      <select
+                      <select id={`ticketpanel-alineacion-${k}`} name={`ticketpanel-alineacion-${k}`}
                         className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                         value={cfg.alineacion}
                         onChange={(e) => patchCampo(k, { alineacion: e.target.value as TicketAlineacion })}
@@ -278,7 +278,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                           </option>
                         ))}
                       </select>
-                      <select
+                      <select id={`ticketpanel-tamano-${k}`} name={`ticketpanel-tamano-${k}`}
                         className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                         value={cfg.tamano}
                         onChange={(e) => patchCampo(k, { tamano: e.target.value as TicketTamano })}
@@ -292,7 +292,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                         ))}
                       </select>
                       <label className="inline-flex items-center gap-1 text-xs">
-                        <input
+                        <input id={`ticketpanel-negrita-${k}`} name={`ticketpanel-negrita-${k}`}
                           type="checkbox"
                           checked={cfg.negrita}
                           onChange={(e) => patchCampo(k, { negrita: e.target.checked })}
@@ -310,7 +310,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
           <section className="siac-form-panel space-y-2 text-sm">
             <p className="text-sm font-bold text-mtps-navy">Pie del ticket</p>
             <div className="flex flex-wrap gap-2">
-              <select
+              <select id="ticketpanel-alineacion" name="ticketpanel-alineacion"
                 className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                 value={form.pieFormato.alineacion}
                 onChange={(e) => setForm((f) => ({ ...f, pieFormato: { ...f.pieFormato, alineacion: e.target.value as TicketAlineacion } }))}
@@ -323,7 +323,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                   </option>
                 ))}
               </select>
-              <select
+              <select id="ticketpanel-tamano" name="ticketpanel-tamano"
                 className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                 value={form.pieFormato.tamano}
                 onChange={(e) => setForm((f) => ({ ...f, pieFormato: { ...f.pieFormato, tamano: e.target.value as TicketTamano } }))}
@@ -337,7 +337,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                 ))}
               </select>
               <label className="inline-flex items-center gap-1 text-xs">
-                <input
+                <input id="ticketpanel-negrita" name="ticketpanel-negrita"
                   type="checkbox"
                   checked={form.pieFormato.negrita}
                   onChange={(e) => setForm((f) => ({ ...f, pieFormato: { ...f.pieFormato, negrita: e.target.checked } }))}
@@ -349,7 +349,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
             <p className="text-xs text-slate-500">
               Una línea por renglón — avisos legales, canal de denuncias/ética, etc.
             </p>
-            <textarea
+            <textarea id="ticketpanel-pietexto" name="ticketpanel-pietexto"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
               rows={4}
               value={pieTexto}
@@ -361,7 +361,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
           <section className="siac-form-panel space-y-2 text-sm">
             <p className="text-sm font-bold text-mtps-navy">Código QR</p>
             <label className="inline-flex items-center gap-1.5 text-sm">
-              <input
+              <input id="ticketpanel-habilitado" name="ticketpanel-habilitado"
                 type="checkbox"
                 checked={form.qr.habilitado}
                 onChange={(e) => setForm((f) => ({ ...f, qr: { ...f.qr, habilitado: e.target.checked } }))}
@@ -371,7 +371,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
             </label>
             <div className="flex flex-wrap gap-3">
               <label className="inline-flex items-center gap-1.5 text-sm">
-                <input
+                <input id="ticketpanel-columnas"
                   type="radio"
                   name="qrLayout"
                   checked={form.qr.layout === 'columnas'}
@@ -381,7 +381,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                 2 columnas: QR + código lado a lado (ahorra rollo)
               </label>
               <label className="inline-flex items-center gap-1.5 text-sm">
-                <input
+                <input id="ticketpanel-logo"
                   type="radio"
                   name="qrLayout"
                   checked={form.qr.layout === 'columnas-logo'}
@@ -392,7 +392,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
               </label>
               {form.qr.layout === 'columnas-logo' ? (
                 <label className="inline-flex items-center gap-1.5 pl-5 text-sm text-slate-600">
-                  <input
+                  <input id="ticketpanel-logoinvertido" name="ticketpanel-logoinvertido"
                     type="checkbox"
                     checked={!!form.qr.logoInvertido}
                     onChange={(e) => setForm((f) => ({ ...f, qr: { ...f.qr, logoInvertido: e.target.checked } }))}
@@ -402,7 +402,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
                 </label>
               ) : null}
               <label className="inline-flex items-center gap-1.5 text-sm">
-                <input
+                <input id="ticketpanel-apilado"
                   type="radio"
                   name="qrLayout"
                   checked={form.qr.layout === 'apilado'}
@@ -414,7 +414,7 @@ export function TicketPanel({ ticket, loading, error, canWrite, currentEmail, on
             </div>
             <label className="block text-sm">
               <span className="siac-field-label">Plantilla de contenido (usa {'{codigo}'})</span>
-              <input
+              <input id="ticketpanel-plantilla" name="ticketpanel-plantilla"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
                 value={form.qr.plantilla}
                 onChange={(e) => setForm((f) => ({ ...f, qr: { ...f.qr, plantilla: e.target.value } }))}

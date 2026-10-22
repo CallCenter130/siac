@@ -108,7 +108,7 @@ export function ListaGestionesCc({
               <p className="line-clamp-2 text-sm text-mtps-ink/90">{g.comentarioUsuario}</p>
               <label className="text-xs text-slate-600">
                 Estado
-                <select
+                <select id={`listagestionescc-abierta-${g.gestionId}`} name={`listagestionescc-abierta-${g.gestionId}`}
                   className="ml-2 rounded border border-slate-300 bg-white px-2 py-1"
                   value={g.estado || 'ABIERTA'}
                   disabled={busyId === g.gestionId}

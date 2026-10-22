@@ -652,7 +652,7 @@ export function UsuariosPanel({
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
               {fichaConfigLoading ? '…' : fichaConfig.enabled ? 'Activado' : 'Desactivado'}
             </span>
-            <input
+            <input id="usuariospanel-enabled" name="usuariospanel-enabled"
               type="checkbox"
               className="sr-only"
               checked={fichaConfig.enabled}
@@ -694,7 +694,7 @@ export function UsuariosPanel({
           </div>
           <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
             Correos @mtps.gob.sv
-            <textarea
+            <textarea id="usuariospanel-loteemails" name="usuariospanel-loteemails"
               className="mt-1 w-full border border-mtps-line px-3 py-2 font-mono text-sm"
               rows={8}
               value={loteEmails}
@@ -714,7 +714,7 @@ export function UsuariosPanel({
                       : 'border-mtps-line bg-white text-mtps-ink'
                   }`}
                 >
-                  <input
+                  <input id={`usuariospanel-r-${r}`} name={`usuariospanel-r-${r}`}
                     type="checkbox"
                     className="sr-only"
                     checked={loteRoles.includes(r)}
@@ -776,7 +776,7 @@ export function UsuariosPanel({
           <div className="space-y-5 px-5 py-5">
             <label className="block">
               <span className="siac-field-label">Correo institucional</span>
-              <input
+              <input id="usuariospanel-email" name="usuariospanel-email"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none ring-mtps-navy/30 focus:ring-2"
                 placeholder="nombre.apellido@mtps.gob.sv"
                 type="email"
@@ -807,7 +807,7 @@ export function UsuariosPanel({
                           on ? 'bg-mtps-navy/10 text-mtps-navy' : 'text-slate-700 hover:bg-slate-50'
                         } ${reserved ? 'opacity-80' : ''}`}
                       >
-                        <input
+                        <input id={`usuariospanel-on-${r}`} name={`usuariospanel-on-${r}`}
                           type="checkbox"
                           className="accent-[rgb(var(--mtps-navy))]"
                           checked={on}
@@ -857,7 +857,7 @@ export function UsuariosPanel({
                                     : 'text-slate-700 hover:bg-slate-50'
                                 }`}
                               >
-                                <input
+                                <input id={`usuariospanel-on-2-${s.sedeId}`} name={`usuariospanel-on-2-${s.sedeId}`}
                                   type="checkbox"
                                   className="mt-0.5 shrink-0 accent-[rgb(var(--mtps-navy))]"
                                   checked={on}
@@ -891,7 +891,7 @@ export function UsuariosPanel({
                               on ? 'bg-mtps-accent/15 font-semibold' : 'hover:bg-slate-50'
                             }`}
                           >
-                            <input
+                            <input id={`usuariospanel-on-3-${s.sedeId}`} name={`usuariospanel-on-3-${s.sedeId}`}
                               type="checkbox"
                               checked={on}
                               onChange={() => toggleSede(s.sedeId)}
@@ -922,7 +922,7 @@ export function UsuariosPanel({
                       ] as const
                     ).map(([modo, label]) => (
                       <label key={modo} className="inline-flex cursor-pointer items-center gap-1.5">
-                        <input
+                        <input id="usuariospanel-modo"
                           type="radio"
                           name="alcance-modo"
                           className="accent-[rgb(var(--mtps-navy))]"
@@ -958,7 +958,7 @@ export function UsuariosPanel({
                                 on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
                               }`}
                             >
-                              <input
+                              <input id={`usuariospanel-on-4-${c.colaId}`} name={`usuariospanel-on-4-${c.colaId}`}
                                 type="checkbox"
                                 className="mt-0.5 accent-[rgb(var(--mtps-navy))]"
                                 checked={on}
@@ -1017,7 +1017,7 @@ export function UsuariosPanel({
                             on ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'hover:bg-slate-50'
                           }`}
                         >
-                          <input
+                          <input id={`usuariospanel-on-5-${d.unidadId}`} name={`usuariospanel-on-5-${d.unidadId}`}
                             type="checkbox"
                             className="accent-[rgb(var(--mtps-navy))]"
                             checked={on}

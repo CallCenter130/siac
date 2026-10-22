@@ -195,7 +195,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm">
               <span className="siac-field-label">Código</span>
-              <input
+              <input id="sedespanel-sedeid" name="sedespanel-sedeid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono uppercase"
                 placeholder="SS-…"
                 value={sedeId}
@@ -206,7 +206,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Nombre</span>
-              <input
+              <input id="sedespanel-nombre" name="sedespanel-nombre"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="Nombre de la sede"
                 value={nombre}
@@ -217,7 +217,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Tipo</span>
-              <select
+              <select id="sedespanel-tipo" name="sedespanel-tipo"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={tipo}
                 onChange={(e) => setTipo(e.target.value as SedeTipo)}
@@ -230,7 +230,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Depto. geográfico</span>
-              <input
+              <input id="sedespanel-departamentogeo" name="sedespanel-departamentogeo"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="Opcional"
                 value={departamentoGeo}
@@ -240,7 +240,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Orden</span>
-              <input
+              <input id="sedespanel-orden" name="sedespanel-orden"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 type="number"
                 value={orden}
@@ -250,7 +250,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Latitud (GPS)</span>
-              <input
+              <input id="sedespanel-latitud" name="sedespanel-latitud"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
                 placeholder="13.7942"
                 value={latitud}
@@ -260,7 +260,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Longitud (GPS)</span>
-              <input
+              <input id="sedespanel-longitud" name="sedespanel-longitud"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs"
                 placeholder="-89.1890"
                 value={longitud}
@@ -270,7 +270,7 @@ export function SedesPanel({ sedes, loading, error, canWrite, currentEmail, onRe
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Radio GPS (m)</span>
-              <input
+              <input id="sedespanel-radiometros" name="sedespanel-radiometros"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 type="number"
                 placeholder="1500 central"

@@ -187,7 +187,7 @@ export function AtusPanel({
         >
           <label className="text-sm">
             <span className="siac-field-label">Tipo de documento</span>
-            <select
+            <select id="atuspanel-tipodoc" name="atuspanel-tipodoc"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={tipoDoc}
               onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAtus)}
@@ -202,7 +202,7 @@ export function AtusPanel({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Número</span>
-            <input
+            <input id="atuspanel-numero" name="atuspanel-numero"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
               value={numero}
               onChange={(e) => setNumero(e.target.value)}
@@ -213,7 +213,7 @@ export function AtusPanel({
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Nombre completo</span>
-            <input
+            <input id="atuspanel-nombre" name="atuspanel-nombre"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}

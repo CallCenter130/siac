@@ -394,7 +394,7 @@ export function CalculadoraLaboralSection() {
           <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
             Salario mensual (USD)
           </span>
-          <input
+          <input id="calculadoralaboralsection-salariostr" name="calculadoralaboralsection-salariostr"
             type="number"
             min={0}
             step={0.01}

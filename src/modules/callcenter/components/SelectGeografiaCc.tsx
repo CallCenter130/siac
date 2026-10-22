@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ListaMaestraDoc } from '../../../types/siac'
 import {
   agruparDistritosCc,
@@ -42,6 +42,7 @@ export function SelectGeografiaCc({
   className = '',
   fieldClassName = fieldDefault,
 }: Props) {
+  const fieldId = useId()
   const [q, setQ] = useState('')
   const [abierto, setAbierto] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -126,7 +127,7 @@ export function SelectGeografiaCc({
         </div>
       ) : (
         <>
-          <input
+          <input id={fieldId} name={fieldId}
             ref={inputRef}
             className={fieldClassName}
             value={q}

@@ -115,7 +115,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
       <div className="siac-form-panel space-y-3">
         <p className="siac-field-label">Ciudadano</p>
         <div className="flex flex-wrap gap-2">
-          <select
+          <select id="formulariogestioncc-tipodoc" name="formulariogestioncc-tipodoc"
             className={field}
             value={tipoDoc}
             onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAtus)}
@@ -126,7 +126,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
               </option>
             ))}
           </select>
-          <input
+          <input id="formulariogestioncc-numero" name="formulariogestioncc-numero"
             className={`${field} min-w-[10rem] flex-1 font-mono`}
             placeholder="Número de documento"
             value={numero}
@@ -151,7 +151,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         <p className="siac-field-label sm:col-span-2">Canal y servicio</p>
         <label className="text-sm">
           <span className="siac-field-label">Canal</span>
-          <select className={field} value={canal} onChange={(e) => setCanal(e.target.value)}>
+          <select id="formulariogestioncc-canal" name="formulariogestioncc-canal" className={field} value={canal} onChange={(e) => setCanal(e.target.value)}>
             {CC_CANALES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -161,7 +161,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Subcanal / medio</span>
-          <input
+          <input id="formulariogestioncc-subcanal" name="formulariogestioncc-subcanal"
             className={field}
             value={subcanal}
             onChange={(e) => setSubcanal(e.target.value)}
@@ -170,7 +170,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Tipo de servicio</span>
-          <select
+          <select id="formulariogestioncc-tiposervicio" name="formulariogestioncc-tiposervicio"
             className={field}
             value={tipoServicio}
             onChange={(e) => setTipoServicio(e.target.value)}
@@ -184,7 +184,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Teléfono llamada</span>
-          <input
+          <input id="formulariogestioncc-telefonollamada" name="formulariogestioncc-telefonollamada"
             className={field}
             value={telefonoLlamada}
             onChange={(e) => setTelefonoLlamada(e.target.value)}
@@ -193,7 +193,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm sm:col-span-2">
           <span className="siac-field-label">Servicios / detalle</span>
-          <input className={field} value={servicios} onChange={(e) => setServicios(e.target.value)} />
+          <input id="formulariogestioncc-servicios" name="formulariogestioncc-servicios" className={field} value={servicios} onChange={(e) => setServicios(e.target.value)} />
         </label>
       </div>
 
@@ -201,7 +201,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         <p className="siac-field-label sm:col-span-2">Narrativa</p>
         <label className="text-sm sm:col-span-2">
           <span className="siac-field-label">Comentario del usuario *</span>
-          <textarea
+          <textarea id="formulariogestioncc-comentariousuario" name="formulariogestioncc-comentariousuario"
             className={`${field} min-h-[4.5rem]`}
             value={comentarioUsuario}
             onChange={(e) => setComentarioUsuario(e.target.value)}
@@ -210,7 +210,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm sm:col-span-2">
           <span className="siac-field-label">Respuesta del colaborador *</span>
-          <textarea
+          <textarea id="formulariogestioncc-respuestacolaborador" name="formulariogestioncc-respuestacolaborador"
             className={`${field} min-h-[4.5rem]`}
             value={respuestaColaborador}
             onChange={(e) => setRespuestaColaborador(e.target.value)}
@@ -219,7 +219,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Estado</span>
-          <select className={field} value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <select id="formulariogestioncc-estado" name="formulariogestioncc-estado" className={field} value={estado} onChange={(e) => setEstado(e.target.value)}>
             {estadosCierre.map((s) => (
               <option key={s.codigo} value={s.codigo}>
                 {s.label}
@@ -229,7 +229,7 @@ export function FormularioGestionCc({ agenteEmail, onRegistrada }: Props) {
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Prioridad</span>
-          <select className={field} value={prioridad} onChange={(e) => setPrioridad(e.target.value)}>
+          <select id="formulariogestioncc-prioridad" name="formulariogestioncc-prioridad" className={field} value={prioridad} onChange={(e) => setPrioridad(e.target.value)}>
             {CC_PRIORIDADES.map((p) => (
               <option key={p} value={p}>
                 {p}

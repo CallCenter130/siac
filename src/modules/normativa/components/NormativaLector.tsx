@@ -278,7 +278,7 @@ export function NormativaLector({
             />
           ) : null}
           <div className="flex gap-1">
-            <input
+            <input name="normativalector-query"
               id={buscarId}
               type="search"
               value={query}
