@@ -8,9 +8,20 @@
  * Menú: SIAC → Preparar estructura Log_Agente (histórico CC)
  */
 
-/** Spreadsheet facilitado por operación (histórico agentes CC). */
-var SIAC_LOG_AGENTE_SS_ID_DEFAULT = '1Yn7jRMP8rn1FyPiIwT9HIZ_bLuxpeCaMNHIvmjklQUM';
 var SIAC_LOG_AGENTE_HOJA = 'Log_Agente';
+
+/**
+ * ID del Sheet histórico Log_Agente, SOLO desde Script Properties
+ * (sin valor por defecto en el código).
+ * @throws {Error} si falta ID_FILE_HIST_LOG_AGENTE.
+ */
+function _logAgenteSsId_() {
+  var id = String(getProp('ID_FILE_HIST_LOG_AGENTE') || '').trim();
+  if (!id) {
+    throw new Error('Falta Script Property ID_FILE_HIST_LOG_AGENTE (Sheet histórico Log_Agente).');
+  }
+  return id;
+}
 
 /**
  * Columnas Log_Agente — una fila por llamada (ciclo INICIO→FIN del bridge o simulación).
@@ -73,8 +84,7 @@ function asegurarEstructuraLogAgenteUi() {
  */
 function asegurarEstructuraLogAgente() {
   try {
-    var ssId =
-      String(getProp('ID_FILE_HIST_LOG_AGENTE') || '').trim() || SIAC_LOG_AGENTE_SS_ID_DEFAULT;
+    var ssId = _logAgenteSsId_();
     var ss = SpreadsheetApp.openById(ssId);
     var sh = ss.getSheetByName(SIAC_LOG_AGENTE_HOJA);
     if (!sh) {
@@ -140,12 +150,15 @@ function asegurarEstructuraLogAgente() {
       columns: LOG_AGENTE_HEADERS.length,
     };
   } catch (e) {
-    return {
-      success: false,
-      error:
-        e.message +
-        ' — Comparta el Sheet como Editor con la cuenta del script GAS (callcenter@mtps.gob.sv).',
-    };
+    var msg = e && e.message ? e.message : String(e);
+    var sugerencia =
+      msg.indexOf('Falta Script Property') === 0
+        ? ''
+        : ' — Comparta el Sheet como Editor con la cuenta del script GAS (callcenter@mtps.gob.sv).';
+    try {
+      logAction('ERROR', 'asegurarEstructuraLogAgente', msg);
+    } catch (eLog) {}
+    return { success: false, error: msg + sugerencia };
   }
 }
 
@@ -157,8 +170,7 @@ function asegurarEstructuraLogAgente() {
 function appendLogAgenteRows(rows) {
   try {
     if (!rows || !rows.length) return { success: true, appended: 0 };
-    var ssId =
-      String(getProp('ID_FILE_HIST_LOG_AGENTE') || '').trim() || SIAC_LOG_AGENTE_SS_ID_DEFAULT;
+    var ssId = _logAgenteSsId_();
     var hoja = String(getProp('TBL_LOG_AGENTE_HOJA') || SIAC_LOG_AGENTE_HOJA).trim();
     var sh = SpreadsheetApp.openById(ssId).getSheetByName(hoja);
     if (!sh) {
@@ -170,6 +182,10 @@ function appendLogAgenteRows(rows) {
     sh.getRange(start, 1, rows.length, LOG_AGENTE_HEADERS.length).setValues(rows);
     return { success: true, appended: rows.length };
   } catch (e) {
-    return { success: false, error: e.message };
+    var msg = e && e.message ? e.message : String(e);
+    try {
+      logAction('ERROR', 'appendLogAgenteRows', msg);
+    } catch (eLog) {}
+    return { success: false, error: msg };
   }
 }

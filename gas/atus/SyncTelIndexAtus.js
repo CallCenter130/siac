@@ -5,7 +5,6 @@
  */
 
 var TEL_INDEX_ATUS = {
-  DEFAULT_SHEET_ID: '1INJafuqtJoE0YvEP_2jUTUMyeThIEFoAlANAl9PZTa0',
   DEFAULT_TAB: 'dba_DATOS_USUARIO',
   COLLECTION: 'atusTelIndex',
   MAX_CANDIDATOS: 20,
@@ -33,7 +32,10 @@ function sincronizarTelIndexAtus() {
 
 function _sincronizarTelIndexAtusCore_() {
   try {
-    var sheetId = getProp('ATUS_SHEET_ID') || TEL_INDEX_ATUS.DEFAULT_SHEET_ID;
+    var sheetId = String(getProp('ATUS_SHEET_ID') || '').trim();
+    if (!sheetId) {
+      throw new Error('Falta Script Property ATUS_SHEET_ID (Sheet ATUS fuente del índice telefónico).');
+    }
     var tabName = getProp('ATUS_SHEET_TAB') || TEL_INDEX_ATUS.DEFAULT_TAB;
 
     var ss = SpreadsheetApp.openById(sheetId);

@@ -5,7 +5,6 @@
  */
 
 var ESPEJO_ATUS = {
-  DEFAULT_SHEET_ID: '1INJafuqtJoE0YvEP_2jUTUMyeThIEFoAlANAl9PZTa0',
   DEFAULT_TAB: 'dba_DATOS_USUARIO',
   COLLECTION: 'atusEspejo',
   TRIGGER_HANDLER: 'sincronizarEspejoAtus',
@@ -25,7 +24,10 @@ function sincronizarEspejoAtus() {
 
 function _sincronizarEspejoAtusCore_() {
   try {
-    var sheetId = getProp('ATUS_SHEET_ID') || ESPEJO_ATUS.DEFAULT_SHEET_ID;
+    var sheetId = String(getProp('ATUS_SHEET_ID') || '').trim();
+    if (!sheetId) {
+      throw new Error('Falta Script Property ATUS_SHEET_ID (Sheet ATUS fuente del espejo KEY_ATUS).');
+    }
     var tabName = getProp('ATUS_SHEET_TAB') || ESPEJO_ATUS.DEFAULT_TAB;
 
     var ss = SpreadsheetApp.openById(sheetId);
