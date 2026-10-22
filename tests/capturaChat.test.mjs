@@ -14,6 +14,7 @@ import {
   extraerBase64Imagen,
   limitarMotivo,
   limitarTexto,
+  MENSAJE_CAPTURA_QUIZAS_ENVIADA,
   mensajeErrorCaptura,
 } from '../src/modules/capturas/lib/imagenCaptura.ts'
 
@@ -127,16 +128,16 @@ describe('captura de pantalla', () => {
     assert.equal(limitarTexto('abcdef', 3), 'abc')
     assert.match(mensajeErrorCaptura(new Error('Sin VITE_SIAC_GAS_URL')), /mantenimiento/)
     assert.equal(mensajeErrorCaptura({ name: 'NotAllowedError' }), 'Captura de pantalla cancelada.')
-    assert.match(
+    assert.equal(
       mensajeErrorCaptura(new Error('No se pudo contactar el servicio de capturas.')),
-      /Intente de nuevo/
+      MENSAJE_CAPTURA_QUIZAS_ENVIADA
     )
-    assert.match(
-      mensajeErrorCaptura(
-        new Error('No se pudo contactar el servicio de capturas. Intente de nuevo en unos segundos.')
-      ),
-      /Intente de nuevo en unos segundos/
+    assert.equal(
+      mensajeErrorCaptura(new Error('El servicio de capturas no respondió JSON.')),
+      MENSAJE_CAPTURA_QUIZAS_ENVIADA
     )
+    assert.equal(mensajeErrorCaptura(new TypeError('Failed to fetch')), MENSAJE_CAPTURA_QUIZAS_ENVIADA)
+    assert.equal(mensajeErrorCaptura(new Error(MENSAJE_CAPTURA_QUIZAS_ENVIADA)), MENSAJE_CAPTURA_QUIZAS_ENVIADA)
     assert.match(mensajeErrorCaptura(new Error('Cupo de avisos automáticos.')), /Cupo/)
   })
 

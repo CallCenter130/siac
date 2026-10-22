@@ -251,35 +251,65 @@ function estadoNumLookupSiac() {
  * Cualquier error sale como JSON (el cliente no puede leer un 500 HTML).
  */
 function doPost(e) {
+  if (typeof nuevaTrazaCaptura_ === 'function') trazaCapturaActual_ = nuevaTrazaCaptura_('doPost');
+  var traza = typeof trazaCaptura_ === 'function' ? trazaCaptura_() : null;
   try {
     var raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : '';
+    if (typeof anotarTrazaCaptura_ === 'function') {
+      anotarTrazaCaptura_(traza, 'inicio', 'body=' + raw.length);
+    }
     if (!raw) {
-      return siacWebJson_({ success: false, message: 'Cuerpo JSON vacío.' });
+      return responderPostCaptura_(traza, { success: false, message: 'Cuerpo JSON vacío.' });
     }
     var body;
     try {
       body = JSON.parse(raw);
     } catch (parseErr) {
-      return siacWebJson_({ success: false, message: 'El cuerpo no es JSON.' });
+      if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', parseErr);
+      return responderPostCaptura_(traza, { success: false, message: 'El cuerpo no es JSON.' });
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return siacWebJson_({ success: false, message: 'Cuerpo JSON inválido.' });
+      return responderPostCaptura_(traza, { success: false, message: 'Cuerpo JSON inválido.' });
     }
     var action = String(body.action || '').trim();
+    var resultado;
     if (action === 'enviarCapturaPantalla') {
-      return siacWebJson_(handleEnviarCapturaPantallaPost_(body));
+      resultado = handleEnviarCapturaPantallaPost_(body);
+    } else if (action === 'enviarCapturaPantallaAutomatica') {
+      resultado = handleEnviarCapturaPantallaAutomaticaPost_(body);
+    } else {
+      resultado = {
+        success: false,
+        message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla o enviarCapturaPantallaAutomatica.'
+      };
     }
-    if (action === 'enviarCapturaPantallaAutomatica') {
-      return siacWebJson_(handleEnviarCapturaPantallaAutomaticaPost_(body));
-    }
-    return siacWebJson_({
-      success: false,
-      message: 'Acción POST no reconocida. Use action=enviarCapturaPantalla o enviarCapturaPantallaAutomatica.'
-    });
+    return responderPostCaptura_(traza, resultado);
   } catch (err) {
-    return siacWebJson_({
-      success: false,
-      message: String(err && err.message ? err.message : err)
-    });
+    if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', err);
+    try {
+      return responderPostCaptura_(traza, {
+        success: false,
+        message: String(err && err.message ? err.message : err)
+      });
+    } catch (errSalida) {
+      if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', errSalida);
+      throw errSalida;
+    }
   }
+}
+
+/** Arma el JSON de doPost y deja en la traza el antes y el después. */
+function responderPostCaptura_(traza, obj) {
+  if (typeof anotarTrazaCaptura_ === 'function') {
+    anotarTrazaCaptura_(traza, 'antes de return', obj && obj.success ? 'ok' : 'fail');
+  }
+  var salida = siacWebJson_(obj);
+  var n = 0;
+  try {
+    n = String(salida.getContent() || '').length;
+  } catch (ignore) {}
+  if (typeof anotarTrazaCaptura_ === 'function') {
+    anotarTrazaCaptura_(traza, 'después de construir la salida', 'chars=' + n);
+  }
+  return salida;
 }

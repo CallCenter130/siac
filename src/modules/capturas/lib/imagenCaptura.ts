@@ -136,16 +136,24 @@ export function esCancelacionCaptura(err: unknown): boolean {
   return name === 'NotAllowedError' || name === 'AbortError'
 }
 
+/** El POST puede haber guardado la imagen y publicado en Chat aunque el navegador vea CORS. */
+export const MENSAJE_CAPTURA_QUIZAS_ENVIADA =
+  'Puede que la captura ya se haya enviado; revise el chat antes de reintentar.'
+
+function esFalloRedCaptura(message: string): boolean {
+  return /no se pudo contactar el servicio de capturas|no respondió json|respuesta no json|failed to fetch|networkerror/i.test(
+    message
+  )
+}
+
 export function mensajeErrorCaptura(err: unknown): string {
   if (esCancelacionCaptura(err)) return 'Captura de pantalla cancelada.'
   if (err instanceof Error && err.message) {
     if (err.message === 'Sin VITE_SIAC_GAS_URL') {
       return 'El envío de capturas no está configurado en este entorno. Avise a mantenimiento.'
     }
-    const sinContacto = /no se pudo contactar el servicio de capturas/i.test(err.message)
-    const yaPideReintento = /intente de nuevo/i.test(err.message)
-    if (sinContacto && !yaPideReintento) {
-      return `${err.message} Intente de nuevo en unos segundos.`
+    if (err.message === MENSAJE_CAPTURA_QUIZAS_ENVIADA || esFalloRedCaptura(err.message)) {
+      return MENSAJE_CAPTURA_QUIZAS_ENVIADA
     }
     return err.message
   }
