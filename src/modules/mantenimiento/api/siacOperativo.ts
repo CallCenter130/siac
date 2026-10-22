@@ -6,6 +6,7 @@
  */
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core/firebase'
+import { pbxAgentesUrl, pbxAgenteUrl, pbxDesempenoUrl, pbxOrigen } from '@/core/pbxEnv'
 import { logAdminAction } from '@/core/audit'
 
 export const SIAC_OPERATIVO_DOC = 'current'
@@ -55,7 +56,7 @@ export type SiacOperativoConfig = {
   dmsExtensionDefault: string
   /**
    * URL del panel agente DMS (CMS planta). Editable por ROOT/DTIC.
-   * Acepta http:// o https://. Fallback: http://172.16.0.1/CallCenterV2/agente.php
+   * Acepta http:// o https://. Si falta, pbxAgenteUrl() (VITE_PBX_AGENTE_URL o LAN).
    */
   dmsAgenteUrl: string
   /**
@@ -133,14 +134,13 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   allowedDomain: 'mtps.gob.sv',
   logoUrl: '',
   dmsExtensionDefault: '3801',
-  dmsAgenteUrl: 'http://172.16.0.1/CallCenterV2/agente.php',
-  /** Hoy sin TLS; sustituir por https://callcenter.mtps.gob.sv cuando exista el proxy. */
-  plantaUrlCertificada: 'http://172.16.0.1',
-  tableroDesempenoUrl:
-    'http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php?fieldsval=CallCenter&tipo=acumulado&getRep=Monitorear',
+  dmsAgenteUrl: pbxAgenteUrl(),
+  /** Hoy sin TLS; sustituir por https://pbx.<dominio interno> cuando IT publique el nombre. */
+  plantaUrlCertificada: pbxOrigen(),
+  tableroDesempenoUrl: pbxDesempenoUrl(),
   sicapAsistenciaUrl: '',
   tableroLookerUrl: '',
-  tableroAgentesUrl: 'http://172.16.0.1:3600/',
+  tableroAgentesUrl: pbxAgentesUrl(),
   lookerRefreshMinutos: 15,
   numLookupEnGasConfirmado: false,
   estadosCierreCaptura: ESTADOS_CIERRE_DEFAULTS.map((e) => ({ ...e })),

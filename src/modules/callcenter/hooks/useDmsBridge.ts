@@ -11,8 +11,10 @@ import { useEffect, useRef, useState } from 'react'
 import { colaDesdePayload, estadoAgenteDesdePayload } from '../lib/evidenciaLlamadaEstado'
 import { normalizarTelefonoCc, analizarTelefonoCc } from '../lib/identidadCc'
 
-/** URL del panel agente DMS (CMS planta telefónica). Default HTTP en LAN; puede ser HTTPS si hay TLS. */
-export const DMS_AGENTE_URL = 'http://172.16.0.1/CallCenterV2/agente.php'
+import { pbxAgenteUrl } from '@/core/pbxEnv'
+
+/** URL del panel agente (softphone). VITE_PBX_AGENTE_URL o el host LAN. */
+export const DMS_AGENTE_URL = pbxAgenteUrl()
 
 export type DmsCallPayload = {
   telefono: string

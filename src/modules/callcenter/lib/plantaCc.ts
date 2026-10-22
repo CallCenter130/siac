@@ -1,3 +1,5 @@
+import { pbxOrigen } from '@/core/pbxEnv'
+
 /**
  * Planta telefónica (DMS / cmstat / Supervisor V3) ↔ SIAC.
  *
@@ -41,7 +43,7 @@ export type PlantaConfigUrls = {
 export const PLANTA_CONDICIONES_EMBED = [
   'DNS callcenter.mtps.gob.sv (o nombre acordado) apunta al proxy HTTPS',
   'Certificado TLS confiable en PCs MTPS',
-  'Reverse proxy HTTPS → http://172.16.0.1 (y ruta/subdominio para :3600)',
+  'Reverse proxy HTTPS hacia el origen de VITE_PBX_ORIGEN (y ruta para el puerto del tablero)',
   'Campo Mantenimiento «URL planta certificada» actualizado a https://…',
   'CSP SIAC frame-src incluye ese host HTTPS',
 ] as const
@@ -107,7 +109,7 @@ export function resolvePlantaUrls(cfg: PlantaConfigUrls): PlantaUrlsResueltas {
       try {
         return new URL(cfg.tableroDesempenoUrl).origin
       } catch {
-        return 'http://172.16.0.1'
+        return pbxOrigen()
       }
     })()
 

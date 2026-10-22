@@ -6,6 +6,7 @@ import {
   saveSiacOperativo,
 } from '../api/siacOperativo'
 import { correosDeEstadoCierre } from '@/modules/callcenter/lib/correosPorEstadoCierreCc'
+import { pbxAgenteUrl, pbxOrigen } from '@/core/pbxEnv'
 
 type Props = {
   canRoot: boolean
@@ -159,9 +160,9 @@ export function SiacOperativoPanel({
               onChange={(e) => setField(key, e.target.value)}
               placeholder={
                 key === 'dmsAgenteUrl'
-                  ? 'http://172.16.0.1/CallCenterV2/agente.php'
+                  ? pbxAgenteUrl()
                   : key === 'plantaUrlCertificada'
-                    ? 'http://172.16.0.1  →  https://callcenter.mtps.gob.sv'
+                    ? `${pbxOrigen()}  →  https://pbx.<dominio interno>`
                     : key === 'tableroLookerUrl'
                       ? 'https://lookerstudio.google.com/embed/reporting/…'
                       : key === 'sicapAsistenciaUrl'
@@ -176,11 +177,10 @@ export function SiacOperativoPanel({
             ) : null}
             {key === 'plantaUrlCertificada' ? (
               <span className="block text-[10px] text-slate-500">
-                <strong>Hoy:</strong> sin certificado (HTTP LAN, p. ej.{' '}
-                <code>http://172.16.0.1</code>). <strong>Futuro:</strong> cambiar a{' '}
-                <code>https://callcenter.mtps.gob.sv</code> cuando exista el proxy TLS. Mientras sea
-                HTTP, SIAC en HTTPS no embebe planta (abrir en pestaña). Ranking, productividad y
-                snapshots cmstat vía Bridge siguen activos.
+                <strong>Hoy:</strong> HTTP en LAN (<code>{pbxOrigen()}</code>). <strong>Futuro:</strong>{' '}
+                IT publica <code>https://pbx.&lt;dominio interno&gt;</code> y se cambia esta URL.
+                Mientras sea HTTP, SIAC en HTTPS no embebe planta (abrir en pestaña). Ranking,
+                productividad y snapshots cmstat vía Bridge siguen activos.
               </span>
             ) : null}
             {key === 'tableroLookerUrl' ? (
