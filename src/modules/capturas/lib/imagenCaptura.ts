@@ -136,6 +136,50 @@ export function esCancelacionCaptura(err: unknown): boolean {
   return name === 'NotAllowedError' || name === 'AbortError'
 }
 
+export const MENSAJE_CAPTURA_ENVIADA =
+  'Captura enviada. El equipo la verá en el espacio de Chat.'
+
+/** El diálogo de éxito se cierra solo. Cerrar lo hace al instante. */
+export const CAPTURA_CIERRE_MS = 3000
+
+export type EstadoPanelCaptura = {
+  mostrarRecaptura: boolean
+  mostrarEnviar: boolean
+  mostrarCancelar: boolean
+  mostrarCerrar: boolean
+  motivoSoloLectura: boolean
+  enviarDeshabilitado: boolean
+  cerrarAutomaticoMs: number | null
+}
+
+/** Qué botones quedan en el diálogo según si está enviando o ya se envió. */
+export function estadoPanelCaptura(input: {
+  enviando: boolean
+  enviada: boolean
+  hayImagen: boolean
+}): EstadoPanelCaptura {
+  if (input.enviada) {
+    return {
+      mostrarRecaptura: false,
+      mostrarEnviar: false,
+      mostrarCancelar: false,
+      mostrarCerrar: true,
+      motivoSoloLectura: true,
+      enviarDeshabilitado: true,
+      cerrarAutomaticoMs: CAPTURA_CIERRE_MS,
+    }
+  }
+  return {
+    mostrarRecaptura: true,
+    mostrarEnviar: true,
+    mostrarCancelar: true,
+    mostrarCerrar: false,
+    motivoSoloLectura: false,
+    enviarDeshabilitado: input.enviando || !input.hayImagen,
+    cerrarAutomaticoMs: null,
+  }
+}
+
 /** El POST puede haber guardado la imagen y publicado en Chat aunque el navegador vea CORS. */
 export const MENSAJE_CAPTURA_QUIZAS_ENVIADA =
   'Puede que la captura ya se haya enviado; revise el chat antes de reintentar.'

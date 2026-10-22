@@ -11,7 +11,7 @@ Roles que pueden usarla (los de planta CC en `src/core/auth/roles.ts`, constante
 
 `ROOT` y `ADMIN` entran al módulo Call Center, pero no son personal de Call Center: no ven el botón y el servidor los rechaza si no tienen además uno de esos cuatro roles.
 
-Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda un **JPEG** al Web App. **Cancelar** descarta la imagen.
+Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda un **JPEG** al Web App. **Cancelar** descarta la imagen. Mientras envía, **Enviar** queda deshabilitado. Si sale bien, el diálogo deja solo el aviso verde y **Cerrar** (también se cierra solo a los 3 segundos). Al abrirlo de nuevo, el motivo y la vista previa vuelven a empezar.
 
 La imagen se achica en el navegador antes del POST (vista de la app, pantalla completa y la captura automática usan el mismo camino):
 
