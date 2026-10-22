@@ -15,11 +15,6 @@ type Props = {
   currentUid?: string
 }
 
-const CONFIG_SHEET =
-  'https://docs.google.com/spreadsheets/d/1ryfVvyvoW72aoo_Ai8vGz_zbdEYHaj6LnXnZWCi_bHw/edit'
-const GAS_SIAC_EDIT =
-  'https://script.google.com/home/projects/16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou/edit'
-
 export function SiacOperativoPanel({
   canRoot,
   canWrite = false,
@@ -105,23 +100,14 @@ export function SiacOperativoPanel({
       <div className="rounded border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-700">
         <p className="font-semibold text-mtps-navy">Secretos e integración (GAS SIAC)</p>
         <ul className="mt-1 list-disc space-y-1 pl-4">
-          <li>
-            Editor GAS:{' '}
-            <a className="text-emerald-700 hover:underline" href={GAS_SIAC_EDIT} target="_blank" rel="noreferrer">
-              proyecto 16xTfH… (SIAC)
-            </a>
-          </li>
+          <li>Editor GAS SIAC: el proyecto ligado a clasp. El id del script no va en el bundle.</li>
           <li>
             Property <code>NUM_LOOKUP_API_KEY</code> — ejecutar en el editor{' '}
             <code>configurarNumLookupSiac('tu_clave')</code> (ver <code>gas/siac/WebApi.js</code>).
           </li>
           <li>
-            Desplegar Web App → URL <code>/exec</code> en{' '}
-            <code>VITE_SIAC_GAS_URL</code> (y opcionalmente Sheet{' '}
-            <a className="text-emerald-700 hover:underline" href={CONFIG_SHEET} target="_blank" rel="noreferrer">
-              GAS_WEBAPP_URL
-            </a>
-            ).
+            Desplegar Web App → URL <code>/exec</code> en <code>VITE_SIAC_GAS_URL</code>. La
+            property <code>GAS_WEBAPP_URL</code> se edita en el Sheet desde el editor GAS.
           </li>
           <li>
             Estado env:{' '}
@@ -159,6 +145,7 @@ export function SiacOperativoPanel({
             ['dmsAgenteUrl', 'URL planta telefónica (agente.php) · LAN Bridge'],
             ['plantaUrlCertificada', 'URL planta certificada (público / proxy TLS)'],
             ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat) · LAN'],
+            ['sicapAsistenciaUrl', 'URL Asistencia SICAP (/exec)'],
             ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
             ['tableroAgentesUrl', 'Tablero · URL agentes / cola · LAN'],
           ] as const
@@ -177,7 +164,9 @@ export function SiacOperativoPanel({
                     ? 'http://172.16.0.1  →  https://callcenter.mtps.gob.sv'
                     : key === 'tableroLookerUrl'
                       ? 'https://lookerstudio.google.com/embed/reporting/…'
-                      : undefined
+                      : key === 'sicapAsistenciaUrl'
+                        ? 'https://script.google.com/…/exec'
+                        : undefined
               }
             />
             {key === 'dmsAgenteUrl' ? (

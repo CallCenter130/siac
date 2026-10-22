@@ -1,17 +1,31 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { AccessDeniedProvider, roleLabel, useAccessDenied, useAuth, useIdentity, useUiCopy } from '@/core'
 import { MtpsLogo } from '@/modules/shared-ui'
 import { AlertasCintillo, AlertasProvider, HeaderAlertasBell } from '@/modules/alertas'
 import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
 import { BotonCapturaChat } from '@/modules/capturas'
+import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 
-/**
- * Enlace «Asistencia» a SICAP (Web App pública del dominio mtps.gob.sv, no es secreto).
- * Default = SICAP PROD /exec (dominio mtps.gob.sv). Sobreescribible con VITE_SICAP_ASISTENCIA_URL.
- */
-const SICAP_ASISTENCIA_URL: string =
-  import.meta.env.VITE_SICAP_ASISTENCIA_URL ||
-  'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbx3dcUDjlE8rAnka88QuDG6CgbIsowjvjuKhbOTEaaH2xj6BoJPUQsVorMj1FjRcAyfUA/exec'
+/** URL /exec de SICAP. No hay default en el bundle: Firestore o VITE_SICAP_ASISTENCIA_URL. */
+function useSicapAsistenciaUrl(): string {
+  const desdeEnv = String(import.meta.env.VITE_SICAP_ASISTENCIA_URL || '').trim()
+  const [url, setUrl] = useState(desdeEnv)
+  useEffect(() => {
+    if (desdeEnv) return
+    let vivo = true
+    void loadSiacOperativo()
+      .then((cfg) => {
+        const guardada = String(cfg.sicapAsistenciaUrl || '').trim()
+        if (vivo && guardada) setUrl(guardada)
+      })
+      .catch(() => {})
+    return () => {
+      vivo = false
+    }
+  }, [desdeEnv])
+  return url
+}
 
 type AppLayoutProps = {
   children?: React.ReactNode
@@ -39,6 +53,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
   const { t } = useUiCopy()
   const { identity } = useIdentity()
   const { pathname } = useLocation()
+  const sicapAsistenciaUrl = useSicapAsistenciaUrl()
   /** Call Center y Supervisión (Tablero CC): ancho casi completo. */
   const anchoAmplio =
     pathname.startsWith('/callcenter') || pathname.startsWith('/supervision')
@@ -123,9 +138,9 @@ function AppLayoutShell({ children }: AppLayoutProps) {
                   </NavLink>
                 )
               )}
-              {SICAP_ASISTENCIA_URL ? (
+              {sicapAsistenciaUrl ? (
                 <a
-                  href={SICAP_ASISTENCIA_URL}
+                  href={sicapAsistenciaUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={navClass(false)}

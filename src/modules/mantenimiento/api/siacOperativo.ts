@@ -70,6 +70,8 @@ export type SiacOperativoConfig = {
    * Planta (cmstat / agentes): sin auto-reload forzado desde SIAC.
    */
   tableroDesempenoUrl: string
+  /** URL /exec de SICAP para el enlace «Asistencia». Vacío hasta que mantenimiento la guarde. */
+  sicapAsistenciaUrl: string
   tableroLookerUrl: string
   tableroAgentesUrl: string
   /** Minutos entre recargas del iframe Looker (10–60). Default 15. */
@@ -136,8 +138,8 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   plantaUrlCertificada: 'http://172.16.0.1',
   tableroDesempenoUrl:
     'http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php?fieldsval=CallCenter&tipo=acumulado&getRep=Monitorear',
-  tableroLookerUrl:
-    'https://lookerstudio.google.com/embed/reporting/95dc0d36-ee41-422f-ae48-d4e0748458d2/page/nyiLD',
+  sicapAsistenciaUrl: '',
+  tableroLookerUrl: '',
   tableroAgentesUrl: 'http://172.16.0.1:3600/',
   lookerRefreshMinutos: 15,
   numLookupEnGasConfirmado: false,
@@ -256,9 +258,8 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     tableroDesempenoUrl:
       String(d.tableroDesempenoUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
-    tableroLookerUrl:
-      String(d.tableroLookerUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroLookerUrl).trim() ||
-      SIAC_OPERATIVO_DEFAULTS.tableroLookerUrl,
+    sicapAsistenciaUrl: String(d.sicapAsistenciaUrl ?? '').trim(),
+    tableroLookerUrl: String(d.tableroLookerUrl ?? '').trim(),
     tableroAgentesUrl:
       String(d.tableroAgentesUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
@@ -297,8 +298,8 @@ export async function saveSiacOperativo(
       cfg.plantaUrlCertificada.trim() || SIAC_OPERATIVO_DEFAULTS.plantaUrlCertificada,
     tableroDesempenoUrl:
       cfg.tableroDesempenoUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
-    tableroLookerUrl:
-      cfg.tableroLookerUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroLookerUrl,
+    sicapAsistenciaUrl: cfg.sicapAsistenciaUrl.trim(),
+    tableroLookerUrl: cfg.tableroLookerUrl.trim(),
     tableroAgentesUrl:
       cfg.tableroAgentesUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
     lookerRefreshMinutos: normalizeLookerRefreshMinutos(cfg.lookerRefreshMinutos),
