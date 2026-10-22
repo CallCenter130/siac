@@ -11,7 +11,18 @@ Roles que pueden usarla (los de planta CC en `src/core/auth/roles.ts`, constante
 
 `ROOT` y `ADMIN` entran al módulo Call Center, pero no son personal de Call Center: no ven el botón y el servidor los rechaza si no tienen además uno de esos cuatro roles.
 
-Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda el PNG al Web App. **Cancelar** descarta la imagen.
+Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda un **JPEG** al Web App. **Cancelar** descarta la imagen.
+
+La imagen se achica en el navegador antes del POST (vista de la app, pantalla completa y la captura automática usan el mismo camino):
+
+- `html2canvas` con `scale = min(devicePixelRatio, 1)`.
+- El lado mayor queda en **1600 px** como máximo.
+- Se codifica **JPEG calidad 0.82**. Si aún pasa el tope, se baja escala y calidad.
+- El cliente no envía más de **800 KB** ya decodificados (`CAPTURA_MAX_BYTES`).
+
+Una vista de SIAC a ese tamaño suele quedar en **unos 250–450 KB** (estimación por el tipo de pantalla y la calidad; no es una medición de producción). El servidor acepta PNG o JPEG hasta **2.5 MB** y rechaza un base64 de más de 3.5 millones de caracteres **antes** de `base64Decode`, mirando solo un prefijo. Así se evita el fallo de memoria que dejaba `doPost` en Error a los 5–7 s, sin log y sin cabeceras CORS (`No se pudo contactar el servicio de capturas`).
+
+Si el Web App responde JSON, el diálogo muestra `message`. Si el `fetch` falla, el texto pide **intentar de nuevo**.
 
 El mensaje en el espacio incluye siempre:
 
@@ -21,7 +32,7 @@ El mensaje en el espacio incluye siempre:
 - **Fecha y hora** en `America/El_Salvador`, con offset fijo `-06:00` (El Salvador no usa horario de verano), por ejemplo `2026-10-21T08:43:00-06:00`
 - **Motivo de la captura**, solo si la persona lo escribió
 
-La tarjeta también indica si fue vista de la aplicación o pantalla completa, la ruta y los roles de la ficha, y un botón para abrir el PNG en Drive.
+La tarjeta también indica si fue vista de la aplicación o pantalla completa, la ruta y los roles de la ficha, y un botón para abrir el archivo en Drive (`.jpg` si es JPEG, `.png` si llegó un PNG).
 
 ## Dónde está cada función
 
@@ -30,7 +41,10 @@ La tarjeta también indica si fue vista de la aplicación o pantalla completa, l
 | `doPost` | `gas/siac/WebApi.js` | Entrada HTTP del `/exec` actual. Lee JSON `text/plain` y siempre responde `ContentService` JSON dentro de `try/catch`. |
 | `siacWebJson_` | `gas/siac/WebApi.js` | Arma esa respuesta JSON (sin JSONP). |
 | `handleEnviarCapturaPantallaPost_` | `gas/siac/CapturasChat.js` | Envuelve la acción `enviarCapturaPantalla`. |
-| `enviarCapturaPantallaSiac_` | `gas/siac/CapturasChat.js` | Verifica el ID token, exige rol CC, guarda el PNG y publica la tarjeta. |
+| `enviarCapturaPantallaSiac_` | `gas/siac/CapturasChat.js` | Verifica el ID token, exige rol CC, guarda el JPEG o PNG y publica la tarjeta. Deja `console.log` por etapa (`recibida`, `token ok`, `perfil ok`, `imagen ok`, `drive ok`, `chat ok`) sin token, correo ni webhook. |
+| `enviarCapturaPantallaAutomaticaSiac_` | `gas/siac/CapturasChat.js` | Igual, para la evidencia automática. Mismos logs con prefijo `captura auto:`. |
+| `decodificarImagenCaptura_` | `gas/siac/CapturasChat.js` | Valida el prefijo, decodifica dentro de `try` y acepta firma JPEG `FF D8 FF` o PNG `89 50 4E 47`. |
+| `normalizarBase64Imagen_` | `gas/siac/CapturasChat.js` | Corta el prefijo `data:` y aplica el tope de longitud. No hace `replace` ni una regex sobre el string completo. |
 | `perfilCapturaCcSiac_` | `gas/siac/CapturasChat.js` | Lee `users/{uid}` con `siacFsGetDocument` (`gas/siac/Firestore.js`) y rechaza quien no tenga rol de Call Center. |
 | `etiquetaRolCaptura_` | `gas/siac/CapturasChat.js` | Etiqueta en español de los roles del perfil, para la tarjeta. |
 | `carpetaCapturasSiac_` | `gas/siac/CapturasChat.js` | Resuelve la carpeta. Si no hay id, la crea y guarda `CAPTURAS_DRIVE_FOLDER_ID`. |
@@ -65,7 +79,7 @@ No hardcodear secretos. No pedir ni copiar el valor del webhook al repositorio n
 
 Para usar otra carpeta: `fijarCarpetaCapturasSiac('idDeLaCarpeta')` en el editor. Eso no toca `CHAT_CAPTURAS_WEBHOOK_URL`.
 
-Los PNG quedan privados, con los permisos de la carpeta. Después del primer guardado, ejecute `estadoCapturasChatSiac()` y comparta esa carpeta (lectura) con quienes deban abrir el enlace del espacio. Los archivos nuevos heredan ese acceso.
+Los archivos quedan privados, con los permisos de la carpeta. Después del primer guardado, ejecute `estadoCapturasChatSiac()` y comparta esa carpeta (lectura) con quienes deban abrir el enlace del espacio. Los archivos nuevos heredan ese acceso.
 
 Si más adelante hay que rotar el webhook, péguelo de nuevo solo en **Propiedades del script** del editor (mismo nombre `CHAT_CAPTURAS_WEBHOOK_URL`). No lo ponga en el código.
 
@@ -75,15 +89,17 @@ En el espacio de Chat (`spaces/AAQAWPE0C0M`): nombre del espacio → **Apps y in
 
 ## Por qué Drive y no la imagen dentro de Chat
 
-El webhook de entrada no acepta un archivo binario. El script guarda el PNG en Drive (cuenta que ejecuta el Web App, `asesorialaboral@mtps.gob.sv`) y la tarjeta lleva el enlace.
+El webhook de entrada no acepta un archivo binario. El script guarda el JPEG (o PNG) en Drive (cuenta que ejecuta el Web App, `asesorialaboral@mtps.gob.sv`) y la tarjeta lleva el enlace.
 
-No se usa el widget de imagen de la tarjeta: Chat descarga esa URL desde sus servidores, y un archivo de Drive restringido al dominio no es legible para ese servicio. Hacer el PNG público expondría datos de ciudadanos que aparecen en pantalla.
+No se usa el widget de imagen de la tarjeta: Chat descarga esa URL desde sus servidores, y un archivo de Drive restringido al dominio no es legible para ese servicio. Hacer el archivo público expondría datos de ciudadanos que aparecen en pantalla.
 
 Subir el binario con la API de Chat (`media.upload`) sí mostraría la imagen en el mensaje, pero pide el alcance `chat.messages`, volver a autorizar el script y que la cuenta dueña sea miembro del espacio o que haya una app de Chat instalada. El webhook ya configurado evita ese trámite.
 
 ## Despliegue
 
-La URL `/exec` no cambia. No cree otra implementación de Web App.
+La URL `/exec` no cambia. No cree otra implementación de Web App. No hace falta tocar `gas/appsscript.json`: el bloque `webapp` se queda como está.
+
+En **Ejecuciones**, una captura que llega al script deja líneas `captura: recibida b64=…`, `token ok`, `perfil ok`, `imagen ok bytes=… jpg`, `drive ok` y `chat ok`. Si el proceso muere sin ninguna de esas líneas, el corte fue en `doPost` al leer el cuerpo (el navegador todavía mandó una imagen demasiado grande).
 
 1. Probar en local: `npm run dev`. El botón aparece con sesión de personal. Confirme la vista previa, el campo **Motivo de la captura**, **Cancelar** y **Enviar**.
 2. Desde la raíz del repo: `clasp push` (o `clasp push --force`). `gas/appsscript.json` debe conservar el bloque `webapp` (`executeAs`: `USER_DEPLOYING`, `access`: `ANYONE_ANONYMOUS`). Es el que tiene el proyecto en vivo; si falta, el push lo borra.

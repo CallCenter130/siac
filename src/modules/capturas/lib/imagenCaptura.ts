@@ -1,8 +1,17 @@
-/** Tope del PNG ya decodificado. El servidor rechaza por encima de 4 MB. */
-export const CAPTURA_MAX_BYTES = 3_500_000
+/**
+ * Tope del JPEG (o PNG heredado) ya decodificado.
+ * El servidor admite hasta 2.5 MB; el cliente se queda en ~800 KB para que
+ * JSON.parse + base64Decode quepan en la memoria de Apps Script.
+ */
+export const CAPTURA_MAX_BYTES = 800 * 1024
+/** Calidad de `canvas.toDataURL('image/jpeg', …)`. */
+export const CAPTURA_JPEG_CALIDAD = 0.82
+/** Lado mayor máximo antes de codificar. */
+export const CAPTURA_LADO_MAX = 1600
 export const CAPTURA_COMENTARIO_MAX = 800
 
 const PNG_MAGIC_B64 = 'iVBORw0KGgo'
+const JPEG_MAGIC_B64 = '/9j/'
 
 export function limitarTexto(valor: string, max: number): string {
   const t = String(valor || '')
@@ -24,20 +33,31 @@ export function limitarMotivo(valor: string, max: number): string {
   return t.slice(0, max)
 }
 
-export function extraerBase64Png(dataUrlOrB64: string): string {
-  const raw = String(dataUrlOrB64 || '').trim()
-  const marked = raw.match(/^data:image\/png;base64,([\s\S]+)$/i)
-  const b64 = (marked ? marked[1] : raw).replace(/\s/g, '')
-  if (!b64) throw new Error('La captura está vacía.')
-  if (!/^[A-Za-z0-9+/]+=*$/.test(b64)) throw new Error('La captura no es un PNG válido.')
-  if (!b64.startsWith(PNG_MAGIC_B64)) throw new Error('La captura no es un PNG válido.')
-  return b64
+/**
+ * PNG (`iVBORw0KGgo`) o JPEG (`/9j/`, firma FF D8 FF).
+ * No recorre ni copia el string entero: el charset se mira solo en un prefijo.
+ */
+export function extraerBase64Imagen(dataUrlOrB64: string): string {
+  let s = String(dataUrlOrB64 || '').trim()
+  const marker = 'base64,'
+  const at = s.indexOf(marker)
+  if (s.startsWith('data:') && at !== -1) s = s.slice(at + marker.length)
+  if (!s) throw new Error('La captura está vacía.')
+  const prefijo = s.slice(0, 32)
+  if (!/^[A-Za-z0-9+/]+=*$/.test(prefijo)) throw new Error('La captura no es una imagen válida.')
+  if (!s.startsWith(PNG_MAGIC_B64) && !s.startsWith(JPEG_MAGIC_B64)) {
+    throw new Error('La captura no es una imagen PNG o JPEG válida.')
+  }
+  return s
 }
 
 export function bytesDeBase64(b64: string): number {
-  const clean = b64.replace(/\s/g, '')
-  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0
-  return Math.max(0, Math.floor((clean.length * 3) / 4) - padding)
+  const limpio =
+    b64.includes(' ') || b64.includes('\n') || b64.includes('\r') || b64.includes('\t')
+      ? b64.replace(/\s/g, '')
+      : b64
+  const padding = limpio.endsWith('==') ? 2 : limpio.endsWith('=') ? 1 : 0
+  return Math.max(0, Math.floor((limpio.length * 3) / 4) - padding)
 }
 
 export function capturaDentroDeLimite(bytes: number): boolean {
@@ -45,7 +65,7 @@ export function capturaDentroDeLimite(bytes: number): boolean {
 }
 
 /** Factor para que el lado mayor no pase de maxEdge. 1 si ya cabe. */
-export function escalaParaLimite(width: number, height: number, maxEdge = 1600): number {
+export function escalaParaLimite(width: number, height: number, maxEdge = CAPTURA_LADO_MAX): number {
   const w = Number(width) || 0
   const h = Number(height) || 0
   const edge = Math.max(w, h)
@@ -77,7 +97,7 @@ export type CuerpoCapturaInput = {
 }
 
 export function armarCuerpoCaptura(input: CuerpoCapturaInput): Record<string, string> {
-  const b64 = extraerBase64Png(input.imageBase64)
+  const b64 = extraerBase64Imagen(input.imageBase64)
   const bytes = bytesDeBase64(b64)
   if (!capturaDentroDeLimite(bytes)) {
     throw new Error('La captura es demasiado grande. Intente de nuevo o use una ventana más pequeña.')
@@ -121,6 +141,11 @@ export function mensajeErrorCaptura(err: unknown): string {
   if (err instanceof Error && err.message) {
     if (err.message === 'Sin VITE_SIAC_GAS_URL') {
       return 'El envío de capturas no está configurado en este entorno. Avise a mantenimiento.'
+    }
+    const sinContacto = /no se pudo contactar el servicio de capturas/i.test(err.message)
+    const yaPideReintento = /intente de nuevo/i.test(err.message)
+    if (sinContacto && !yaPideReintento) {
+      return `${err.message} Intente de nuevo en unos segundos.`
     }
     return err.message
   }

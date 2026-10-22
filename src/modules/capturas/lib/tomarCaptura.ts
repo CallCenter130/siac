@@ -1,8 +1,9 @@
 import {
+  CAPTURA_JPEG_CALIDAD,
   CAPTURA_MAX_BYTES,
   bytesDeBase64,
   escalaParaLimite,
-  extraerBase64Png,
+  extraerBase64Imagen,
 } from './imagenCaptura'
 
 function reducirCanvas(origen: HTMLCanvasElement, factor: number): HTMLCanvasElement {
@@ -15,14 +16,20 @@ function reducirCanvas(origen: HTMLCanvasElement, factor: number): HTMLCanvasEle
   return canvas
 }
 
-/** PNG en base64 (sin prefijo data:), reducido si pasa el tope. */
-export function pngAcotadoDesdeCanvas(origen: HTMLCanvasElement): string {
+/**
+ * JPEG en base64 (sin prefijo data:).
+ * Baja el lado mayor a ~1600 px y codifica a calidad ~0.82.
+ * Si aún pasa el tope (~800 KB), reduce escala y calidad unas veces más.
+ */
+export function jpegAcotadoDesdeCanvas(origen: HTMLCanvasElement): string {
   let factor = escalaParaLimite(origen.width, origen.height)
+  let calidad = CAPTURA_JPEG_CALIDAD
   for (let i = 0; i < 6; i++) {
     const actual = factor < 0.999 ? reducirCanvas(origen, factor) : origen
-    const b64 = extraerBase64Png(actual.toDataURL('image/png'))
+    const b64 = extraerBase64Imagen(actual.toDataURL('image/jpeg', calidad))
     if (bytesDeBase64(b64) <= CAPTURA_MAX_BYTES) return b64
     factor *= 0.72
+    calidad = Math.max(0.5, Math.round((calidad - 0.08) * 100) / 100)
   }
   throw new Error('La captura es demasiado grande. Intente de nuevo o use una ventana más pequeña.')
 }
@@ -30,17 +37,18 @@ export function pngAcotadoDesdeCanvas(origen: HTMLCanvasElement): string {
 /**
  * Vista actual de la app (viewport), sin permiso del sistema.
  * Ignora nodos con data-html2canvas-ignore (el panel de envío).
- * scale 1: devicePixelRatio infla el PNG y suele pasar el tope de envío.
+ * scale = min(devicePixelRatio, 1): un ratio > 1 infla el lienzo antes del JPEG.
  */
 export async function capturarVistaApp(): Promise<string> {
   try {
     const { default: html2canvas } = await import('html2canvas')
+    const dpr = window.devicePixelRatio || 1
     const canvas = await html2canvas(document.documentElement, {
       x: window.scrollX,
       y: window.scrollY,
       width: Math.max(1, window.innerWidth),
       height: Math.max(1, window.innerHeight),
-      scale: 1,
+      scale: Math.min(dpr, 1),
       useCORS: true,
       logging: false,
       backgroundColor: '#ffffff',
@@ -49,9 +57,9 @@ export async function capturarVistaApp(): Promise<string> {
         doc.querySelectorAll('[data-html2canvas-ignore]').forEach((n) => n.remove())
       },
     })
-    return pngAcotadoDesdeCanvas(canvas)
+    return jpegAcotadoDesdeCanvas(canvas)
   } catch (err) {
-    if (err instanceof Error && /captura|imagen|PNG|grande|vacía/i.test(err.message)) throw err
+    if (err instanceof Error && /captura|imagen|PNG|JPEG|grande|vacía/i.test(err.message)) throw err
     throw new Error('No se pudo capturar la vista de la aplicación.')
   }
 }
@@ -85,7 +93,7 @@ export async function capturarPantallaCompleta(): Promise<string> {
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('No se pudo preparar la imagen.')
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    return pngAcotadoDesdeCanvas(canvas)
+    return jpegAcotadoDesdeCanvas(canvas)
   } finally {
     stream.getTracks().forEach((t) => t.stop())
     video.srcObject = null

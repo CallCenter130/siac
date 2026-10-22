@@ -160,7 +160,7 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
     }
     if (err instanceof TypeError) {
       throw new Error(
-        'No se pudo contactar el servicio de capturas. Revise la red o que el Web App publicado incluya doPost.'
+        'No se pudo contactar el servicio de capturas. Intente de nuevo en unos segundos.'
       )
     }
     throw err
