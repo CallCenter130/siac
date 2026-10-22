@@ -4,12 +4,14 @@ import { puedeCapturarPantallaCc } from '../src/core/auth/roles.ts'
 import { siacGasPostInit } from '../src/core/siacGasClient.ts'
 import { esRutaCallCenter } from '../src/modules/capturas/lib/rutaCallCenter.ts'
 import {
+  CAPTURA_JPEG_CALIDAD,
+  CAPTURA_LADO_MAX,
   CAPTURA_MAX_BYTES,
   armarCuerpoCaptura,
   bytesDeBase64,
   capturaDentroDeLimite,
   escalaParaLimite,
-  extraerBase64Png,
+  extraerBase64Imagen,
   limitarMotivo,
   limitarTexto,
   mensajeErrorCaptura,
@@ -18,10 +20,16 @@ import {
 const PNG_1X1 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
+const JPEG_MINI = '/9j/' + 'A'.repeat(44)
+
 describe('captura de pantalla', () => {
-  it('extrae el base64 de un data URL PNG y rechaza otro tipo', () => {
-    assert.equal(extraerBase64Png(`data:image/png;base64,${PNG_1X1}`), PNG_1X1)
-    assert.throws(() => extraerBase64Png('data:image/jpeg;base64,/9j/4AAQSkZJRg'), /PNG/)
+  it('extrae PNG o JPEG y rechaza otro tipo', () => {
+    assert.equal(extraerBase64Imagen(`data:image/png;base64,${PNG_1X1}`), PNG_1X1)
+    assert.equal(extraerBase64Imagen(`data:image/jpeg;base64,${JPEG_MINI}`), JPEG_MINI)
+    assert.equal(CAPTURA_JPEG_CALIDAD, 0.82)
+    assert.equal(CAPTURA_LADO_MAX, 1600)
+    assert.equal(CAPTURA_MAX_BYTES, 800 * 1024)
+    assert.throws(() => extraerBase64Imagen('data:image/gif;base64,R0lGODlhAQABAAAAACw='), /PNG o JPEG/)
   })
 
   it('cuenta bytes del base64 y el tope', () => {
@@ -36,6 +44,20 @@ describe('captura de pantalla', () => {
   it('escala solo si el lado mayor pasa el máximo', () => {
     assert.equal(escalaParaLimite(800, 600), 1)
     assert.equal(escalaParaLimite(3200, 800), 0.5)
+  })
+
+  it('arma el cuerpo con un JPEG y sin secretos de Chat', () => {
+    const cuerpo = armarCuerpoCaptura({
+      idToken: 'tok.en',
+      imageBase64: `data:image/jpeg;base64,${JPEG_MINI}`,
+      motivo: 'corte de pantalla',
+      nombre: 'Ana Pérez',
+      ruta: '/callcenter',
+      modo: 'vista',
+    })
+    assert.equal(cuerpo.imageBase64, JPEG_MINI)
+    assert.equal(cuerpo.motivo, 'corte de pantalla')
+    assert.equal(cuerpo.action, 'enviarCapturaPantalla')
   })
 
   it('arma el cuerpo sin secretos de Chat y sin el prefijo data:', () => {
@@ -105,6 +127,17 @@ describe('captura de pantalla', () => {
     assert.equal(limitarTexto('abcdef', 3), 'abc')
     assert.match(mensajeErrorCaptura(new Error('Sin VITE_SIAC_GAS_URL')), /mantenimiento/)
     assert.equal(mensajeErrorCaptura({ name: 'NotAllowedError' }), 'Captura de pantalla cancelada.')
+    assert.match(
+      mensajeErrorCaptura(new Error('No se pudo contactar el servicio de capturas.')),
+      /Intente de nuevo/
+    )
+    assert.match(
+      mensajeErrorCaptura(
+        new Error('No se pudo contactar el servicio de capturas. Intente de nuevo en unos segundos.')
+      ),
+      /Intente de nuevo en unos segundos/
+    )
+    assert.match(mensajeErrorCaptura(new Error('Cupo de avisos automáticos.')), /Cupo/)
   })
 
   it('el POST usa text/plain para no disparar preflight CORS', () => {

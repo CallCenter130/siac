@@ -5,7 +5,7 @@
  *
  * Enfoque (simple de operar):
  *   1. Verifica el ID token de Firebase (mismo verificarFirebaseIdTokenSiac_ de MarcasSicap.js).
- *   2. Guarda el PNG en una carpeta de Drive de la cuenta que ejecuta el script
+ *   2. Guarda el JPEG (o un PNG heredado) en una carpeta de Drive de la cuenta que ejecuta el script
  *      (asesorialaboral@mtps.gob.sv). El archivo hereda los permisos de la carpeta.
  *   3. Comprueba en Firestore (users/{uid}, base siac) que el perfil tenga un rol
  *      de Call Center: AGENTE_CC, SUPERVISOR_CC, JEFE_CC o CORREO_CC.
@@ -13,7 +13,7 @@
  *   4. Publica una tarjeta en el espacio con el webhook de entrada.
  *
  * No se usa el widget de imagen de la tarjeta: Chat descarga esa URL desde sus
- * servidores y un PNG de Drive restringido al dominio no es legible. Hacer el
+ * servidores y un archivo de Drive restringido al dominio no es legible. Hacer el
  * archivo público expondría datos de ciudadanos que salen en la pantalla.
  * La tarjeta lleva el enlace de Drive.
  *
@@ -30,7 +30,10 @@
  */
 
 var CAPTURAS_CHAT_TZ_ = 'America/El_Salvador';
-var CAPTURAS_CHAT_MAX_BYTES_ = 4 * 1024 * 1024;
+/** Tope del binario ya decodificado. El cliente apunta a ~800 KB. */
+var CAPTURAS_CHAT_MAX_BYTES_ = Math.floor(2.5 * 1024 * 1024);
+/** Tope del base64 (chars), revisado por longitud antes de cualquier copia. */
+var CAPTURAS_CHAT_MAX_B64_ = 3500000;
 var CAPTURAS_CARPETA_NOMBRE_ = '09_CAPTURAS_PANTALLA';
 /** Misma lista que ROLES_CAPTURA_PANTALLA_CC en src/core/auth/roles.ts. */
 var ROLES_CAPTURA_CC_ = ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'];
@@ -94,8 +97,11 @@ function cupoCapturaAutomaticaSiac_(uid, callKey) {
  * Misma verificación de ID token y rol CC que la manual. No usa el gesto del agente.
  */
 function enviarCapturaPantallaAutomaticaSiac_(body) {
+  logCaptura_(true, 'recibida b64=' + longitudBase64Recibida_(body));
   var email = verificarFirebaseIdTokenSiac_(body.idToken);
+  logCaptura_(true, 'token ok');
   var perfil = perfilCapturaCcSiac_(body.idToken, email);
+  logCaptura_(true, 'perfil ok');
   var claims = siacJwtPayload_(body.idToken);
   var uid = String(claims.sub || '').trim();
   var callKey = textoPlanoChat_(body.callKey || body.callId || body.telefono, 180);
@@ -113,13 +119,7 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
     };
   }
 
-  var b64 = normalizarBase64Png_(body.imageBase64);
-  var bytes = Utilities.base64Decode(b64);
-  if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
-  if (bytes.length > CAPTURAS_CHAT_MAX_BYTES_) {
-    throw new Error('La captura supera el tamaño permitido (4 MB).');
-  }
-  if (!esPng_(bytes)) throw new Error('El archivo no es un PNG.');
+  var img = decodificarImagenCaptura_(body, true);
 
   var webhook = String(
     PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
@@ -167,9 +167,10 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
       '\nHora: ' +
       tsIso;
   }
-  var filename = nombreArchivoCaptura_(email, stampFile, 'automatica');
-  var blob = Utilities.newBlob(bytes, 'image/png', filename);
+  var filename = nombreArchivoCaptura_(email, stampFile, 'automatica', img.ext);
+  var blob = Utilities.newBlob(img.bytes, img.mime, filename);
   var file = folder.createFile(blob);
+  logCaptura_(true, 'drive ok');
   file.setDescription('Captura automática SIAC ' + tsIso + ' ' + email + ' ' + estadoLabel);
   var url = file.getUrl();
 
@@ -216,6 +217,7 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
       ]
     });
     evidencia.capturaEstado = 'enviada';
+    logCaptura_(true, 'chat ok');
   } catch (chatErr) {
     evidencia.capturaEstado = 'error';
     evidencia.capturaDetalle = String(chatErr && chatErr.message ? chatErr.message : chatErr).substring(0, 300);
@@ -396,6 +398,97 @@ function estadoCapturasChatSiac() {
 }
 
 /**
+ * Diagnóstico manual desde el editor de Apps Script: diagCapturasSiac()
+ * No recibe argumentos. Escribe en el registro de la ejecución y devuelve un resumen.
+ * Publica un mensaje real en el espacio («Prueba de diagnóstico de capturas SIAC»)
+ * y deja un PNG 1×1 en la papelera. Nunca escribe la URL del webhook.
+ */
+function diagCapturasSiac() {
+  var resumen = {
+    estado: null,
+    carpeta: '',
+    archivoId: '',
+    enPapelera: false,
+    chatHttp: null,
+    chatRespuesta: '',
+    errores: []
+  };
+
+  try {
+    var estado = estadoCapturasChatSiac();
+    resumen.estado = estado;
+    console.log('diagCapturasSiac estado: ' + JSON.stringify(estado));
+  } catch (errEstado) {
+    var msgEstado = detalleDiagCapturas_(errEstado);
+    resumen.errores.push('estado: ' + msgEstado);
+    console.log('diagCapturasSiac estado error: ' + msgEstado);
+  }
+
+  var folder = null;
+  try {
+    folder = carpetaCapturasSiac_();
+    resumen.carpeta = folder.getName();
+    console.log('diagCapturasSiac carpeta: ' + folder.getName());
+  } catch (errCarpeta) {
+    var msgCarpeta = detalleDiagCapturas_(errCarpeta);
+    resumen.errores.push('carpeta: ' + msgCarpeta);
+    console.log('diagCapturasSiac carpeta error: ' + msgCarpeta);
+  }
+
+  try {
+    if (!folder) throw new Error('Sin carpeta de capturas.');
+    var png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    var stamp = Utilities.formatDate(new Date(), CAPTURAS_CHAT_TZ_, 'yyyyMMdd_HHmmss');
+    var blob = Utilities.newBlob(Utilities.base64Decode(png), 'image/png', 'SIAC_diag_' + stamp + '.png');
+    var file = folder.createFile(blob);
+    resumen.archivoId = file.getId();
+    console.log('diagCapturasSiac archivo: ' + file.getId());
+    file.setTrashed(true);
+    resumen.enPapelera = true;
+    console.log('diagCapturasSiac papelera ok');
+  } catch (errArchivo) {
+    var msgArchivo = detalleDiagCapturas_(errArchivo);
+    resumen.errores.push('archivo: ' + msgArchivo);
+    console.log('diagCapturasSiac archivo error: ' + msgArchivo);
+  }
+
+  try {
+    var webhook = String(
+      PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+    ).trim();
+    if (!webhookCapturasOk_(webhook)) {
+      throw new Error('CHAT_CAPTURAS_WEBHOOK_URL no está configurada o no es un webhook de Google Chat.');
+    }
+    var resp = UrlFetchApp.fetch(webhook, {
+      method: 'post',
+      contentType: 'application/json; charset=utf-8',
+      payload: JSON.stringify({ text: 'Prueba de diagnóstico de capturas SIAC' }),
+      muteHttpExceptions: true,
+      followRedirects: true
+    });
+    var code = resp.getResponseCode();
+    var corto = detalleDiagCapturas_(resp.getContentText());
+    resumen.chatHttp = code;
+    resumen.chatRespuesta = corto;
+    console.log('diagCapturasSiac chat HTTP ' + code + ' ' + corto);
+  } catch (errChat) {
+    var msgChat = detalleDiagCapturas_(errChat);
+    resumen.errores.push('chat: ' + msgChat);
+    console.log('diagCapturasSiac chat error: ' + msgChat);
+  }
+
+  console.log('diagCapturasSiac resumen: ' + JSON.stringify(resumen));
+  return resumen;
+}
+
+/** Texto de diagnóstico sin la URL del webhook (key y token ya los tapa resumirErrorHttp_). */
+function detalleDiagCapturas_(textOrErr) {
+  var raw = textOrErr && textOrErr.message ? textOrErr.message : textOrErr;
+  return resumirErrorHttp_(raw).replace(/https?:\/\/chat\.googleapis\.com\S*/gi, '[webhook]');
+}
+
+/**
  * Perfil users/{uid} en Firestore db siac. El uid sale del ID token ya verificado.
  * @returns {{ nombre: string, roles: string }}
  */
@@ -466,15 +559,12 @@ function etiquetaRolCaptura_(codigo) {
 }
 
 function enviarCapturaPantallaSiac_(body) {
+  logCaptura_(false, 'recibida b64=' + longitudBase64Recibida_(body));
   var email = verificarFirebaseIdTokenSiac_(body.idToken);
+  logCaptura_(false, 'token ok');
   var perfil = perfilCapturaCcSiac_(body.idToken, email);
-  var b64 = normalizarBase64Png_(body.imageBase64);
-  var bytes = Utilities.base64Decode(b64);
-  if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
-  if (bytes.length > CAPTURAS_CHAT_MAX_BYTES_) {
-    throw new Error('La captura supera el tamaño permitido (4 MB).');
-  }
-  if (!esPng_(bytes)) throw new Error('El archivo no es un PNG.');
+  logCaptura_(false, 'perfil ok');
+  var img = decodificarImagenCaptura_(body, false);
 
   var webhook = String(
     PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
@@ -495,10 +585,11 @@ function enviarCapturaPantallaSiac_(body) {
   var ruta = textoPlanoChat_(body.ruta, 200);
   var roles = perfil.roles;
   var modo = String(body.modo || '') === 'pantalla' ? 'pantalla' : 'vista';
-  var filename = nombreArchivoCaptura_(email, stampFile);
+  var filename = nombreArchivoCaptura_(email, stampFile, '', img.ext);
 
-  var blob = Utilities.newBlob(bytes, 'image/png', filename);
+  var blob = Utilities.newBlob(img.bytes, img.mime, filename);
   var file = folder.createFile(blob);
+  logCaptura_(false, 'drive ok');
   file.setDescription('Captura SIAC ' + tsIso + ' ' + email);
 
   var url = file.getUrl();
@@ -515,6 +606,7 @@ function enviarCapturaPantallaSiac_(body) {
       url: url,
       cardId: 'captura' + stampFile
     });
+    logCaptura_(false, 'chat ok');
   } catch (chatErr) {
     return {
       success: false,
@@ -646,25 +738,80 @@ function webhookCapturasOk_(url) {
   return true;
 }
 
-function normalizarBase64Png_(raw) {
+function logCaptura_(automatica, etapa) {
+  console.log((automatica ? 'captura auto: ' : 'captura: ') + etapa);
+}
+
+function longitudBase64Recibida_(body) {
+  var raw = body && body.imageBase64 != null ? body.imageBase64 : '';
+  return String(raw).length;
+}
+
+/**
+ * Quita el prefijo data: si viene, y rechaza por longitud o por un prefijo corto.
+ * No hace replace ni test sobre el string completo (eso duplicaba varios MB y
+ * tumba el proceso antes del catch).
+ */
+function normalizarBase64Imagen_(raw) {
   var s = String(raw || '').trim();
   var marker = 'base64,';
   var at = s.indexOf(marker);
   if (s.indexOf('data:') === 0 && at !== -1) s = s.substring(at + marker.length);
-  s = s.replace(/\s+/g, '');
   if (!s) throw new Error('Falta la imagen.');
-  if (s.length > 5600000) throw new Error('La captura supera el tamaño permitido.');
-  if (!/^[A-Za-z0-9+/]+=*$/.test(s)) throw new Error('La imagen no es un PNG en base64.');
+  if (s.length > CAPTURAS_CHAT_MAX_B64_) throw new Error('La captura supera el tamaño permitido.');
+  var prefijo = s.substring(0, 32);
+  if (!/^[A-Za-z0-9+/]+=*$/.test(prefijo)) throw new Error('La imagen no es un base64 válido.');
+  if (prefijo.indexOf('/9j/') !== 0 && prefijo.indexOf('iVBORw0KGgo') !== 0) {
+    throw new Error('La imagen no es PNG ni JPEG.');
+  }
   return s;
 }
 
+function byteCaptura_(bytes, i) {
+  var v = Number(bytes[i]);
+  if (v < 0) v += 256;
+  return v;
+}
+
 function esPng_(bytes) {
-  function b(i) {
-    var v = Number(bytes[i]);
-    if (v < 0) v += 256;
-    return v;
+  return (
+    byteCaptura_(bytes, 0) === 0x89 &&
+    byteCaptura_(bytes, 1) === 0x50 &&
+    byteCaptura_(bytes, 2) === 0x4e &&
+    byteCaptura_(bytes, 3) === 0x47
+  );
+}
+
+/** Firma JPEG: FF D8 FF. */
+function esJpeg_(bytes) {
+  return byteCaptura_(bytes, 0) === 0xff && byteCaptura_(bytes, 1) === 0xd8 && byteCaptura_(bytes, 2) === 0xff;
+}
+
+function decodificarImagenCaptura_(body, automatica) {
+  var b64 = normalizarBase64Imagen_(body && body.imageBase64);
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(b64);
+  } catch (err) {
+    throw new Error('La imagen no es un base64 válido.');
   }
-  return b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47;
+  if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
+  if (bytes.length > CAPTURAS_CHAT_MAX_BYTES_) {
+    throw new Error('La captura supera el tamaño permitido (2.5 MB).');
+  }
+  var mime = '';
+  var ext = '';
+  if (esJpeg_(bytes)) {
+    mime = 'image/jpeg';
+    ext = 'jpg';
+  } else if (esPng_(bytes)) {
+    mime = 'image/png';
+    ext = 'png';
+  } else {
+    throw new Error('El archivo no es PNG ni JPEG.');
+  }
+  logCaptura_(automatica, 'imagen ok bytes=' + bytes.length + ' ' + ext);
+  return { bytes: bytes, mime: mime, ext: ext };
 }
 
 function textoMotivoChat_(s, max) {
@@ -706,11 +853,12 @@ function resumirErrorHttp_(text) {
   return t;
 }
 
-function nombreArchivoCaptura_(email, stampFile, origen) {
+function nombreArchivoCaptura_(email, stampFile, origen, ext) {
   var local = String(email || 'usuario').split('@')[0].replace(/[^a-z0-9._-]/gi, '');
   if (!local) local = 'usuario';
   if (local.length > 40) local = local.substring(0, 40);
   var stamp = String(stampFile || '').replace(/[^0-9_]/g, '');
   var prefijo = origen === 'automatica' ? 'AUTO_' : '';
-  return prefijo + 'SIAC_captura_' + stamp + '_' + local + '.png';
+  var sufijo = ext === 'jpg' ? 'jpg' : 'png';
+  return prefijo + 'SIAC_captura_' + stamp + '_' + local + '.' + sufijo;
 }

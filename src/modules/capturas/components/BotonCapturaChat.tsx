@@ -179,7 +179,7 @@ export function BotonCapturaChat() {
             </p>
           ) : imagen ? (
             <img
-              src={`data:image/png;base64,${imagen}`}
+              src={`data:image/jpeg;base64,${imagen}`}
               alt="Vista previa de la captura"
               className="mt-1 max-h-36 w-full rounded border border-mtps-line bg-white object-contain"
             />
