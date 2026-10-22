@@ -502,7 +502,7 @@ Antes de ejecutar §8, leer [30-auditoria-estado-sistema.md](30-auditoria-estado
 
 ### 14.6 Sheet → BigQuery (`mtpssv.mtps_atencion`)
 
-**Sheet ATUS:** `1INJafuqtJoE0YvEP_2jUTUMyeThIEFoAlANAl9PZTa0` · pestaña `dba_DATOS_USUARIO`  
+**Sheet ATUS:** `id-en-gas` · pestaña `dba_DATOS_USUARIO`  
 **Patrón:** EXTERNAL TABLE + Scheduled Query (materializa `dim_ciudadano_atus`)  
 **Tel:** `TEL_USUARIO` = tel1 · `TELEFONO_USUARIO` = tel2  
 **Ops:** [`infra/bigquery/README.md`](../infra/bigquery/README.md) · SQL [`schema.sql`](../infra/bigquery/schema.sql)

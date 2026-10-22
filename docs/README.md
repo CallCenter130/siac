@@ -3,8 +3,8 @@
 **Proyecto de desarrollo:** `TomaTurno` → producto **SIAC**  
 **Hosting:** https://siac-mtps.web.app  
 **Firestore:** base `siac` (Enterprise, `us-central1`)  
-**Drive:** [contenedor SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT)  
-**GAS:** `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou`  
+**Drive:** [contenedor SIAC](https://drive.google.com/drive/folders/id-en-gas)  
+**GAS:** `id-en-gas`  
 **Fecha base:** 2026-07-24 · Central + 13 sedes · Marcos ISO 9001 / 37001 (selectivo)
 
 Esta carpeta concentra análisis, arquitectura e infraestructura. Manuales de operación: [`manuales/`](manuales/README.md) (`tecnicos/` + `usuarios/`).

@@ -3,7 +3,7 @@
 **Producto:** Sistema Integral de Atención al Ciudadano (**SIAC**)  
 **Fecha:** 2026-07-24  
 **Hosting:** [https://siac-mtps.web.app](https://siac-mtps.web.app)  
-**Drive contenedor:** [Carpeta SIAC](https://drive.google.com/drive/folders/1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT) (`1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT`)
+**Drive contenedor:** [Carpeta SIAC](https://drive.google.com/drive/folders/id-en-gas) (`id-en-gas`)
 
 ---
 
@@ -14,8 +14,8 @@
 | Nombre sistema | **SIAC** | Identidad / títulos / docs |
 | Firebase Hosting | `siac-mtps.web.app` | SPA React |
 | Firestore DB | Nombre: **`siac`** · Edición Enterprise · `us-central1` · Modo nativo | Datos críticos / runtime |
-| Apps Script | Deployment / Script ID: `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou` | Bridge Sheets, sync, logs, callables HTTP |
-| Drive raíz | Folder ID `1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT` | Contenedor documental y libros Sheet |
+| Apps Script | Deployment / Script ID: `id-en-gas` | Bridge Sheets, sync, logs, callables HTTP |
+| Drive raíz | Folder ID `id-en-gas` | Contenedor documental y libros Sheet |
 
 > En cliente Firebase usar **named database** `siac` (no `(default)`), región `us-central1`.
 
@@ -26,7 +26,7 @@
 Crear **dentro** de la carpeta Drive dada:
 
 ```text
-SIAC/   (1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT)
+SIAC/   (id-en-gas)
 ├── 01_CONFIG/
 │   └── SIAC_CONFIG.xlsx              ← TBL_CONFIGURACION (híbrido Properties)
 ├── 02_LISTAS/
@@ -76,7 +76,7 @@ Claves mínimas sugeridas:
 | `ALLOWED_DOMAIN` | `mtps.gob.sv` |
 | `APP_VERSION` | `0.1.0` |
 | `SYSTEM_STATUS` | `OPERATIVO` \| `MANTENIMIENTO` |
-| `ID_FOLDER_ROOT` | `1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT` |
+| `ID_FOLDER_ROOT` | `id-en-gas` |
 | `ID_FILE_CONFIGURACION` | ID del propio SIAC_CONFIG |
 | `TBL_CONFIGURACION` | `TBL_CONFIGURACION` |
 | `ID_FILE_LISTAS` | ID SIAC_LISTAS_MAESTRAS |
@@ -88,7 +88,7 @@ Claves mínimas sugeridas:
 | `FIREBASE_PROJECT_ID` | project id Firebase SIAC |
 | `FIRESTORE_DB_ID` | `siac` |
 | `HOSTING_URL` | `https://siac-mtps.web.app` |
-| `GAS_DEPLOYMENT_ID` | `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou` |
+| `GAS_DEPLOYMENT_ID` | `id-en-gas` |
 | `MAINTENANCE_MESSAGE` | texto bloqueo |
 | `TIME_CACHE_TTL` | segundos |
 
@@ -178,7 +178,7 @@ Fin de día / job:
 1. Editor GAS → **Configuración del proyecto** → vincular **proyecto de GCP** del Firebase SIAC.  
 2. Activar APIs necesarias en GCP Console.  
 3. OAuth scopes mínimos en `appsscript.json` (Drive, Spreadsheets, Gmail si aplica, external_request).  
-4. Deployment ya existente: ID `16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou` — documentar URL `/exec` en `TBL_CONFIGURACION` como `GAS_WEBAPP_URL` tras el deploy.
+4. Deployment ya existente: ID `id-en-gas` — documentar URL `/exec` en `TBL_CONFIGURACION` como `GAS_WEBAPP_URL` tras el deploy.
 
 ### 5.4 Firestore Enterprise
 
