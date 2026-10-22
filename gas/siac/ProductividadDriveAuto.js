@@ -5,8 +5,6 @@
  * Primera corrida: desde el día 1 del mes actual hasta hoy (marca PRODUCTIVIDAD_DRIVE_INICIAL_HECHO).
  */
 
-var PRODUCTIVIDAD_DRIVE_SS_ID_DEFAULT =
-  '1iG_7bLxjAqEiGcqyyu27tZ95XV_O19NkJ_RKRFvoBjE';
 var PRODUCTIVIDAD_DRIVE_HOJA_DEFAULT = 'DB_DatosSIAC';
 var PRODUCTIVIDAD_DRIVE_MAX_FILAS = 12000;
 var PRODUCTIVIDAD_DRIVE_PROP_INICIAL = 'PRODUCTIVIDAD_DRIVE_INICIAL_HECHO';
@@ -97,11 +95,20 @@ function instalarTriggerProductividadDriveSemanal() {
   return { ok: true, message: message };
 }
 
+/**
+ * ID del Sheet destino, SOLO desde Script Properties (sin valor por defecto en el código).
+ * @throws {Error} si falta ID_FILE_PRODUCTIVIDAD_DRIVE.
+ */
 function _prodDriveSsId_() {
   var id = String(
     (typeof getProp === 'function' && getProp('ID_FILE_PRODUCTIVIDAD_DRIVE')) || ''
   ).trim();
-  return id || PRODUCTIVIDAD_DRIVE_SS_ID_DEFAULT;
+  if (!id) {
+    throw new Error(
+      'Falta Script Property ID_FILE_PRODUCTIVIDAD_DRIVE (Sheet destino del export semanal de productividad).'
+    );
+  }
+  return id;
 }
 
 function _prodDriveHoja_() {

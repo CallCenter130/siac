@@ -4,15 +4,15 @@
  *
  * USO (editor GAS → ejecutar una vez como dueño del script):
  *   1. Asegurar scope Drive (no solo readonly) — ver appsscript.json
- *   2. Ejecutar: bootstrapSiacDriveInfrastructure()
- *   3. Revisar el resultado en el log / valor de retorno
- *   4. Ejecutar: syncConfigFromSheet()
+ *   2. Si ID_FOLDER_ROOT no está configurado aún: configurarSiacDriveRootId('<id de carpeta>')
+ *   3. Ejecutar: bootstrapSiacDriveInfrastructure()
+ *   4. Revisar el resultado en el log / valor de retorno
+ *   5. Ejecutar: syncConfigFromSheet()
  *
  * Seguro re-ejecutar: no duplica carpetas/archivos si ya existen con el mismo nombre.
  */
 
 var SIAC_DRIVE = {
-  ROOT_FOLDER_ID: '1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT',
   FOLDERS: [
     '01_CONFIG',
     '02_LISTAS',
@@ -29,13 +29,38 @@ var SIAC_DRIVE = {
 };
 
 /**
+ * ID de la carpeta raíz Drive de SIAC, SOLO desde Script Properties
+ * (sin valor por defecto en el código).
+ * @throws {Error} si falta ID_FOLDER_ROOT.
+ */
+function _siacDriveRootId_() {
+  var id = String(getProp('ID_FOLDER_ROOT') || '').trim();
+  if (!id) {
+    throw new Error(
+      'Falta Script Property ID_FOLDER_ROOT (carpeta raíz Drive de SIAC). ' +
+        'Cree o localice la carpeta en Drive y guarde su ID con configurarSiacDriveRootId(id).'
+    );
+  }
+  return id;
+}
+
+/** Ejecutar UNA vez en el editor, antes de bootstrapSiacDriveInfrastructure en un entorno nuevo. */
+function configurarSiacDriveRootId(folderId) {
+  var val = String(folderId || '').trim();
+  if (val.length < 20) {
+    return { success: false, message: 'ID de carpeta vacío o demasiado corto.' };
+  }
+  PropertiesService.getScriptProperties().setProperty('ID_FOLDER_ROOT', val);
+  return { success: true, message: 'ID_FOLDER_ROOT guardado.', preview: val.slice(0, 6) + '…' + val.slice(-4) };
+}
+
+/**
  * Entrada principal F0.0 — crea estructura Drive + libros + semillas + Properties.
  * @returns {{ success: boolean, created?: object, error?: string }}
  */
 function bootstrapSiacDriveInfrastructure() {
   try {
-    var rootId = getProp('ID_FOLDER_ROOT') || SIAC_DRIVE.ROOT_FOLDER_ID;
-    PropertiesService.getScriptProperties().setProperty('ID_FOLDER_ROOT', rootId);
+    var rootId = _siacDriveRootId_();
 
     var root = DriveApp.getFolderById(rootId);
     var folders = {};
@@ -124,7 +149,7 @@ function bootstrapSiacDriveInfrastructure() {
 /** Solo carpetas (sin Spreadsheets). */
 function ensureSiacDriveFolders() {
   try {
-    var rootId = getProp('ID_FOLDER_ROOT') || SIAC_DRIVE.ROOT_FOLDER_ID;
+    var rootId = _siacDriveRootId_();
     var root = DriveApp.getFolderById(rootId);
     var map = {};
     SIAC_DRIVE.FOLDERS.forEach(function (name) {
@@ -161,7 +186,8 @@ function reportSiacDriveIds() {
 
   var onDrive = {};
   try {
-    var rootId = props.ID_FOLDER_ROOT || SIAC_DRIVE.ROOT_FOLDER_ID;
+    var rootId = String(props.ID_FOLDER_ROOT || '').trim();
+    if (!rootId) throw new Error('Falta Script Property ID_FOLDER_ROOT.');
     var root = DriveApp.getFolderById(rootId);
     SIAC_DRIVE.FOLDERS.forEach(function (name) {
       var it = root.getFoldersByName(name);
@@ -247,8 +273,8 @@ function _siacSeedConfigSheet(ss, ids) {
     ['ID_FILE_HIST_CASOS', ids.ID_FILE_HIST_CASOS || '', 'ID histórico casos'],
     [
       'ID_FILE_HIST_LOG_AGENTE',
-      ids.ID_FILE_HIST_LOG_AGENTE || '1Yn7jRMP8rn1FyPiIwT9HIZ_bLuxpeCaMNHIvmjklQUM',
-      'Histórico llamadas agentes CC (hoja Log_Agente)',
+      ids.ID_FILE_HIST_LOG_AGENTE || getProp('ID_FILE_HIST_LOG_AGENTE') || '',
+      'Histórico llamadas agentes CC (hoja Log_Agente) — configurar con asegurarEstructuraLogAgente()',
     ],
     ['TBL_LOG_AGENTE_HOJA', 'Log_Agente', 'Nombre hoja histórico agentes CC'],
     ['ID_FOLDER_EVIDENCIAS', ids.ID_FOLDER_EVIDENCIAS, 'Subcarpeta 05_EVIDENCIAS'],

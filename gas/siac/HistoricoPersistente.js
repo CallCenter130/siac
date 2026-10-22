@@ -274,11 +274,43 @@ function archivarCasosFinDeDia(fechaYmd, opts) {
 }
 
 /**
- * Consulta docs cuyo campo ISO (string) cae en [fecha, fecha+1).
- * Ej. registradoEn / cerradoAt con valores `2026-07-30T…`.
+ * Siguiente fecha calendario 'YYYY-MM-DD', en UTC puro (sin Utilities/Intl).
+ * Pura y testeable: no depende del reloj ni de la zona del servidor GAS.
+ */
+function _siacFechaSiguienteUtc_(fechaYmd) {
+  var p = String(fechaYmd).split('-');
+  var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
+  d.setUTCDate(d.getUTCDate() + 1);
+  var pad = function (n) {
+    return (n < 10 ? '0' : '') + n;
+  };
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+}
+
+/**
+ * Rango UTC del día SV 'fecha': [D T06:00:00.000Z, D+1 T06:00:00.000Z).
+ * America/El_Salvador no observa horario de verano: offset fijo -06:00. Antes de este
+ * cambio, _siacFsQueryPorRangoIso_ comparaba el ISO completo (registradoEn/cerradoAt)
+ * contra fronteras de día UTC puro (medianoche UTC), no de día SV: las gestiones de
+ * 18:00 a 23:59 hora SV (que caen en el día UTC siguiente) quedaban contadas en el
+ * día equivocado. Los históricos ya archivados con la lógica anterior NO se recalculan
+ * con este cambio — solo aplica a partir de este despliegue.
+ */
+function _siacRangoDiaSvUtc_(fechaYmd) {
+  var siguiente = _siacFechaSiguienteUtc_(fechaYmd);
+  return {
+    desdeIso: fechaYmd + 'T06:00:00.000Z',
+    hastaIso: siguiente + 'T06:00:00.000Z',
+  };
+}
+
+/**
+ * Consulta docs cuyo campo ISO (string) cae en el día SV 'fecha':
+ * [fecha T06:00:00.000Z, fecha+1 T06:00:00.000Z). Ej. registradoEn / cerradoAt con
+ * valores `2026-07-30T…`.
  */
 function _siacFsQueryPorRangoIso_(collectionId, fieldPath, fecha) {
-  var next = _siacFechaSiguiente_(fecha);
+  var rango = _siacRangoDiaSvUtc_(fecha);
   var url =
     'https://firestore.googleapis.com/v1/projects/' +
     _siacFsProjectId() +
@@ -297,14 +329,14 @@ function _siacFsQueryPorRangoIso_(collectionId, fieldPath, fecha) {
               fieldFilter: {
                 field: { fieldPath: fieldPath },
                 op: 'GREATER_THAN_OR_EQUAL',
-                value: { stringValue: fecha },
+                value: { stringValue: rango.desdeIso },
               },
             },
             {
               fieldFilter: {
                 field: { fieldPath: fieldPath },
                 op: 'LESS_THAN',
-                value: { stringValue: next },
+                value: { stringValue: rango.hastaIso },
               },
             },
           ],
@@ -340,13 +372,6 @@ function _siacFsArrayField_(field) {
     if ('stringValue' in v) return v.stringValue;
     return '';
   });
-}
-
-function _siacFechaSiguiente_(fechaYmd) {
-  var parts = String(fechaYmd).split('-');
-  var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-  d.setDate(d.getDate() + 1);
-  return Utilities.formatDate(d, 'America/El_Salvador', 'yyyy-MM-dd');
 }
 
 function _siacHistAppendGeneric_(spreadsheetId, sheetName, headers, rows) {

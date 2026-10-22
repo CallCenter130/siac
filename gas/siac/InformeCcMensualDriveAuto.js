@@ -11,8 +11,6 @@
  * getRange(row, column, numRows, numColumns) — no lastRow/lastColumn.
  */
 
-var INFORME_CC_MENSUAL_SS_ID_DEFAULT =
-  '1iG_7bLxjAqEiGcqyyu27tZ95XV_O19NkJ_RKRFvoBjE';
 var INFORME_CC_MENSUAL_HOJA_DEFAULT = 'DB_InformeCCSIAC';
 var INFORME_CC_MENSUAL_MAX_DOCS = 25000;
 
@@ -81,7 +79,18 @@ function exportarInformeCcMensualMesActualUi() {
   var hoy = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
   var parts = hoy.split('-');
   var desde = parts[0] + '-' + parts[1] + '-01';
-  var out = _informeCcMensualExportarRango_(desde, hoy);
+  var out;
+  try {
+    out = _informeCcMensualExportarRango_(desde, hoy);
+  } catch (e) {
+    var msg = e && e.message ? e.message : String(e);
+    logAction('ERROR', 'exportarInformeCcMensualMesActualUi', msg);
+    out = { ok: false, message: msg };
+    try {
+      SpreadsheetApp.getUi().alert(out.message);
+    } catch (eUi) {}
+    return out;
+  }
   logAction(
     out.ok ? 'AUDIT' : 'ERROR',
     'exportarInformeCcMensualMesActualUi',
@@ -117,13 +126,23 @@ function instalarTriggerInformeCcMensualDrive() {
   return { ok: true, message: message };
 }
 
+/**
+ * ID del Sheet destino, SOLO desde Script Properties (sin valor por defecto en el código).
+ * Acepta INFORME_CC_MENSUAL_SS_ID o, como alias legacy, GESTIONES_CC_DRIVE_SS_ID
+ * (mismo libro que el export semanal de gestiones si no se configura uno aparte).
+ * @throws {Error} si no hay ninguna de las dos properties.
+ */
 function _informeCcMensualSsId_() {
   var p = PropertiesService.getScriptProperties();
-  return (
-    (p.getProperty('INFORME_CC_MENSUAL_SS_ID') ||
-      p.getProperty('GESTIONES_CC_DRIVE_SS_ID') ||
-      INFORME_CC_MENSUAL_SS_ID_DEFAULT) + ''
+  var id = (
+    (p.getProperty('INFORME_CC_MENSUAL_SS_ID') || p.getProperty('GESTIONES_CC_DRIVE_SS_ID') || '') + ''
   ).trim();
+  if (!id) {
+    throw new Error(
+      'Falta Script Property INFORME_CC_MENSUAL_SS_ID (o GESTIONES_CC_DRIVE_SS_ID) — Sheet destino del informe mensual CC.'
+    );
+  }
+  return id;
 }
 
 function _informeCcMensualHoja_() {
