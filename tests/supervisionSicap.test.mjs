@@ -264,6 +264,39 @@ describe('supervisión SICAP — límite de tasa', () => {
     }
     assert.throws(() => ctx.sicapLimitarTasa_('token-vigente-16ch'), /LIMITE/)
   })
+
+  it('espacios o saltos alrededor del mismo token no abren otro contador', () => {
+    const ctx = cargarSupervisionSicap({ SICAP_SERVICE_TOKEN: 'token-vigente-16ch' })
+    for (let i = 0; i < 60; i++) {
+      const variante = i % 2 === 0 ? 'token-vigente-16ch' : '  token-vigente-16ch  '
+      assert.doesNotThrow(() => ctx.sicapLimitarTasa_(variante))
+    }
+    assert.throws(() => ctx.sicapLimitarTasa_('\ttoken-vigente-16ch\n'), /LIMITE/)
+  })
+
+  it('si el lock no se obtiene, rechaza (no atiende sin contar)', () => {
+    const ctx = cargarSupervisionSicap({ SICAP_SERVICE_TOKEN: 'token-vigente-16ch' })
+    ctx.LockService = {
+      getUserLock() {
+        return {
+          waitLock() {
+            throw new Error('timeout')
+          },
+          releaseLock() {},
+        }
+      },
+    }
+    assert.throws(() => ctx.sicapLimitarTasa_('token-vigente-16ch'), /LIMITE/)
+  })
+
+  it('un contador ilegible en caché no deja pasar la solicitud', () => {
+    const ctx = cargarSupervisionSicap({ SICAP_SERVICE_TOKEN: 'token-vigente-16ch' })
+    const cache = ctx.CacheService.getScriptCache()
+    const minuto = Math.floor(Date.now() / 60000)
+    const hash = ctx.sicapHashToken_('token-vigente-16ch')
+    cache.put('sicapRate:' + hash + ':' + minuto, 'no-es-numero')
+    assert.throws(() => ctx.sicapLimitarTasa_('token-vigente-16ch'), /LIMITE/)
+  })
 })
 
 describe('supervisión SICAP — días inclusive entre fechas', () => {

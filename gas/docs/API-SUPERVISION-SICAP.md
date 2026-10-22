@@ -25,9 +25,9 @@ El valor se **carga a mano** en el editor de Apps Script (Configuración del pro
 del script). No hay una función `configurarXxxToken(...)` para este token: así nunca se
 genera, imprime ni registra un valor desde código.
 
-Comparación en tiempo constante: reutiliza `siacTokensEqual_` (`gas/siac/SiacApiAuth.js`) si
-el archivo está cargado en el mismo proyecto (siempre lo está en `gas/siac`); si no, usa un
-respaldo con el mismo algoritmo.
+Comparación en tiempo constante, propia de este endpoint (`sicapTokensEqual_`): no regresa al
+primer acierto ni cuando las longitudes difieren (eso filtraría la longitud del secreto o cuál
+de los dos tokens coincidió). Siempre se comparan el token vigente y, si existe, el anterior.
 
 Reutiliza también la Script Property existente `SICAP_ASISTENCIA_SS_ID` (mismo Sheet
 `MARCAS_SIAC` que ya usa `gas/siac/MarcasSicap.js`) para calcular `horaIngreso`. No se agrega
@@ -296,8 +296,13 @@ genérico `No autorizado`, para no revelar detalles internos.
 
 ## Límites
 
-- **60 solicitudes/minuto** por token (contador en `CacheService`, ventana de 1 minuto, clave =
-  hash SHA-256 del token — nunca el valor). Aplica a las tres acciones de este endpoint.
+- **60 solicitudes/minuto** por token canónico (`trim`; el mismo valor con el que se autentica).
+  Contador en `CacheService`, ventana de 1 minuto, clave = hash SHA-256 del token — nunca el
+  valor. El incremento va dentro de `LockService.getUserLock()` (el Web App corre como
+  `USER_DEPLOYING`, así que las peticiones paralelas no leen el mismo contador y lo pisan).
+  No usa `getScriptLock()`, que ya ocupan capturas, marcas y fin de día. Si el lock no se
+  obtiene, la solicitud se rechaza. Aplica a las tres acciones de este endpoint. Variantes del
+  mismo token con espacios o saltos de línea alrededor no abren un contador nuevo.
 - **31 días** máximo de rango en `consultaSupervisionRangoSicap` y en `consultaFoliosMqSicap`
   (en esta última, `desdeEvento`/`hastaEvento` inclusive).
 - **500 gestiones/registros** máximo por respuesta en `consultaSupervisionRangoSicap` y en

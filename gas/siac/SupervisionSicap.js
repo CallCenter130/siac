@@ -11,7 +11,9 @@
  *                                    devuelve texto libre ni listas de hallazgos (ver abajo).
  *
  * Autenticación: token de servicio PROPIO (independiente de SIAC_API_TOKEN / SIAC_AUTH_MODE,
- * sin ID token ni App Check). Script Properties (cargar a mano, nunca por código):
+ * sin ID token ni App Check). Comparación en tiempo constante propia (sicapTokensEqual_):
+ * recorre ambos candidatos, vigente y anterior, sin retorno anticipado. Script Properties
+ * (cargar a mano, nunca por código):
  *   SICAP_SERVICE_TOKEN           — token vigente (mín. 16 caracteres)
  *   SICAP_SERVICE_TOKEN_ANTERIOR  — token previo, aceptado durante la rotación
  * Reutiliza también:
@@ -54,15 +56,21 @@ function sicapServiceTokenCandidates_() {
   return out;
 }
 
-/** Comparación en tiempo constante. Usa SiacApiAuth.js si está cargado; si no, respaldo propio. */
+/**
+ * Comparación en tiempo constante, propia de este endpoint (no delega en siacTokensEqual_,
+ * que regresa de inmediato si las longitudes difieren y filtra la longitud del secreto).
+ * Recorre max(len(izq), len(der), 64) siempre; un token vacío nunca coincide.
+ */
 function sicapTokensEqual_(left, right) {
-  if (typeof siacTokensEqual_ === 'function') return siacTokensEqual_(left, right);
   var x = String(left || '');
   var y = String(right || '');
-  if (!x.length || x.length !== y.length) return false;
-  var r = 0;
-  for (var i = 0; i < x.length; i++) {
-    r |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  var max = x.length > y.length ? x.length : y.length;
+  if (max < 64) max = 64;
+  var r = x.length === y.length && x.length > 0 ? 0 : 1;
+  for (var i = 0; i < max; i++) {
+    var cx = i < x.length ? x.charCodeAt(i) : 0;
+    var cy = i < y.length ? y.charCodeAt(i) : 0;
+    r |= cx ^ cy;
   }
   return r === 0;
 }
@@ -76,10 +84,13 @@ function assertSicapServiceToken_(token) {
   var expected = sicapServiceTokenCandidates_();
   var got = String(token || '').trim();
   if (!expected.length || !got) throw new Error('No autorizado');
+  // Siempre se comparan TODOS los candidatos (vigente y anterior). Un return al primer
+  // acierto filtraría, por tiempo, cuál de los dos tokens coincidió.
+  var ok = false;
   for (var i = 0; i < expected.length; i++) {
-    if (sicapTokensEqual_(got, expected[i])) return;
+    if (sicapTokensEqual_(got, expected[i])) ok = true;
   }
-  throw new Error('No autorizado');
+  if (!ok) throw new Error('No autorizado');
 }
 
 /** Editor, SIN argumentos. Nunca muestra el valor del token. */
@@ -114,17 +125,46 @@ function sicapHashToken_(token) {
   }
 }
 
-/** ~60/min por token (clave = hash del token, nunca el valor). */
+/**
+ * 60/min por token canónico (trim, el mismo valor que usa assertSicapServiceToken_).
+ * La clave de caché es el hash del token, nunca el valor.
+ * El incremento va dentro de getUserLock(): el Web App corre como USER_DEPLOYING, así que
+ * todas las peticiones comparten ese lock y el get/put deja de ser un hueco (varias
+ * peticiones paralelas leían el mismo contador y lo pisaban). No usa getScriptLock(),
+ * que ya ocupan capturas, marcas y fin de día. Si el lock no se obtiene, se rechaza
+ * (fail-closed): no se atiende la consulta sin haber contado.
+ */
 function sicapLimitarTasa_(token) {
-  var cache = CacheService.getScriptCache();
-  var hash = sicapHashToken_(token);
-  var minuto = Math.floor(Date.now() / 60000);
-  var key = 'sicapRate:' + hash + ':' + minuto;
-  var actual = Number(cache.get(key) || '0');
-  if (actual >= SICAP_RATE_LIMIT_POR_MIN_) {
+  var tokenNorm = String(token || '').trim();
+  var lock = null;
+  var tomado = false;
+  try {
+    if (typeof LockService !== 'undefined' && LockService.getUserLock) {
+      lock = LockService.getUserLock();
+      lock.waitLock(5000);
+      tomado = true;
+    }
+  } catch (eLock) {
     throw new Error('LIMITE: Demasiadas solicitudes, intente de nuevo en un minuto.');
   }
-  cache.put(key, String(actual + 1), 90);
+  try {
+    var cache = CacheService.getScriptCache();
+    var hash = sicapHashToken_(tokenNorm);
+    var minuto = Math.floor(Date.now() / 60000);
+    var key = 'sicapRate:' + hash + ':' + minuto;
+    var actual = Number(cache.get(key) || '0');
+    if (!isFinite(actual) || actual < 0) actual = SICAP_RATE_LIMIT_POR_MIN_;
+    if (actual >= SICAP_RATE_LIMIT_POR_MIN_) {
+      throw new Error('LIMITE: Demasiadas solicitudes, intente de nuevo en un minuto.');
+    }
+    cache.put(key, String(actual + 1), 90);
+  } finally {
+    if (tomado && lock) {
+      try {
+        lock.releaseLock();
+      } catch (ignoreRel) {}
+    }
+  }
 }
 
 /** Bitácora mínima en caché: fecha, acción, agenteEmail consultado, conteo. Nunca el token. */
