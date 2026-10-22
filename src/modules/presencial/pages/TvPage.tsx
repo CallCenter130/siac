@@ -357,7 +357,7 @@ export function TvPage() {
                 >
                   {conAudio ? 'On' : 'Off'}
                 </button>
-                <input
+                <input id="tvpage-100" name="tvpage-100"
                   type="range"
                   min={0}
                   max={100}
@@ -393,7 +393,7 @@ export function TvPage() {
                 >
                   {videoConAudio ? 'On' : 'Off'}
                 </button>
-                <input
+                <input id="tvpage-100-2" name="tvpage-100-2"
                   type="range"
                   min={0}
                   max={100}
@@ -461,7 +461,7 @@ export function TvPage() {
                   <div className="mt-4 flex flex-wrap items-end gap-4">
                     <label className="text-sm">
                       <span className="mb-1 block text-xs font-medium text-white/70">Sede</span>
-                      <select
+                      <select id="tvpage-sedemanual" name="tvpage-sedemanual"
                         className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
                         value={sedeManual}
                         onChange={(e) => {
@@ -484,7 +484,7 @@ export function TvPage() {
                       <span className="mb-1 block text-xs font-medium text-white/70">
                         Alcance
                       </span>
-                      <select
+                      <select id="tvpage-zonamanual" name="tvpage-zonamanual"
                         className="rounded border border-white/25 bg-white/10 px-2 py-1.5 text-sm text-white"
                         value={zonaManual}
                         onChange={(e) => setZonaManual(e.target.value)}

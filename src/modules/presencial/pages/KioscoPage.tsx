@@ -615,7 +615,7 @@ export function KioscoPage() {
                       ? `${etiquetaTipoDocumento(tipoEfectivo)} — escanee o digite`
                       : t('kiosco.duiLabel', 'Documento — escanee o digite')}
                   </span>
-                  <input
+                  <input id="kioscopage-docraw" name="kioscopage-docraw"
                     ref={docInputRef}
                     className="mt-1 w-full rounded border-2 border-mtps-navy/40 px-3 py-4 text-center font-display text-3xl tracking-widest focus:border-mtps-navy focus:outline-none focus:ring-2 focus:ring-mtps-navy/30"
                     inputMode={esDui ? 'none' : 'text'}
@@ -786,7 +786,7 @@ export function KioscoPage() {
               ) : null}
 
               <label className="inline-flex items-center gap-2 rounded border border-mtps-line bg-mtps-paper px-3 py-2 text-sm">
-                <input
+                <input id="kioscopage-prioridad" name="kioscopage-prioridad"
                   type="checkbox"
                   className="h-5 w-5"
                   checked={prioridad}

@@ -134,7 +134,7 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
 
         <label className="block text-sm">
           <span className="siac-field-label">Mensaje mostrado al público</span>
-          <textarea
+          <textarea id="configpanel-mensaje" name="configpanel-mensaje"
             className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
             rows={2}
             value={mensaje}

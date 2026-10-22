@@ -380,7 +380,7 @@ export function ProductividadPanel({
       <section className="grid gap-3 rounded border border-mtps-line bg-white p-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-sm">
           <span className="siac-field-label">Desde</span>
-          <input
+          <input id="productividadpanel-desde" name="productividadpanel-desde"
             type="date"
             className="w-full rounded border border-slate-300 px-2 py-1.5"
             value={desde}
@@ -389,7 +389,7 @@ export function ProductividadPanel({
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Hasta</span>
-          <input
+          <input id="productividadpanel-hasta" name="productividadpanel-hasta"
             type="date"
             className="w-full rounded border border-slate-300 px-2 py-1.5"
             value={hasta}
@@ -398,7 +398,7 @@ export function ProductividadPanel({
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Cola</span>
-          <select
+          <select id="productividadpanel-colaid" name="productividadpanel-colaid"
             className="w-full rounded border border-slate-300 px-2 py-1.5"
             value={colaId}
             onChange={(e) => setColaId(e.target.value)}
@@ -413,7 +413,7 @@ export function ProductividadPanel({
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Agente</span>
-          <select
+          <select id="productividadpanel-agente" name="productividadpanel-agente"
             className="w-full rounded border border-slate-300 px-2 py-1.5"
             value={agente}
             onChange={(e) => setAgente(e.target.value)}
@@ -428,7 +428,7 @@ export function ProductividadPanel({
         </label>
         <label className="text-sm">
           <span className="siac-field-label">Tipo documento</span>
-          <select
+          <select id="productividadpanel-tipodoc" name="productividadpanel-tipodoc"
             className="w-full rounded border border-slate-300 px-2 py-1.5"
             value={tipoDoc}
             onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAtus)}
@@ -442,7 +442,7 @@ export function ProductividadPanel({
         </label>
         <label className="text-sm sm:col-span-2 lg:col-span-1">
           <span className="siac-field-label">Documento de identidad (opcional)</span>
-          <input
+          <input id="productividadpanel-documento" name="productividadpanel-documento"
             type="text"
             className="w-full rounded border border-slate-300 px-2 py-1.5 font-mono"
             placeholder={tipoDoc === 'DUI-' ? '000000000' : 'Número según tipo'}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ListaMaestraDoc } from '@/types/siac'
 import { ModalFichaTramiteCc } from './ModalFichaTramiteCc'
 
@@ -48,6 +48,7 @@ export function SelectTramitesCc({
   soloLectura = false,
   onChange,
 }: Props) {
+  const fieldId = useId()
   const [q, setQ] = useState('')
   const [activo, setActivo] = useState(0)
   const [modal, setModal] = useState<'tramite' | 'normativa' | null>(null)
@@ -169,7 +170,7 @@ export function SelectTramitesCc({
       ) : (
         <label className="block text-sm">
           <span className="siac-field-label">{label}</span>
-          <input
+          <input id={fieldId} name={fieldId}
             ref={inputRef}
             className={field}
             value={q}

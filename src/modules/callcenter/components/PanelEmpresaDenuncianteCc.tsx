@@ -102,7 +102,7 @@ export function PanelEmpresaDenuncianteCc({
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Personería *</span>
-            <select
+            <select id="panelempresadenunciantecc-personeria" name="panelempresadenunciantecc-personeria"
               className={field}
               value={emp.personeria || ''}
               onChange={(e) => patchEmp({ personeria: e.target.value })}
@@ -119,7 +119,7 @@ export function PanelEmpresaDenuncianteCc({
             <span className="siac-field-label">
               {emp.personeria ? labelIdPatrono(emp.personeria) : 'ID patrono (DUI o NIT) *'}
             </span>
-            <input
+            <input id="panelempresadenunciantecc-patrono" name="panelempresadenunciantecc-patrono"
               className={`${field} font-mono`}
               value={emp.patrono || ''}
               onChange={(e) => patchEmp({ patrono: e.target.value.toUpperCase() })}
@@ -134,7 +134,7 @@ export function PanelEmpresaDenuncianteCc({
                 ? labelNombrePatrono(emp.personeria)
                 : 'Nombre del patrono / razón social *'}
             </span>
-            <input
+            <input id="panelempresadenunciantecc-nombre" name="panelempresadenunciantecc-nombre"
               className={field}
               value={emp.nombre || ''}
               onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
@@ -142,7 +142,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Dirección empresa (casa matriz) *</span>
-            <input
+            <input id="panelempresadenunciantecc-direccion" name="panelempresadenunciantecc-direccion"
               className={field}
               value={emp.direccion || ''}
               onChange={(e) => patchEmp({ direccion: e.target.value.toUpperCase() })}
@@ -150,7 +150,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Nombre comercial</span>
-            <input
+            <input id="panelempresadenunciantecc-comercial" name="panelempresadenunciantecc-comercial"
               className={field}
               value={emp.comercial || ''}
               onChange={(e) => patchEmp({ comercial: e.target.value.toUpperCase() })}
@@ -158,7 +158,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Correo empresa</span>
-            <input
+            <input id="panelempresadenunciantecc-emailempresa" name="panelempresadenunciantecc-emailempresa"
               className={field}
               type="email"
               value={emp.emailEmpresa || ''}
@@ -167,7 +167,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Teléfono empresa</span>
-            <input
+            <input id="panelempresadenunciantecc-telefonoempresa" name="panelempresadenunciantecc-telefonoempresa"
               className={field}
               value={emp.telefonoEmpresa || ''}
               onChange={(e) => patchEmp({ telefonoEmpresa: e.target.value })}
@@ -175,7 +175,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Sector económico</span>
-            <select
+            <select id="panelempresadenunciantecc-sector" name="panelempresadenunciantecc-sector"
               className={field}
               value={emp.sector || ''}
               onChange={(e) => patchEmp({ sector: e.target.value })}
@@ -190,7 +190,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Clasificación</span>
-            <select
+            <select id="panelempresadenunciantecc-clasificacion" name="panelempresadenunciantecc-clasificacion"
               className={field}
               value={emp.clasificacion || ''}
               onChange={(e) => patchEmp({ clasificacion: e.target.value })}
@@ -205,7 +205,7 @@ export function PanelEmpresaDenuncianteCc({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Lugar denunciado *</span>
-            <select
+            <select id="panelempresadenunciantecc-lugardenuncia" name="panelempresadenunciantecc-lugardenuncia"
               className={field}
               value={emp.tipoLugarDenuncia || emp.lugarDenuncia || ''}
               onChange={(e) => {
@@ -252,7 +252,7 @@ export function PanelEmpresaDenuncianteCc({
           {(emp.tipoLugarDenuncia || emp.lugarDenuncia) === 'SUCURSAL' ? (
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Dirección de la sucursal / denuncia</span>
-              <input
+              <input id="panelempresadenunciantecc-direcciondenuncia" name="panelempresadenunciantecc-direcciondenuncia"
                 className={field}
                 value={emp.direccionDenuncia || ''}
                 onChange={(e) =>
@@ -272,7 +272,7 @@ export function PanelEmpresaDenuncianteCc({
             obligatorios.
           </p>
           <label className="flex items-center gap-2 text-sm font-medium">
-            <input
+            <input id="panelempresadenunciantecc-denunciaanonima" name="panelempresadenunciantecc-denunciaanonima"
               type="checkbox"
               checked={denunciaAnonima}
               onChange={(e) => {
@@ -291,7 +291,7 @@ export function PanelEmpresaDenuncianteCc({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Nombre completo *</span>
-                <input
+                <input id="panelempresadenunciantecc-nombre-2" name="panelempresadenunciantecc-nombre-2"
                   className={field}
                   value={du.nombre || ''}
                   onChange={(e) => patchDu({ nombre: e.target.value.toUpperCase() })}
@@ -302,7 +302,7 @@ export function PanelEmpresaDenuncianteCc({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">DUI / documento *</span>
-                <input
+                <input id="panelempresadenunciantecc-dui" name="panelempresadenunciantecc-dui"
                   className={field}
                   value={du.dui || ''}
                   onChange={(e) => patchDu({ dui: e.target.value })}
@@ -318,7 +318,7 @@ export function PanelEmpresaDenuncianteCc({
               </div>
               <label className="text-sm">
                 <span className="siac-field-label">Cargo en la empresa</span>
-                <input
+                <input id="panelempresadenunciantecc-cargo" name="panelempresadenunciantecc-cargo"
                   className={field}
                   value={du.cargo || ''}
                   onChange={(e) => patchDu({ cargo: e.target.value.toUpperCase() })}
@@ -326,7 +326,7 @@ export function PanelEmpresaDenuncianteCc({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Celular *</span>
-                <input
+                <input id="panelempresadenunciantecc-celular" name="panelempresadenunciantecc-celular"
                   className={field}
                   value={du.celular || ''}
                   onChange={(e) => patchDu({ celular: e.target.value })}
@@ -334,7 +334,7 @@ export function PanelEmpresaDenuncianteCc({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Teléfono fijo</span>
-                <input
+                <input id="panelempresadenunciantecc-fijo" name="panelempresadenunciantecc-fijo"
                   className={field}
                   value={du.fijo || ''}
                   onChange={(e) => patchDu({ fijo: e.target.value })}
@@ -342,7 +342,7 @@ export function PanelEmpresaDenuncianteCc({
               </label>
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Correo</span>
-                <input
+                <input id="panelempresadenunciantecc-correo" name="panelempresadenunciantecc-correo"
                   className={field}
                   type="email"
                   value={du.correo || ''}

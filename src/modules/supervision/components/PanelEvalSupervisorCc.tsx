@@ -91,7 +91,7 @@ export function PanelEvalSupervisorCc() {
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm">
             <span className="siac-field-label">Periodo</span>
-            <input
+            <input id="panelevalsupervisorcc-periodo" name="panelevalsupervisorcc-periodo"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={periodo}
               onChange={(e) => setPeriodo(e.target.value)}
@@ -100,7 +100,7 @@ export function PanelEvalSupervisorCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Email supervisor evaluado</span>
-            <input
+            <input id="panelevalsupervisorcc-supervisorevaluado" name="panelevalsupervisorcc-supervisorevaluado"
               type="email"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={supervisorEvaluado}
@@ -114,7 +114,7 @@ export function PanelEvalSupervisorCc() {
               <span>
                 {d.label} <span className="text-xs text-slate-500">({d.peso}%)</span>
               </span>
-              <select
+              <select id={`panelevalsupervisorcc-id-${d.id}`} name={`panelevalsupervisorcc-id-${d.id}`}
                 className="rounded border border-slate-300 px-2 py-1"
                 value={scores[d.id]}
                 onChange={(e) =>
@@ -136,7 +136,7 @@ export function PanelEvalSupervisorCc() {
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <label className="text-sm">
             <span className="siac-field-label">Fortalezas</span>
-            <textarea
+            <textarea id="panelevalsupervisorcc-fortalezas" name="panelevalsupervisorcc-fortalezas"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={fortalezas}
@@ -145,7 +145,7 @@ export function PanelEvalSupervisorCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Oportunidades</span>
-            <textarea
+            <textarea id="panelevalsupervisorcc-oportunidades" name="panelevalsupervisorcc-oportunidades"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={oportunidades}
@@ -154,7 +154,7 @@ export function PanelEvalSupervisorCc() {
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Compromisos (máx. 3)</span>
-            <textarea
+            <textarea id="panelevalsupervisorcc-compromisos" name="panelevalsupervisorcc-compromisos"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               rows={2}
               value={compromisos}

@@ -231,7 +231,7 @@ export function SupervisionPage() {
           {puedeTomaTurno && !esCallCenter ? (
             <label className="min-w-[16rem] text-sm">
               <span className="siac-field-label">Sede</span>
-              <select
+              <select id="supervisionpage-sedeid" name="supervisionpage-sedeid"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={sedeId}
                 onChange={(e) => setSedeId(e.target.value)}
@@ -1178,7 +1178,7 @@ function AgentesTab({
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-[10rem] flex-1 text-xs">
             <span className="siac-field-label">Dirección</span>
-            <select
+            <select id="supervisionpage-editdir" name="supervisionpage-editdir"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={editDir}
               disabled={!agente}
@@ -1198,7 +1198,7 @@ function AgentesTab({
           </label>
           <label className="min-w-[10rem] flex-1 text-xs">
             <span className="siac-field-label">Cola</span>
-            <select
+            <select id="supervisionpage-editcola" name="supervisionpage-editcola"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={editCola}
               disabled={!agente}
@@ -1220,7 +1220,7 @@ function AgentesTab({
           </label>
           <label className="min-w-[9rem] flex-1 text-xs">
             <span className="siac-field-label">Puesto / ventanilla</span>
-            <input
+            <input id="supervisionpage-editpuesto" name="supervisionpage-editpuesto"
               className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
               value={editPuesto}
               disabled={!agente}

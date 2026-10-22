@@ -135,7 +135,7 @@ export function CatalogoOperativo130Panel({
                         <>
                           <label className="min-w-[12rem] flex-1 text-xs">
                             Título en selector 130
-                            <input
+                            <input id={`catalogooperativo130panel-titulodraft-${cod}`} name={`catalogooperativo130panel-titulodraft-${cod}`}
                               className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-sm"
                               value={tituloDraft}
                               disabled={busy}

@@ -1417,7 +1417,7 @@ export function FormularioCapturaCc({
             <span className="siac-field-label">
               Sexo contacto{forzarNoContesta ? '' : ' *'}
             </span>
-            <select
+            <select id="formulariocapturacc-sexo" name="formulariocapturacc-sexo"
               className={field}
               value={sexo}
               onChange={(e) => setSexo(e.target.value as SexoCiudadano | '')}
@@ -1431,7 +1431,7 @@ export function FormularioCapturaCc({
             </select>
           </label>
           <label className="flex items-end gap-2 pb-2 text-sm font-medium">
-            <input
+            <input id="formulariocapturacc-forzarnocontesta" name="formulariocapturacc-forzarnocontesta"
               type="checkbox"
               checked={anonimo || forzarNoContesta}
               disabled={forzarNoContesta}
@@ -1462,7 +1462,7 @@ export function FormularioCapturaCc({
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-sm">
                 <span className="siac-field-label">Nombres *</span>
-                <input
+                <input id="formulariocapturacc-nombres" name="formulariocapturacc-nombres"
                   className={field}
                   value={nombres}
                   onChange={(e) => setNombres(e.target.value.toUpperCase())}
@@ -1470,7 +1470,7 @@ export function FormularioCapturaCc({
               </label>
               <label className="text-sm">
                 <span className="siac-field-label">Apellidos *</span>
-                <input
+                <input id="formulariocapturacc-apellidos" name="formulariocapturacc-apellidos"
                   className={field}
                   value={apellidos}
                   onChange={(e) => setApellidos(e.target.value.toUpperCase())}
@@ -1500,7 +1500,7 @@ export function FormularioCapturaCc({
             </div>
             {modoId === 'documento' ? (
               <div className="flex flex-wrap gap-2">
-                <select
+                <select id="formulariocapturacc-tipodoc" name="formulariocapturacc-tipodoc"
                   className={field}
                   value={tipoDoc}
                   onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAtus)}
@@ -1511,7 +1511,7 @@ export function FormularioCapturaCc({
                     </option>
                   ))}
                 </select>
-                <input
+                <input id="formulariocapturacc-numero" name="formulariocapturacc-numero"
                   className={`${field} min-w-[8rem] flex-1 font-mono`}
                   placeholder="# Documento"
                   value={numero}
@@ -1526,7 +1526,7 @@ export function FormularioCapturaCc({
               </div>
             ) : (
               <div>
-                <input
+                <input id="formulariocapturacc-telmostrado" name="formulariocapturacc-telmostrado"
                   className={`${field} font-mono`}
                   placeholder={
                     esModoBuzones
@@ -1579,7 +1579,7 @@ export function FormularioCapturaCc({
             <span className="siac-field-label">
               Tipo contacto{forzarNoContesta ? '' : ' *'}
             </span>
-            <select
+            <select id="formulariocapturacc-tipocontacto" name="formulariocapturacc-tipocontacto"
               className={field}
               value={tipoContacto}
               onChange={(e) => setTipoContacto(e.target.value)}
@@ -1652,7 +1652,7 @@ export function FormularioCapturaCc({
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="text-sm">
           <span className="siac-field-label">Canal</span>
-          <select
+          <select id="formulariocapturacc-canal" name="formulariocapturacc-canal"
             className={field}
             value={canal}
             disabled={canalBloqueadoPorAni}
@@ -1680,7 +1680,7 @@ export function FormularioCapturaCc({
             <span className="siac-field-label">
               {esCanalCorreos(canal) ? 'Buzón (subcanal) *' : 'Subcanal *'}
             </span>
-            <select
+            <select id="formulariocapturacc-subcanal" name="formulariocapturacc-subcanal"
               className={field}
               value={subcanal}
               onChange={(e) => {
@@ -1707,7 +1707,7 @@ export function FormularioCapturaCc({
         ) : (
           <label className="text-sm">
             <span className="siac-field-label">Subcanal</span>
-            <input
+            <input id="formulariocapturacc-subcanal-2" name="formulariocapturacc-subcanal-2"
               className={field}
               value={subcanal}
               onChange={(e) => setSubcanal(e.target.value)}
@@ -1718,7 +1718,7 @@ export function FormularioCapturaCc({
         {esCanalRedes(canal) && subcanal === 'OTRAS' ? (
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Especifique subcanal *</span>
-            <input
+            <input id="formulariocapturacc-subcanalotro" name="formulariocapturacc-subcanalotro"
               className={field}
               value={subcanalOtro}
               onChange={(e) => setSubcanalOtro(e.target.value.toUpperCase())}
@@ -1729,7 +1729,7 @@ export function FormularioCapturaCc({
         ) : null}
         <label className="text-sm sm:col-span-2">
           <span className="siac-field-label">Tipo de servicio *</span>
-          <select
+          <select id="formulariocapturacc-tiposervicio" name="formulariocapturacc-tiposervicio"
             className={field}
             value={tipoServicio}
             required
@@ -1750,7 +1750,7 @@ export function FormularioCapturaCc({
         {mostrarSubcanal ? (
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Correo / Usuario Red Social</span>
-            <input
+            <input id="formulariocapturacc-correousuario" name="formulariocapturacc-correousuario"
               className={field}
               type="text"
               value={correoUsuario}
@@ -1763,7 +1763,7 @@ export function FormularioCapturaCc({
           <>
             <label className="text-sm">
               <span className="siac-field-label">Fecha recibido</span>
-              <input
+              <input id="formulariocapturacc-fechamensaje" name="formulariocapturacc-fechamensaje"
                 className={field}
                 type="date"
                 value={fechaMensaje}
@@ -1772,7 +1772,7 @@ export function FormularioCapturaCc({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Hora recibido</span>
-              <input
+              <input id="formulariocapturacc-horamensaje" name="formulariocapturacc-horamensaje"
                 className={field}
                 type="time"
                 value={horaMensaje}
@@ -1813,7 +1813,7 @@ export function FormularioCapturaCc({
         <>
           <label className="text-sm">
             <span className="siac-field-label">Comentario del usuario *</span>
-            <textarea
+            <textarea id="formulariocapturacc-comentariousuario" name="formulariocapturacc-comentariousuario"
               className={`${field} min-h-[4rem]`}
               value={comentarioUsuario}
               onChange={(e) => setComentarioUsuario(e.target.value)}
@@ -1822,7 +1822,7 @@ export function FormularioCapturaCc({
           </label>
           <label className="text-sm">
             <span className="siac-field-label">Comentario del agente *</span>
-            <textarea
+            <textarea id="formulariocapturacc-respuestacolaborador" name="formulariocapturacc-respuestacolaborador"
               className={`${field} min-h-[4rem]`}
               value={respuestaColaborador}
               onChange={(e) => setRespuestaColaborador(e.target.value)}
@@ -1840,7 +1840,7 @@ export function FormularioCapturaCc({
 
       <label className="text-sm">
         <span className="siac-field-label">Estado al cerrar captura</span>
-        <select className={field} value={estado} onChange={(e) => setEstado(e.target.value)}>
+        <select id="formulariocapturacc-estado" name="formulariocapturacc-estado" className={field} value={estado} onChange={(e) => setEstado(e.target.value)}>
           {estadosCierre.map((s) => (
             <option key={s.codigo} value={s.codigo}>
               {s.label}
@@ -1881,7 +1881,7 @@ export function FormularioCapturaCc({
             </p>
           )}
           <label className="flex items-center gap-2 text-xs">
-            <input
+            <input id="formulariocapturacc-notificaroficina" name="formulariocapturacc-notificaroficina"
               type="checkbox"
               checked={notificarOficina}
               onChange={(e) => setNotificarOficina(e.target.checked)}
@@ -1915,7 +1915,7 @@ export function FormularioCapturaCc({
                     key={op.email}
                     className="flex cursor-pointer items-start gap-2 text-xs text-slate-800"
                   >
-                    <input
+                    <input id={`formulariocapturacc-checked-${op.email}`} name={`formulariocapturacc-checked-${op.email}`}
                       type="checkbox"
                       className="mt-0.5"
                       checked={checked}
@@ -1937,7 +1937,7 @@ export function FormularioCapturaCc({
           <div className="flex flex-wrap items-end gap-2">
             <label className="min-w-[14rem] flex-1 text-xs">
               <span className="siac-field-label">Agregar correo institucional</span>
-              <input
+              <input id="formulariocapturacc-correotrasladomanual" name="formulariocapturacc-correotrasladomanual"
                 className={field}
                 type="email"
                 placeholder={`ejemplo@${dominioInst}`}
@@ -1983,7 +1983,7 @@ export function FormularioCapturaCc({
           <div className="grid gap-2 sm:grid-cols-2">
             <label className="text-sm">
               <span className="siac-field-label">Fecha *</span>
-              <input
+              <input id="formulariocapturacc-citafecha" name="formulariocapturacc-citafecha"
                 className={field}
                 type="date"
                 value={citaFecha}
@@ -1992,7 +1992,7 @@ export function FormularioCapturaCc({
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Hora *</span>
-              <input
+              <input id="formulariocapturacc-citahora" name="formulariocapturacc-citahora"
                 className={field}
                 type="time"
                 value={citaHora}
@@ -2002,7 +2002,7 @@ export function FormularioCapturaCc({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Sede *</span>
-              <select
+              <select id="formulariocapturacc-citasedeid" name="formulariocapturacc-citasedeid"
                 className={field}
                 value={citaSedeId}
                 onChange={(e) => setCitaSedeId(e.target.value)}
@@ -2017,7 +2017,7 @@ export function FormularioCapturaCc({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Correo de seguimiento *</span>
-              <input
+              <input id="formulariocapturacc-citaemail" name="formulariocapturacc-citaemail"
                 className={field}
                 type="email"
                 value={citaEmail}
@@ -2027,7 +2027,7 @@ export function FormularioCapturaCc({
             </label>
             <label className="text-sm sm:col-span-2">
               <span className="siac-field-label">Notas de la cita (opcional)</span>
-              <textarea
+              <textarea id="formulariocapturacc-citanotas" name="formulariocapturacc-citanotas"
                 className={`${field} min-h-[2.5rem]`}
                 value={citaNotas}
                 onChange={(e) => setCitaNotas(e.target.value)}

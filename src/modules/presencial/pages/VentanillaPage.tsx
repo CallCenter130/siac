@@ -564,7 +564,7 @@ export function VentanillaPage() {
                 <>
                   {/* Texto libre con sugerencias: no todas las colas tienen puestos en catálogo
                       y el agente no puede quedar sin poder identificar su ventanilla. */}
-                  <input
+                  <input id="ventanillapage-puestomanual" name="ventanillapage-puestomanual"
                     className="w-44 rounded border border-slate-300 bg-white px-2 py-1"
                     autoFocus
                     list="ventanilla-puestos"
@@ -618,7 +618,7 @@ export function VentanillaPage() {
                     <span className="ml-1 font-normal normal-case text-slate-500">(supervisor)</span>
                   ) : null}
                 </span>
-                <select
+                <select id="ventanillapage-sedeid" name="ventanillapage-sedeid"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={sedeId}
                   disabled={turnoEnMano || contextoBloqueadoPorSupervisor}
@@ -646,7 +646,7 @@ export function VentanillaPage() {
 
               <label className="min-w-0 text-sm">
                 <span className="siac-field-label">Dirección</span>
-                <select
+                <select id="ventanillapage-direccionid" name="ventanillapage-direccionid"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={direccionId}
                   disabled={!sedeId || dirLoading || turnoEnMano || contextoBloqueadoPorSupervisor}
@@ -686,7 +686,7 @@ export function VentanillaPage() {
 
               <label className="min-w-0 text-sm">
                 <span className="siac-field-label">Cola</span>
-                <select
+                <select id="ventanillapage-colasel" name="ventanillapage-colasel"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                   value={mixtoSede ? COLA_MIXTO : colaSel}
                   disabled={!direccionId || mixtoSede || turnoEnMano || contextoBloqueadoPorSupervisor}
@@ -968,7 +968,7 @@ export function VentanillaPage() {
                   </p>
                   <label className="block text-xs">
                     <span className="mb-0.5 block font-medium text-amber-900">Dirección</span>
-                    <select
+                    <select id="ventanillapage-dirdestino" name="ventanillapage-dirdestino"
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                       value={dirDestino}
                       onChange={(e) => {
@@ -986,7 +986,7 @@ export function VentanillaPage() {
                   </label>
                   <label className="block text-xs">
                     <span className="mb-0.5 block font-medium text-amber-900">Cola destino</span>
-                    <select
+                    <select id="ventanillapage-coladestino" name="ventanillapage-coladestino"
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                       value={colaDestino}
                       onChange={(e) => setColaDestino(e.target.value)}
@@ -1009,7 +1009,7 @@ export function VentanillaPage() {
                   </label>
                   <label className="block text-xs">
                     <span className="mb-0.5 block font-medium text-amber-900">Motivo</span>
-                    <select
+                    <select id="ventanillapage-motivoreencolado" name="ventanillapage-motivoreencolado"
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
                       value={motivoReencolado}
                       onChange={(e) =>
@@ -1158,7 +1158,7 @@ export function VentanillaPage() {
                               : 'text-mtps-navy'
                           }`}
                         >
-                          <input
+                          <input id={`ventanillapage-marcado-${e.turnoId}`} name={`ventanillapage-marcado-${e.turnoId}`}
                             type="checkbox"
                             className="mt-1 accent-mtps-navy"
                             checked={marcado}
@@ -1238,7 +1238,7 @@ export function VentanillaPage() {
                         </button>
                       ) : (
                         <>
-                          <select
+                          <select id="ventanillapage-grupocoladestino" name="ventanillapage-grupocoladestino"
                             className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                             value={grupoColaDestino}
                             onChange={(e) => setGrupoColaDestino(e.target.value)}
@@ -1253,7 +1253,7 @@ export function VentanillaPage() {
                               ))}
                           </select>
                           {grupoIds.length === 1 ? (
-                            <select
+                            <select id="ventanillapage-motivoreencolado-2" name="ventanillapage-motivoreencolado-2"
                               className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                               value={motivoReencolado}
                               onChange={(e) =>

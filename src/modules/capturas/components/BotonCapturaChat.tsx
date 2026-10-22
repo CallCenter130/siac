@@ -212,7 +212,7 @@ export function BotonCapturaChat() {
           <label htmlFor={`${panelId}-motivo`} className="mt-3 block text-sm font-bold text-mtps-navy">
             Motivo de la captura
           </label>
-          <textarea
+          <textarea name="botoncapturachat-motivo"
             id={`${panelId}-motivo`}
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}

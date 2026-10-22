@@ -120,7 +120,7 @@ export function SiacOperativoPanel({
           </li>
         </ul>
         <label className="mt-2 flex items-center gap-2">
-          <input
+          <input id="siacoperativopanel-numlookupengasconfirmado" name="siacoperativopanel-numlookupengasconfirmado"
             type="checkbox"
             disabled={!canSave || busy}
             checked={cfg.numLookupEnGasConfirmado}
@@ -146,14 +146,14 @@ export function SiacOperativoPanel({
             ['dmsAgenteUrl', 'URL planta telefónica (agente.php) · LAN Bridge'],
             ['plantaUrlCertificada', 'URL planta certificada (público / proxy TLS)'],
             ['tableroDesempenoUrl', 'Tablero · URL desempeño (cmstat) · LAN'],
-            ['sicapAsistenciaUrl', 'URL de Operación SICAP (/exec)'],
+            ['sicapAsistenciaUrl', 'URL de Operatividad SICAP (/exec)'],
             ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
             ['tableroAgentesUrl', 'Tablero · URL agentes / cola · LAN'],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className="block space-y-1 text-xs">
             <span className="font-medium text-slate-700">{label}</span>
-            <input
+            <input id="siacoperativopanel-key" name="siacoperativopanel-key"
               className="w-full rounded border border-slate-300 px-2 py-1.5"
               disabled={!canSave || busy}
               value={String(cfg[key] ?? '')}
@@ -201,7 +201,7 @@ export function SiacOperativoPanel({
           <span className="font-medium text-slate-700">
             Tablero · minutos entre recargas Looker (10–60)
           </span>
-          <input
+          <input id="siacoperativopanel-lookerrefreshminutos" name="siacoperativopanel-lookerrefreshminutos"
             type="number"
             min={10}
             max={60}
@@ -239,7 +239,7 @@ export function SiacOperativoPanel({
           ).map(([key, label]) => (
             <label key={key} className="block space-y-1 text-xs">
               <span className="font-medium text-slate-700">{label}</span>
-              <input
+              <input id={`siacoperativopanel-field-${key}`} name={`siacoperativopanel-field-${key}`}
                 type="number"
                 className="w-full rounded border border-slate-300 px-2 py-1.5"
                 disabled={!canSave || busy}
@@ -270,7 +270,7 @@ export function SiacOperativoPanel({
 
         <label className="block max-w-sm space-y-1 text-xs">
           <span className="font-medium text-slate-700">Valor por defecto</span>
-          <select
+          <select id="siacoperativopanel-estadocierredefault" name="siacoperativopanel-estadocierredefault"
             className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
             disabled={!canSave || busy}
             value={cfg.estadoCierreDefault}
@@ -300,7 +300,7 @@ export function SiacOperativoPanel({
               </div>
               <label className="sm:col-span-3 text-xs">
                 <span className="text-[10px] font-semibold uppercase text-slate-500">Orden</span>
-                <input
+                <input id={`siacoperativopanel-orden-${est.codigo}`} name={`siacoperativopanel-orden-${est.codigo}`}
                   type="number"
                   className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
                   disabled={!canSave || busy}
@@ -320,7 +320,7 @@ export function SiacOperativoPanel({
                 <span className="text-[10px] font-semibold uppercase text-slate-500">
                   Etiqueta agente
                 </span>
-                <input
+                <input id={`siacoperativopanel-label-${est.codigo}`} name={`siacoperativopanel-label-${est.codigo}`}
                   className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
                   disabled={!canSave || busy}
                   value={est.label}
@@ -336,7 +336,7 @@ export function SiacOperativoPanel({
                 />
               </label>
               <label className="flex items-end gap-2 pb-1 text-xs sm:col-span-3">
-                <input
+                <input id={`siacoperativopanel-activo-${est.codigo}`} name={`siacoperativopanel-activo-${est.codigo}`}
                   type="checkbox"
                   disabled={!canSave || busy || est.codigo === 'CERRADA'}
                   checked={est.activo}
@@ -356,7 +356,7 @@ export function SiacOperativoPanel({
                 <span className="text-[10px] font-semibold uppercase text-slate-500">
                   Descripción (leyenda)
                 </span>
-                <input
+                <input id={`siacoperativopanel-descripcion-${est.codigo}`} name={`siacoperativopanel-descripcion-${est.codigo}`}
                   className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1"
                   disabled={!canSave || busy}
                   value={est.descripcion}

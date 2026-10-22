@@ -236,7 +236,7 @@ export function CopyPanel({ copy, identity, loading, error, canWrite, currentEma
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm">
               <span className="siac-field-label">Clave</span>
-              <input
+              <input id="copypanel-clave" name="copypanel-clave"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
                 list="copy-modulos-datalist"
                 placeholder="modulo.clave"
@@ -248,7 +248,7 @@ export function CopyPanel({ copy, identity, loading, error, canWrite, currentEma
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Módulo</span>
-              <input
+              <input id="copypanel-modulo" name="copypanel-modulo"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 list="copy-modulos-datalist"
                 placeholder="app / login / home…"
@@ -264,7 +264,7 @@ export function CopyPanel({ copy, identity, loading, error, canWrite, currentEma
             </label>
             <label className="text-sm sm:col-span-2 lg:col-span-2">
               <span className="siac-field-label">Descripción (para el panel, opcional)</span>
-              <input
+              <input id="copypanel-descripcion" name="copypanel-descripcion"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 placeholder="Dónde se usa este texto"
                 value={descripcion}
@@ -274,7 +274,7 @@ export function CopyPanel({ copy, identity, loading, error, canWrite, currentEma
             </label>
             <label className="text-sm sm:col-span-2 lg:col-span-4">
               <span className="siac-field-label">Valor</span>
-              <textarea
+              <textarea id="copypanel-valor" name="copypanel-valor"
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                 rows={3}
                 value={valor}

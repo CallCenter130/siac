@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '@/core'
 import { completeFichaPersonal } from '@/core/auth/completeFichaPersonal'
 import { NIVELES_PUESTO, validateFichaPersonal } from '@/core/auth/fichaPersonal'
@@ -24,6 +24,7 @@ const NUEVA_JEF = '__nueva__'
  * Guarda en Firestore `users/{uid}` (no Google Sheet).
  */
 export function FichaPersonalModal({ onCompleted }: Props) {
+  const instanceId = useId()
   const auth = useAuth()
   const [sedes, setSedes] = useState<Sede[]>([])
   const [orgAll, setOrgAll] = useState<OrgUnidad[]>([])
@@ -178,11 +179,11 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               Nombres *
-              <input className={field} value={nombres} onChange={(e) => setNombres(e.target.value)} required />
+              <input id={`${instanceId}-nombres`} name={`${instanceId}-nombres`} className={field} value={nombres} onChange={(e) => setNombres(e.target.value)} required />
             </label>
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               Apellidos *
-              <input
+              <input id={`${instanceId}-apellidos`} name={`${instanceId}-apellidos`}
                 className={field}
                 value={apellidos}
                 onChange={(e) => setApellidos(e.target.value)}
@@ -193,16 +194,16 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               NR *
-              <input className={field} value={nr} onChange={(e) => setNr(e.target.value)} required />
+              <input id={`${instanceId}-nr`} name={`${instanceId}-nr`} className={field} value={nr} onChange={(e) => setNr(e.target.value)} required />
             </label>
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               DUI *
-              <input className={field} value={dui} onChange={(e) => setDui(e.target.value)} required />
+              <input id={`${instanceId}-dui`} name={`${instanceId}-dui`} className={field} value={dui} onChange={(e) => setDui(e.target.value)} required />
             </label>
           </div>
           <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
             Sede *
-            <select
+            <select id={`${instanceId}-sedefichaid`} name={`${instanceId}-sedefichaid`}
               className={field}
               value={sedeFichaId}
               onChange={(e) => setSedeFichaId(e.target.value)}
@@ -218,7 +219,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           </label>
           <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
             Dirección *
-            <select
+            <select id={`${instanceId}-direccionid`} name={`${instanceId}-direccionid`}
               className={field}
               value={direccionId}
               onChange={(e) => {
@@ -238,7 +239,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           </label>
           <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
             Jefatura / oficina *
-            <select
+            <select id={`${instanceId}-jefaturaid`} name={`${instanceId}-jefaturaid`}
               className={field}
               value={jefaturaId}
               onChange={(e) => setJefaturaId(e.target.value)}
@@ -257,7 +258,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           {jefaturaId === NUEVA_JEF ? (
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               Nombre de la nueva jefatura *
-              <input
+              <input id={`${instanceId}-nuevajefaturanombre`} name={`${instanceId}-nuevajefaturanombre`}
                 className={field}
                 value={nuevaJefaturaNombre}
                 onChange={(e) => setNuevaJefaturaNombre(e.target.value)}
@@ -268,7 +269,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           ) : null}
           <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
             Nivel / puesto *
-            <select
+            <select id={`${instanceId}-nivelpuesto`} name={`${instanceId}-nivelpuesto`}
               className={field}
               value={nivelPuesto}
               onChange={(e) => setNivelPuesto(e.target.value)}
@@ -285,7 +286,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               Extensión asignada *
-              <input
+              <input id={`${instanceId}-extensionasignada`} name={`${instanceId}-extensionasignada`}
                 className={field}
                 value={extensionAsignada}
                 onChange={(e) => setExt(e.target.value)}
@@ -295,7 +296,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
             </label>
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               Celular asignado
-              <input
+              <input id={`${instanceId}-celularasignado`} name={`${instanceId}-celularasignado`}
                 className={field}
                 value={celularAsignado}
                 onChange={(e) => setCel(e.target.value)}

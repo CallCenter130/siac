@@ -82,7 +82,7 @@ export function AltaServicioFromArbol({
       <div className="flex flex-wrap gap-2">
         <label className="min-w-[12rem] flex-1 text-sm">
           <span className="siac-field-label">Nombre</span>
-          <input
+          <input id="altaserviciofromarbol-nombre" name="altaserviciofromarbol-nombre"
             className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
@@ -91,7 +91,7 @@ export function AltaServicioFromArbol({
         </label>
         <label className="min-w-[8rem] text-sm">
           <span className="siac-field-label">Trámite ATUS</span>
-          <input
+          <input id="altaserviciofromarbol-tramitecod" name="altaserviciofromarbol-tramitecod"
             className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs uppercase"
             value={tramiteCod}
             onChange={(e) => setTramiteCod(e.target.value)}

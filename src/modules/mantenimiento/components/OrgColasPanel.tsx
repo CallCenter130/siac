@@ -444,7 +444,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
       <div className="flex flex-wrap items-end gap-3 rounded border border-mtps-navy/20 bg-white px-3 py-2.5">
         <label className="text-sm">
           <span className="siac-field-label">Filtrar por sede</span>
-          <select
+          <select id="orgcolaspanel-sedeid" name="orgcolaspanel-sedeid"
             className="min-w-[14rem] rounded border border-slate-300 bg-white px-2 py-1.5 font-medium"
             value={sedeId}
             onChange={(e) => {
@@ -649,7 +649,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
             <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-12">
               <label className="text-sm sm:col-span-4">
                 <span className="siac-field-label">Nombre</span>
-                <input
+                <input id="orgcolaspanel-colanombre" name="orgcolaspanel-colanombre"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   placeholder="ej. Atención CSSO"
                   value={colaNombre}
@@ -659,7 +659,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
               </label>
               <label className="text-sm sm:col-span-2 lg:col-span-1">
                 <span className="siac-field-label">Prefijo</span>
-                <input
+                <input id="orgcolaspanel-colaprefijo" name="orgcolaspanel-colaprefijo"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 font-mono"
                   placeholder="A"
                   title="Prefijo del ticket en pantalla"
@@ -671,7 +671,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
               </label>
               <label className="text-sm sm:col-span-3 lg:col-span-2">
                 <span className="siac-field-label">Quién atiende la cola</span>
-                <select
+                <select id="orgcolaspanel-colamodo" name="orgcolaspanel-colamodo"
                   className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                   value={colaModo}
                   onChange={(e) => setColaModo(e.target.value as Cola['modoAtencion'])}
@@ -696,7 +696,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                 <div className="grid grid-cols-2 gap-2">
                   <label className="text-sm">
                     <span className="sr-only">Edificio</span>
-                    <input
+                    <input id="orgcolaspanel-colaedificio" name="orgcolaspanel-colaedificio"
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                       placeholder="Edificio"
                       value={colaEdificio}
@@ -710,7 +710,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                   </label>
                   <label className="text-sm">
                     <span className="sr-only">Nivel</span>
-                    <input
+                    <input id="orgcolaspanel-colanivel" name="orgcolaspanel-colanivel"
                       className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                       placeholder="Nivel"
                       value={colaNivel}
@@ -756,7 +756,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                   </legend>
                   <div className="flex flex-wrap gap-3 text-sm font-medium">
                     <label className="inline-flex items-center gap-1.5">
-                      <input
+                      <input id="orgcolaspanel-true"
                         type="radio"
                         name="hayTvZona"
                         checked={hayTvZona === true}
@@ -769,7 +769,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                       Sí — anunciar en el lugar
                     </label>
                     <label className="inline-flex items-center gap-1.5">
-                      <input
+                      <input id="orgcolaspanel-false"
                         type="radio"
                         name="hayTvZona"
                         checked={hayTvZona === false}
@@ -782,7 +782,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                       No — anunciar en TV ya vinculada
                     </label>
                     <label className="inline-flex items-center gap-1.5">
-                      <input
+                      <input id="orgcolaspanel-null"
                         type="radio"
                         name="hayTvZona"
                         checked={hayTvZona === null}
@@ -801,7 +801,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                       {tvsZona.length > 0 ? (
                         <label className="block text-sm">
                           <span className="siac-field-label">TV de la zona</span>
-                          <select
+                          <select id="orgcolaspanel-tvanuncioid" name="orgcolaspanel-tvanuncioid"
                             className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                             value={tvAnuncioId}
                             onChange={(e) => setTvAnuncioId(e.target.value)}
@@ -827,7 +827,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
                   {hayTvZona === false ? (
                     <label className="block text-sm">
                       <span className="siac-field-label">TV vinculada (respaldo)</span>
-                      <select
+                      <select id="orgcolaspanel-tvanuncioid-2" name="orgcolaspanel-tvanuncioid-2"
                         className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
                         value={tvAnuncioId}
                         onChange={(e) => setTvAnuncioId(e.target.value)}
@@ -990,7 +990,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
             </div>
             <label className="text-sm">
               <span className="siac-field-label">Servicio</span>
-              <select
+              <select id="orgcolaspanel-dispservicio" name="orgcolaspanel-dispservicio"
                 className="rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={dispServicio}
                 onChange={(e) => setDispServicio(e.target.value)}
@@ -1006,7 +1006,7 @@ export function OrgColasPanel({ sedes, devices, canWrite, currentEmail }: OrgCol
             </label>
             <label className="text-sm">
               <span className="siac-field-label">Cola</span>
-              <select
+              <select id="orgcolaspanel-dispcola" name="orgcolaspanel-dispcola"
                 className="rounded border border-slate-300 bg-white px-2 py-1.5"
                 value={dispCola}
                 onChange={(e) => setDispCola(e.target.value)}

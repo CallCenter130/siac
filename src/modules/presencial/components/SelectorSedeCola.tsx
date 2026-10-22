@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { useColasActivas, useSedesActivas } from '../hooks/useCatalogoPresencial'
 
 type SelectorSedeColaProps = {
@@ -27,6 +28,7 @@ export function SelectorSedeCola({
   colasPermitidas,
   conCola = true,
 }: SelectorSedeColaProps) {
+  const instanceId = useId()
   const { sedes, loading: sedesLoading, error: sedesError } = useSedesActivas()
   const { colas, loading: colasLoading } = useColasActivas(conCola ? sedeId : '')
 
@@ -45,7 +47,7 @@ export function SelectorSedeCola({
       {sedesError ? <p className="w-full text-xs text-red-700">{sedesError}</p> : null}
       <label className="text-sm">
         <span className={labelClass}>Sede</span>
-        <select
+        <select id={`${instanceId}-sedeid`} name={`${instanceId}-sedeid`}
           className={selectClass}
           value={sedeId}
           onChange={(e) => {
@@ -66,7 +68,7 @@ export function SelectorSedeCola({
       {conCola && onCola ? (
         <label className="text-sm">
           <span className={labelClass}>Cola</span>
-          <select
+          <select id={`${instanceId}-colaid`} name={`${instanceId}-colaid`}
             className={selectClass}
             value={colaId}
             onChange={(e) => onCola(e.target.value)}
