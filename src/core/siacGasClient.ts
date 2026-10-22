@@ -145,23 +145,19 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
     const text = await res.text()
     const trimmed = text.trim()
     if (!trimmed || trimmed.startsWith('<')) {
-      throw new Error(
-        'El servicio de capturas no respondió JSON. Publique una versión nueva del Web App (doPost) sin cambiar la URL /exec.'
-      )
+      throw new Error('Puede que la captura ya se haya enviado; revise el chat antes de reintentar.')
     }
     try {
       return JSON.parse(trimmed) as T
     } catch {
-      throw new Error('Respuesta no JSON del servicio de capturas.')
+      throw new Error('Puede que la captura ya se haya enviado; revise el chat antes de reintentar.')
     }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Tiempo de espera agotado al enviar la captura.')
+      throw new Error('Puede que la captura ya se haya enviado; revise el chat antes de reintentar.')
     }
     if (err instanceof TypeError) {
-      throw new Error(
-        'No se pudo contactar el servicio de capturas. Intente de nuevo en unos segundos.'
-      )
+      throw new Error('Puede que la captura ya se haya enviado; revise el chat antes de reintentar.')
     }
     throw err
   } finally {

@@ -4,6 +4,7 @@ import { puedeCapturarPantallaCc } from '../src/core/auth/roles.ts'
 import { siacGasPostInit } from '../src/core/siacGasClient.ts'
 import { esRutaCallCenter } from '../src/modules/capturas/lib/rutaCallCenter.ts'
 import {
+  CAPTURA_CIERRE_MS,
   CAPTURA_JPEG_CALIDAD,
   CAPTURA_LADO_MAX,
   CAPTURA_MAX_BYTES,
@@ -11,9 +12,11 @@ import {
   bytesDeBase64,
   capturaDentroDeLimite,
   escalaParaLimite,
+  estadoPanelCaptura,
   extraerBase64Imagen,
   limitarMotivo,
   limitarTexto,
+  MENSAJE_CAPTURA_QUIZAS_ENVIADA,
   mensajeErrorCaptura,
 } from '../src/modules/capturas/lib/imagenCaptura.ts'
 
@@ -127,17 +130,40 @@ describe('captura de pantalla', () => {
     assert.equal(limitarTexto('abcdef', 3), 'abc')
     assert.match(mensajeErrorCaptura(new Error('Sin VITE_SIAC_GAS_URL')), /mantenimiento/)
     assert.equal(mensajeErrorCaptura({ name: 'NotAllowedError' }), 'Captura de pantalla cancelada.')
-    assert.match(
+    assert.equal(
       mensajeErrorCaptura(new Error('No se pudo contactar el servicio de capturas.')),
-      /Intente de nuevo/
+      MENSAJE_CAPTURA_QUIZAS_ENVIADA
     )
-    assert.match(
-      mensajeErrorCaptura(
-        new Error('No se pudo contactar el servicio de capturas. Intente de nuevo en unos segundos.')
-      ),
-      /Intente de nuevo en unos segundos/
+    assert.equal(
+      mensajeErrorCaptura(new Error('El servicio de capturas no respondió JSON.')),
+      MENSAJE_CAPTURA_QUIZAS_ENVIADA
     )
+    assert.equal(mensajeErrorCaptura(new TypeError('Failed to fetch')), MENSAJE_CAPTURA_QUIZAS_ENVIADA)
+    assert.equal(mensajeErrorCaptura(new Error(MENSAJE_CAPTURA_QUIZAS_ENVIADA)), MENSAJE_CAPTURA_QUIZAS_ENVIADA)
     assert.match(mensajeErrorCaptura(new Error('Cupo de avisos automáticos.')), /Cupo/)
+  })
+
+  it('al enviar oculta Enviar y se cierra solo; mientras envía, Enviar queda deshabilitado', () => {
+    const enviada = estadoPanelCaptura({ enviando: false, enviada: true, hayImagen: true })
+    assert.equal(enviada.mostrarEnviar, false)
+    assert.equal(enviada.mostrarCancelar, false)
+    assert.equal(enviada.mostrarRecaptura, false)
+    assert.equal(enviada.mostrarCerrar, true)
+    assert.equal(enviada.motivoSoloLectura, true)
+    assert.equal(enviada.cerrarAutomaticoMs, CAPTURA_CIERRE_MS)
+    assert.equal(CAPTURA_CIERRE_MS, 3000)
+
+    const enviando = estadoPanelCaptura({ enviando: true, enviada: false, hayImagen: true })
+    assert.equal(enviando.enviarDeshabilitado, true)
+    assert.equal(enviando.mostrarEnviar, true)
+    assert.equal(enviando.mostrarCerrar, false)
+    assert.equal(enviando.cerrarAutomaticoMs, null)
+
+    const listo = estadoPanelCaptura({ enviando: false, enviada: false, hayImagen: true })
+    assert.equal(listo.enviarDeshabilitado, false)
+    assert.equal(listo.mostrarCancelar, true)
+    assert.equal(listo.mostrarRecaptura, true)
+    assert.equal(estadoPanelCaptura({ enviando: false, enviada: false, hayImagen: false }).enviarDeshabilitado, true)
   })
 
   it('el POST usa text/plain para no disparar preflight CORS', () => {

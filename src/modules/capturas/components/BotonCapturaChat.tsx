@@ -3,7 +3,13 @@ import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { puedeCapturarPantallaCc, useAuth } from '@/core'
 import { enviarCapturaPantalla } from '../api/enviarCaptura'
-import { armarCuerpoCaptura, mensajeErrorCaptura, type ModoCaptura } from '../lib/imagenCaptura'
+import {
+  MENSAJE_CAPTURA_ENVIADA,
+  armarCuerpoCaptura,
+  estadoPanelCaptura,
+  mensajeErrorCaptura,
+  type ModoCaptura,
+} from '../lib/imagenCaptura'
 import { capturarPantallaCompleta, capturarVistaApp } from '../lib/tomarCaptura'
 import { esRutaCallCenter } from '../lib/rutaCallCenter'
 
@@ -19,6 +25,7 @@ export function BotonCapturaChat() {
   const panelId = useId()
   const btnRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const enviandoRef = useRef(false)
   const [open, setOpen] = useState(false)
   const [oculto, setOculto] = useState(false)
   const [motivo, setMotivo] = useState('')
@@ -31,6 +38,12 @@ export function BotonCapturaChat() {
   const puedePantalla =
     typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia)
   const ocupado = trabajo !== null
+  const enviada = Boolean(aviso)
+  const panel = estadoPanelCaptura({
+    enviando: trabajo === 'envio',
+    enviada,
+    hayImagen: Boolean(imagen),
+  })
 
   const cerrar = useCallback(() => {
     if (ocupado) return
@@ -61,6 +74,12 @@ export function BotonCapturaChat() {
     }
   }, [open, cerrar])
 
+  useEffect(() => {
+    if (!open || !panel.cerrarAutomaticoMs) return
+    const timer = window.setTimeout(() => cerrar(), panel.cerrarAutomaticoMs)
+    return () => window.clearTimeout(timer)
+  }, [open, aviso, cerrar, panel.cerrarAutomaticoMs])
+
   async function iniciar() {
     if (ocupado || open || !auth.user) return
     setTrabajo('vista')
@@ -81,7 +100,7 @@ export function BotonCapturaChat() {
   }
 
   async function capturar(siguiente: ModoCaptura) {
-    if (ocupado || !auth.user) return
+    if (ocupado || enviada || !auth.user) return
     setTrabajo(siguiente === 'pantalla' ? 'pantalla' : 'vista')
     setError('')
     setAviso('')
@@ -101,7 +120,8 @@ export function BotonCapturaChat() {
   }
 
   async function enviar() {
-    if (ocupado || !imagen || !auth.user) return
+    if (enviandoRef.current || ocupado || enviada || !imagen || !auth.user) return
+    enviandoRef.current = true
     setTrabajo('envio')
     setError('')
     setAviso('')
@@ -117,10 +137,11 @@ export function BotonCapturaChat() {
         modo,
       })
       await enviarCapturaPantalla(cuerpo)
-      setAviso('Captura enviada. El equipo la verá en el espacio de Chat.')
+      setAviso(MENSAJE_CAPTURA_ENVIADA)
     } catch (err) {
       setError(mensajeErrorCaptura(err))
     } finally {
+      enviandoRef.current = false
       setTrabajo(null)
     }
   }
@@ -198,6 +219,7 @@ export function BotonCapturaChat() {
             maxLength={800}
             rows={3}
             disabled={ocupado}
+            readOnly={panel.motivoSoloLectura}
             autoFocus
             placeholder="¿Por qué envías esta captura?"
             className="mt-1 w-full resize-y rounded-md border-2 border-mtps-navy/40 bg-white px-2.5 py-2 text-sm outline-none focus:border-mtps-navy"
@@ -205,49 +227,64 @@ export function BotonCapturaChat() {
           <p className="mt-1 text-[11px] leading-snug text-mtps-ink/70">
             Opcional. Si lo escribe, se incluye en el mensaje de Chat.
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void capturar('vista')}
-              disabled={ocupado}
-              className="text-[11px] font-semibold text-mtps-navy underline-offset-2 hover:underline disabled:opacity-60"
-            >
-              {trabajo === 'vista' ? 'Capturando…' : 'Volver a capturar la vista'}
-            </button>
-            {puedePantalla ? (
+          {panel.mostrarRecaptura ? (
+            <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => void capturar('pantalla')}
+                onClick={() => void capturar('vista')}
                 disabled={ocupado}
                 className="text-[11px] font-semibold text-mtps-navy underline-offset-2 hover:underline disabled:opacity-60"
-                title="El navegador pedirá permiso para compartir la pantalla"
               >
-                {trabajo === 'pantalla' ? 'Capturando…' : 'Pantalla completa'}
+                {trabajo === 'vista' ? 'Capturando…' : 'Volver a capturar la vista'}
               </button>
-            ) : null}
-          </div>
-          <div className="mt-3 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={cerrar}
-              disabled={ocupado}
-              className="rounded border border-mtps-line px-3 py-1.5 text-xs font-semibold text-mtps-ink hover:bg-mtps-mist disabled:opacity-60"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => void enviar()}
-              disabled={ocupado || !imagen}
-              className="rounded bg-mtps-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-60"
-            >
-              {trabajo === 'envio' ? 'Enviando…' : 'Enviar'}
-            </button>
-          </div>
+              {puedePantalla ? (
+                <button
+                  type="button"
+                  onClick={() => void capturar('pantalla')}
+                  disabled={ocupado}
+                  className="text-[11px] font-semibold text-mtps-navy underline-offset-2 hover:underline disabled:opacity-60"
+                  title="El navegador pedirá permiso para compartir la pantalla"
+                >
+                  {trabajo === 'pantalla' ? 'Capturando…' : 'Pantalla completa'}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           {aviso ? (
-            <p role="status" className="mt-2 text-xs font-medium text-mtps-success">
+            <p role="status" className="mt-3 text-xs font-medium text-mtps-success">
               {aviso}
             </p>
+          ) : null}
+          {panel.mostrarCerrar ? (
+            <div className="mt-3 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={cerrar}
+                className="rounded bg-mtps-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-mtps-navy-mid"
+              >
+                Cerrar
+              </button>
+            </div>
+          ) : null}
+          {panel.mostrarEnviar ? (
+            <div className="mt-3 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={cerrar}
+                disabled={ocupado}
+                className="rounded border border-mtps-line px-3 py-1.5 text-xs font-semibold text-mtps-ink hover:bg-mtps-mist disabled:opacity-60"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void enviar()}
+                disabled={panel.enviarDeshabilitado}
+                className="rounded bg-mtps-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-mtps-navy-mid disabled:opacity-60"
+              >
+                {trabajo === 'envio' ? 'Enviando…' : 'Enviar'}
+              </button>
+            </div>
           ) : null}
           {error ? (
             <p role="alert" className="mt-2 text-xs font-medium text-mtps-danger">

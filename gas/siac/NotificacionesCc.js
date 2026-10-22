@@ -340,6 +340,9 @@ function enviarCorreoCitaCiudadano(gestionId) {
 function cerrarDerivadasNoPresentadas() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(30 * 1000)) {
+    try {
+      console.log('cerrarDerivadasNoPresentadas: otro cierre en curso');
+    } catch (ignoreLock) {}
     return { success: false, closed: 0, message: 'Otro cierre de citas en curso' };
   }
   try {
@@ -375,10 +378,24 @@ function cerrarDerivadasNoPresentadas() {
       closed++;
     }
     var msg = 'No-show: ' + closed + ' gestión(es) cerrada(s)';
-    if (typeof logAction === 'function') {
-      logAction('INFO', 'cerrarDerivadasNoPresentadas', msg);
+    if (closed > 0) {
+      if (typeof logAction === 'function') {
+        logAction('INFO', 'cerrarDerivadasNoPresentadas', msg);
+      }
+    } else {
+      try {
+        console.log(msg);
+      } catch (ignoreCero) {}
     }
     return { success: true, closed: closed, message: msg };
+  } catch (err) {
+    var detalle = String(err && err.message ? err.message : err).substring(0, 300);
+    try {
+      if (typeof logAction === 'function') {
+        logAction('ERROR', 'cerrarDerivadasNoPresentadas', detalle);
+      }
+    } catch (ignoreLog) {}
+    throw err;
   } finally {
     lock.releaseLock();
   }

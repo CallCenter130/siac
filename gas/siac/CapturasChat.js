@@ -38,10 +38,160 @@ var CAPTURAS_CARPETA_NOMBRE_ = '09_CAPTURAS_PANTALLA';
 /** Misma lista que ROLES_CAPTURA_PANTALLA_CC en src/core/auth/roles.ts. */
 var ROLES_CAPTURA_CC_ = ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'];
 
+/**
+ * Traza en Script Properties (SIAC_TRAZA_CAPTURAS). La caché sola no sobrevivía
+ * a una ejecución que termina en Error. Últimas 15, JSON bajo 9 KB.
+ * Sin token, sin webhook y sin base64. CacheService queda de respaldo.
+ */
+var TRAZA_CAPTURAS_PROP_ = 'SIAC_TRAZA_CAPTURAS';
+var TRAZA_CAPTURAS_CACHE_ = 'siacTrazaCapturas';
+var TRAZA_CAPTURAS_MAX_ = 15;
+var TRAZA_CAPTURAS_MAX_JSON_ = 8000;
+var TRAZA_CAPTURAS_TTL_SEG_ = 21600;
+var trazaCapturaActual_ = null;
+
+function nuevaTrazaCaptura_(origen) {
+  var limpio = String(origen || 'x').replace(/[^A-Za-z0-9_-]/g, '').substring(0, 24);
+  return {
+    id: String(Date.now()) + '_' + (limpio || 'x'),
+    origen: limpio || 'x',
+    t0: Date.now(),
+    etapas: []
+  };
+}
+
+function trazaCaptura_() {
+  if (!trazaCapturaActual_) trazaCapturaActual_ = nuevaTrazaCaptura_('captura');
+  return trazaCapturaActual_;
+}
+
+function textoTrazaCaptura_(valor, max) {
+  var t = String(valor == null ? '' : valor);
+  var n = Number(max) || 80;
+  if (t.length > 500) t = t.substring(0, 500);
+  t = t.replace(/https?:\/\/chat\.googleapis\.com\S*/gi, '[webhook]');
+  t = t.replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[jwt]');
+  t = t.replace(/\b(idToken|token|key|webhook)\s*[:=]\s*\S+/gi, '$1=…');
+  t = t.replace(/[A-Za-z0-9+/]{80,}={0,2}/g, '[b64]');
+  if (t.length > n) t = t.substring(0, n);
+  return t;
+}
+
+/** Anota y persiste. Nunca lanza: si la caché falla, la captura sigue. */
+function anotarTrazaCaptura_(traza, etapa, extra) {
+  try {
+    if (!traza || typeof traza !== 'object') return;
+    var ahora = Date.now();
+    var fila = {
+      etapa: String(etapa || '').substring(0, 24),
+      t: Utilities.formatDate(new Date(ahora), CAPTURAS_CHAT_TZ_, 'HH:mm:ss'),
+      ms: ahora - (Number(traza.t0) || ahora)
+    };
+    if (extra && typeof extra === 'object' && (extra.message || extra.stack)) {
+      fila.error = textoTrazaCaptura_(extra.message || extra, 120);
+      if (extra.stack) fila.stack = textoTrazaCaptura_(extra.stack, 160);
+    } else if (extra != null && extra !== '') {
+      fila.extra = textoTrazaCaptura_(extra, 80);
+    }
+    if (!traza.etapas) traza.etapas = [];
+    traza.etapas.push(fila);
+    if (traza.etapas.length > 12) traza.etapas = traza.etapas.slice(traza.etapas.length - 12);
+    persistirTrazaCaptura_(traza);
+  } catch (ignore) {}
+}
+
+function leerListaTrazaPropiedades_() {
+  var raw = PropertiesService.getScriptProperties().getProperty(TRAZA_CAPTURAS_PROP_);
+  if (!raw) return [];
+  var parsed = JSON.parse(raw);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function jsonTrazasAcotado_(lista) {
+  var copia = (lista || []).slice(-TRAZA_CAPTURAS_MAX_);
+  var json = JSON.stringify(copia);
+  while (copia.length > 1 && json.length > TRAZA_CAPTURAS_MAX_JSON_) {
+    copia.shift();
+    json = JSON.stringify(copia);
+  }
+  if (json.length > TRAZA_CAPTURAS_MAX_JSON_ && copia[0] && copia[0].etapas) {
+    for (var i = 0; i < copia[0].etapas.length; i++) {
+      if (copia[0].etapas[i]) delete copia[0].etapas[i].stack;
+    }
+    json = JSON.stringify(copia);
+  }
+  return json.length > 9000 ? '' : json;
+}
+
+function persistirTrazaCaptura_(traza) {
+  var lista = [];
+  try {
+    lista = leerListaTrazaPropiedades_();
+  } catch (ignoreLectura) {
+    lista = [];
+  }
+  try {
+    var reemplazo = false;
+    for (var i = 0; i < lista.length; i++) {
+      if (lista[i] && lista[i].id === traza.id) {
+        lista[i] = traza;
+        reemplazo = true;
+        break;
+      }
+    }
+    if (!reemplazo) lista.push(traza);
+    lista.sort(function (a, b) {
+      return (Number(a && a.t0) || 0) - (Number(b && b.t0) || 0);
+    });
+    while (lista.length > TRAZA_CAPTURAS_MAX_) lista.shift();
+  } catch (ignoreArma) {
+    lista = [traza];
+  }
+  var json = '';
+  try {
+    json = jsonTrazasAcotado_(lista);
+  } catch (ignoreJson) {
+    json = '';
+  }
+  if (!json) return;
+  try {
+    PropertiesService.getScriptProperties().setProperty(TRAZA_CAPTURAS_PROP_, json);
+  } catch (ignoreProp) {}
+  try {
+    CacheService.getScriptCache().put(TRAZA_CAPTURAS_CACHE_, json, TRAZA_CAPTURAS_TTL_SEG_);
+  } catch (ignoreCache) {}
+}
+
+function leerTrazasCaptura_() {
+  var lista = [];
+  try {
+    lista = leerListaTrazaPropiedades_();
+  } catch (ignoreProp) {
+    lista = [];
+  }
+  if (!lista.length) {
+    try {
+      var raw = CacheService.getScriptCache().get(TRAZA_CAPTURAS_CACHE_);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) lista = parsed;
+      }
+    } catch (ignoreCache) {
+      lista = [];
+    }
+  }
+  if (!Array.isArray(lista)) return [];
+  lista.sort(function (a, b) {
+    return (Number(b && b.t0) || 0) - (Number(a && a.t0) || 0);
+  });
+  return lista;
+}
+
 function handleEnviarCapturaPantallaPost_(body) {
   try {
     return enviarCapturaPantallaSiac_(body || {});
   } catch (err) {
+    anotarTrazaCaptura_(trazaCaptura_(), 'error', err);
     return {
       success: false,
       message: String(err && err.message ? err.message : err)
@@ -53,6 +203,7 @@ function handleEnviarCapturaPantallaAutomaticaPost_(body) {
   try {
     return enviarCapturaPantallaAutomaticaSiac_(body || {});
   } catch (err) {
+    anotarTrazaCaptura_(trazaCaptura_(), 'error', err);
     return {
       success: false,
       message: String(err && err.message ? err.message : err)
@@ -97,21 +248,28 @@ function cupoCapturaAutomaticaSiac_(uid, callKey) {
  * Misma verificación de ID token y rol CC que la manual. No usa el gesto del agente.
  */
 function enviarCapturaPantallaAutomaticaSiac_(body) {
+  var traza = trazaCaptura_();
+  anotarTrazaCaptura_(traza, 'inicio', 'b64=' + longitudBase64Recibida_(body));
   logCaptura_(true, 'recibida b64=' + longitudBase64Recibida_(body));
-  var email = verificarFirebaseIdTokenSiac_(body.idToken);
-  logCaptura_(true, 'token ok');
-  var perfil = perfilCapturaCcSiac_(body.idToken, email);
-  logCaptura_(true, 'perfil ok');
+  var email;
+  var perfil;
+  try {
+    email = verificarFirebaseIdTokenSiac_(body.idToken);
+    logCaptura_(true, 'token ok');
+    anotarTrazaCaptura_(traza, 'auth', 'token');
+    perfil = perfilCapturaCcSiac_(body.idToken, email);
+    logCaptura_(true, 'perfil ok');
+    anotarTrazaCaptura_(traza, 'auth', 'rol');
+  } catch (errAuth) {
+    anotarTrazaCaptura_(traza, 'error', errAuth);
+    throw errAuth;
+  }
   var claims = siacJwtPayload_(body.idToken);
   var uid = String(claims.sub || '').trim();
   var callKey = textoPlanoChat_(body.callKey || body.callId || body.telefono, 180);
   var cupo = cupoCapturaAutomaticaSiac_(uid, callKey);
   if (!cupo.ok) {
-    try {
-      logAction('WARN', 'enviarCapturaPantallaAutomatica', uid + ' ' + cupo.reason);
-    } catch (logErr) {
-      console.log('cupo log: ' + logErr);
-    }
+    anotarTrazaCaptura_(traza, 'cupo', cupo.reason);
     return {
       success: false,
       code: cupo.reason,
@@ -120,6 +278,7 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
   }
 
   var img = decodificarImagenCaptura_(body, true);
+  anotarTrazaCaptura_(traza, 'decode ok', 'bytes=' + img.bytes.length + ' ' + img.ext);
 
   var webhook = String(
     PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
@@ -171,6 +330,7 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
   var blob = Utilities.newBlob(img.bytes, img.mime, filename);
   var file = folder.createFile(blob);
   logCaptura_(true, 'drive ok');
+  anotarTrazaCaptura_(traza, 'drive');
   file.setDescription('Captura automática SIAC ' + tsIso + ' ' + email + ' ' + estadoLabel);
   var url = file.getUrl();
 
@@ -218,34 +378,34 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
     });
     evidencia.capturaEstado = 'enviada';
     logCaptura_(true, 'chat ok');
+    anotarTrazaCaptura_(traza, 'chat');
   } catch (chatErr) {
     evidencia.capturaEstado = 'error';
     evidencia.capturaDetalle = String(chatErr && chatErr.message ? chatErr.message : chatErr).substring(0, 300);
+    anotarTrazaCaptura_(traza, 'error', chatErr);
     guardarEvidenciaLlamadaEstadoSiac_(evidenciaId, evidencia);
     return {
       success: false,
       message:
         'La imagen quedó en Drive, pero no se pudo publicar en Chat: ' +
         String(chatErr && chatErr.message ? chatErr.message : chatErr),
+      fileId: file.getId(),
+      url: url,
       fileUrl: url,
       ts: tsIso
     };
   }
 
   guardarEvidenciaLlamadaEstadoSiac_(evidenciaId, evidencia);
-  try {
-    logAction('INFO', 'enviarCapturaPantallaAutomatica', email + ' ' + estadoLabel + ' ' + file.getId());
-  } catch (logErr) {
-    console.log('enviarCapturaPantallaAutomatica log: ' + logErr);
-  }
+  anotarTrazaCaptura_(traza, 'log', 'omitido');
   return {
     success: true,
+    ok: true,
     message: 'Aviso automático enviado al espacio de Chat.',
+    fileId: file.getId(),
+    url: url,
     fileUrl: url,
-    ts: tsIso,
-    email: email,
-    chat: publicado || '',
-    origen: 'automatica'
+    ts: tsIso
   };
 }
 
@@ -256,11 +416,6 @@ function guardarEvidenciaLlamadaEstadoSiac_(docId, data) {
     siacFsBatchSet([{ collection: 'ccEvidenciaLlamadaEstado', docId: id, data: data }]);
   } catch (err) {
     console.log('evidencia llamada: ' + err);
-    try {
-      logAction('WARN', 'guardarEvidenciaLlamadaEstadoSiac_', String(err && err.message ? err.message : err));
-    } catch (logErr) {
-      console.log(logErr);
-    }
   }
 }
 
@@ -488,6 +643,173 @@ function detalleDiagCapturas_(textOrErr) {
   return resumirErrorHttp_(raw).replace(/https?:\/\/chat\.googleapis\.com\S*/gi, '[webhook]');
 }
 
+/** Últimas trazas, la más reciente primero. Lee Script Properties SIAC_TRAZA_CAPTURAS. */
+function verTrazaCapturasSiac() {
+  var lista = leerTrazasCaptura_();
+  if (!lista.length) {
+    console.log('verTrazaCapturasSiac: sin trazas en Script Properties (SIAC_TRAZA_CAPTURAS).');
+    return [];
+  }
+  for (var i = 0; i < lista.length; i++) {
+    var t = lista[i] || {};
+    console.log('--- traza ' + (i + 1) + ' ' + (t.id || '') + ' origen=' + (t.origen || '') + ' ---');
+    var etapas = t.etapas || [];
+    for (var j = 0; j < etapas.length; j++) {
+      var e = etapas[j] || {};
+      var linea = (e.t || '') + ' +' + (e.ms != null ? e.ms : '?') + 'ms ' + (e.etapa || '');
+      if (e.extra) linea += ' ' + e.extra;
+      if (e.error) linea += ' ERROR ' + e.error;
+      console.log(linea);
+      if (e.stack) console.log(e.stack);
+    }
+  }
+  return lista;
+}
+
+/** Borra la traza de Script Properties y el respaldo de CacheService. */
+function limpiarTrazaCapturasSiac() {
+  var propiedades = false;
+  var cache = false;
+  try {
+    PropertiesService.getScriptProperties().deleteProperty(TRAZA_CAPTURAS_PROP_);
+    propiedades = true;
+  } catch (errProp) {
+    try {
+      console.log('limpiarTrazaCapturasSiac propiedades: ' + (errProp && errProp.message ? errProp.message : errProp));
+    } catch (ignore) {}
+  }
+  try {
+    CacheService.getScriptCache().remove(TRAZA_CAPTURAS_CACHE_);
+    cache = true;
+  } catch (errCache) {
+    try {
+      console.log('limpiarTrazaCapturasSiac cache: ' + (errCache && errCache.message ? errCache.message : errCache));
+    } catch (ignore2) {}
+  }
+  try {
+    console.log('limpiarTrazaCapturasSiac propiedades=' + propiedades + ' cache=' + cache);
+  } catch (ignore3) {}
+  return { propiedades: propiedades, cache: cache };
+}
+
+function emailEditorCapturas_() {
+  try {
+    var usuario = Session.getEffectiveUser();
+    var mail = usuario && usuario.getEmail ? usuario.getEmail() : '';
+    mail = String(mail || '').trim();
+    return mail || 'editor@local';
+  } catch (ignore) {
+    return 'editor@local';
+  }
+}
+
+/**
+ * Editor. Sin argumentos: camino post-perfil (perfil simulado).
+ * probarEnvioCapturaSiac('doPost') llama a doPost con un e falso y el PNG 1×1.
+ * El segundo argumento, si viene, es el ID token para pasar la verificación.
+ */
+function probarEnvioCapturaSiac(modo, idToken) {
+  if (modo === 'doPost') return probarEnvioCapturaPorDoPost_(idToken);
+  trazaCapturaActual_ = nuevaTrazaCaptura_('probarEnvio');
+  var traza = trazaCapturaActual_;
+  var png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  var body = {
+    imageBase64: png,
+    motivo: 'Prueba diagnóstico',
+    modo: 'vista',
+    ruta: 'editor'
+  };
+  var email = emailEditorCapturas_();
+  var perfil = { nombre: 'Diagnóstico editor', roles: 'Diagnóstico editor' };
+  anotarTrazaCaptura_(traza, 'inicio', 'body=' + png.length + ' editor');
+  anotarTrazaCaptura_(traza, 'auth', 'token editor');
+  anotarTrazaCaptura_(traza, 'auth', 'rol simulado');
+  var resultado = null;
+  var salidaTexto = '';
+  try {
+    var img = decodificarImagenCaptura_(body, false);
+    anotarTrazaCaptura_(traza, 'decode ok', 'bytes=' + img.bytes.length + ' ' + img.ext);
+    resultado = completarCapturaPantallaSiac_({
+      email: email,
+      perfil: perfil,
+      img: img,
+      body: body,
+      conLog: true
+    });
+  } catch (err) {
+    anotarTrazaCaptura_(traza, 'error', err);
+    resultado = {
+      success: false,
+      message: String(err && err.message ? err.message : err)
+    };
+  }
+  anotarTrazaCaptura_(traza, 'antes de return', resultado && resultado.success ? 'ok' : 'fail');
+  try {
+    var salida = siacWebJson_(resultado);
+    salidaTexto = String(salida.getContent() || '');
+    console.log('probarEnvioCapturaSiac salida: ' + salidaTexto);
+    anotarTrazaCaptura_(traza, 'respuesta', 'chars=' + salidaTexto.length);
+  } catch (errSalida) {
+    anotarTrazaCaptura_(traza, 'error', errSalida);
+    console.log('probarEnvioCapturaSiac salida error: ' + detalleDiagCapturas_(errSalida));
+  }
+  return { resultado: resultado, salida: salidaTexto };
+}
+
+function pngDiagCaptura_() {
+  return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+}
+
+/** Corre el router doPost. El error, si escapa, queda en el registro del editor. */
+function probarEnvioCapturaPorDoPost_(idToken) {
+  var png = pngDiagCaptura_();
+  var body = {
+    action: 'enviarCapturaPantalla',
+    idToken: String(idToken || ''),
+    imageBase64: png,
+    motivo: 'Prueba diagnóstico',
+    nombre: 'Diagnóstico editor',
+    modo: 'vista',
+    ruta: 'editor'
+  };
+  var contents = JSON.stringify(body);
+  var fake = {
+    postData: { contents: contents, type: 'text/plain', length: contents.length },
+    parameter: {}
+  };
+  try {
+    console.log('probarEnvioCapturaSiac doPost bytes=' + contents.length);
+  } catch (ignore) {}
+  try {
+    var salida = doPost(fake);
+    var texto = '';
+    try {
+      texto = String(salida && salida.getContent ? salida.getContent() : '');
+    } catch (errContenido) {
+      try {
+        console.log(
+          'probarEnvioCapturaSiac getContent: ' +
+            (errContenido && errContenido.message ? errContenido.message : errContenido)
+        );
+        if (errContenido && errContenido.stack) console.log(errContenido.stack);
+      } catch (ignoreContenido) {}
+    }
+    try {
+      console.log('probarEnvioCapturaSiac doPost salida: ' + texto);
+    } catch (ignoreSalida) {}
+    return { ok: true, salida: texto };
+  } catch (err) {
+    var msg = String(err && err.message ? err.message : err);
+    var stack = String(err && err.stack ? err.stack : '');
+    try {
+      console.log('probarEnvioCapturaSiac doPost ERROR: ' + msg);
+      if (stack) console.log(stack);
+    } catch (ignoreErr) {}
+    return { ok: false, message: msg, stack: stack };
+  }
+}
+
 /**
  * Perfil users/{uid} en Firestore db siac. El uid sale del ID token ya verificado.
  * @returns {{ nombre: string, roles: string }}
@@ -559,12 +881,49 @@ function etiquetaRolCaptura_(codigo) {
 }
 
 function enviarCapturaPantallaSiac_(body) {
+  var traza = trazaCaptura_();
+  anotarTrazaCaptura_(traza, 'inicio', 'b64=' + longitudBase64Recibida_(body));
   logCaptura_(false, 'recibida b64=' + longitudBase64Recibida_(body));
-  var email = verificarFirebaseIdTokenSiac_(body.idToken);
-  logCaptura_(false, 'token ok');
-  var perfil = perfilCapturaCcSiac_(body.idToken, email);
-  logCaptura_(false, 'perfil ok');
-  var img = decodificarImagenCaptura_(body, false);
+  var email;
+  var perfil;
+  var img;
+  try {
+    email = verificarFirebaseIdTokenSiac_(body.idToken);
+    logCaptura_(false, 'token ok');
+    anotarTrazaCaptura_(traza, 'auth', 'token');
+    perfil = perfilCapturaCcSiac_(body.idToken, email);
+    logCaptura_(false, 'perfil ok');
+    anotarTrazaCaptura_(traza, 'auth', 'rol');
+    img = decodificarImagenCaptura_(body, false);
+    anotarTrazaCaptura_(traza, 'decode ok', 'bytes=' + img.bytes.length + ' ' + img.ext);
+  } catch (errPrev) {
+    anotarTrazaCaptura_(traza, 'error', errPrev);
+    throw errPrev;
+  }
+  return completarCapturaPantallaSiac_({
+    email: email,
+    perfil: perfil,
+    img: img,
+    body: body,
+    conLog: false
+  });
+}
+
+/**
+ * Camino después del token y del perfil. No verifica el ID token.
+ * doPost no llega aquí: solo lo llama enviarCapturaPantallaSiac_ (con token ya
+ * comprobado) o probarEnvioCapturaSiac (editor). conLog no se lee del cuerpo HTTP.
+ * En el Web App anónimo no se llama logAction: Session.getActiveUser y
+ * SpreadsheetApp pueden abortar la ejecución ya con Drive y Chat hechos,
+ * y el navegador recibe la página de error de Google sin CORS.
+ */
+function completarCapturaPantallaSiac_(ctx) {
+  var traza = trazaCaptura_();
+  var email = String((ctx && ctx.email) || '').trim();
+  var perfil = (ctx && ctx.perfil) || {};
+  var img = ctx && ctx.img;
+  var body = (ctx && ctx.body) || {};
+  if (!img || !img.bytes) throw new Error('La captura está vacía.');
 
   var webhook = String(
     PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
@@ -590,6 +949,7 @@ function enviarCapturaPantallaSiac_(body) {
   var blob = Utilities.newBlob(img.bytes, img.mime, filename);
   var file = folder.createFile(blob);
   logCaptura_(false, 'drive ok');
+  anotarTrazaCaptura_(traza, 'drive');
   file.setDescription('Captura SIAC ' + tsIso + ' ' + email);
 
   var url = file.getUrl();
@@ -607,32 +967,44 @@ function enviarCapturaPantallaSiac_(body) {
       cardId: 'captura' + stampFile
     });
     logCaptura_(false, 'chat ok');
+    anotarTrazaCaptura_(traza, 'chat');
   } catch (chatErr) {
+    anotarTrazaCaptura_(traza, 'error', chatErr);
     return {
       success: false,
       message:
         'La imagen quedó en Drive, pero no se pudo publicar en Chat: ' +
         String(chatErr && chatErr.message ? chatErr.message : chatErr),
+      fileId: file.getId(),
+      url: url,
       fileUrl: url,
       ts: tsIso
     };
   }
 
-  try {
-    if (typeof logAction === 'function') {
-      logAction('INFO', 'enviarCapturaPantalla', email + ' ' + file.getId());
+  if (ctx && ctx.conLog) {
+    anotarTrazaCaptura_(traza, 'log', 'antes');
+    try {
+      if (typeof logAction === 'function') {
+        logAction('INFO', 'probarEnvioCapturaSiac', file.getId());
+      }
+      anotarTrazaCaptura_(traza, 'log', 'sheet');
+    } catch (logErr) {
+      anotarTrazaCaptura_(traza, 'error', logErr);
+      anotarTrazaCaptura_(traza, 'log', 'error');
     }
-  } catch (logErr) {
-    console.log('enviarCapturaPantalla log: ' + logErr);
+  } else {
+    anotarTrazaCaptura_(traza, 'log', 'omitido');
   }
 
   return {
     success: true,
+    ok: true,
     message: 'Captura enviada al espacio de Chat.',
+    fileId: file.getId(),
+    url: url,
     fileUrl: url,
-    ts: tsIso,
-    email: email,
-    chat: publicado || ''
+    ts: tsIso
   };
 }
 
