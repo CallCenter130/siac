@@ -152,7 +152,10 @@ function handleMarcarPrimerAccesoApi_(e) {
     var email = verificarFirebaseIdTokenSiac_(idToken);
     return marcarPrimerAccesoSiac_(email);
   } catch (err) {
-    return { success: false, message: String(err && err.message ? err.message : err) };
+    return {
+      success: false,
+      message: typeof mensajePublicoApi_ === 'function' ? mensajePublicoApi_(err) : 'No autorizado'
+    };
   }
 }
 
@@ -219,7 +222,10 @@ function handleMarcarCierreSesionApi_(e) {
     var email = verificarFirebaseIdTokenSiac_(idToken);
     return marcarCierreSesionSiac_(email);
   } catch (err) {
-    return { success: false, message: String(err && err.message ? err.message : err) };
+    return {
+      success: false,
+      message: typeof mensajePublicoApi_ === 'function' ? mensajePublicoApi_(err) : 'No autorizado'
+    };
   }
 }
 
