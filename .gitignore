@@ -28,6 +28,10 @@ Thumbs.db
 # Clasp token
 .clasprc.json
 
+# Deploy GAS local (deploymentId de la implementación /exec existente, no es secreto
+# pero es específico de cada copia de trabajo)
+.deploy-gas.local.json
+
 # TypeScript
 *.tsbuildinfo
 
