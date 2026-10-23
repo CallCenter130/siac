@@ -27,3 +27,5 @@ jobs:
           VITE_FIRESTORE_DATABASE_ID: siac
       - run: npm run lint
         continue-on-error: true
+      - name: Verificar scripts/deploy-gas.ps1 (nunca clasp deploy sin --deploymentId)
+        run: npx tsx --test tests/deployGasPs1.test.mjs
