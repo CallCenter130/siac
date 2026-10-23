@@ -10,17 +10,20 @@ var SIAC_ROLES_POR_ACCION_ = JSON.parse(SIAC_ROLES_POR_ACCION_JSON_);
 
 function exigirRolSiac_(e, action) {
   var mode = typeof siacAuthMode_ === 'function' ? siacAuthMode_() : 'dual';
+  if (mode === 'legacy') throw new Error('No autorizado');
   var params = (e && e.parameter) || {};
   var idToken = String(params.idToken || '').trim();
   var act = String(action || '');
-  if (!idToken) {
-    if (typeof anotarAuthAusente_ === 'function') anotarAuthAusente_('rol', act);
-    if (mode === 'strict') throw new Error('No autorizado');
-    return;
+  if (!idToken) throw new Error('No autorizado');
+  var emailToken = '';
+  try {
+    emailToken = verificarFirebaseIdTokenSiac_(idToken);
+  } catch (ignoreToken) {
+    throw new Error('No autorizado');
   }
-  var payload = typeof siacJwtPayload_ === 'function' ? siacJwtPayload_(idToken) : null;
-  var uid = payload && (payload.user_id || payload.sub) ? String(payload.user_id || payload.sub) : '';
-  var emailToken = payload && payload.email ? String(payload.email).toLowerCase() : '';
+  var ident = typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
+  var uid = ident && ident.uid ? String(ident.uid) : '';
+  emailToken = ident && ident.email ? String(ident.email).toLowerCase() : String(emailToken || '').toLowerCase();
   if (!uid || !emailToken) throw new Error('No autorizado');
   var perfil = siacPerfilRolCache_(uid);
   if (!perfil) throw new Error('No autorizado');
@@ -65,6 +68,13 @@ function siacPerfilRolCache_(uid) {
     } catch (ignorePut) {}
   }
   return perfil;
+}
+
+function siacOlvidarRol_(uid) {
+  if (!uid) return;
+  try {
+    CacheService.getScriptCache().remove('siacRol_' + uid);
+  } catch (ignore) {}
 }
 
 /**

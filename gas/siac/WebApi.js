@@ -418,6 +418,7 @@ function doPost(e) {
         );
       }
       resultado = gestionarAccesoUsuarioSiac_(body);
+      return siacWebJson_(respuestaAccesoUsuarioSiac_(resultado));
     } else if (action === 'enviarCapturaPantalla') {
       resultado = handleEnviarCapturaPantallaPost_(body);
     } else if (action === 'enviarCapturaPantallaAutomatica') {
@@ -427,6 +428,9 @@ function doPost(e) {
     }
     return responderPostCaptura_(traza, resultado);
   } catch (err) {
+    if (action === 'gestionarAccesoUsuario') {
+      return siacWebJson_(respuestaAccesoUsuarioSiac_({ ok: false, codigo: 'NO_AUTORIZADO' }));
+    }
     try {
       if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', err);
     } catch (ignoreErr) {}

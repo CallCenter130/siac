@@ -27,43 +27,76 @@ function gestionarAccesoUsuarioSiac_(body) {
   }
 }
 
+function respuestaAccesoUsuarioSiac_(obj) {
+  var src = obj && typeof obj === 'object' ? obj : {};
+  if (src.ok === true) {
+    return { ok: true, rev: src.rev, rolesVersion: src.rolesVersion };
+  }
+  return { ok: false, codigo: src.codigo ? String(src.codigo) : 'NO_AUTORIZADO' };
+}
+
+function siacSalirAcceso_(tx, codigo) {
+  if (typeof siacFsRollback_ === 'function') siacFsRollback_(tx);
+  return { ok: false, codigo: codigo };
+}
+
 function siacGestionarAcceso_(body) {
   var ticket = String(body.ticket || '').trim();
   var motivo = String(body.motivo || '').trim();
   if (!ticketSiacValido_(ticket) || SIAC_MOTIVOS_ACCESO_.indexOf(motivo) === -1) {
     return { ok: false, codigo: 'DATOS' };
   }
+  if (typeof siacAuthMode_ === 'function' && siacAuthMode_() === 'legacy') {
+    return { ok: false, codigo: 'NO_AUTORIZADO' };
+  }
   var idToken = String(body.idToken || '').trim();
   if (!idToken) return { ok: false, codigo: 'NO_AUTORIZADO' };
-  var payload = siacJwtPayload_(idToken);
-  var actorUid = String(payload.user_id || payload.sub || '');
-  var actorEmail = String(payload.email || '').toLowerCase();
+  var actorEmail = '';
+  try {
+    actorEmail = verificarFirebaseIdTokenSiac_(idToken);
+  } catch (ignoreToken) {
+    return { ok: false, codigo: 'NO_AUTORIZADO' };
+  }
+  var ident = typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
+  var actorUid = ident && ident.uid ? String(ident.uid) : '';
+  actorEmail = ident && ident.email ? String(ident.email).toLowerCase() : String(actorEmail || '').toLowerCase();
   if (!actorUid || !actorEmail) return { ok: false, codigo: 'NO_AUTORIZADO' };
   var tx = siacFsBeginTransaction_();
-  var actorDoc = tx
-    ? siacFsGetEnTransaccion_('users', actorUid, tx)
-    : siacFsGetDocument('users', actorUid);
-  var actor = actorDoc && actorDoc.data ? actorDoc.data : null;
-  if (!actor || actor.activo === false) return { ok: false, codigo: 'NO_AUTORIZADO' };
-  if (String(actor.email || '').toLowerCase() !== actorEmail) return { ok: false, codigo: 'NO_AUTORIZADO' };
-  if (!actor.uid) actor.uid = actorUid;
-  var operacion = String(body.operacion || '');
-  var destino = siacPrepararAcceso_(operacion, body, actor);
-  if (!destino.ok) return { ok: false, codigo: destino.codigo || 'NO_AUTORIZADO' };
-  var revInfo = siacFsCommitAuditado_(destino.coleccion, destino.docId, destino.data, {
-    actorUid: actorUid,
-    actorEmail: actorEmail,
-    motivo: motivo,
-    ticket: ticket,
-    origen: 'gas',
-    transaction: tx,
-    extra: destino.outbox ? [destino.outbox] : [],
-  });
-  return {
-    ok: true,
-    rev: revInfo.rev,
-    rolesVersion: Number(destino.data && destino.data.rolesVersion) || 0,
-  };
+  if (!tx) return { ok: false, codigo: 'NO_AUTORIZADO' };
+  try {
+    var actorDoc = siacFsGetEnTransaccion_('users', actorUid, tx);
+    var actor = actorDoc && actorDoc.data ? actorDoc.data : null;
+    if (!actor || actor.activo === false) return siacSalirAcceso_(tx, 'NO_AUTORIZADO');
+    if (String(actor.email || '').toLowerCase() !== actorEmail) return siacSalirAcceso_(tx, 'NO_AUTORIZADO');
+    if (!actor.uid) actor.uid = actorUid;
+    var operacion = String(body.operacion || '');
+    var destino = siacPrepararAcceso_(operacion, body, actor, tx);
+    if (!destino.ok) return siacSalirAcceso_(tx, destino.codigo || 'NO_AUTORIZADO');
+    var extras = [];
+    if (destino.versionWrite) extras.push(destino.versionWrite);
+    if (destino.outbox) extras.push(destino.outbox);
+    var revInfo = siacFsCommitAuditado_(destino.coleccion, destino.docId, destino.data, {
+      actorUid: actorUid,
+      actorEmail: actorEmail,
+      motivo: motivo,
+      ticket: ticket,
+      origen: 'gas',
+      transaction: tx,
+      extra: extras,
+    });
+    if (typeof siacOlvidarRol_ === 'function') {
+      siacOlvidarRol_(actorUid);
+      if (destino.coleccion === 'users') siacOlvidarRol_(destino.docId);
+    }
+    return {
+      ok: true,
+      rev: revInfo.rev,
+      rolesVersion: Number(destino.data && destino.data.rolesVersion) || 0,
+    };
+  } catch (errTx) {
+    siacSalirAcceso_(tx, 'NO_AUTORIZADO');
+    throw errTx;
+  }
 }
 
 function siacRolesAsignablesGas_(actorRoles) {
@@ -75,46 +108,81 @@ function siacRolesAsignablesGas_(actorRoles) {
   return [];
 }
 
-function siacPrepararAcceso_(operacion, body, actor) {
+function siacLeerDocTx_(coleccion, docId, tx) {
+  return siacFsGetEnTransaccion_(coleccion, docId, tx);
+}
+
+function siacLeerVersion_(email, tx, candidatos) {
+  var id = String(email || '').trim().toLowerCase();
+  var doc = id ? siacLeerDocTx_('rolesVersiones', id, tx) : { data: null };
+  var max = doc && doc.data ? Number(doc.data.version || 0) : 0;
+  var lista = candidatos || [];
+  var i;
+  for (i = 0; i < lista.length; i++) {
+    var n = Number(lista[i] || 0);
+    if (n > max) max = n;
+  }
+  var version = max + 1;
+  if (version < 1) version = 1;
+  if (!id) return { version: version, write: null };
+  return {
+    version: version,
+    write: {
+      name: _siacFsDocName_('rolesVersiones', id),
+      fields: { email: id, version: version },
+      updateMask: ['email', 'version'],
+      currentDocument: doc && doc.updateTime ? { updateTime: doc.updateTime } : { exists: false },
+    },
+  };
+}
+
+function siacPrepararAcceso_(operacion, body, actor, tx) {
   var asignables = siacRolesAsignablesGas_(actor.roles || []);
   if (!asignables.length && operacion !== 'completarFichaSede') {
     return { ok: false, codigo: 'NO_AUTORIZADO' };
   }
   if (operacion === 'completarFichaSede') {
-    return siacCompletarFicha_(body, actor);
+    return siacCompletarFicha_(body, actor, tx);
   }
   if (operacion === 'invitar' || operacion === 'editarInvitacion') {
-    return siacGuardarInvitacion_(body, actor, asignables, operacion === 'editarInvitacion');
+    return siacGuardarInvitacion_(body, actor, asignables, operacion === 'editarInvitacion', tx);
   }
   if (operacion === 'eliminarInvitacion') {
     var emailInv = String(body.email || '').trim().toLowerCase();
     if (!emailInv) return { ok: false, codigo: 'DATOS' };
-    var prevInv = siacFsGetDocument('userInvites', emailInv);
+    var prevInv = siacLeerDocTx_('userInvites', emailInv, tx);
+    if (prevInv && prevInv.data && !siacPuedeTocarUsuario_(actor, prevInv.data, asignables)) {
+      return { ok: false, codigo: 'NO_AUTORIZADO' };
+    }
+    var bajaInv = siacBajaConVersion_(prevInv && prevInv.data ? prevInv.data : null, body.ticket, tx);
     return {
       ok: true,
       coleccion: 'userInvites',
       docId: emailInv,
       data: null,
-      outbox: siacBajaOutbox_(prevInv && prevInv.data ? prevInv.data : null, body.ticket),
+      outbox: bajaInv.outbox,
+      versionWrite: bajaInv.versionWrite,
     };
   }
   if (operacion === 'eliminarUsuario') {
     if ((actor.roles || []).indexOf('ROOT') === -1) return { ok: false, codigo: 'NO_AUTORIZADO' };
     var uidBaja = String(body.uid || '').trim();
     if (!uidBaja) return { ok: false, codigo: 'DATOS' };
-    var prevUser = siacFsGetDocument('users', uidBaja);
+    var prevUser = siacLeerDocTx_('users', uidBaja, tx);
+    var bajaUser = siacBajaConVersion_(prevUser && prevUser.data ? prevUser.data : null, body.ticket, tx);
     return {
       ok: true,
       coleccion: 'users',
       docId: uidBaja,
       data: null,
-      outbox: siacBajaOutbox_(prevUser && prevUser.data ? prevUser.data : null, body.ticket),
+      outbox: bajaUser.outbox,
+      versionWrite: bajaUser.versionWrite,
     };
   }
   var uid = String(body.uid || '').trim();
   if (!uid) return { ok: false, codigo: 'DATOS' };
-  var actual = siacFsGetDocument('users', uid);
-  if (!actual.success || !actual.data) return { ok: false, codigo: 'NO_AUTORIZADO' };
+  var actual = siacLeerDocTx_('users', uid, tx);
+  if (!actual || !actual.data) return { ok: false, codigo: 'NO_AUTORIZADO' };
   if (!siacPuedeTocarUsuario_(actor, actual.data, asignables)) {
     return { ok: false, codigo: 'NO_AUTORIZADO' };
   }
@@ -138,25 +206,35 @@ function siacPrepararAcceso_(operacion, body, actor) {
   } else {
     return { ok: false, codigo: 'DATOS' };
   }
-  siguiente.rolesVersion = Number(actual.data.rolesVersion || 0) + 1;
+  var invUser = siacLeerDocTx_('userInvites', String(actual.data.email || '').toLowerCase(), tx);
+  var verUser = siacLeerVersion_(actual.data.email, tx, [
+    actual.data.rolesVersion,
+    invUser && invUser.data ? invUser.data.rolesVersion : 0,
+  ]);
+  siguiente.rolesVersion = verUser.version;
   return {
     ok: true,
     coleccion: 'users',
     docId: uid,
     data: siguiente,
+    versionWrite: verUser.write,
     outbox: siacOutboxSiCambia_(actual.data, siguiente, body.ticket),
   };
 }
 
-function siacGuardarInvitacion_(body, actor, asignables, editar) {
+function siacGuardarInvitacion_(body, actor, asignables, editar, tx) {
   var email = String(body.email || '').trim().toLowerCase();
-  if (!email || email.indexOf('@mtps.gob.sv') === -1) return { ok: false, codigo: 'DATOS' };
+  if (!emailPushDominioOk_(email)) return { ok: false, codigo: 'DATOS' };
   var roles = body.roles || [];
   if (!roles.length || !siacRolesDentro_(roles, asignables)) return { ok: false, codigo: 'NO_AUTORIZADO' };
   if (!siacSedesDentro_(actor, body.sedeIds || [])) return { ok: false, codigo: 'NO_AUTORIZADO' };
-  var prev = siacFsGetDocument('userInvites', email);
-  var version = prev && prev.data ? Number(prev.data.rolesVersion || 0) + 1 : 1;
+  var prev = siacLeerDocTx_('userInvites', email, tx);
+  if (prev && prev.data && !siacPuedeTocarUsuario_(actor, prev.data, asignables)) {
+    return { ok: false, codigo: 'NO_AUTORIZADO' };
+  }
   if (editar && (!prev || !prev.data)) return { ok: false, codigo: 'DATOS' };
+  var verInv = siacLeerVersion_(email, tx, [prev && prev.data ? prev.data.rolesVersion : 0]);
+  var version = verInv.version;
   return {
     ok: true,
     coleccion: 'userInvites',
@@ -172,6 +250,7 @@ function siacGuardarInvitacion_(body, actor, asignables, editar) {
       rolesVersion: version,
       createdBy: String(actor.email || '').toLowerCase(),
     },
+    versionWrite: verInv.write,
     outbox: siacOutboxSiCambia_(
       prev && prev.data ? prev.data : { email: email, roles: [], sedeIds: [], activo: false },
       {
@@ -186,7 +265,7 @@ function siacGuardarInvitacion_(body, actor, asignables, editar) {
   };
 }
 
-function siacCompletarFicha_(body, actor) {
+function siacCompletarFicha_(body, actor, tx) {
   var sedeIds = actor.sedeIds || [];
   var unidadIds = actor.unidadIds || [];
   if (sedeIds.length || unidadIds.length) return { ok: false, codigo: 'NO_AUTORIZADO' };
@@ -202,13 +281,32 @@ function siacCompletarFicha_(body, actor) {
   siguiente.unidadIds = [unidad];
   siguiente.nombres = String(body.nombres || actor.nombres || '');
   siguiente.apellidos = String(body.apellidos || actor.apellidos || '');
-  siguiente.rolesVersion = Number(actor.rolesVersion || 0) + 1;
+  var verFicha = siacLeerVersion_(actor.email, tx, [actor.rolesVersion]);
+  siguiente.rolesVersion = verFicha.version;
   return {
     ok: true,
     coleccion: 'users',
     docId: String(actor.uid || ''),
     data: siguiente,
+    versionWrite: verFicha.write,
     outbox: siacOutboxSiCambia_(actor, siguiente, body.ticket),
+  };
+}
+
+function siacBajaConVersion_(antes, ticket, tx) {
+  if (!antes) return { outbox: null, versionWrite: null };
+  var ver = siacLeerVersion_(antes.email, tx, [antes.rolesVersion]);
+  var despues = {};
+  var k;
+  for (k in antes) {
+    if (Object.prototype.hasOwnProperty.call(antes, k)) despues[k] = antes[k];
+  }
+  despues.activo = false;
+  despues.roles = [];
+  despues.rolesVersion = ver.version;
+  return {
+    outbox: siacOutboxSiCambia_(antes, despues, ticket),
+    versionWrite: ver.write,
   };
 }
 
@@ -308,5 +406,13 @@ function siacOutboxSiCambia_(antes, despues, ticket) {
       esBaja: activoDespues === false || rolesDespues.length === 0,
       tsRacha: 0,
     },
+    currentDocument: { exists: false },
+  };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    respuestaAccesoUsuarioSiac_: respuestaAccesoUsuarioSiac_,
+    siacPuedeTocarUsuario_: siacPuedeTocarUsuario_,
   };
 }

@@ -35,6 +35,20 @@ function siacFirebaseProjectId_() {
   return p || 'mtpssv';
 }
 
+var siacUltimaIdentidad_ = null;
+
+function siacRecordarIdentidad_(email, uid) {
+  siacUltimaIdentidad_ = {
+    email: String(email || '').trim().toLowerCase(),
+    uid: String(uid || ''),
+  };
+  return siacUltimaIdentidad_.email;
+}
+
+function siacIdentidadVerificada_() {
+  return siacUltimaIdentidad_;
+}
+
 /** Decodifica el payload de un JWT (sin verificar firma). */
 function siacJwtPayload_(jwt) {
   var parts = String(jwt || '').split('.');
@@ -75,7 +89,13 @@ function verificarFirebaseIdTokenSiac_(idToken) {
     }
     cacheKey = 'siacIdTok:' + hex;
     var cached = CacheService.getScriptCache().get(cacheKey);
-    if (cached) return cached;
+    if (cached && cached.charAt(0) === '{') {
+      var previa = JSON.parse(cached);
+      if (previa && previa.email && previa.uid) {
+        siacRecordarIdentidad_(previa.email, previa.uid);
+        return String(previa.email);
+      }
+    }
   } catch (ignoreCache) {
     cacheKey = '';
   }
@@ -108,9 +128,14 @@ function verificarFirebaseIdTokenSiac_(idToken) {
   if (u.emailVerified !== true && claims.email_verified !== true) {
     throw new Error('Email no verificado.');
   }
+  siacRecordarIdentidad_(email, claims.sub);
   if (cacheKey && claims.exp && Number(claims.exp) > Math.floor(Date.now() / 1000) + 90) {
     try {
-      CacheService.getScriptCache().put(cacheKey, email, 300);
+      CacheService.getScriptCache().put(
+        cacheKey,
+        JSON.stringify({ email: email, uid: String(claims.sub) }),
+        300
+      );
     } catch (ignorePut) {}
   }
   return email;
