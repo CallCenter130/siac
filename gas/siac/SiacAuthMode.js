@@ -155,7 +155,7 @@ function estadoAuthSiac() {
   } catch (ignoreJwks) {
     jwks = false;
   }
-  return {
+  var resultado = {
     success: true,
     mode: siacAuthMode_(),
     propertyDefinida: !!String(props.getProperty('SIAC_AUTH_MODE') || '').trim(),
@@ -164,4 +164,22 @@ function estadoAuthSiac() {
     appCheckJwksEnCache: jwks,
     ausentes: ausentes
   };
+  // De 'ausentes' solo se imprime fecha/acción/lo-que-falta (ya es todo lo que guarda cada
+  // entrada; ver anotarAuthAusente_): nunca tokens ni correos completos, aunque llegaran a
+  // aparecer ahí en el futuro.
+  console.log(
+    '[SIAC AUTH] estadoAuthSiac: ' +
+      JSON.stringify({
+        success: resultado.success,
+        mode: resultado.mode,
+        propertyDefinida: resultado.propertyDefinida,
+        firebaseWebApiKey: resultado.firebaseWebApiKey,
+        firebaseProjectNumber: resultado.firebaseProjectNumber,
+        appCheckJwksEnCache: resultado.appCheckJwksEnCache,
+        ausentes: ausentes.map(function (a) {
+          return { t: a && a.t, action: a && a.action, falta: a && a.falta };
+        })
+      })
+  );
+  return resultado;
 }

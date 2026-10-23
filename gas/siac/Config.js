@@ -31,12 +31,18 @@ function syncConfigFromSheet() {
   try {
     const masterId = getProp('ID_FILE_CONFIGURACION');
     if (!masterId) {
-      return { success: false, error: 'Falta Script Property ID_FILE_CONFIGURACION' };
+      const resultado = { success: false, error: 'Falta Script Property ID_FILE_CONFIGURACION' };
+      Logger.log('syncConfigFromSheet: ' + JSON.stringify(resultado));
+      return resultado;
     }
     const sheetName = getProp('TBL_CONFIGURACION') || 'TBL_CONFIGURACION';
     const ss = SpreadsheetApp.openById(masterId);
     const sheet = ss.getSheetByName(sheetName);
-    if (!sheet) return { success: false, error: 'Hoja no encontrada: ' + sheetName };
+    if (!sheet) {
+      const resultado = { success: false, error: 'Hoja no encontrada: ' + sheetName };
+      Logger.log('syncConfigFromSheet: ' + JSON.stringify(resultado));
+      return resultado;
+    }
 
     const data = sheet.getDataRange().getValues();
     const propsToSet = {};
@@ -51,9 +57,14 @@ function syncConfigFromSheet() {
     propsToSet.LAST_SYNC_TS = fmtDate();
 
     PropertiesService.getScriptProperties().setProperties(propsToSet, false);
-    return { success: true, count: Object.keys(propsToSet).length };
+    // Solo success/count: nunca los valores de las propiedades sincronizadas.
+    const resultado = { success: true, count: Object.keys(propsToSet).length };
+    Logger.log('syncConfigFromSheet: ' + JSON.stringify(resultado));
+    return resultado;
   } catch (e) {
-    return { success: false, error: e.message };
+    const resultado = { success: false, error: e.message };
+    Logger.log('syncConfigFromSheet: ' + JSON.stringify(resultado));
+    return resultado;
   }
 }
 

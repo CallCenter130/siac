@@ -99,7 +99,7 @@ function estadoServicioSicap() {
   var actual = String(props.getProperty(SICAP_SERVICE_TOKEN_PROP_) || '').trim();
   var anterior = String(props.getProperty(SICAP_SERVICE_TOKEN_ANTERIOR_PROP_) || '').trim();
   var asistenciaSsId = String(props.getProperty('SICAP_ASISTENCIA_SS_ID') || '').trim();
-  return {
+  var resultado = {
     tokenConfigurado: actual.length >= 16,
     tokenAnteriorConfigurado: anterior.length >= 16,
     asistenciaSheetConfigurado: !!asistenciaSsId,
@@ -107,6 +107,10 @@ function estadoServicioSicap() {
     rangoMaxDias: SICAP_RANGO_DIAS_MAX_,
     rangoMaxGestiones: SICAP_RANGO_GESTIONES_MAX_,
   };
+  // Solo booleanos/números (nunca el valor de un token); así se ve el resultado al ejecutar
+  // esta función desde el editor GAS, donde el valor de retorno no se muestra en ningún lado.
+  console.log('estadoServicioSicap: ' + JSON.stringify(resultado));
+  return resultado;
 }
 
 /* ───────────────────────── Control de abuso (CacheService; nada en Sheets) ───────────────────────── */
