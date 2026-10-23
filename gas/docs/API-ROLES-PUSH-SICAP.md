@@ -57,7 +57,7 @@ Espera: `min(2^intentos, 60)` minutos, jitter ±20 %. Tope 12 intentos; después
 
 `sicapOutbox` solo la escribe la cuenta de servicio. Las reglas del cliente son `read, write: if false`. El documento guarda `eventId`, `action`, `email`, `version`, `cuerpo`, `ticket`, `estado`, `intentos`, `intentosFirma`, `proximoIntentoAt`, `ultimoCodigo`, `ultimoError` (máximo 200 caracteres), `nota`, `creadoAt`, `enviadoAt` y `esBaja`. Sale en el mismo commit que el cambio de `users` o `userInvites`.
 
-`procesarSicapOutbox` corre cada 5 minutos, con candado. Toma hasta 50 pendientes vencidos, ordenados por `proximoIntentoAt`. Por correo envía solo la versión mayor; las menores pasan a SUPERADO sin enviarse. Corta a los 4,5 minutos. Cada resultado queda en `auditLog` (`accion: push_roles`) sin cuerpo ni firma.
+`procesarSicapOutbox` corre cada 5 minutos. El ScriptLock solo reclama el lease `siacOutboxLease` (330 s) y se suelta antes de `UrlFetch`: el mismo candado lo usa el marcado de asistencia. Toma hasta 50 pendientes vencidos, ordenados por `proximoIntentoAt`. Una baja `PENDIENTE` con más de 15 minutos genera una sola alerta y persiste `nota: ALERTA_15`, aunque el interruptor esté apagado. Por correo envía solo la versión mayor; las menores pasan a SUPERADO sin enviarse. Corta a los 4,5 minutos. Cada resultado queda en `auditLog` (`accion: push_roles`) sin cuerpo ni firma.
 
 Los ENVIADO y SUPERADO de más de 35 días los anota el fin de día en Drive si existe `ID_FILE_HIST_OUTBOX`. En F0 no se borran.
 
@@ -65,7 +65,7 @@ Los ENVIADO y SUPERADO de más de 35 días los anota el fin de día en Drive si 
 
 `cuadreRolesSicapDiario` a las 02:00 America/El_Salvador. Lee `users` con `array-contains-any` de la lista blanca, de 300 en 300, también los inactivos (`activo: false`).
 
-Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`, líneas ordenadas por correo, unidas con salto de línea y sin salto final. El hash es SHA-256 de esa lista completa.
+Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`, líneas ordenadas por unidades de código (`x < y ? -1 : x > y ? 1 : 0`, no `localeCompare`) y unidas con salto de línea, sin salto final. Los ítems de cada bloque usan el mismo orden. La versión que sale es al menos 1. El hash es SHA-256 de esa lista completa.
 
 Bloques de 500. El último bloque trae `discrepancias`. Por cada correo, SIAC reencola un `rolesCambioSiac` con la versión actual y un `eventId` nuevo. Si `hash_ok` es falso o el código es `ERROR_INTERNO`, reenvía el cuadre completo con otro `cuadreId`, como máximo dos veces, y alerta.
 
@@ -73,7 +73,7 @@ SICAP revoca sola a quien no aparezca o aparezca con `activo: false`. El cuadre 
 
 ## Carga inicial
 
-`cargaInicialRolesSicap(ticket, dryRun)` la ejecuta el editor, no este cambio. `dryRun` nace en `true`. Valida el ticket y respeta el interruptor. El cuerpo es el del cuadre más `dryRun` y `ticket`. Primero el ensayo (SICAP responde conteos) y, después de revisarlo, `dryRun: false`. SICAP solo acepta la carga real si su propietario abrió la ventana. Cada ejecución queda en `auditLog` con `accion: carga_inicial`.
+`cargaInicialRolesSicap(ticket, dryRun)` la ejecuta el editor, no este cambio. `dryRun` nace en `true`. Valida el ticket y respeta el interruptor. El cuerpo es el del cuadre más `dryRun` y `ticket`. No evalúa `hash_ok` y no reenvía. El cuadre diario sí corta el bloque si `codigo` no es `OK`. Primero el ensayo (SICAP responde conteos) y, después de revisarlo, `dryRun: false`. SICAP solo acepta la carga real si su propietario abrió la ventana. Cada ejecución queda en `auditLog` con `accion: carga_inicial`.
 
 ## Instalación
 

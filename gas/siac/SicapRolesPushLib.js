@@ -198,10 +198,17 @@ function lineaCanonicaPush_(u) {
   ].join('|');
 }
 
+/** Orden por unidades de código, igual en el motor y en Apps Script. */
+function compararCodigo_(a, b) {
+  var x = String(a);
+  var y = String(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /** Líneas ordenadas por correo, unidas con salto, sin salto final. */
 function listaCanonicaPush_(usuarios) {
   var filas = (usuarios || []).slice().sort(function (a, b) {
-    return String(a.email).localeCompare(String(b.email));
+    return compararCodigo_(a.email, b.email);
   });
   var lineas = [];
   var i;
@@ -219,7 +226,9 @@ function bloquesDeCuadre_(items, meta) {
   var out = [];
   var i;
   for (i = 0; i < n; i++) {
-    var slice = lista.slice(i * tam, i * tam + tam);
+    var slice = lista.slice(i * tam, i * tam + tam).sort(function (a, b) {
+      return compararCodigo_(a.email, b.email);
+    });
     var cuerpo = {
       fecha: String(info.fecha || ''),
       cuadreId: String(info.cuadreId || ''),
@@ -289,6 +298,7 @@ var SicapRolesPushLib = {
   decidirResultadoPush_: decidirResultadoPush_,
   coalescerPorVersion_: coalescerPorVersion_,
   bajaPendienteVencida_: bajaPendienteVencida_,
+  compararCodigo_: compararCodigo_,
   listaCanonicaPush_: listaCanonicaPush_,
   bloquesDeCuadre_: bloquesDeCuadre_,
   planReenvioDiscrepancia_: planReenvioDiscrepancia_,

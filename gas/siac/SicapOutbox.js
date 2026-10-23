@@ -97,11 +97,32 @@ function siacErrorCorto_(texto) {
     .slice(0, 200);
 }
 
-function procesarSicapOutbox() {
+function siacReclamarLease_() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(0)) return { ok: true, tomados: 0 };
+  if (!lock.tryLock(0)) return false;
+  try {
+    var cache = CacheService.getScriptCache();
+    if (cache.get('siacOutboxLease')) return false;
+    cache.put('siacOutboxLease', '1', 330);
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function siacSoltarLease_() {
+  try {
+    CacheService.getScriptCache().remove('siacOutboxLease');
+  } catch (ignoreLease) {}
+}
+
+function procesarSicapOutbox() {
+  if (!siacReclamarLease_()) return { ok: true, tomados: 0 };
   var inicio = Date.now();
   try {
+    try {
+      siacAlertarBajas15_();
+    } catch (ignoreAlerta) {}
     var props = PropertiesService.getScriptProperties();
     if (!pushActivo_(props.getProperty('SIAC_ROLES_PUSH_ACTIVO'))) {
       var pendientes = siacContarPendientes_();
@@ -122,7 +143,52 @@ function procesarSicapOutbox() {
     }
     return { ok: true, tomados: eventos.length, enviados: enviados };
   } finally {
-    lock.releaseLock();
+    siacSoltarLease_();
+  }
+}
+
+function siacAlertarBajas15_() {
+  var limite = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  var consulta = siacFsRunQuery_({
+    from: [{ collectionId: 'sicapOutbox' }],
+    where: {
+      compositeFilter: {
+        op: 'AND',
+        filters: [
+          {
+            fieldFilter: {
+              field: { fieldPath: 'esBaja' },
+              op: 'EQUAL',
+              value: { booleanValue: true },
+            },
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: 'estado' },
+              op: 'EQUAL',
+              value: { stringValue: 'PENDIENTE' },
+            },
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: 'creadoAt' },
+              op: 'LESS_THAN_OR_EQUAL',
+              value: { stringValue: limite },
+            },
+          },
+        ],
+      },
+    },
+    orderBy: [{ field: { fieldPath: 'creadoAt' }, direction: 'ASCENDING' }],
+    limit: 20,
+  });
+  var filas = siacFilasQuery_(consulta);
+  var i;
+  for (i = 0; i < filas.length; i++) {
+    var ev = filas[i];
+    if (!ev || ev.nota === 'ALERTA_15' || !ev.eventId) continue;
+    siacAlertar_(ev.eventId, 'ALERTA_BAJA');
+    siacFsPatchDocument('sicapOutbox', ev.eventId, { nota: 'ALERTA_15' });
   }
 }
 
@@ -377,10 +443,14 @@ function cargaInicialRolesSicap(ticket, dryRun) {
 
 function siacEjecutarCuadre_(accion, ticket, dryRun) {
   var usuarios = siacUsuariosCuadre_();
+  if (accion === 'rolesCargaInicialSiac') {
+    return siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
+  }
   var intento = 0;
   var ultimo = { ok: false, codigo: 'ERROR_INTERNO' };
   while (intento < 3) {
     ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
+    if (ultimo && ultimo.codigo !== 'OK') break;
     if (!debeReenviarCuadre_(ultimo, intento)) break;
     intento++;
   }
@@ -426,7 +496,7 @@ function siacUsuariosCuadre_() {
         roles: rolesPushNormalizar_(data.roles),
         sedeIds: sedesPushNormalizar_(data.sedeIds),
         activo: data.activo !== false,
-        version: Number(data.rolesVersion || 0),
+        version: Math.max(1, Number(data.rolesVersion || 0)),
       });
     }
     if (docs.length < 300) break;
@@ -460,9 +530,24 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
       firma: '',
     };
     ultimo = siacEnviarSobre_(sobre);
-    if (!ultimo.jsonOk) break;
+    if (!ultimo.jsonOk || ultimo.codigo !== 'OK') break;
   }
   var cuerpo = ultimo && ultimo.cuerpo ? ultimo.cuerpo : {};
+  if (accion === 'rolesCargaInicialSiac') {
+    siacAuditAccion_(
+      'carga_inicial',
+      cuadreId,
+      'dryRun=' + (dryRun ? 'true' : 'false') + ' total=' + usuarios.length + ' bloques=' + cuerpos.length,
+      ticket
+    );
+    return {
+      ok: ultimo.jsonOk === true && ultimo.codigo === 'OK',
+      codigo: ultimo.codigo,
+      jsonOk: ultimo.jsonOk,
+      cuadreId: cuadreId,
+      total: usuarios.length,
+    };
+  }
   var hashOk = cuerpo.hash_ok === true;
   var discrepancias = Array.isArray(cuerpo.discrepancias) ? cuerpo.discrepancias : [];
   if (accion === 'rolesCuadreSiac' && hashOk) {
@@ -477,11 +562,7 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
     (hashOk ? 'true' : 'false') +
     ' discrepancias=' +
     discrepancias.length;
-  if (accion === 'rolesCargaInicialSiac') {
-    siacAuditAccion_('carga_inicial', cuadreId, 'dryRun=' + (dryRun ? 'true' : 'false') + ' ' + motivo, ticket);
-  } else {
-    siacAuditAccion_('cuadre', cuadreId, motivo, '');
-  }
+  siacAuditAccion_('cuadre', cuadreId, motivo, '');
   return {
     ok: ultimo.jsonOk === true && ultimo.codigo === 'OK',
     codigo: ultimo.codigo,

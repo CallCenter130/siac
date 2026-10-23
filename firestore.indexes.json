@@ -9,6 +9,15 @@
       ]
     },
     {
+      "collectionGroup": "sicapOutbox",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "esBaja", "order": "ASCENDING" },
+        { "fieldPath": "estado", "order": "ASCENDING" },
+        { "fieldPath": "creadoAt", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "listasMaestras",
       "queryScope": "COLLECTION",
       "fields": [
