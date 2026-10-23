@@ -931,13 +931,18 @@ function sicapResponderPost_(handler, body) {
   }
 }
 
+/**
+ * `codigo` es estable para que el llamador (SICAP) pueda ramificar sin parsear el texto de
+ * `error` (que es para humanos y puede cambiar de redacción). No reemplaza ni debilita el
+ * colapso a 'No autorizado' en fallos de auth/no previstos: ese texto de error no cambia.
+ */
 function sicapErrorRespuesta_(err) {
   var m = String((err && err.message) || err || '');
   if (m.indexOf('VALIDACION:') === 0) {
-    return { ok: false, error: m.slice('VALIDACION:'.length).trim() };
+    return { ok: false, codigo: 'VALIDACION', error: m.slice('VALIDACION:'.length).trim() };
   }
   if (m.indexOf('LIMITE:') === 0) {
-    return { ok: false, error: m.slice('LIMITE:'.length).trim() };
+    return { ok: false, codigo: 'LIMITE', error: m.slice('LIMITE:'.length).trim() };
   }
-  return { ok: false, error: 'No autorizado' };
+  return { ok: false, codigo: 'NO_AUTORIZADO', error: 'No autorizado' };
 }
