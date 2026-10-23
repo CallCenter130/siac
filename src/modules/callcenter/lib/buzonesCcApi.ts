@@ -2,7 +2,7 @@
  * Cliente JSONP Buzones → Web App GAS SIAC (Gmail como asesorialaboral@).
  * Independiente de CallCenter u otras carpetas.
  */
-import { adjuntarIdentidadSiac, applySiacGasAuth, siacGasConfigured, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasConfigured, siacGasMissingConfigMessage, siacGasToken } from '@/core/siacGasClient'
 import type { PrefillCorreoCc } from './prefillCorreoCc'
 
 export type FiltroBuzonCc = 'general' | 'asesoria' | 'sugerencias'
@@ -44,8 +44,7 @@ function jsonpBuzones<T extends Record<string, unknown>>(
   action: string,
   params: Record<string, string>
 ): Promise<T> {
-  const base = siacGasUrl()
-  if (!siacGasConfigured() || !base) {
+  if (!siacGasConfigured()) {
     return Promise.resolve({
       success: false,
       message: siacGasMissingConfigMessage(),
@@ -53,51 +52,15 @@ function jsonpBuzones<T extends Record<string, unknown>>(
     } as unknown as T)
   }
 
-  return new Promise((resolve) => {
-    void (async () => {
-    const cb = `_mtpsBuz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-    const script = document.createElement('script')
-    const timer = window.setTimeout(() => {
-      cleanup()
-      resolve({ success: false, message: 'timeout buzones', data: [] } as unknown as T)
-    }, 45000)
-
-    function cleanup() {
-      window.clearTimeout(timer)
-      try {
-        delete (window as unknown as Record<string, unknown>)[cb]
-      } catch {
-        ;(window as unknown as Record<string, unknown>)[cb] = undefined
-      }
-      script.remove()
-    }
-
-    ;(window as unknown as Record<string, (data: unknown) => void>)[cb] = (data: unknown) => {
-      cleanup()
-      resolve((data || { success: false, data: [] }) as T)
-    }
-    script.onerror = () => {
-      cleanup()
-      resolve({
-        success: false,
-        message:
-          'network buzones: no cargó el Web App. En GAS → Implementar: Ejecutar como asesorialaboral@ y Quién tiene acceso = Cualquiera (Anyone). Luego nueva versión y reinicie npm run dev.',
-        data: [],
-      } as unknown as T)
-    }
-
-    const u = new URL(base)
-    u.searchParams.set('page', 'api')
-    u.searchParams.set('action', action)
-    u.searchParams.set('callback', cb)
-    applySiacGasAuth(u)
-    Object.entries(params).forEach(([k, v]) => {
-      if (v) u.searchParams.set(k, v)
-    })
-    await adjuntarIdentidadSiac(u)
-    script.src = u.toString()
-    document.body.appendChild(script)
-    })()
+  const cuerpo: Record<string, string> = { action }
+  const token = siacGasToken()
+  if (token) cuerpo.token = token
+  for (const [k, v] of Object.entries(params)) {
+    if (v) cuerpo[k] = v
+  }
+  return siacApiPost<T>(cuerpo, 45_000).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : 'network buzones'
+    return { success: false, message, data: [] } as unknown as T
   })
 }
 

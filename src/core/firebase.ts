@@ -9,6 +9,7 @@ import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from 'firebase/app-check'
 import { getAuth, type Auth } from 'firebase/auth'
 import { getFirestore, type Firestore } from 'firebase/firestore'
+import { tokenAppCheckUnico } from './appCheckToken'
 
 export const FIRESTORE_DATABASE_ID = 'siac' as const
 
@@ -51,6 +52,9 @@ function ensureAppCheck(): void {
     provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
     isTokenAutoRefreshEnabled: true,
   })
+  // El primer intercambio con reCAPTCHA Enterprise tarda; primer acceso y el buzón
+  // disparan en cuanto hay sesión. Pedirlo aquí deja el token listo antes de esas llamadas.
+  void getSiacAppCheckToken()
 }
 
 /** ID token de la sesión actual. Vacío si no hay usuario. */
@@ -64,16 +68,15 @@ export async function getSiacIdToken(): Promise<string> {
   }
 }
 
-/** Token de App Check. Vacío si no está inicializado o reCAPTCHA no respondió. */
+/** Token de App Check. Vacío si no está inicializado o reCAPTCHA no respondió. Nunca lanza. */
 export async function getSiacAppCheckToken(): Promise<string> {
-  try {
-    getFirebaseApp()
-    if (!appCheck) return ''
-    const result = await getToken(appCheck, false)
+  getFirebaseApp()
+  if (!appCheck) return ''
+  const inst = appCheck
+  return tokenAppCheckUnico(async () => {
+    const result = await getToken(inst, false)
     return String(result.token || '')
-  } catch {
-    return ''
-  }
+  })
 }
 
 export function getFirebaseApp(): FirebaseApp {

@@ -3,8 +3,8 @@
  *
  * Disparo: AuthProvider (src/core/auth/AuthProvider.tsx) cuando el perfil
  * está listo y el usuario tiene rol AGENTE_CC (src/core/auth/roles.ts).
- * Transporte: siacGasJsonp (src/core/siacGasClient.ts) → action marcarPrimerAcceso
- * con idToken de Firebase (getIdToken). Sin VITE_SIAC_BUZONES_TOKEN.
+ * Transporte: siacApiPost → action marcarPrimerAcceso. idToken y appCheckToken van
+ * en el cuerpo (el query JSONP se quedaba sin App Check). Sin VITE_SIAC_BUZONES_TOKEN.
  *
  * Idempotencia cliente: localStorage clave `siac.primerAcceso.<uid>.<yyyy-MM-dd>`
  * (fecha America/El_Salvador). Un fallo limpia la marca y permite un reintento
@@ -13,7 +13,7 @@
 
 import type { User } from 'firebase/auth'
 import { hasAnyRole } from '@/core/auth/roles'
-import { siacGasJsonp, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasUrl } from '@/core/siacGasClient'
 
 const TZ = 'America/El_Salvador'
 const LS_PREFIX = 'siac.primerAcceso.'
@@ -65,8 +65,8 @@ type MarcaResp = {
 }
 
 /**
- * Si el perfil tiene AGENTE_CC y aún no marcamos hoy, pide getIdToken y
- * llama a GAS. Errores: se limpian y se tragan (reintento silencioso después).
+ * Si el perfil tiene AGENTE_CC y aún no marcamos hoy, llama a GAS.
+ * Errores: se limpian y se tragan (reintento silencioso después).
  */
 export async function maybeMarcarPrimerAccesoSicap(opts: {
   user: User
@@ -84,12 +84,7 @@ export async function maybeMarcarPrimerAccesoSicap(opts: {
   markLocally(user.uid, fecha)
 
   try {
-    const idToken = await user.getIdToken(/* forceRefresh */ false)
-    const out = await siacGasJsonp<MarcaResp>('marcarPrimerAcceso', {
-      withSharedToken: false,
-      params: { idToken },
-      timeoutMs: 25_000,
-    })
+    const out = await siacApiPost<MarcaResp>({ action: 'marcarPrimerAcceso' }, 25_000)
     if (!out || out.success !== true) {
       clearLocalMark(user.uid, fecha)
       return

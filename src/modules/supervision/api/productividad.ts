@@ -15,7 +15,7 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
-import { adjuntarIdentidadSiac, applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasToken, siacGasUrl } from '@/core/siacGasClient'
 import {
   construirKeyAtus,
   etiquetaTipoDocumento,
@@ -253,29 +253,23 @@ async function consultarTurnosProductividadHist(
   }
   const tipo: TipoDocumentoAtus = filtros.tipoDoc || 'DUI-'
   const docNorm = normalizarDocumentoBusqueda(tipo, filtros.documento || '')
-  const u = new URL(base)
-  u.searchParams.set('page', 'api')
-  u.searchParams.set('action', 'productividadHist')
-  u.searchParams.set('sedeId', filtros.sedeId.trim())
-  u.searchParams.set('desde', filtros.desde.trim())
-  u.searchParams.set('hasta', filtros.hasta.trim())
-  u.searchParams.set('colaId', (filtros.colaId || '').trim())
-  u.searchParams.set('agente', (filtros.agente || '').trim())
-  u.searchParams.set('tipoDoc', docNorm ? tipo : '')
-  u.searchParams.set('documento', docNorm)
-  applySiacGasAuth(u)
-  await adjuntarIdentidadSiac(u)
-
-  const res = await fetch(u.toString(), { method: 'GET' })
-  if (!res.ok) {
-    throw new Error(`HIST GAS HTTP ${res.status}`)
-  }
-  const data = (await res.json()) as {
+  const token = siacGasToken()
+  const data = await siacApiPost<{
     success?: boolean
     message?: string
     turnos?: Record<string, unknown>[]
     truncado?: boolean
-  }
+  }>({
+    action: 'productividadHist',
+    ...(token ? { token } : {}),
+    sedeId: filtros.sedeId.trim(),
+    desde: filtros.desde.trim(),
+    hasta: filtros.hasta.trim(),
+    colaId: (filtros.colaId || '').trim(),
+    agente: (filtros.agente || '').trim(),
+    tipoDoc: docNorm ? tipo : '',
+    documento: docNorm,
+  })
   if (!data.success) {
     throw new Error(data.message || 'Error al leer SIAC_HIST_TURNOS')
   }
