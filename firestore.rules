@@ -197,6 +197,20 @@ service cloud.firestore {
         && bajaAuditada('sedes', sedeId);
     }
 
+    function unidadBajoDireccionEditor(unidadId) {
+      let path = /databases/$(database)/documents/orgUnidades/$(unidadId);
+      return exists(path)
+        && (
+          unidadId in userDoc().unidadIds
+          || get(path).data.parentId in userDoc().unidadIds
+          || (
+            get(path).data.parentId is string
+            && exists(/databases/$(database)/documents/orgUnidades/$(get(path).data.parentId))
+            && get(/databases/$(database)/documents/orgUnidades/$(get(path).data.parentId)).data.parentId in userDoc().unidadIds
+          )
+        );
+    }
+
     function editorDgCreaArea() {
       let d = request.resource.data;
       return isMtps()
@@ -241,8 +255,9 @@ service cloud.firestore {
       allow create: if adminNacional() && docAuditadoCrear('orgUnidades', unidadId);
       allow update: if adminNacional() && docAuditadoActualizar('orgUnidades', unidadId);
       allow delete: if adminNacional() && bajaAuditada('orgUnidades', unidadId);
-      // Alta de JEFATURA desde ficha personal (bajo DIRECCION o DEPARTAMENTO).
+      // Alta de JEFATURA desde ficha personal. Sin _rev: no es la rama auditada.
       allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['tipo', 'parentId', 'nombre', 'activo'])
         && request.resource.data.tipo == 'JEFATURA'
         && request.resource.data.parentId is string
         && request.resource.data.nombre is string
@@ -250,8 +265,13 @@ service cloud.firestore {
         && request.resource.data.nombre.size() <= 120
         && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId))
         && get(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO'];
-      // F8: el enlace de la DG da de alta depto / jefatura / oficina bajo su Dirección.
-      allow create, update: if editorDgCreaArea();
+      // F8: el enlace de la DG, sin tocar la auditoría, o con el patrón auditado.
+      allow create: if editorDgCreaArea() && docAuditadoCrear('orgUnidades', unidadId);
+      allow update: if editorDgCreaArea() && docAuditadoActualizar('orgUnidades', unidadId);
+      allow create, update: if editorDgCreaArea()
+        && (resource == null
+          ? !request.resource.data.keys().hasAny(['_rev', '_auditId'])
+          : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['_rev', '_auditId']));
     }
 
     match /servicios/{servicioId} {
@@ -260,7 +280,7 @@ service cloud.firestore {
       allow create: if adminNacional() && docAuditadoCrear('servicios', servicioId);
       allow update: if adminNacional() && docAuditadoActualizar('servicios', servicioId);
       allow delete: if adminNacional() && bajaAuditada('servicios', servicioId);
-      // Stub STT al publicar identidad de ficha (mismo servicioId).
+      // Stub STT al publicar identidad de ficha, solo dentro de la Dirección del editor.
       allow create, update: if isMtps()
         && hasUserDoc()
         && userDoc().activo != false
@@ -268,7 +288,10 @@ service cloud.firestore {
         && request.resource.data.nombre is string
         && request.resource.data.nombre.size() > 0
         && request.resource.data.unidadId is string
-        && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.unidadId));
+        && unidadBajoDireccionEditor(request.resource.data.unidadId)
+        && (resource == null
+          ? !request.resource.data.keys().hasAny(['_rev', '_auditId'])
+          : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['_rev', '_auditId']));
     }
 
     // SIAC-2026-10-0001 — escritura de sede: el sedeId anterior y el nuevo deben ser del actor.
@@ -964,7 +987,10 @@ service cloud.firestore {
         && d.docId is string
         && entryId == d.coleccion + '__' + d.docId + '__' + string(d.rev)
         && (d.accion == 'crear' ? d.antes == null : d.antes == get(objetivo).data)
-        && (d.accion == 'eliminar' ? d.despues == null : d.despues == getAfter(objetivo).data);
+        && (d.accion == 'eliminar' ? d.despues == null : d.despues == getAfter(objetivo).data)
+        && (d.accion == 'eliminar'
+          ? (!existsAfter(objetivo) && d.rev == get(objetivo).data.get('_rev', 0) + 1)
+          : (getAfter(objetivo).data._auditId == entryId && getAfter(objetivo).data._rev == d.rev));
     }
 
     match /auditLog/{entryId} {
@@ -988,7 +1014,11 @@ service cloud.firestore {
         && d.sedeIds == get(invPath).data.sedeIds
         && d.get('unidadIds', []) == get(invPath).data.get('unidadIds', [])
         && d.get('colaIds', []) == get(invPath).data.get('colaIds', [])
-        && d.get('rolesVersion', 0) == get(invPath).data.get('rolesVersion', 0);
+        && d.get('rolesVersion', 0) == get(invPath).data.get('rolesVersion', 0)
+        && d.keys().hasOnly([
+          'uid', 'email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo',
+          'rolesVersion', 'updatedAt', 'linkedFromInvite', 'nivelPuesto'
+        ]);
     }
 
     function selfUserUpdateOk() {
@@ -1196,7 +1226,7 @@ service cloud.firestore {
       let n = prev.size() + 1;
       let clave = string(n);
       let e = next[clave];
-      let claves = request.resource.data.diff(resource.data).affectedKeys().removeAll(['historial']);
+      let claves = request.resource.data.diff(resource.data).affectedKeys().difference(['historial'].toSet());
       return prev is map
         && next is map
         && next.size() == n
@@ -1204,7 +1234,7 @@ service cloud.firestore {
         && e.keys().hasOnly(['ts', 'actorUid', 'actorEmail', 'campos', 'antes', 'despues'])
         && e.ts == request.time
         && e.actorUid == request.auth.uid
-        && e.actorEmail is string
+        && e.actorEmail == email().lower()
         && e.campos is list
         && e.antes is map
         && e.despues is map
@@ -1222,8 +1252,10 @@ service cloud.firestore {
       allow read: if isStaff() && !esAdminSedePuro();
       // SIAC-2026-10-0001 — ADMIN_SEDE puro solo lee su sede.
       allow read: if isStaff() && esAdminSedePuro() && enMiSede(resource.data.sedeId);
-      allow create: if turnoNuevoValido(turnoId);
-      allow update: if canOperar() && historialTurnoOk();
+      allow create: if turnoNuevoValido(turnoId)
+        && (!esAdminSedePuro() || enMiSede(request.resource.data.sedeId));
+      allow update: if canOperar() && historialTurnoOk()
+        && (!esAdminSedePuro() || (enMiSede(resource.data.sedeId) && enMiSede(request.resource.data.sedeId)));
       allow delete: if false;
     }
 
@@ -1351,15 +1383,17 @@ service cloud.firestore {
       allow read: if true;
       // Los operadores conservan la compatibilidad histórica de documentos colaState antiguos.
       // La validación estricta se aplica a la emisión anónima del kiosco.
-      allow create: if canOperar()
-        || (colaStateValido(stateId)
-            && request.resource.data.secuencia == 1
-            && request.resource.data.version == 1
-            && request.resource.data.llamando == null);
-      allow update: if canOperar()
-        || (colaStateValido(stateId)
-            && request.resource.data.version == resource.data.version + 1
-            && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo()));
+      allow create: if (!esAdminSedePuro() || enMiSede(request.resource.data.sedeId))
+        && (canOperar()
+            || (colaStateValido(stateId)
+                && request.resource.data.secuencia == 1
+                && request.resource.data.version == 1
+                && request.resource.data.llamando == null));
+      allow update: if (!esAdminSedePuro() || (enMiSede(resource.data.sedeId) && enMiSede(request.resource.data.sedeId)))
+        && (canOperar()
+            || (colaStateValido(stateId)
+                && request.resource.data.version == resource.data.version + 1
+                && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo())));
       allow delete: if adminNacional() || (isMtps() && esAdminSede() && enMiSede(resource.data.sedeId));
     }
 
@@ -1379,7 +1413,10 @@ service cloud.firestore {
     match /metricsDaily/{id} {
       allow read: if isStaff() && !esAdminSedePuro();
       allow read: if isStaff() && esAdminSedePuro() && enMiSede(resource.data.sedeId);
-      allow create, update: if canOperar() && metricsDailyValido();
+      allow create, update: if canOperar() && metricsDailyValido()
+        && (!esAdminSedePuro()
+          || (enMiSede(request.resource.data.sedeId)
+              && (resource == null || enMiSede(resource.data.sedeId))));
       allow delete: if adminNacional() || (isMtps() && esAdminSede() && enMiSede(resource.data.sedeId));
     }
 
@@ -1717,6 +1754,10 @@ service cloud.firestore {
 
     // SIAC-2026-10-0001 — la cola de salida a SICAP no es legible ni escribible desde el cliente.
     match /sicapOutbox/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /rolesVersiones/{emailId} {
       allow read, write: if false;
     }
 

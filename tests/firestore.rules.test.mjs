@@ -1386,12 +1386,122 @@ async function run() {
     await testAuditLogAppendOnly()
 
     await testF0SegAlcanceYAuditoria()
+    await testRevisionPr16()
 
     await testF0SegGestionHistorial()
 
     await testKbFichasAlcanceDireccion()
 
-    console.log('firestore rules: OK')
+    
+async function testRevisionPr16() {
+  await seedStaff('admin-pr16', ['ADMIN'], 'admin.pr16@mtps.gob.sv')
+  await seedStaff('root-pr16', ['ROOT'], 'root.pr16@mtps.gob.sv')
+  await seedStaff('sede-pr16', ['ADMIN_SEDE'], 'sede.pr16@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('editor-pr16', ['EDITOR_DG'], 'editor.pr16@mtps.gob.sv', { unidadIds: ['dir-pr16'] })
+  const admin = ctxStaff('admin-pr16', 'admin.pr16@mtps.gob.sv')
+  const root = ctxStaff('root-pr16', 'root.pr16@mtps.gob.sv')
+  const sede = ctxStaff('sede-pr16', 'sede.pr16@mtps.gob.sv')
+  const editor = ctxStaff('editor-pr16', 'editor.pr16@mtps.gob.sv')
+
+  await assertFails(setDoc(doc(db(admin), 'auditLog/sedes__sede-sola__1'), {
+    ts: serverTimestamp(),
+    actorUid: 'admin-pr16',
+    actorEmail: 'admin.pr16@mtps.gob.sv',
+    coleccion: 'sedes',
+    docId: 'sede-sola',
+    rev: 1,
+    accion: 'crear',
+    antes: null,
+    despues: { nombre: 'Sola', _rev: 1, _auditId: 'sedes__sede-sola__1' },
+    motivo: 'prueba',
+    ticket: 'SIAC-2026-10-0001',
+    origen: 'web',
+  }))
+
+  const futuro = { nombre: 'Futuro', _rev: 1, _auditId: 'sedes__sede-futuro__5', updatedBy: 'admin.pr16@mtps.gob.sv' }
+  const loteFuturo = writeBatch(db(admin))
+  loteFuturo.set(doc(db(admin), 'sedes/sede-futuro'), futuro)
+  loteFuturo.set(doc(db(admin), 'auditLog/sedes__sede-futuro__5'), {
+    ts: serverTimestamp(),
+    actorUid: 'admin-pr16',
+    actorEmail: 'admin.pr16@mtps.gob.sv',
+    coleccion: 'sedes',
+    docId: 'sede-futuro',
+    rev: 5,
+    accion: 'crear',
+    antes: null,
+    despues: futuro,
+    motivo: 'prueba',
+    ticket: 'SIAC-2026-10-0001',
+    origen: 'web',
+  })
+  await assertFails(loteFuturo.commit())
+
+  await assertFails(updateDoc(doc(db(root), 'users/root-pr16'), { roles: ['ADMIN'] }))
+
+  const antes = { nombre: 'Borrar', _rev: 1 }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'sedes/sede-borrar'), antes)
+    await setDoc(doc(db(ctx), 'orgUnidades/dir-pr16'), { tipo: 'DIRECCION', nombre: 'Direccion', activo: true })
+    await setDoc(doc(db(ctx), 'colaState/sede-otra_cola-a'), {
+      sedeId: 'sede-otra',
+      colaId: 'cola-a',
+      fecha: '2026-10-23',
+      secuencia: 1,
+      version: 1,
+      espera: [],
+      atendidosRecientes: [],
+      llamando: null,
+    })
+    await setDoc(doc(db(ctx), 'turnos/T-OTRA'), { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra', historial: {} })
+    await setDoc(doc(db(ctx), 'turnos/T-PROPIA'), { ...TURNO_BASE, turnoId: 'T-PROPIA', sedeId: 'sede-centro', historial: {} })
+  })
+  const baja = writeBatch(db(admin))
+  baja.delete(doc(db(admin), 'sedes/sede-borrar'))
+  baja.set(doc(db(admin), 'auditLog/sedes__sede-borrar__2'), {
+    ts: serverTimestamp(),
+    actorUid: 'admin-pr16',
+    actorEmail: 'admin.pr16@mtps.gob.sv',
+    coleccion: 'sedes',
+    docId: 'sede-borrar',
+    rev: 2,
+    accion: 'eliminar',
+    antes,
+    despues: null,
+    motivo: 'prueba',
+    ticket: 'SIAC-2026-10-0001',
+    origen: 'web',
+  })
+  await assertSucceeds(baja.commit())
+
+  await assertFails(updateDoc(doc(db(sede), 'colaState/sede-otra_cola-a'), { secuencia: 2 }))
+  const prevTurno = { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra', historial: {} }
+  await assertFails(updateDoc(
+    doc(db(sede), 'turnos/T-OTRA'),
+    parcheTurnoConHistorial(prevTurno, { estado: 'LLAMADO' }, 'sede-pr16', 'sede.pr16@mtps.gob.sv')
+  ))
+  const prevPropia = { ...TURNO_BASE, turnoId: 'T-PROPIA', sedeId: 'sede-centro', historial: {} }
+  await assertFails(updateDoc(
+    doc(db(sede), 'turnos/T-PROPIA'),
+    parcheTurnoConHistorial(prevPropia, { estado: 'LLAMADO' }, 'sede-pr16', 'otro@mtps.gob.sv')
+  ))
+
+  await assertSucceeds(setDoc(doc(db(editor), 'orgUnidades/jef-pr16'), {
+    tipo: 'JEFATURA',
+    parentId: 'dir-pr16',
+    nombre: 'Jefatura',
+    activo: true,
+  }))
+  await assertFails(setDoc(doc(db(editor), 'orgUnidades/jef-rev'), {
+    tipo: 'JEFATURA',
+    parentId: 'dir-pr16',
+    nombre: 'Jefatura',
+    activo: true,
+    _rev: 1,
+  }))
+}
+
+console.log('firestore rules: OK')
 
   } finally {
 
