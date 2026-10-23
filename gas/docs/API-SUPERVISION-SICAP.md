@@ -273,26 +273,38 @@ cambio).
 
 ## Errores
 
-Siempre JSON, siempre con `ok: false`:
+Siempre JSON, siempre con `ok: false`. Desde este cambio, toda respuesta de error incluye
+además un campo `codigo` **estable** (pensado para que SICAP ramifique sin parsear el texto de
+`error`, que es para personas y puede cambiar de redacción). `codigo` es uno de tres valores
+fijos:
+
+| `codigo` | Cuándo |
+| --- | --- |
+| `NO_AUTORIZADO` | Token ausente/inválido, o cualquier error no previsto (Firestore, Sheet, etc.) — siempre colapsa a `error:"No autorizado"`. |
+| `LIMITE` | Se superaron las 60 solicitudes/minuto con el mismo token. |
+| `VALIDACION` | Cualquier entrada inválida (`agenteEmail`, fechas, rango, etc.). |
+
+Es un cambio **aditivo**: el texto de `error` no cambia, y ninguna respuesta exitosa
+(`ok: true`) lleva `codigo`.
 
 | Caso | Respuesta |
 | --- | --- |
-| Token ausente, vacío o que no coincide con `SICAP_SERVICE_TOKEN`/`SICAP_SERVICE_TOKEN_ANTERIOR` | `{"ok":false,"error":"No autorizado"}` |
-| `action` no es ninguna de las dos acciones de este endpoint | Cae en el `doPost` genérico existente (no es parte de este contrato). |
-| Cualquier error no previsto (Firestore, Sheet, etc.) | `{"ok":false,"error":"No autorizado"}` (fail-closed: nunca se filtra el detalle interno). |
-| `agenteEmail` inválido (no `@mtps.gob.sv` o no en minúsculas) | `{"ok":false,"error":"agenteEmail inválido; debe ser @mtps.gob.sv en minúsculas."}` |
-| `fecha` inválida o ausente | `{"ok":false,"error":"fecha inválida; use yyyy-MM-dd."}` |
-| `desdeSv`/`hastaSv` inválidos | `{"ok":false,"error":"desdeSv/hastaSv inválidos; use yyyy-MM-dd o yyyy-MM-dd'T'HH:mm."}` |
-| `hastaSv` no posterior a `desdeSv` | `{"ok":false,"error":"hastaSv debe ser posterior a desdeSv."}` |
-| Rango mayor a 31 días | `{"ok":false,"error":"rango máximo 31 días."}` |
-| Rango sin `agenteEmail` (y con `unidad` en su lugar) | `{"ok":false,"error":"agenteEmail es requerido (unidad no soportado en esta versión; ver gas/docs/API-SUPERVISION-SICAP.md)."}` |
-| `desdeEvento`/`hastaEvento` inválidos (`consultaFoliosMqSicap`) | `{"ok":false,"error":"desdeEvento/hastaEvento inválidos; use yyyy-MM-dd."}` |
-| `hastaEvento` anterior a `desdeEvento` (`consultaFoliosMqSicap`) | `{"ok":false,"error":"hastaEvento debe ser igual o posterior a desdeEvento."}` |
-| Más de 60 solicitudes por minuto con el mismo token | `{"ok":false,"error":"Demasiadas solicitudes, intente de nuevo en un minuto."}` |
+| Token ausente, vacío o que no coincide con `SICAP_SERVICE_TOKEN`/`SICAP_SERVICE_TOKEN_ANTERIOR` | `{"ok":false,"codigo":"NO_AUTORIZADO","error":"No autorizado"}` |
+| `action` no es ninguna de las tres acciones de este endpoint | Cae en el `doPost` genérico existente (no es parte de este contrato). |
+| Cualquier error no previsto (Firestore, Sheet, etc.) | `{"ok":false,"codigo":"NO_AUTORIZADO","error":"No autorizado"}` (fail-closed: nunca se filtra el detalle interno). |
+| `agenteEmail` inválido (no `@mtps.gob.sv` o no en minúsculas) | `{"ok":false,"codigo":"VALIDACION","error":"agenteEmail inválido; debe ser @mtps.gob.sv en minúsculas."}` |
+| `fecha` inválida o ausente | `{"ok":false,"codigo":"VALIDACION","error":"fecha inválida; use yyyy-MM-dd."}` |
+| `desdeSv`/`hastaSv` inválidos | `{"ok":false,"codigo":"VALIDACION","error":"desdeSv/hastaSv inválidos; use yyyy-MM-dd o yyyy-MM-dd'T'HH:mm."}` |
+| `hastaSv` no posterior a `desdeSv` | `{"ok":false,"codigo":"VALIDACION","error":"hastaSv debe ser posterior a desdeSv."}` |
+| Rango mayor a 31 días | `{"ok":false,"codigo":"VALIDACION","error":"rango máximo 31 días."}` |
+| Rango sin `agenteEmail` (y con `unidad` en su lugar) | `{"ok":false,"codigo":"VALIDACION","error":"agenteEmail es requerido (unidad no soportado en esta versión; ver gas/docs/API-SUPERVISION-SICAP.md)."}` |
+| `desdeEvento`/`hastaEvento` inválidos (`consultaFoliosMqSicap`) | `{"ok":false,"codigo":"VALIDACION","error":"desdeEvento/hastaEvento inválidos; use yyyy-MM-dd."}` |
+| `hastaEvento` anterior a `desdeEvento` (`consultaFoliosMqSicap`) | `{"ok":false,"codigo":"VALIDACION","error":"hastaEvento debe ser igual o posterior a desdeEvento."}` |
+| Más de 60 solicitudes por minuto con el mismo token | `{"ok":false,"codigo":"LIMITE","error":"Demasiadas solicitudes, intente de nuevo en un minuto."}` |
 
 Los mensajes de validación/límite son deliberadamente específicos (ayudan a SICAP a corregir
 su llamada); solo el fallo de autenticación y cualquier error no previsto colapsan al mensaje
-genérico `No autorizado`, para no revelar detalles internos.
+genérico `No autorizado` (`codigo:"NO_AUTORIZADO"`), para no revelar detalles internos.
 
 ## Límites
 
