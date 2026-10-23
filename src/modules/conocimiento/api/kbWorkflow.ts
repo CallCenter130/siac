@@ -11,7 +11,7 @@ import {
   collection,
   type Firestore,
 } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore } from '@/core'
 import {
   kbAprobacionDocId,
   kbVersionDocId,
@@ -181,14 +181,7 @@ export async function ejecutarAccionKb(input: {
       ts,
     })
     if (email) {
-      void logAdminAction({
-        actorEmail: email,
-        modulo: 'conocimiento',
-        accion: 'publicar',
-        entidad: 'kbFicha',
-        entidadId: next.servicioId,
-        detalle: `${de} → ${next.estado}`,
-      })
+      void 0
     }
     return next
   } else if (input.accion === 'OBSOLETAR') {
@@ -215,14 +208,7 @@ export async function ejecutarAccionKb(input: {
     ts,
   })
   if (email) {
-    void logAdminAction({
-      actorEmail: email,
-      modulo: 'conocimiento',
-      accion: 'actualizar',
-      entidad: 'kbFicha',
-      entidadId: next.servicioId,
-      detalle: `${de} → ${next.estado}`,
-    })
+    void 0
   }
   return next
 }
@@ -348,14 +334,7 @@ export async function publicarTodasKbFichas(input: {
   }
 
   if (email && (publicadas > 0 || omitidas > 0)) {
-    void logAdminAction({
-      actorEmail: email,
-      modulo: 'conocimiento',
-      accion: 'publicar',
-      entidad: 'kbFicha',
-      entidadId: '(bulk)',
-      detalle: `Publicación masiva: ${publicadas} publicadas, ${omitidas} omitidas, ${errores.length} errores`,
-    })
+    void 0
   }
 
   return { publicadas, omitidas, errores }

@@ -5,6 +5,7 @@ import {
   validateFichaPersonal,
   type FichaPersonalInput,
 } from './fichaPersonal'
+import { gestionarAccesoUsuario } from '../siacGasClient'
 import { loadUserProfile } from './userProfile'
 
 /** Completa ficha de primer ingreso (self). Fusiona sede/dirección en alcance si estaba vacío. */
@@ -30,9 +31,7 @@ export async function completeFichaPersonal(
   const extensionAsignada = input.extensionAsignada.trim()
   const celularAsignado = String(input.celularAsignado || '').trim()
 
-  const sedeIds = current.sedeIds?.length > 0 ? current.sedeIds : [sedeFichaId]
-  const unidadIds =
-    current.unidadIds?.length > 0 ? current.unidadIds : [direccionId]
+  const sedeVacia = !current.sedeIds?.length && !current.unidadIds?.length
 
   await setDoc(
     doc(getSiacFirestore(), 'users', uid),
@@ -50,12 +49,22 @@ export async function completeFichaPersonal(
       oficina: null,
       puestoFuncional: null,
       fichaCompletadaAt: now,
-      sedeIds,
-      unidadIds,
       updatedAt: now,
     },
     { merge: true }
   )
+
+  if (sedeVacia) {
+    await gestionarAccesoUsuario({
+      operacion: 'completarFichaSede',
+      sedeFichaId,
+      direccionId,
+      nombres,
+      apellidos,
+      ticket: 'SIAC-SEG-2026-001',
+      motivo: 'completar ficha',
+    })
+  }
 
   const next = await loadUserProfile(uid)
   if (!next) throw new Error('No se pudo releer el perfil')

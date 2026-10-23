@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
+import { escribirAuditado } from './lib/auditado.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '..')
@@ -53,52 +54,40 @@ async function main() {
   const db = getFirestore(undefined, DB_ID)
   const data = loadJson('infra/firestore-seed/org-piloto-central.json')
   const now = new Date().toISOString()
-  const batch = db.batch()
   let n = 0
 
   for (const u of data.orgUnidades) {
-    batch.set(db.collection('orgUnidades').doc(u.unidadId), { ...u, seededAt: now, seedVersion: 'F0.5b' }, { merge: true })
+    await escribirAuditado(db, 'orgUnidades', u.unidadId, { ...u, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla org', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
   for (const s of data.servicios) {
-    batch.set(db.collection('servicios').doc(s.servicioId), { ...s, seededAt: now, seedVersion: 'F0.5b' }, { merge: true })
+    await escribirAuditado(db, 'servicios', s.servicioId, { ...s, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla servicio', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
   for (const c of data.colas) {
-    batch.set(db.collection('colas').doc(c.colaId), { ...c, seededAt: now, seedVersion: 'F0.5b' }, { merge: true })
+    await escribirAuditado(db, 'colas', c.colaId, { ...c, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla cola', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
   for (const su of data.sedeUnidades) {
-    batch.set(db.collection('sedeUnidades').doc(su.id), { ...su, seededAt: now, seedVersion: 'F0.5b' }, { merge: true })
+    await escribirAuditado(db, 'sedeUnidades', su.id, { ...su, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla sedeUnidad', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
   for (const ss of data.sedeServicios) {
-    batch.set(db.collection('sedeServicios').doc(ss.id), { ...ss, seededAt: now, seedVersion: 'F0.5b' }, { merge: true })
+    await escribirAuditado(db, 'sedeServicios', ss.id, { ...ss, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla sedeServicio', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
   for (const p of data.puestos) {
-    batch.set(db.collection('puestos').doc(p.puestoId), { ...p, seededAt: now, seedVersion: 'F0.5b' }, { merge: true })
+    await escribirAuditado(db, 'puestos', p.puestoId, { ...p, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla puesto', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
 
-  // Legacy F0.5b: "Depto DSHO" se sembraba como JEFATURA (JEF-DSHO). Migrar a DEPARTAMENTO.
   const legacy = await db.collection('orgUnidades').doc('JEF-DSHO').get()
   if (legacy.exists) {
-    batch.set(
-      db.collection('orgUnidades').doc('JEF-DSHO'),
-      { activo: false, migratedTo: 'DEP-DSHO', updatedAt: now, seedVersion: 'F0.5e-depto' },
-      { merge: true }
-    )
+    await escribirAuditado(db, 'orgUnidades', 'JEF-DSHO', { activo: false, migratedTo: 'DEP-DSHO', updatedAt: now, seedVersion: 'F0.5e-depto' }, { motivo: 'migrar jefatura', ticket: 'SIAC-SEG-2026-001' })
     n++
-    batch.set(
-      db.collection('sedeUnidades').doc('SS-CENTRAL_JEF-DSHO'),
-      { activo: false, migratedTo: 'SS-CENTRAL_DEP-DSHO', updatedAt: now },
-      { merge: true }
-    )
+    await escribirAuditado(db, 'sedeUnidades', 'SS-CENTRAL_JEF-DSHO', { activo: false, migratedTo: 'SS-CENTRAL_DEP-DSHO', updatedAt: now }, { motivo: 'migrar sedeUnidad', ticket: 'SIAC-SEG-2026-001' })
     n++
   }
-
-  await batch.commit()
   console.log(`OK — seed F0.5b DB "${DB_ID}" (${n} docs, piloto SS-CENTRAL / DGPS).`)
 }
 

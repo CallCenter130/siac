@@ -40,6 +40,10 @@ import {
 
   where,
 
+  serverTimestamp,
+
+  writeBatch,
+
 } from 'firebase/firestore'
 
 
@@ -184,6 +188,31 @@ function ctxStaff(uid, email = 'agente@mtps.gob.sv') {
 
 }
 
+function parcheTurnoConHistorial(prev, cambios, uid, email) {
+  const vigilados = ['estado', 'colaId', 'puestoId', 'agenteEmail', 'prioridad', 'servicioId']
+  const antes = {}
+  const despues = {}
+  for (const k of vigilados) {
+    if (k in cambios) {
+      antes[k] = prev[k] ?? null
+      despues[k] = cambios[k]
+    }
+  }
+  return {
+    ...cambios,
+    historial: {
+      '1': {
+        ts: serverTimestamp(),
+        actorUid: uid,
+        actorEmail: email,
+        campos: Object.keys(cambios),
+        antes,
+        despues,
+      },
+    },
+  }
+}
+
 
 
 async function testAtusEspejoGetAllowed() {
@@ -325,7 +354,7 @@ async function testTurnoUpdateStaffReencolado() {
 
   await assertSucceeds(
 
-    updateDoc(doc(db(staff), 'turnos/T-001'), { estado: 'ESPERA', reencolados: 1 })
+    updateDoc(doc(db(staff), 'turnos/T-001'), parcheTurnoConHistorial(TURNO_BASE, { estado: 'ESPERA', reencolados: 1 }, 'staff-1', 'agente@mtps.gob.sv'))
 
   )
 
@@ -509,10 +538,12 @@ async function testFinalizarVentanillaPermitidoEnTresColecciones() {
   })
 
   await assertSucceeds(
-    updateDoc(doc(db(staff), 'turnos/T-FIN'), {
-      estado: 'ATENDIDO',
-      finAtencionAt: '2026-07-29T10:15:00.000Z',
-    })
+    updateDoc(doc(db(staff), 'turnos/T-FIN'), parcheTurnoConHistorial(
+      { ...TURNO_BASE, turnoId: 'T-FIN', estado: 'ATENDIENDO' },
+      { estado: 'ATENDIDO', finAtencionAt: '2026-07-29T10:15:00.000Z' },
+      'ventanilla-finaliza',
+      'agente@mtps.gob.sv'
+    ))
   )
 
   await assertSucceeds(
@@ -631,10 +662,12 @@ async function testTodosLosRolesOperativosPuedenActualizar() {
     })
 
     await assertSucceeds(
-      updateDoc(doc(db(staff), `turnos/${turnoId}`), {
-        estado: 'LLAMADO',
-        llamadoAt: '2026-07-29T11:00:00.000Z',
-      })
+      updateDoc(doc(db(staff), `turnos/${turnoId}`), parcheTurnoConHistorial(
+        { ...TURNO_BASE, turnoId, colaId: `cola-rol-${i}` },
+        { estado: 'LLAMADO', llamadoAt: '2026-07-29T11:00:00.000Z' },
+        uid,
+        'agente@mtps.gob.sv'
+      ))
     )
 
     await assertSucceeds(
@@ -919,7 +952,7 @@ async function testAuditLogAppendOnly() {
   await seedStaff('audit-actor', ['ADMIN'], 'audit-actor@mtps.gob.sv')
   const actor = ctxStaff('audit-actor', 'audit-actor@mtps.gob.sv')
 
-  await assertSucceeds(
+  await assertFails(
     addDoc(collection(db(actor), 'auditLog'), {
       ts: '2026-07-29T12:00:00.000Z',
       actorEmail: 'audit-actor@mtps.gob.sv',
@@ -941,6 +974,101 @@ async function testAuditLogAppendOnly() {
       detalle: 'suplantacion',
     })
   )
+}
+
+async function testF0SegAlcanceYAuditoria() {
+  await seedStaff('sede-admin', ['ADMIN_SEDE'], 'sede@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('nacional', ['ADMIN'], 'admin@mtps.gob.sv')
+  const sedeAdmin = ctxStaff('sede-admin', 'sede@mtps.gob.sv')
+  const nacional = ctxStaff('nacional', 'admin@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'turnos/T-SEDE'), { ...TURNO_BASE, turnoId: 'T-SEDE', sedeId: 'sede-centro' })
+    await setDoc(doc(db(ctx), 'turnos/T-OTRA'), { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra' })
+  })
+  await assertSucceeds(getDoc(doc(db(sedeAdmin), 'turnos/T-SEDE')))
+  await assertFails(getDoc(doc(db(sedeAdmin), 'turnos/T-OTRA')))
+  await assertFails(getDocs(collection(db(sedeAdmin), 'turnos')))
+  await assertSucceeds(getDoc(doc(db(nacional), 'turnos/T-OTRA')))
+  await assertFails(
+    loteCrearAuditado(db(sedeAdmin), 'listasMaestras', 'X', { nombre: 'no' }, 'sede-admin', 'sede@mtps.gob.sv')
+  )
+  await assertSucceeds(
+    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-centro', { sedeId: 'sede-centro', nombre: 'Centro' }, 'sede-admin', 'sede@mtps.gob.sv')
+  )
+  await assertFails(
+    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-otra', { sedeId: 'sede-otra', nombre: 'Otra' }, 'sede-admin', 'sede@mtps.gob.sv')
+  )
+  await assertFails(setDoc(doc(db(nacional), 'users/nacional'), { roles: ['ROOT'] }, { merge: true }))
+  await assertFails(setDoc(doc(db(nacional), 'userInvites/nuevo@mtps.gob.sv'), { email: 'nuevo@mtps.gob.sv', roles: ['VENTANILLA'] }))
+  await assertFails(setDoc(doc(db(nacional), 'sicapOutbox/e1'), { eventId: 'e1' }))
+  await assertFails(
+    updateDoc(doc(db(sedeAdmin), 'turnos/T-SEDE'), { estado: 'LLAMADO' })
+  )
+}
+
+function loteCrearAuditado(firestore, coleccion, id, datos, uid, email) {
+  const auditId = `${coleccion}__${id}__1`
+  const cuerpo = {
+    ...datos,
+    _rev: 1,
+    _auditId: auditId,
+    updatedBy: email.toLowerCase(),
+    updatedAt: serverTimestamp(),
+  }
+  const batch = writeBatch(firestore)
+  batch.set(doc(firestore, coleccion, id), cuerpo)
+  batch.set(doc(firestore, 'auditLog', auditId), {
+    ts: serverTimestamp(),
+    actorUid: uid,
+    actorEmail: email.toLowerCase(),
+    coleccion,
+    docId: id,
+    rev: 1,
+    accion: 'crear',
+    antes: null,
+    despues: { ...cuerpo, updatedAt: serverTimestamp() },
+    motivo: 'prueba',
+    ticket: 'SIAC-SEG-2026-001',
+    origen: 'web',
+  })
+  return batch.commit()
+}
+
+async function testF0SegGestionHistorial() {
+  await seedStaff('agente-cc', ['AGENTE_CC'], 'agente@mtps.gob.sv')
+  const cc = ctxStaff('agente-cc', 'agente@mtps.gob.sv')
+  const antes = {
+    gestionId: 'G-1',
+    origen: 'CALLCENTER',
+    agenteEmail: 'agente@mtps.gob.sv',
+    estado: 'ABIERTA',
+    keyAtus: 'DUI-1',
+  }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'gestiones/G-1'), antes)
+  })
+  const patch = {
+    estado: 'CERRADA',
+    actualizadoEn: '2026-10-23T12:00:00.000Z',
+    actualizadoPor: 'agente@mtps.gob.sv',
+    _rev: 1,
+    _histId: 'gestiones__G-1__1',
+  }
+  const despues = { ...antes, ...patch }
+  const batch = writeBatch(db(cc))
+  batch.update(doc(db(cc), 'gestiones/G-1'), patch)
+  batch.set(doc(db(cc), 'gestiones/G-1/historial/1'), {
+    rev: 1,
+    ts: serverTimestamp(),
+    actorUid: 'agente-cc',
+    actorEmail: 'agente@mtps.gob.sv',
+    accion: 'actualizar',
+    antes,
+    despues,
+  })
+  await assertSucceeds(batch.commit())
+  await assertFails(updateDoc(doc(db(cc), 'gestiones/G-1'), { comentarioUsuario: 'fuera', _rev: 2, _histId: 'gestiones__G-1__2' }))
+  await assertFails(updateDoc(doc(db(cc), 'gestiones/G-1/historial/1'), { rev: 9 }))
 }
 
 function kbFichaBase(servicioId, direccionId, extra = {}) {
@@ -1236,9 +1364,13 @@ async function run() {
 
     await testAuditLogAppendOnly()
 
+    await testF0SegAlcanceYAuditoria()
+
+    await testF0SegGestionHistorial()
+
     await testKbFichasAlcanceDireccion()
 
-    console.log('firestore rules: OK (26 pruebas)')
+    console.log('firestore rules: OK')
 
   } finally {
 

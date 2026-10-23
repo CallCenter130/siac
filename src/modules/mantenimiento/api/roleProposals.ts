@@ -1,14 +1,5 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  orderBy,
-  query,
-  updateDoc,
-} from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction, type SiacModuleId } from '@/core'
+import { doc, getDocs, orderBy, query, collection } from 'firebase/firestore'
+import { getSiacFirestore, upsertAuditado, escrituraAuditada, type SiacModuleId } from '@/core'
 
 export type RoleProposalEstado = 'PROPUESTA' | 'DESCARTADA'
 
@@ -55,54 +46,43 @@ export async function crearRoleProposal(
   actorEmail?: string
 ): Promise<string> {
   const ahora = new Date().toISOString()
-  const ref = await addDoc(collection(db(), 'roleProposals'), {
-    codigo: input.codigo.trim().toUpperCase(),
-    etiqueta: input.etiqueta.trim(),
-    descripcion: input.descripcion.trim(),
-    alcance: input.alcance,
-    modulos: input.modulos,
-    justificacion: input.justificacion.trim(),
-    estado: 'PROPUESTA',
-    creadoEn: ahora,
-    creadoPor: actorEmail || null,
+  const ref = doc(collection(db(), 'roleProposals'))
+  await upsertAuditado({
+    ref,
+    data: {
+      codigo: input.codigo.trim().toUpperCase(),
+      etiqueta: input.etiqueta.trim(),
+      descripcion: input.descripcion.trim(),
+      alcance: input.alcance,
+      modulos: input.modulos,
+      justificacion: input.justificacion.trim(),
+      estado: 'PROPUESTA',
+      creadoEn: ahora,
+      creadoPor: actorEmail || null,
+    },
+    motivo: input.codigo,
+    ticket: 'SIAC-SEG-2026-001',
   })
-  if (actorEmail) {
-    void logAdminAction({
-      actorEmail,
-      modulo: 'usuarios',
-      accion: 'crear',
-      entidad: 'roleProposals',
-      entidadId: ref.id,
-      detalle: input.codigo,
-    })
-  }
   return ref.id
 }
 
 export async function descartarRoleProposal(id: string, actorEmail?: string): Promise<void> {
-  await updateDoc(doc(db(), 'roleProposals', id), { estado: 'DESCARTADA' })
-  if (actorEmail) {
-    void logAdminAction({
-      actorEmail,
-      modulo: 'usuarios',
-      accion: 'actualizar',
-      entidad: 'roleProposals',
-      entidadId: id,
-      detalle: 'DESCARTADA',
-    })
-  }
+  void actorEmail
+  await upsertAuditado({
+    ref: doc(db(), 'roleProposals', id),
+    data: { estado: 'DESCARTADA' },
+    motivo: 'DESCARTADA',
+    ticket: 'SIAC-SEG-2026-001',
+  })
 }
 
 export async function borrarRoleProposal(id: string, actorEmail?: string): Promise<void> {
-  await deleteDoc(doc(db(), 'roleProposals', id))
-  if (actorEmail) {
-    void logAdminAction({
-      actorEmail,
-      modulo: 'usuarios',
-      accion: 'eliminar',
-      entidad: 'roleProposals',
-      entidadId: id,
-      detalle: id,
-    })
-  }
+  void actorEmail
+  await escrituraAuditada({
+    ref: doc(db(), 'roleProposals', id),
+    data: null,
+    accion: 'eliminar',
+    motivo: id,
+    ticket: 'SIAC-SEG-2026-001',
+  })
 }

@@ -10,7 +10,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore } from '@/core'
 import {
   enlaceSedeDirDocId,
   type KbEnlaceSedeDir,
@@ -90,13 +90,6 @@ export async function upsertEnlaceSedeDir(
     { merge: true }
   )
   if (email) {
-    void logAdminAction({
-      actorEmail: email,
-      modulo: 'catalogo',
-      accion: 'actualizar',
-      entidad: 'enlaceSedeDir',
-      entidadId: id,
-      detalle: nombre,
-    })
+    void 0
   }
 }

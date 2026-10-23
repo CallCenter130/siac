@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   assignableRoles,
   canManageUserProfile,
+  esAdminSedePuro,
   etiquetaAlcanceAgente,
   isReservedRole,
   modoAlcanceAgente,
@@ -39,6 +40,8 @@ type UsuariosPanelProps = {
   canWriteRoles?: boolean
   /** Solo OWNER ve/edita/asigna perfiles OWNER. */
   actorIsRoot: boolean
+  actorRoles?: readonly string[]
+  actorSedeIds?: readonly string[]
   currentUid?: string
   currentEmail?: string
   onReload: () => void
@@ -58,12 +61,16 @@ export function UsuariosPanel({
   canDelete,
   canWriteRoles = false,
   actorIsRoot,
+  actorRoles = [],
+  actorSedeIds = [],
   currentUid,
   currentEmail,
   onReload,
 }: UsuariosPanelProps) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [ticketAcceso, setTicketAcceso] = useState('SIAC-SEG-2026-001')
+  const [motivoAcceso, setMotivoAcceso] = useState('alta')
   const confirm = useConfirm()
   const [email, setEmail] = useState('')
   const [roles, setRoles] = useState<string[]>(['VENTANILLA'])
@@ -151,7 +158,20 @@ export function UsuariosPanel({
     [users, actorIsRoot]
   )
 
-  const roleOptions = useMemo(() => assignableRoles(actorIsRoot), [actorIsRoot])
+  const roleOptions = useMemo(
+    () => assignableRoles(actorIsRoot, actorRoles.length ? actorRoles : undefined),
+    [actorIsRoot, actorRoles]
+  )
+
+  function metaAcceso(): { ticket: string; motivo: string } {
+    const ticket = ticketAcceso.trim()
+    const motivo = motivoAcceso.trim()
+    if (!ticket || !motivo) throw new Error('Ticket y motivo son obligatorios.')
+    if (esAdminSedePuro([...actorRoles]) && sedeIds.some((id) => !actorSedeIds.includes(id))) {
+      throw new Error('Solo puede asignar sus sedes.')
+    }
+    return { ticket, motivo }
+  }
 
   const sorted = useMemo(
     () =>
@@ -362,7 +382,8 @@ export function UsuariosPanel({
             colaIds: nextColaIds,
             activo: prev.activo !== false,
           },
-          currentEmail
+          currentEmail,
+          metaAcceso()
         )
         setMsg('Perfil actualizado')
       } else {
@@ -381,7 +402,8 @@ export function UsuariosPanel({
             colaIds: nextColaIds,
             activo: true,
           },
-          currentEmail
+          currentEmail,
+          metaAcceso()
         )
         const mail = await notificarAccesoSiac([normalized])
         const mailNote = mail.success
@@ -436,7 +458,8 @@ export function UsuariosPanel({
             colaIds: [],
             activo: true,
           },
-          currentEmail
+          currentEmail,
+          metaAcceso()
         )
         ok++
       }
@@ -457,7 +480,7 @@ export function UsuariosPanel({
       return
     }
     await run(async () => {
-      await upsertUser({ ...u, activo }, currentEmail)
+      await upsertUser({ ...u, activo }, currentEmail, metaAcceso())
     })
   }
 
@@ -496,7 +519,7 @@ export function UsuariosPanel({
       )
       if (!ok) return
       await run(async () => {
-        await deleteUserInvite(u.email, currentEmail)
+        await deleteUserInvite(u.email, currentEmail, metaAcceso())
         if (target?.mode === 'edit-pending' && target.email === u.email) resetForm()
         setMsg(`Invitación eliminada: ${u.email}`)
       })
@@ -508,7 +531,7 @@ export function UsuariosPanel({
     )
     if (!ok) return
     await run(async () => {
-      await deleteUserProfile(u.uid, currentEmail)
+      await deleteUserProfile(u.uid, currentEmail, metaAcceso())
       if (target?.mode === 'edit-linked' && target.uid === u.uid) resetForm()
       setMsg(`Eliminado: ${u.email}`)
     })
@@ -548,6 +571,7 @@ export function UsuariosPanel({
         >
           Usuarios
         </button>
+        {esAdminSedePuro([...actorRoles]) ? null : (
         <button
           type="button"
           className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
@@ -557,7 +581,25 @@ export function UsuariosPanel({
         >
           Roles
         </button>
+        )}
       </nav>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-xs text-slate-600">
+          Ticket
+          <input className="mt-1 w-full rounded border px-2 py-1" value={ticketAcceso} onChange={(e) => setTicketAcceso(e.target.value)} />
+        </label>
+        <label className="text-xs text-slate-600">
+          Motivo
+          <select className="mt-1 w-full rounded border px-2 py-1" value={motivoAcceso} onChange={(e) => setMotivoAcceso(e.target.value)}>
+            <option value="alta">alta</option>
+            <option value="cambio de rol">cambio de rol</option>
+            <option value="cambio de sede">cambio de sede</option>
+            <option value="activacion">activacion</option>
+            <option value="desactivacion">desactivacion</option>
+            <option value="baja">baja</option>
+          </select>
+        </label>
+      </div>
 
       {seccion === 'roles' ? (
         <RolesPanel

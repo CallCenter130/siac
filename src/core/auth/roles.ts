@@ -353,9 +353,52 @@ export function rolesVisiblesParaActor(actorIsRoot: boolean): readonly SiacRole[
   return actorIsRoot ? SIAC_ROLES : SIAC_ROLES.filter((r) => r !== 'ROOT')
 }
 
-/** Roles que el actor puede asignar en el formulario (OWNER solo lo asigna OWNER). */
-export function assignableRoles(actorIsRoot: boolean): readonly SiacRole[] {
-  return rolesVisiblesParaActor(actorIsRoot)
+/**
+ * Roles nacionales que ADMIN_SEDE no puede asignar.
+ * // SIAC-SEG-2026-001
+ */
+export const ROLES_NO_ASIGNABLES_POR_ADMIN_SEDE = [
+  'ROOT',
+  'ADMIN',
+  'ADMIN_SEDE',
+  'AUDITOR',
+  'ADMIN_COMUNICACION',
+  'AGENTE_CC',
+  'SUPERVISOR_CC',
+  'JEFE_CC',
+  'CORREO_CC',
+  'NORMATIVA',
+  'EDITOR_DG',
+  'REVISOR_DG',
+] as const
+
+/** ADMIN_SEDE puro: tiene ese rol y no es nacional ni trae otro rol operativo. // SIAC-SEG-2026-001 */
+export function esAdminSedePuro(roles: string[] | undefined): boolean {
+  if (!roles?.includes('ADMIN_SEDE')) return false
+  if (roles.includes('ROOT') || roles.includes('ADMIN')) return false
+  return !roles.some((r) => r !== 'ADMIN_SEDE')
+}
+
+/**
+ * Matriz de asignación. La misma lista vive en gas/siac/UsuariosRolesSiac.js
+ * (SIAC_MATRIZ_ASIGNACION_). Un test de paridad compara ambas.
+ * // SIAC-SEG-2026-001
+ */
+export function rolesAsignablesPor(actorRoles: string[] | undefined): readonly SiacRole[] {
+  const roles = actorRoles || []
+  if (roles.includes('ROOT')) return SIAC_ROLES
+  if (roles.includes('ADMIN')) return SIAC_ROLES.filter((r) => r !== 'ROOT')
+  if (roles.includes('ADMIN_SEDE')) return ['SUPERVISOR', 'VENTANILLA']
+  return []
+}
+
+/** Roles que el actor puede asignar. Con `actorRoles` usa la matriz; si no, OWNER o ADMIN. */
+export function assignableRoles(
+  actorIsRoot: boolean,
+  actorRoles?: readonly string[]
+): readonly SiacRole[] {
+  if (actorRoles) return rolesAsignablesPor([...actorRoles])
+  return rolesAsignablesPor(actorIsRoot ? ['ROOT'] : ['ADMIN'])
 }
 
 /** Quita OWNER de listas pintadas en UI. */

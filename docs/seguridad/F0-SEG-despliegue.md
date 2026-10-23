@@ -1,0 +1,56 @@
+# Despliegue F0-SEG
+
+Ticket: SIAC-SEG-2026-001. Este documento no ejecuta nada. Cada etapa la corre el responsable indicado, con verificación y rollback.
+
+`firestore.rules` de esta rama es la etapa E4 (exige historial, auditoría y cierra roles al cliente). `firestore.rules.e2` es la instantánea anterior: sirve de rollback y de reglas que todavía aceptan el formato nuevo porque no tenían `hasOnly` en esas escrituras.
+
+## Etapas
+
+| Etapa | Qué | Responsable | Verificación | Rollback |
+| --- | --- | --- | --- | --- |
+| E0 | Workflow de inventario, solo lectura. Corregir a mano los ADMIN_SEDE sin `sedeIds`. | Usuario | Conteos sin PII | No escribe |
+| E1 | Front compatible por Hosting (`firebase-deploy.yml`). Las reglas vigentes aceptan las escrituras nuevas. | Usuario | Prueba de sede, invitación y un turno | Redesplegar el front anterior |
+| E2 | Publicar `firestore.rules.e2` con `firebase-deploy-firestore.yml`. Observar `permission-denied` 24–48 h. | Usuario | Emulador contra `firestore.rules.e2` | Volver al archivo previo |
+| E3 | GAS: `:commit` auditado, historial y caché `siacFsTok`. `scripts/deploy-gas.ps1 --deploymentId`. Nunca un deployment nuevo. | Usuario | Cierre de cita no presentada deja historial | Redesplegar el GAS anterior al mismo deployment |
+| E3-ROLES | `gestionarAccesoUsuario`, outbox con `SIAC_ROLES_PUSH_ACTIVO=false` y cuadre. Front de usuarios, invitación, claim y ficha por GAS. Prueba en DEV con SICAP. Después el usuario pone el interruptor en true e instala los triggers. | Usuario | Evento y cuadre de prueba | Interruptor en false |
+| E4 | Publicar `firestore.rules` (exige A, B, C y R2). | Usuario | `npm run test:rules` | Redesplegar `firestore.rules.e2` |
+| E5 | Rol por acción ya está en el GAS. Pasar a strict solo si `estadoAuthSiac()` lleva N días hábiles sin ausentes y `FIREBASE_PROJECT_NUMBER` está configurado: `fijarAuthModeSiac('strict')`. | Usuario | `estadoAuthSiac()` | `fijarAuthModeSiac('dual')` |
+
+## Pantallas
+
+| Etapa | Pantallas |
+| --- | --- |
+| E1 | Mantenimiento (sedes, usuarios, dispositivos), ventanilla, captura CC, ficha personal |
+| E3 | Sin pantalla nueva; el cierre de citas es un trigger |
+| E3-ROLES | Usuarios, invitación, primer login, ficha personal |
+| E4 | Las mismas, más historial en gestión, caso y turno |
+| E5 | Toda acción de la Web App con usuario |
+
+## Coste estimado frente a la cuota Spark
+
+La cuota gratuita de Firestore ronda 50 000 lecturas y 20 000 escrituras al día. Cada operación de abajo es un caso típico, no un pico.
+
+| Operación | Lecturas | Escrituras |
+| --- | --- | --- |
+| Alta auditada de un catálogo | 1 (el antes) + 1 en reglas | 2 (documento y `auditLog`) |
+| Update de gestión o caso | 1 | 2 (documento e `historial`) |
+| Update de turno | 1 dentro de la transacción | 1 (el historial va en el mismo documento) |
+| `gestionarAccesoUsuario` | 2 (actor y destino) | 2, o 3 si encola `sicapOutbox` |
+| Push de la cola | 1 por evento | 1 de estado |
+| Cuadre diario | 1 por página de 300 usuarios | 1 de auditoría + 1 por discrepancia |
+
+## Pendiente de decisión
+
+- `EDITOR_DG` sigue pudiendo crear `orgUnidades` y `servicios` sin el patrón `_rev`, para no romper F8.
+- El historial del turno es un mapa, no un arreglo: el SDK rechaza `serverTimestamp()` dentro de arreglos. La hora sigue siendo `request.time`.
+- En modo `legacy` no hay `idToken`. La comprobación de rol deja pasar, igual que el modo dual sin token, hasta la etapa E5. Strict sí rechaza.
+- La opción 2 de reclamar la invitación en GAS está en `RECLAMAR_INVITACION_EN_GAS` y queda apagada.
+- No hay consulta de roles en tiempo real para SICAP. Los roles llegan por el push de la parte R.
+
+## Paso a strict
+
+1. Ejecutar `estadoAuthSiac()` desde el editor.
+2. Si `ausentes` está vacío durante los días hábiles acordados y `FIREBASE_PROJECT_NUMBER` está configurado, ejecutar `fijarAuthModeSiac('strict')`.
+3. Rollback: `fijarAuthModeSiac('dual')`.
+
+No ejecutar esos pasos como parte de este cambio.

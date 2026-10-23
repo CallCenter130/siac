@@ -3,7 +3,6 @@
  * Un solo bump de listasMeta (evita 2× getDoc+setDoc de meta).
  */
 import type { ListaMaestraDoc } from '../../../types/siac'
-import { logAdminAction } from '../../../core'
 import { bumpListasMeta, upsertListaMaestra } from './catalog'
 import {
   planearMoverListTramAMotivo,
@@ -31,17 +30,6 @@ export async function moverListTramAMotivoCc(opts: {
   await upsertListaMaestra(plan.motivoNuevo, opts.actorEmail, { skipBump: true })
   await upsertListaMaestra(plan.origenDesactivar, opts.actorEmail, { skipBump: true })
   await bumpListasMeta(opts.actorEmail || 'siac-mant')
-
-  if (opts.actorEmail) {
-    void logAdminAction({
-      actorEmail: opts.actorEmail,
-      modulo: 'catalogo',
-      accion: 'actualizar',
-      entidad: 'moverListTramAMotivo',
-      entidadId: `${opts.origen.codLista}->${plan.motivoCod}`,
-      detalle: `LIST_TRAM ${opts.origen.codLista} → LIST_MOTIV ${plan.motivoCod} bajo ${plan.padreCod}`,
-    })
-  }
 
   return { ok: true, ...plan }
 }

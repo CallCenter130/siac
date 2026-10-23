@@ -31,7 +31,7 @@ Sedes, listas, org/colas, **usuarios**, **dispositivos**, **ticket**, **identida
 
 **CMS Identidad/Copy:** módulos nuevos deben usar `useIdentity()`/`useUiCopy()` de `@/core` en vez de hardcodear — ver doc 27.
 
-**Auditoría (F0.11):** toda escritura admin (sedes/listas/org/colas/servicios/usuarios/dispositivos/identidad/uiCopy) llama `logAdminAction()` (`src/core/audit.ts`) con el correo de quien la hizo — best-effort, nunca rompe la acción principal si falla. Colección `auditLog` es append-only (rules: sin update/delete).
+**Auditoría (F0-SEG):** las escrituras de administración usan `escrituraAuditada()` en el mismo lote que el documento. `auditLog` no admite update ni delete.
 
 **Modo mantenimiento (F0.11):** `useSystemStatus()` (`src/core`) expone `config/systemStatus` con caché 30s. `<MaintenanceBanner />` es informativo (personal, no bloquea). `<MaintenanceGate>` bloquea pantalla completa — sin bypass en Kiosco/TV, con `bypassRoot` en Ventanilla. Mantenimiento nunca se bloquea (para poder apagar el aviso).
 

@@ -264,3 +264,27 @@ export async function siacApiPost<T = unknown>(
     window.clearTimeout(timer)
   }
 }
+
+export type RespuestaAccesoSiac = {
+  ok: boolean
+  rev?: number
+  rolesVersion?: number
+  codigo?: string
+}
+
+/** Asignación de roles y fichas. // SIAC-SEG-2026-001 */
+export async function gestionarAccesoUsuario(
+  body: Record<string, unknown>
+): Promise<RespuestaAccesoSiac> {
+  const ticket = String(body.ticket || '').trim()
+  const motivo = String(body.motivo || '').trim()
+  if (!ticket || !motivo) throw new Error('Ticket y motivo son obligatorios.')
+  const res = await siacGasPost<RespuestaAccesoSiac>({
+    action: 'gestionarAccesoUsuario',
+    ...body,
+    ticket,
+    motivo,
+  })
+  if (!res || res.ok !== true) throw new Error('No se pudo actualizar el acceso.')
+  return res
+}

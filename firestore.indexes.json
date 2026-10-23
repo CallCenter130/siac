@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "sicapOutbox",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "estado", "order": "ASCENDING" },
+        { "fieldPath": "proximoIntentoAt", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "listasMaestras",
       "queryScope": "COLLECTION",
       "fields": [

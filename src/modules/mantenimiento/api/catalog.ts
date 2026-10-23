@@ -1,12 +1,9 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
   query,
-  setDoc,
-  writeBatch,
   where,
   type DocumentData,
   type Firestore,
@@ -22,22 +19,39 @@ import type {
   SedeUnidad,
   Servicio,
 } from '@/types/siac'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore, upsertAuditado, escrituraAuditada } from '@/core'
 import { cachedCatalogFetch, invalidateCatalogCache, type CatalogReadOpts } from '@/core/catalogCache'
 
 function db(): Firestore {
   return getSiacFirestore()
 }
 
-function audit(
+async function guardar(
+  coleccion: string,
+  id: string,
+  data: Record<string, unknown> | null,
   actorEmail: string | undefined,
-  accion: 'crear' | 'actualizar' | 'eliminar',
-  entidad: string,
-  entidadId: string,
-  detalle?: string
-): void {
-  if (!actorEmail) return
-  void logAdminAction({ actorEmail, modulo: 'catalogo', accion, entidad, entidadId, detalle })
+  motivo = 'mantenimiento de catálogo'
+): Promise<void> {
+  if (!actorEmail?.trim()) {
+    throw new Error('Falta el correo del actor. No se guardó nada.')
+  }
+  if (data === null) {
+    await escrituraAuditada({
+      ref: doc(db(), coleccion, id),
+      data: null,
+      accion: 'eliminar',
+      motivo,
+      ticket: 'SIAC-SEG-2026-001',
+    })
+    return
+  }
+  await upsertAuditado({
+    ref: doc(db(), coleccion, id),
+    data,
+    motivo,
+    ticket: 'SIAC-SEG-2026-001',
+  })
 }
 
 export function sedeServicioDocId(sedeId: string, servicioId: string): string {
@@ -74,15 +88,10 @@ export async function fetchSedes(opts?: CatalogReadOpts): Promise<Sede[]> {
 }
 
 export async function upsertSede(sede: Sede, actorEmail?: string): Promise<void> {
-  await setDoc(
-    doc(db(), 'sedes', sede.sedeId),
-    {
+  await guardar('sedes', sede.sedeId, {
       ...sede,
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'sede', sede.sedeId, sede.nombre)
+    }, actorEmail)
   invalidateCatalogCache('sedes')
 }
 
@@ -128,14 +137,15 @@ export async function bumpListasMeta(publishedBy = 'siac-mant'): Promise<void> {
   const metaRef = doc(db(), 'listasMeta', 'config')
   const snap = await getDoc(metaRef)
   const prev = snap.exists() ? Number(snap.data()?.version || 0) : 0
-  await setDoc(
-    metaRef,
+  await guardar(
+    'listasMeta',
+    'config',
     {
       version: prev + 1,
       publishedAt: new Date().toISOString(),
       publishedBy,
     },
-    { merge: true }
+    publishedBy
   )
 }
 
@@ -149,9 +159,7 @@ export async function upsertListaMaestra(
   if (!codCategoria || !codLista) throw new Error('Categoría y código de lista son requeridos')
   if (!row.lista.trim()) throw new Error('Nombre de lista requerido')
   const id = listaMaestraDocId(codCategoria, codLista)
-  await setDoc(
-    doc(db(), 'listasMaestras', id),
-    {
+  await guardar('listasMaestras', id, {
       codCategoria,
       categoria: row.categoria.trim() || codCategoria,
       codLista,
@@ -164,11 +172,8 @@ export async function upsertListaMaestra(
       activo: row.activo !== false,
       sedeId: row.sedeId?.trim() || '',
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
+    }, actorEmail)
   if (!opts?.skipBump) await bumpListasMeta()
-  audit(actorEmail, 'actualizar', 'listaMaestra', id, row.lista)
 }
 
 /**
@@ -185,9 +190,7 @@ export async function cargarListasCallCenterInspeccion(
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
     const id = listaMaestraDocId(codCategoria, codLista)
-    await setDoc(
-      doc(db(), 'listasMaestras', id),
-      {
+    await guardar('listasMaestras', id, {
         codCategoria,
         categoria: row.categoria.trim() || codCategoria,
         codLista,
@@ -200,19 +203,10 @@ export async function cargarListasCallCenterInspeccion(
         activo: row.activo !== false,
         sedeId: '',
         updatedAt: now,
-      },
-      { merge: true }
-    )
+      }, actorEmail)
     escritas += 1
   }
   await bumpListasMeta(actorEmail || 'siac-mant-cc')
-  audit(
-    actorEmail,
-    'actualizar',
-    'listaMaestra',
-    'CALLCENTER_INSPECCION',
-    `${escritas} ítems PERSONERIA/LUGARDENUNCIA/SECTORECONOMICO/CLASIFICACIONEMP/CENTRORECRE`
-  )
   invalidateCatalogCache()
   return { escritas }
 }
@@ -230,9 +224,7 @@ export async function cargarListasMotivosCc(
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
     const id = listaMaestraDocId(codCategoria, codLista)
-    await setDoc(
-      doc(db(), 'listasMaestras', id),
-      {
+    await guardar('listasMaestras', id, {
         codCategoria,
         categoria: row.categoria.trim() || codCategoria,
         codLista,
@@ -245,13 +237,10 @@ export async function cargarListasMotivosCc(
         activo: row.activo !== false,
         sedeId: '',
         updatedAt: now,
-      },
-      { merge: true }
-    )
+      }, actorEmail)
     escritas += 1
   }
   await bumpListasMeta(actorEmail || 'siac-mant-motivos')
-  audit(actorEmail, 'actualizar', 'listaMaestra', 'LIST_MOTIV', `${escritas} motivos de consulta 130`)
   invalidateCatalogCache()
   return { escritas }
 }
@@ -270,9 +259,7 @@ export async function cargarListasTramCc(
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
     const id = listaMaestraDocId(codCategoria, codLista)
-    await setDoc(
-      doc(db(), 'listasMaestras', id),
-      {
+    await guardar('listasMaestras', id, {
         codCategoria,
         categoria: row.categoria.trim() || codCategoria,
         codLista,
@@ -285,13 +272,10 @@ export async function cargarListasTramCc(
         activo: row.activo !== false,
         sedeId: '',
         updatedAt: now,
-      },
-      { merge: true }
-    )
+      }, actorEmail)
     escritas += 1
   }
   await bumpListasMeta(actorEmail || 'siac-mant-tram')
-  audit(actorEmail, 'actualizar', 'listaMaestra', 'LIST_TRAM', `${escritas} trámites puente Call Center`)
   invalidateCatalogCache()
   return { escritas }
 }
@@ -309,9 +293,7 @@ export async function cargarListasQuejasCc(
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
     const id = listaMaestraDocId(codCategoria, codLista)
-    await setDoc(
-      doc(db(), 'listasMaestras', id),
-      {
+    await guardar('listasMaestras', id, {
         codCategoria,
         categoria: row.categoria.trim() || codCategoria,
         codLista,
@@ -324,19 +306,10 @@ export async function cargarListasQuejasCc(
         activo: row.activo !== false,
         sedeId: '',
         updatedAt: now,
-      },
-      { merge: true }
-    )
+      }, actorEmail)
     escritas += 1
   }
   await bumpListasMeta(actorEmail || 'siac-mant-quejas')
-  audit(
-    actorEmail,
-    'actualizar',
-    'listaMaestra',
-    'QUEJAS_CC',
-    `${escritas} ítems SEDE + DIRECCION_DENUNCIADA`
-  )
   invalidateCatalogCache()
   return { escritas }
 }
@@ -354,9 +327,7 @@ export async function cargarListasPaisesIso(
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
     const id = listaMaestraDocId(codCategoria, codLista)
-    await setDoc(
-      doc(db(), 'listasMaestras', id),
-      {
+    await guardar('listasMaestras', id, {
         codCategoria,
         categoria: row.categoria.trim() || codCategoria,
         codLista,
@@ -369,13 +340,10 @@ export async function cargarListasPaisesIso(
         activo: row.activo !== false,
         sedeId: '',
         updatedAt: now,
-      },
-      { merge: true }
-    )
+      }, actorEmail)
     escritas += 1
   }
   await bumpListasMeta(actorEmail || 'siac-mant-paises')
-  audit(actorEmail, 'actualizar', 'listaMaestra', 'LIST_PAIS', `${escritas} países ISO`)
   invalidateCatalogCache()
   return { escritas }
 }
@@ -389,36 +357,15 @@ export async function cargarGeografiaSv(
 ): Promise<{ listas: number; geografia: number }> {
   const { SEED_GEOGRAFIA_SV } = await import('../lib/seedGeografiaSv')
   const now = new Date().toISOString()
-  const firestore = db()
   let listas = 0
   let geografia = 0
 
-  async function commitBatches(
-    build: (batch: ReturnType<typeof writeBatch>, row: (typeof SEED_GEOGRAFIA_SV)[number]) => boolean
-  ): Promise<number> {
-    let batch = writeBatch(firestore)
-    let ops = 0
-    let written = 0
-    for (const row of SEED_GEOGRAFIA_SV) {
-      const used = build(batch, row)
-      if (!used) continue
-      ops += 1
-      written += 1
-      if (ops >= 450) {
-        await batch.commit()
-        batch = writeBatch(firestore)
-        ops = 0
-      }
-    }
-    if (ops > 0) await batch.commit()
-    return written
-  }
-
-  listas = await commitBatches((batch, row) => {
+  for (const row of SEED_GEOGRAFIA_SV) {
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
-    batch.set(
-      doc(firestore, 'listasMaestras', listaMaestraDocId(codCategoria, codLista)),
+    await guardar(
+      'listasMaestras',
+      listaMaestraDocId(codCategoria, codLista),
       {
         codCategoria,
         categoria: row.categoria.trim() || codCategoria,
@@ -433,17 +380,18 @@ export async function cargarGeografiaSv(
         sedeId: '',
         updatedAt: now,
       },
-      { merge: true }
+      actorEmail || 'siac-mant-geo'
     )
-    return true
-  })
+    listas += 1
+  }
 
   try {
-    geografia = await commitBatches((batch, row) => {
+    for (const row of SEED_GEOGRAFIA_SV) {
       const geoId = String(row.geoId || '').trim()
-      if (!geoId) return false
-      batch.set(
-        doc(firestore, 'geografia', geoId),
+      if (!geoId) continue
+      await guardar(
+        'geografia',
+        geoId,
         {
           id: geoId,
           tipo: row.tipo,
@@ -457,23 +405,16 @@ export async function cargarGeografiaSv(
           publishedAt: now,
           publishedBy: actorEmail || 'siac-mant-geo',
         },
-        { merge: true }
+        actorEmail || 'siac-mant-geo'
       )
-      return true
-    })
+      geografia += 1
+    }
   } catch {
     // Listas ya quedaron; geografia requiere rules desplegadas (match /geografia).
     geografia = 0
   }
 
   await bumpListasMeta(actorEmail || 'siac-mant-geo')
-  audit(
-    actorEmail,
-    'actualizar',
-    'listaMaestra',
-    'GEOGRAFIA_SV',
-    `${listas} listas + ${geografia} geografia (DEPARTAMENTO/MUNICIPIO/DISTRITO)`
-  )
   invalidateCatalogCache()
   return { listas, geografia }
 }
@@ -484,9 +425,8 @@ export async function deleteListaMaestra(
   actorEmail?: string
 ): Promise<void> {
   const id = listaMaestraDocId(codCategoria, codLista)
-  await deleteDoc(doc(db(), 'listasMaestras', id))
+  await guardar('listasMaestras', id, null, actorEmail)
   await bumpListasMeta()
-  audit(actorEmail, 'eliminar', 'listaMaestra', id)
 }
 
 function mapOrgUnidad(id: string, data: Record<string, unknown>): OrgUnidad {
@@ -552,9 +492,7 @@ export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promis
       throw new Error('Jefatura u oficina solo pueden pertenecer a DIRECCIÓN o DEPARTAMENTO')
     }
   }
-  await setDoc(
-    doc(db(), 'orgUnidades', u.unidadId),
-    {
+  await guardar('orgUnidades', u.unidadId, {
       unidadId: u.unidadId,
       tipo: u.tipo,
       parentId: u.parentId,
@@ -569,10 +507,7 @@ export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promis
       enlaceTelefono: u.enlaceTelefono || '',
       enlaceCorreo: u.enlaceCorreo || '',
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'orgUnidad', u.unidadId, u.nombre)
+    }, actorEmail)
   invalidateCatalogCache('orgUnidades')
 }
 
@@ -603,12 +538,16 @@ export async function deleteOrgUnidad(
 
   const suSnap = await getDocs(query(collection(db(), 'sedeUnidades'), where('unidadId', '==', id)))
   for (const d of suSnap.docs) {
-    await deleteDoc(d.ref)
-    audit(actorEmail, 'eliminar', 'sedeUnidad', d.id)
+    await escrituraAuditada({
+      ref: d.ref,
+      data: null,
+      accion: 'eliminar',
+      motivo: 'cascada de catálogo',
+      ticket: 'SIAC-SEG-2026-001',
+    })
   }
 
-  await deleteDoc(doc(db(), 'orgUnidades', id))
-  audit(actorEmail, 'eliminar', 'orgUnidad', id)
+  await guardar('orgUnidades', id, null, actorEmail)
   invalidateCatalogCache('orgUnidades')
   invalidateCatalogCache('servicios')
   invalidateCatalogCache('sedeServicios')
@@ -620,11 +559,15 @@ export async function deleteServicioCascade(servicioId: string, actorEmail?: str
   if (!id) throw new Error('servicioId requerido')
   const ssSnap = await getDocs(query(collection(db(), 'sedeServicios'), where('servicioId', '==', id)))
   for (const d of ssSnap.docs) {
-    await deleteDoc(d.ref)
-    audit(actorEmail, 'eliminar', 'sedeServicio', d.id)
+    await escrituraAuditada({
+      ref: d.ref,
+      data: null,
+      accion: 'eliminar',
+      motivo: 'cascada de catálogo',
+      ticket: 'SIAC-SEG-2026-001',
+    })
   }
-  await deleteDoc(doc(db(), 'servicios', id))
-  audit(actorEmail, 'eliminar', 'servicio', id)
+  await guardar('servicios', id, null, actorEmail)
   invalidateCatalogCache('servicios')
   invalidateCatalogCache('sedeServicios')
 }
@@ -652,18 +595,13 @@ export async function upsertSedeUnidad(su: SedeUnidad, actorEmail?: string): Pro
     throw new Error('sedeId y unidadId requeridos')
   }
   const id = sedeUnidadDocId(su.sedeId, su.unidadId)
-  await setDoc(
-    doc(db(), 'sedeUnidades', id),
-    {
+  await guardar('sedeUnidades', id, {
       id,
       sedeId: su.sedeId,
       unidadId: su.unidadId,
       activo: su.activo !== false,
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'sedeUnidad', id)
+    }, actorEmail)
 }
 
 export async function deleteSedeUnidad(
@@ -673,8 +611,7 @@ export async function deleteSedeUnidad(
 ): Promise<void> {
   if (!sedeId.trim() || !unidadId.trim()) throw new Error('sedeId y unidadId requeridos')
   const id = sedeUnidadDocId(sedeId, unidadId)
-  await deleteDoc(doc(db(), 'sedeUnidades', id))
-  audit(actorEmail, 'eliminar', 'sedeUnidad', id)
+  await guardar('sedeUnidades', id, null, actorEmail)
 }
 
 export async function fetchServicios(opts?: CatalogReadOpts): Promise<Servicio[]> {
@@ -714,9 +651,7 @@ export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<
           x === 'documento' || x === 'nombres' || x === 'apellidos' || x === 'sexo'
       )
     : []
-  await setDoc(
-    doc(db(), 'servicios', s.servicioId),
-    {
+  await guardar('servicios', s.servicioId, {
       servicioId: s.servicioId,
       unidadId: s.unidadId,
       nombre: s.nombre,
@@ -725,10 +660,7 @@ export async function upsertServicio(s: Servicio, actorEmail?: string): Promise<
       camposRequeridos: campos,
       activo: s.activo !== false,
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'servicio', s.servicioId, s.nombre)
+    }, actorEmail)
   invalidateCatalogCache('servicios')
 }
 
@@ -776,9 +708,7 @@ export async function fetchColasAll(opts?: CatalogReadOpts): Promise<Cola[]> {
 
 export async function upsertCola(c: Cola, actorEmail?: string): Promise<void> {
   // Firestore rechaza `undefined`; zona es opcional → string vacío si no hay.
-  await setDoc(
-    doc(db(), 'colas', c.colaId),
-    {
+  await guardar('colas', c.colaId, {
       colaId: c.colaId,
       sedeId: c.sedeId,
       codigo: c.codigo,
@@ -791,18 +721,14 @@ export async function upsertCola(c: Cola, actorEmail?: string): Promise<void> {
       zonaLabel: (c.zonaLabel || '').trim(),
       tvAnuncioDeviceId: (c.tvAnuncioDeviceId || '').trim(),
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'cola', c.colaId, c.nombre)
+    }, actorEmail)
   invalidateCatalogCache('colas')
 }
 
 export async function deleteCola(colaId: string, actorEmail?: string): Promise<void> {
   const id = colaId.trim()
   if (!id) throw new Error('colaId requerido')
-  await deleteDoc(doc(db(), 'colas', id))
-  audit(actorEmail, 'eliminar', 'cola', id)
+  await guardar('colas', id, null, actorEmail)
   invalidateCatalogCache('colas')
 }
 
@@ -843,12 +769,7 @@ export async function fetchSedeServiciosAll(opts?: CatalogReadOpts): Promise<Sed
 
 export async function upsertSedeServicio(ss: SedeServicio, actorEmail?: string): Promise<void> {
   const id = sedeServicioDocId(ss.sedeId, ss.servicioId)
-  await setDoc(
-    doc(db(), 'sedeServicios', id),
-    { ...ss, id, updatedAt: new Date().toISOString() },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'sedeServicio', id)
+  await guardar('sedeServicios', id, { ...ss, id, updatedAt: new Date().toISOString() }, actorEmail)
   invalidateCatalogCache('sedeServicios')
 }
 
@@ -859,8 +780,7 @@ export async function deleteSedeServicio(
 ): Promise<void> {
   if (!sedeId.trim() || !servicioId.trim()) throw new Error('sedeId y servicioId requeridos')
   const id = sedeServicioDocId(sedeId, servicioId)
-  await deleteDoc(doc(db(), 'sedeServicios', id))
-  audit(actorEmail, 'eliminar', 'sedeServicio', id)
+  await guardar('sedeServicios', id, null, actorEmail)
   invalidateCatalogCache('sedeServicios')
 }
 
@@ -944,19 +864,14 @@ export async function asegurarColaRegistroUsuario(
   )
   pasos.push('Disposición sede → cola')
 
-  await setDoc(
-    doc(db(), 'puestos', PUESTO),
-    {
+  await guardar('puestos', PUESTO, {
       puestoId: PUESTO,
       sedeId: sede,
       colaId: COLA,
       etiqueta: 'Registro de Usuario',
       activo: true,
       updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'puesto', PUESTO, 'Registro de Usuario')
+    }, actorEmail)
   pasos.push('Puesto Registro de Usuario')
 
   return { colaId: COLA, servicioId: SRV, pasos }

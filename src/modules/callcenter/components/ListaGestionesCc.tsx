@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '@/core'
+import { HistorialLectura } from '@/modules/shared-ui/HistorialLectura'
 import {
   actualizarEstadoGestionCc,
   fetchGestionesCcAgente,
@@ -22,7 +24,9 @@ export function ListaGestionesCc({
   refreshToken = 0,
   onAtenderCorreo,
 }: Props) {
+  const auth = useAuth()
   const { opciones: estadosCierre } = useEstadosCierreCc()
+  const [verId, setVerId] = useState<string | null>(null)
   const [items, setItems] = useState<GestionCcDoc[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState<string | null>(null)
@@ -134,6 +138,17 @@ export function ListaGestionesCc({
                 >
                   Abrir correo
                 </button>
+              ) : null}
+              <button type="button" className="ml-3 text-[11px] underline" onClick={() => setVerId(verId === g.gestionId ? null : g.gestionId)}>
+                Historial
+              </button>
+              {verId === g.gestionId ? (
+                <>
+                  <HistorialLectura coleccion="gestiones" docId={g.gestionId} roles={auth.profile?.roles || []} />
+                  {g.casoId ? (
+                    <HistorialLectura coleccion="casos" docId={g.casoId} roles={auth.profile?.roles || []} />
+                  ) : null}
+                </>
               ) : null}
             </li>
           ))}

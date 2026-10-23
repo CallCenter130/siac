@@ -405,7 +405,20 @@ function doPost(e) {
       return sicapResponderPost_(handleConsultaFoliosMqSicapPost_, body);
     }
     var resultado;
-    if (action === 'enviarCapturaPantalla') {
+    if (action === 'gestionarAccesoUsuario') {
+      if (typeof exigirIdentidadSiac_ === 'function') {
+        exigirIdentidadSiac_(
+          {
+            parameter: {
+              idToken: body.idToken,
+              appCheckToken: body.appCheckToken || body.appCheck || ''
+            }
+          },
+          action
+        );
+      }
+      resultado = gestionarAccesoUsuarioSiac_(body);
+    } else if (action === 'enviarCapturaPantalla') {
       resultado = handleEnviarCapturaPantallaPost_(body);
     } else if (action === 'enviarCapturaPantallaAutomatica') {
       resultado = handleEnviarCapturaPantallaAutomaticaPost_(body);

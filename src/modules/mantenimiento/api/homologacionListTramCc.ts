@@ -1,13 +1,11 @@
-import { doc, writeBatch } from 'firebase/firestore'
 import type { ListaMaestraDoc } from '../../../types/siac'
-import { getSiacFirestore, logAdminAction } from '../../../core'
 import {
   metaOperativoTram,
   parseOperativoDescripcion,
   patronesKbOficialesParaguas,
   serializeOperativoDescripcion,
 } from '../../callcenter/lib/catalogoOperativo130'
-import { bumpListasMeta, listaMaestraDocId, upsertListaMaestra } from './catalog'
+import { bumpListasMeta, upsertListaMaestra } from './catalog'
 
 export type HomologacionResultado = {
   desactivados: number
@@ -25,43 +23,20 @@ export async function aplicarHomologacionListTram(
   const activos = filas.filter((r) => r.activo !== false)
   if (!activos.length) return { desactivados: 0, omitidos: filas.length, codigos: [] }
 
-  const firestore = getSiacFirestore()
-  let batch = writeBatch(firestore)
-  let ops = 0
   const codigos: string[] = []
   const now = new Date().toISOString()
 
   for (const row of activos) {
-    const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
-    const id = listaMaestraDocId(codCategoria, codLista)
-    batch.set(
-      doc(firestore, 'listasMaestras', id),
-      { activo: false, updatedAt: now },
-      { merge: true }
-    )
-    ops += 1
-    codigos.push(codLista)
-    if (ops >= 450) {
-      await batch.commit()
-      batch = writeBatch(firestore)
-      ops = 0
-    }
-  }
-  if (ops > 0) await batch.commit()
-
-  await bumpListasMeta()
-
-  if (actorEmail) {
-    void logAdminAction({
+    await upsertListaMaestra(
+      { ...row, activo: false, updatedAt: now } as ListaMaestraDoc,
       actorEmail,
-      modulo: 'catalogo',
-      accion: 'actualizar',
-      entidad: 'homologacionListTram',
-      entidadId: codigos.join(','),
-      detalle: `Desactivados ${codigos.length} LIST_TRAM duplicados`,
-    })
+      { skipBump: true }
+    )
+    codigos.push(codLista)
   }
+
+  await bumpListasMeta(actorEmail || 'siac-mant')
 
   return {
     desactivados: codigos.length,

@@ -64,3 +64,4 @@ jobs:
           npm run lint
           npm run build
           npm run test:rules
+          npm run test:unit

@@ -12,9 +12,9 @@ import {
   orderBy,
   query,
   setDoc,
-  updateDoc,
   where,
 } from 'firebase/firestore'
+import { actualizarConHistorial } from '@/core/historialNegocio'
 import { getSiacFirestore } from '@/core'
 import { sinUndefined } from '@/core/sinUndefinedDeep'
 import {
@@ -354,7 +354,7 @@ export async function actualizarEstadoGestionCc(
 ): Promise<void> {
   const est = estado.trim().toUpperCase()
   if (!gestionId || !est) throw new Error('Falta gestión o estado')
-  await updateDoc(doc(db(), COL, gestionId), {
+  await actualizarConHistorial(doc(db(), COL, gestionId), 'gestiones', {
     estado: est,
     ...(est === 'DERIVADA_PRESENCIAL' ? { prioridad: 'URGENTE' } : {}),
     actualizadoEn: new Date().toISOString(),
@@ -442,14 +442,11 @@ function mapGestionCc(id: string, data: Record<string, unknown>): GestionCcDoc {
   }
 }
 
-/** Parche parcial de gestión CC (p.ej. URL de seguimiento tras crear). */
-export async function actualizarCamposGestionCc(
-  gestionId: string,
-  patch: Record<string, unknown>
-): Promise<void> {
+/** Actualiza la URL de seguimiento. Lista blanca: solo ese campo. // SIAC-SEG-2026-001 */
+export async function actualizarCitaUrlSeguimientoCc(gestionId: string, url: string): Promise<void> {
   if (!gestionId) throw new Error('Falta gestión')
-  await updateDoc(doc(db(), COL, gestionId), {
-    ...patch,
+  await actualizarConHistorial(doc(db(), COL, gestionId), 'gestiones', {
+    citaUrlSeguimiento: url,
     actualizadoEn: new Date().toISOString(),
   })
 }
@@ -462,7 +459,7 @@ export async function marcarCitaPresentadaCc(
 ): Promise<void> {
   if (!gestionId) throw new Error('Falta gestión')
   const ahora = new Date().toISOString()
-  await updateDoc(doc(db(), COL, gestionId), {
+  await actualizarConHistorial(doc(db(), COL, gestionId), 'gestiones', {
     presentadoAt: ahora,
     citaEstado: 'PRESENTADO',
     cierreMotivo: 'ATENDIDO_PRESENCIAL',

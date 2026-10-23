@@ -13,7 +13,7 @@ import {
 } from '../api/ciudadanosCc'
 import {
   registrarGestionCc,
-  actualizarCamposGestionCc,
+  actualizarCitaUrlSeguimientoCc,
   type DatosDenuncianteCc,
   type DatosEmpresaCc,
   type SeccionServicioCc,
@@ -1259,7 +1259,7 @@ export function FormularioCapturaCc({
         setMsg('Gestión guardada · preparando seguimiento…')
         const url = urlSeguimientoCita(docG.gestionId, citaPayload.token)
         try {
-          await actualizarCamposGestionCc(docG.gestionId, { citaUrlSeguimiento: url })
+          await actualizarCitaUrlSeguimientoCc(docG.gestionId, url)
         } catch {
           /* no bloquear */
         }

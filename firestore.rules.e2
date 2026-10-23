@@ -1,0 +1,1425 @@
+rules_version = '2';
+
+// SIAC-SEG-2026-001 — instantánea de las reglas anteriores a F0-SEG.
+// E2 y rollback: redesplegar este archivo. No publicar firestore.rules (E4) antes de tiempo.
+
+/**
+ * SIAC — Firestore rules (named DB `siac`)
+ * Doc: 23-modelo-sedes-colas-servicios.md · 06-rbac · F0.2
+ *
+ * Catálogo / CMS: lectura amplia (kiosco/TV sin PII).
+ * Escritura: dominio @mtps.gob.sv + rol ROOT/ADMIN en users/{uid}.
+ * kbFichas (F8): ROOT/ADMIN o EDITOR_DG de la Dirección; ADMIN_SEDE no edita la ficha.
+ * turnos / colaState (F05): emisión desde kiosco sin sesión pero con forma validada;
+ * llamar/atender/reencolar exige personal autenticado. Sin Cloud Functions (Spark, doc 10).
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function email() {
+      return request.auth.token.email;
+    }
+
+    function isMtps() {
+      return signedIn()
+        && email() is string
+        && email().matches('(?i).*@mtps\\.gob\\.sv$');
+    }
+
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function userDoc() {
+      return get(userPath()).data;
+    }
+
+    function hasUserDoc() {
+      return signedIn() && exists(userPath());
+    }
+
+    function hasRole(role) {
+      return hasUserDoc() && role in userDoc().roles;
+    }
+
+    function isRoot() {
+      return hasRole('ROOT');
+    }
+
+    // hasAny: un solo barrido de roles (evita N× hasRole → límite 1000 expresiones).
+    function isAdmin() {
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'ADMIN_SEDE']);
+    }
+
+    // Personal operativo: Auth @mtps + ficha users/{uid} ACTIVA con rol de módulo.
+    // Existir el doc con roles vacíos NO basta (evita escalada tras solo Google login).
+    function hasStaffRole() {
+      return hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny([
+          'ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA',
+          'AUDITOR', 'ADMIN_COMUNICACION', 'AGENTE_CC', 'SUPERVISOR_CC',
+          'JEFE_CC', 'CORREO_CC', 'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
+        ]);
+    }
+
+    function isStaff() {
+      return isMtps() && hasStaffRole();
+    }
+
+    // Solo roles operativos escriben operación (turnos, padrón, bitácora, métricas).
+    // AUDITOR y ADMIN_COMUNICACION son personal de lectura: no deben poder
+    // llamar/finalizar/reencolar ni tocar el padrón aunque fabriquen la petición.
+    // Contrato: docs/06-rbac-acceso-modulos.md §4.
+    function canOperar() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny([
+          'ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'
+        ]);
+    }
+
+    // CallCenter (F2): lectura staff vía hasStaffRole; escritura gestiones CC en F2.2.
+    // Hoy AGENTE_CC/SUPERVISOR_CC/CORREO_CC no escriben turnos ni gestiones ATUS (canOperar).
+    function canOperarCC() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny([
+          'ROOT', 'ADMIN', 'ADMIN_SEDE',
+          'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'
+        ]);
+    }
+    // ── Catálogo sedes / org / servicios / colas ───────────────
+    match /sedes/{sedeId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    function editorDgCreaArea() {
+      let d = request.resource.data;
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && hasRole('EDITOR_DG')
+        && userDoc().unidadIds is list
+        && d.tipo in ['DEPARTAMENTO', 'JEFATURA', 'OFICINA']
+        && d.parentId is string
+        && d.nombre is string
+        && d.nombre.size() > 0
+        && d.nombre.size() <= 120
+        && exists(/databases/$(database)/documents/orgUnidades/$(d.parentId))
+        && (
+          (
+            d.tipo == 'DEPARTAMENTO'
+            && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo == 'DIRECCION'
+            && d.parentId in userDoc().unidadIds
+          )
+          || (
+            d.tipo in ['JEFATURA', 'OFICINA']
+            && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO']
+            && (
+              (
+                get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo == 'DIRECCION'
+                && d.parentId in userDoc().unidadIds
+              )
+              || (
+                get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.tipo == 'DEPARTAMENTO'
+                && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.parentId is string
+                && get(/databases/$(database)/documents/orgUnidades/$(d.parentId)).data.parentId in userDoc().unidadIds
+              )
+            )
+          )
+        );
+    }
+
+    match /orgUnidades/{unidadId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+      // Alta de JEFATURA desde ficha personal (bajo DIRECCION o DEPARTAMENTO).
+      allow create: if isStaff()
+        && request.resource.data.tipo == 'JEFATURA'
+        && request.resource.data.parentId is string
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 120
+        && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId))
+        && get(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO'];
+      // F8: el enlace de la DG da de alta depto / jefatura / oficina bajo su Dirección.
+      allow create, update: if editorDgCreaArea();
+    }
+
+    match /servicios/{servicioId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+      // Stub STT al publicar identidad de ficha (mismo servicioId).
+      allow create, update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && hasRole('EDITOR_DG')
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.unidadId is string
+        && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.unidadId));
+    }
+
+    match /sedeUnidades/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /sedeServicios/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /colas/{colaId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /puestos/{puestoId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // ── CMS ───────────────────────────────────────────────────
+    match /identity/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+
+      // Historial inmutable de publicaciones (identity/current/versions/{n})
+      match /versions/{versionId} {
+        allow read: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION') || hasRole('AUDITOR'));
+        allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+      }
+    }
+
+    match /uiCopy/{clave} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Plantilla de ticket térmico (F0.8) — layout/contenido; impresión ESC/POS real es F0.6/F06.
+    match /ticket/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Plantillas PDF institucionales (Identidad → Documento).
+    match /documento/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+    }
+
+    match /listasMaestras/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /listasMeta/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Geografía SV (depto / municipio / distrito + lat/lng Looker). GAS SA bypass.
+    match /geografia/{id} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    match /geografiaMeta/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Meta de publicación del catálogo servicios (F1.2 · GAS publicarServicios).
+    match /catalogMeta/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
+    // El kiosco anónimo NO lee aquí: usa atusEspejo (proyección 6 campos).
+    match /ciudadanos/{keyAtus} {
+      allow read: if isStaff();
+      allow create, update: if (canOperar() || canOperarCC())
+        && request.resource.data.keyAtus == keyAtus
+        && request.resource.data.tipoDoc is string
+        && request.resource.data.docNorm is string
+        && request.resource.data.nombres is string
+        && request.resource.data.apellidos is string
+        && (!('sexo' in request.resource.data)
+            || request.resource.data.sexo in ['H', 'M']);
+      allow delete: if isMtps() && isRoot();
+
+      match /versiones/{versionId} {
+        allow read: if isStaff();
+        allow create: if canOperar() || canOperarCC();
+        allow update, delete: if false;
+      }
+    }
+
+    // Snapshot inmutable del Sheet ATUS (migración).
+    match /ciudadanosLegacy/{keyAtus} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    // Bitácora de visita / gestión ATUS-SIAC + gestiones CallCenter (F2.2).
+    match /gestiones/{gestionId} {
+      allow read: if isStaff();
+      allow create: if
+        (
+          canOperar()
+          && request.resource.data.keys().hasAll(['keyAtus', 'tramiteCod', 'registradoEn', 'agenteEmail'])
+          && request.resource.data.agenteEmail is string
+          && request.resource.data.agenteEmail.lower() == email().lower()
+          && (
+            !('origen' in request.resource.data)
+            || request.resource.data.origen == null
+            || request.resource.data.origen == 'ATUS'
+          )
+        )
+        || (
+          canOperarCC()
+          && request.resource.data.origen == 'CALLCENTER'
+          && request.resource.data.keys().hasAll([
+            'keyAtus', 'canal', 'tipoServicio', 'estado',
+            'comentarioUsuario', 'respuestaColaborador',
+            'registradoEn', 'agenteEmail', 'origen'
+          ])
+          && request.resource.data.agenteEmail is string
+          && request.resource.data.agenteEmail.lower() == email().lower()
+        );
+      allow update: if
+        (canOperar() && (
+          !('origen' in resource.data)
+          || resource.data.origen == null
+          || resource.data.origen == 'ATUS'
+        ))
+        || (
+          canOperarCC()
+          && resource.data.origen == 'CALLCENTER'
+          && request.resource.data.origen == 'CALLCENTER'
+        );
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Espejo público de cita CC (sin PII): lectura anónima get-only.
+    match /citaSeguimiento/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if canOperarCC() || canOperar();
+      allow delete: if false;
+    }
+
+    // Diario de llamadas del agente (día vivo CC) — mini dashboard Mis registros.
+    match /ccLlamadasDia/{llamadaId} {
+      allow read: if isStaff();
+      allow create: if
+        canOperarCC()
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'telefono', 'startedAt', 'estadoLlamada'
+        ])
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.agenteEmail.lower() == email().lower();
+      // Agente cierra la suya; SUPERVISOR/JEFE/ADMIN pueden cerrar fantasmas del equipo.
+      allow update: if
+        canOperarCC()
+        && resource.data.agenteEmail is string
+        && request.resource.data.agenteEmail == resource.data.agenteEmail
+        && (
+          resource.data.agenteEmail.lower() == email().lower()
+          || userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        );
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Llamada entrante con el agente en pausa (si la planta lo dice) o calificando.
+    // Un documento por llamada. El agente crea el suyo; el aviso de Chat lo reafirma el GAS.
+    match /ccEvidenciaLlamadaEstado/{evidenciaId} {
+      allow read: if canOperarCC();
+      allow create: if
+        canOperarCC()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == email().lower()
+        && request.resource.data.estado in ['pausa', 'calificando']
+        && request.resource.data.origenDeteccion == 'bridge_dms'
+        && request.resource.data.ts is string
+        && request.resource.data.ruta is string;
+      allow update: if
+        canOperarCC()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['capturaEstado', 'capturaDetalle']);
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Movimiento diario del buzón institucional (apertura congelada + gestiones).
+    match /ccBuzonDia/{fecha} {
+      allow read: if isStaff();
+      allow create: if
+        canOperarCC()
+        && fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.fecha == fecha
+        && request.resource.data.keys().hasAll([
+          'fecha', 'acarreo', 'nuevos', 'carga', 'gestionados', 'pendientes',
+          'abiertoEn', 'abiertoPor'
+        ]);
+      allow update: if
+        canOperarCC()
+        && request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.carga == resource.data.carga
+        && request.resource.data.acarreo == resource.data.acarreo
+        && request.resource.data.nuevos == resource.data.nuevos
+        && request.resource.data.abiertoEn == resource.data.abiertoEn
+        && request.resource.data.abiertoPor == resource.data.abiertoPor;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Snapshots KPI desempeño planta (cmstat) — horas 06/09/13/15/18.
+    // Escritura: supervisión CC hacia arriba (no agentes).
+    match /ccDesempenoSnapshots/{snapId} {
+      allow read: if isStaff();
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'slot', 'slotLabel', 'capturadoEn', 'capturadoPor',
+          'fuente', 'urlFuente', 'metricas'
+        ])
+        && request.resource.data.fecha is string
+        && request.resource.data.slot in ['06', '09', '13', '15', '18']
+        && request.resource.data.capturadoPor is string
+        && request.resource.data.capturadoPor.lower() == email().lower()
+        && request.resource.data.metricas is map;
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Monitoreo calidad CC (ISO MON-001) — supervisión CC+.
+    match /ccMonitoreoCalidad/{monId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'evaluadorEmail', 'score', 'items', 'creadoEn'
+        ])
+        && request.resource.data.fecha is string
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.evaluadorEmail is string
+        && request.resource.data.evaluadorEmail.lower() == email().lower()
+        && request.resource.data.score is number
+        && request.resource.data.items is map;
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Coaching / retroalimentación CC (ISO RET-001).
+    match /ccCoaching/{coachId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fechaSesion', 'agenteEmail', 'coachEmail', 'periodoDesde', 'periodoHasta', 'creadoEn'
+        ])
+        && request.resource.data.fechaSesion is string
+        && request.resource.data.agenteEmail is string
+        && request.resource.data.coachEmail is string
+        && request.resource.data.coachEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Checklist apertura/cierre turno CC (SUP-CHK-001).
+    match /ccChecklistTurno/{chkId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create, update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll(['fecha', 'turno', 'supervisorEmail', 'creadoEn'])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Bitácora huddle CC (SUP-HUD-005).
+    match /ccHuddle/{hudId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll(['fecha', 'turno', 'supervisorEmail', 'focoDia', 'creadoEn'])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Incidentes piso CC (SUP-LOG-004).
+    match /ccIncidentes/{incId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'tipo', 'severidad', 'descripcion', 'registradoPor', 'creadoEn'
+        ])
+        && request.resource.data.registradoPor is string
+        && request.resource.data.registradoPor.lower() == email().lower();
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Flash intradía turno CC (OPS-INT-007 §7.6).
+    match /ccFlashTurno/{flashId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'turno', 'supervisorEmail', 'estado', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // PIP agente CC (RH-PIP-008). Supervisor crea; JEFE/ADMIN/ROOT cierra.
+    match /ccPip/{pipId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'folio', 'agenteEmail', 'supervisorEmail', 'fechaInicio', 'fechaFin',
+          'objetivos', 'estado', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower()
+        && request.resource.data.estado == 'activo';
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+        && request.resource.data.estado in ['cumplio', 'parcial', 'no_cumplio', 'cancelado'];
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Evaluación trimestral supervisor CC (SUP-EVA-002) — solo JEFE/ADMIN/ROOT.
+    match /ccEvalSupervisor/{evaId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+        && request.resource.data.keys().hasAll([
+          'periodo', 'supervisorEvaluado', 'evaluadorEmail', 'scores', 'total', 'creadoEn'
+        ])
+        && request.resource.data.evaluadorEmail is string
+        && request.resource.data.evaluadorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Cumplimiento institucional por gestión (formulario §13).
+    match /ccCumplimiento/{cumpId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'supervisorEmail', 'items', 'pctCumplimiento', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Acciones correctivas de piso CC (formulario §14; NC/AC formal = F4).
+    match /ccAccionCorrectiva/{acId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'supervisorEmail', 'problema', 'accion', 'estado', 'creadoEn'
+        ])
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // ── Operación (F0.11) ───────────────────────────────────────
+    // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if isMtps() && isRoot();
+    }
+
+    // Config operativa Call Center / SLAs (sin secretos). Staff lee; ROOT/ADMIN escribe (DTIC).
+    match /configOperativo/{docId} {
+      allow read: if isStaff();
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // Intentos de acceso TV/Kiosco/Ventanilla con verificación GPS (append-only; detalle solo para ROOT/AUDITOR).
+    function geoAccessLogValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'ts', 'modulo', 'motivo', 'sedeId', 'deviceCode', 'actorEmail',
+          'lat', 'lng', 'accuracy', 'distanciaMetros', 'radioMetros', 'sedeCercanaId', 'reason'
+        ])
+        && d.ts is string && d.ts.size() > 0 && d.ts.size() <= 40
+        && d.modulo in ['TV', 'KIOSCO', 'VENTANILLA']
+        && d.motivo in ['lejos', 'denegado', 'error', 'sin_coords']
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && (!('deviceCode' in d) || (d.deviceCode is string && d.deviceCode.size() <= 80))
+        && (!('actorEmail' in d) || (d.actorEmail is string && d.actorEmail.size() <= 120))
+        && (!('lat' in d) || d.lat is number)
+        && (!('lng' in d) || d.lng is number)
+        && (!('accuracy' in d) || (d.accuracy is number && d.accuracy >= 0))
+        && (!('distanciaMetros' in d) || (d.distanciaMetros is number && d.distanciaMetros >= 0))
+        && (!('radioMetros' in d) || (d.radioMetros is number && d.radioMetros > 0))
+        && (!('sedeCercanaId' in d) || (d.sedeCercanaId is string && d.sedeCercanaId.size() <= 60))
+        && (!('reason' in d) || (d.reason is string && d.reason.size() <= 500))
+        && (
+          d.modulo in ['TV', 'KIOSCO']
+          || (
+            d.modulo == 'VENTANILLA'
+            && isStaff()
+            && ('actorEmail' in d)
+            && d.actorEmail.lower() == email().lower()
+          )
+        );
+    }
+
+    match /geoAccessLog/{entryId} {
+      allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
+      allow create: if geoAccessLogValido();
+      allow update, delete: if false;
+    }
+
+    // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
+    match /auditLog/{entryId} {
+      allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
+      allow create: if isStaff()
+        && request.resource.data.actorEmail is string
+        && request.resource.data.actorEmail.lower() == email().lower();
+      allow update, delete: if false;
+    }
+
+    // ── Usuarios / dispositivos ────────────────────────────────
+    // Self: ficha personal o campos no privilegiados. Completar ficha puede fijar sedeIds/unidadIds una vez.
+    function selfUserUpdateOk() {
+      let diff = request.resource.data.diff(resource.data).affectedKeys();
+      return completingFichaPersonal(diff)
+        || !diff.hasAny(['roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'email', 'uid']);
+    }
+
+    function completingFichaPersonal(diff) {
+      return request.auth.uid == request.resource.data.uid
+        && (!('fichaCompletadaAt' in resource.data)
+            || resource.data.fichaCompletadaAt == null
+            || resource.data.fichaCompletadaAt == '')
+        && request.resource.data.fichaCompletadaAt is string
+        && request.resource.data.fichaCompletadaAt.size() >= 10
+        && !diff.hasAny(['roles', 'colaIds', 'activo', 'email', 'uid']);
+    }
+
+    function isNacionalAdmin() {
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ADMIN']);
+    }
+
+    function listaTieneRoot(roles) {
+      return roles is list && roles.hasAny(['ROOT']);
+    }
+
+    match /users/{uid} {
+      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR') || hasRole('JEFE_CC') || hasRole('SUPERVISOR_CC'));
+      // OWNER alta directa, ADMIN nacional (sin tocar OWNER), o el propio usuario reclamando invitación.
+      allow create: if isMtps() && (
+        isRoot()
+        || (
+          isNacionalAdmin()
+          && !listaTieneRoot(request.resource.data.roles)
+        )
+        || (
+          request.auth.uid == uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.email == email().lower()
+          && exists(/databases/$(database)/documents/userInvites/$(email().lower()))
+          && get(/databases/$(database)/documents/userInvites/$(email().lower())).data.activo != false
+          && get(/databases/$(database)/documents/userInvites/$(email().lower())).data.status != 'linked'
+          && request.resource.data.roles == get(/databases/$(database)/documents/userInvites/$(email().lower())).data.roles
+          && request.resource.data.sedeIds == get(/databases/$(database)/documents/userInvites/$(email().lower())).data.sedeIds
+        )
+      );
+      allow update: if isMtps() && (
+        isRoot()
+        || (request.auth.uid == uid && selfUserUpdateOk())
+        || (
+          isNacionalAdmin()
+          && !listaTieneRoot(resource.data.roles)
+          && !listaTieneRoot(request.resource.data.roles)
+        )
+      );
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Altas por correo antes del primer login (doc id = email minúsculas).
+    match /userInvites/{emailId} {
+      allow read: if isMtps() && (isAdmin() || email().lower() == emailId);
+      allow create, update: if isMtps() && isAdmin()
+        && request.resource.data.email == emailId
+        && emailId.matches('(?i).*@mtps\\.gob\\.sv$')
+        && (isRoot() || !(request.resource.data.roles is list && request.resource.data.roles.hasAny(['ROOT'])));
+      // El invitado solo puede marcar linked + linkedUid al reclamar.
+      allow update: if isMtps()
+        && email().lower() == emailId
+        && resource.data.status != 'linked'
+        && request.resource.data.status == 'linked'
+        && request.resource.data.linkedUid == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo']);
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Alertas SIAC (manuales). Staff lee.
+    // Publicar/activar: ROOT/ADMIN/ADMIN_SEDE/JEFE_CC.
+    // SUPERVISOR_CC: solo borrador / pendiente_aprobacion (sin activa).
+    // SUPERVISOR / nivel Director→Supervisor: alertas generales (no requireAck).
+    function canPublishAlertas() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('JEFE_CC'));
+    }
+
+    function canWriteAlertasGeneral() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (
+          hasRole('SUPERVISOR')
+          || (
+            userDoc().nivelPuesto is string
+            && userDoc().nivelPuesto in ['Director', 'Sub Director', 'Jefe', 'Supervisor']
+          )
+        );
+    }
+
+    function canDraftAlertasCc() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && hasRole('SUPERVISOR_CC');
+    }
+
+    function isDraftOrPendingAlerta() {
+      return request.resource.data.activa != true
+        && (
+          !('estadoPublicacion' in request.resource.data)
+          || request.resource.data.estadoPublicacion in [
+            'borrador', 'pendiente_aprobacion', 'rechazado'
+          ]
+        );
+    }
+
+    match /alertasSiac/{alertaId} {
+      allow read: if isStaff();
+      allow create, update: if canPublishAlertas()
+        || (canWriteAlertasGeneral() && request.resource.data.requireAck != true)
+        || (canDraftAlertasCc() && isDraftOrPendingAlerta());
+      allow delete: if canPublishAlertas()
+        || canWriteAlertasGeneral()
+        || (canDraftAlertasCc() && resource.data.activa != true);
+    }
+
+    // Historial visto/atendido (no volátil). Staff lee y registra el propio evento.
+    match /alertaEventos/{eventoId} {
+      allow read: if isStaff();
+      allow create: if isStaff()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email is string
+        && request.resource.data.email.lower() == email().lower()
+        && request.resource.data.alertaKey is string
+        && request.resource.data.tipo in ['visto', 'atendido']
+        && request.resource.data.at is string;
+      allow update, delete: if false;
+    }
+
+    match /devices/{deviceId} {
+      // Lectura pública de activos: gate TV/Kiosco (?d=) sin Auth
+      allow read: if resource.data.activo == true
+        || (isMtps() && isAdmin());
+      allow write: if isMtps() && isAdmin();
+    }
+
+    // ── Operación viva (F05.1 / F05.2) ─────────────────────────
+    // El kiosco emite turnos SIN sesión Google (es un dispositivo de sala), y el proyecto es
+    // Spark puro sin Cloud Functions (docs/10 §"Cloud Functions" · docs/18). Por eso la emisión
+    // se permite sin auth pero con forma validada campo por campo; todo lo demás (llamar, atender,
+    // reencolar, cancelar) exige personal autenticado.
+
+    function turnoCamposPermitidos() {
+      return request.resource.data.keys().hasOnly([
+        'turnoId', 'sedeId', 'colaId', 'servicioId', 'codigo', 'prefijo', 'secuencia', 'fecha',
+        'estado', 'prioridad', 'edificio', 'nivel', 'zonaLabel', 'ciudadanoNombre', 'ciudadanoDui',
+        'ciudadanoTipoDoc', 'ciudadanoDocNorm', 'ciudadanoKeyAtus',
+        'requiereRegistro', 'duiVerificado', 'colaDestinoId', 'servicioDestinoId',
+        'origenLlegada', 'citaCodigo', 'citaEnVentana', 'citaDependencia', 'tomadoAt',
+        'vecesLlamado', 'reencolados', 'origenDeviceCode', 'colaEmisionId', 'casoId',
+        // Preferencia suave (corrección) y lote atención colectiva
+        'agentePreferidoUid', 'agentePreferidoEmail', 'motivoReencolado',
+        'grupoId', 'grupoEtiqueta', 'grupoEsRepresentante'
+      ]);
+    }
+
+    // Turno recién emitido por un kiosco: solo puede nacer en ESPERA, sin datos de atención.
+    function turnoNuevoValido(turnoId) {
+      let d = request.resource.data;
+      return turnoCamposPermitidos()
+        && d.keys().hasAll(['turnoId', 'sedeId', 'colaId', 'servicioId', 'codigo', 'prefijo',
+                            'secuencia', 'fecha', 'estado', 'prioridad', 'origenLlegada',
+                            'tomadoAt', 'vecesLlamado', 'reencolados'])
+        && d.turnoId == turnoId
+        && d.estado == 'ESPERA'
+        && d.secuencia is int && d.secuencia > 0
+        && d.vecesLlamado == 0
+        && d.reencolados == 0
+        && d.prioridad is bool
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaId is string && d.colaId.size() > 0 && d.colaId.size() <= 60
+        && d.servicioId is string && d.servicioId.size() > 0 && d.servicioId.size() <= 60
+        && d.codigo is string && d.codigo.size() <= 20
+        && d.fecha is string && d.fecha.size() == 10
+        && (!('ciudadanoNombre' in d) || d.ciudadanoNombre.size() <= 120)
+        && (!('ciudadanoDui' in d) || d.ciudadanoDui.size() <= 20)
+        && (!('ciudadanoTipoDoc' in d) || d.ciudadanoTipoDoc.size() <= 8)
+        && (!('ciudadanoDocNorm' in d) || d.ciudadanoDocNorm.size() <= 40)
+        && (!('ciudadanoKeyAtus' in d) || d.ciudadanoKeyAtus.size() <= 48)
+        && (!('requiereRegistro' in d) || d.requiereRegistro is bool)
+        && (!('duiVerificado' in d) || d.duiVerificado is bool)
+        && (!('colaDestinoId' in d) || d.colaDestinoId.size() <= 60)
+        && (!('servicioDestinoId' in d) || d.servicioDestinoId.size() <= 60)
+        && (!('casoId' in d) || (d.casoId is string && d.casoId.size() <= 120))
+        && (!('grupoId' in d) || (d.grupoId is string && d.grupoId.size() > 0 && d.grupoId.size() <= 48))
+        && (!('grupoEtiqueta' in d) || (d.grupoEtiqueta is string && d.grupoEtiqueta.size() <= 80))
+        && (!('grupoEsRepresentante' in d) || d.grupoEsRepresentante is bool)
+        && (!('agentePreferidoUid' in d) || (d.agentePreferidoUid is string && d.agentePreferidoUid.size() <= 128))
+        && (!('agentePreferidoEmail' in d) || (d.agentePreferidoEmail is string && d.agentePreferidoEmail.size() <= 120))
+        && (!('motivoReencolado' in d) || d.motivoReencolado in ['CORRECCION', 'OTRO_TRAMITE', 'GRUPO']);
+    }
+
+    match /turnos/{turnoId} {
+      // Lectura solo personal: el turno lleva PII (nombre/DUI). Kiosco y TV no lo necesitan
+      // — el kiosco imprime lo que acaba de crear y la TV se guía por colaState.
+      allow read: if isStaff();
+      allow create: if turnoNuevoValido(turnoId);
+      allow update: if canOperar();
+      allow delete: if false;
+    }
+
+    // Caso único omnicanal (F1.1). Emisión kiosco sin auth (forma validada); updates solo staff.
+    function casoNuevoValido(casoId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'casoId', 'keyAtus', 'ciudadanoTipoDoc', 'ciudadanoDocNorm', 'ciudadanoNombre',
+          'canalApertura', 'sedeId', 'servicioId', 'estado', 'abiertoAt', 'cerradoAt',
+          'turnoIds', 'gestionIds', 'flagNc', 'updatedAt'
+        ])
+        && d.keys().hasAll(['casoId', 'canalApertura', 'estado', 'abiertoAt', 'turnoIds',
+                            'gestionIds', 'updatedAt'])
+        && d.casoId == casoId
+        && d.estado == 'ABIERTO'
+        && d.canalApertura in ['STT', 'ATUS', 'CALLCENTER', 'OTRO']
+        && d.turnoIds is list && d.turnoIds.size() <= 20
+        && d.gestionIds is list && d.gestionIds.size() <= 50
+        && (!('keyAtus' in d) || d.keyAtus.size() <= 48)
+        && (!('ciudadanoNombre' in d) || d.ciudadanoNombre.size() <= 120)
+        && (!('sedeId' in d) || d.sedeId.size() <= 60)
+        && (!('servicioId' in d) || d.servicioId.size() <= 60);
+    }
+
+    match /casos/{casoId} {
+      allow read: if isStaff();
+      allow create: if casoNuevoValido(casoId) || ((canOperar() || canOperarCC()) && casoNuevoValido(casoId));
+      allow update: if canOperar() || canOperarCC();
+      allow delete: if false;
+    }
+
+    // Proyección pública del turno (fila virtual en móvil). Whitelist estricta: si algún día
+    // alguien intenta copiar acá un nombre o un DUI, la escritura se rechaza.
+    function turnoPublicoValido(turnoId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'turnoId', 'sedeId', 'colaId', 'codigo', 'estado', 'prioridad', 'fecha',
+          'zonaLabel', 'edificio', 'nivel', 'puestoEtiqueta', 'actualizadoEn'
+        ])
+        && d.keys().hasAll(['turnoId', 'sedeId', 'colaId', 'codigo', 'estado', 'prioridad', 'fecha'])
+        && d.turnoId == turnoId
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaId is string && d.colaId.size() > 0 && d.colaId.size() <= 60
+        && d.codigo is string && d.codigo.size() <= 20
+        && d.fecha is string && d.fecha.size() == 10
+        && d.prioridad is bool
+        && d.estado in ['ESPERA', 'LLAMADO', 'ATENDIENDO', 'ATENDIDO',
+                        'NO_PRESENTADO', 'ABANDONADO', 'CANCELADO'];
+    }
+
+    match /turnosPublicos/{turnoId} {
+      // Lectura anónima: es el equivalente por turno de lo que la TV ya muestra en sala.
+      allow get: if true;
+      // Sin listado: nadie debe poder recorrer los turnos del día.
+      allow list: if false;
+      // El kiosco emite sin sesión, igual que en `turnos`.
+      allow create: if turnoPublicoValido(turnoId);
+      allow update: if canOperar() && turnoPublicoValido(turnoId);
+      allow delete: if false;
+    }
+
+    function colaStateCamposPermitidos() {
+      return request.resource.data.keys().hasOnly([
+        'sedeId', 'colaId', 'prefijo', 'fecha', 'secuencia', 'llamando', 'espera',
+        'atendidosRecientes', 'totalEmitidos', 'totalAtendidos', 'mensajeTicker',
+        'version', 'actualizadoEn'
+      ]);
+    }
+
+    // Forma mínima del agregado + versión monotónica (permite detectar caché obsoleta en la TV).
+    function colaStateValido(stateId) {
+      let d = request.resource.data;
+      return colaStateCamposPermitidos()
+        && d.sedeId is string && d.colaId is string
+        && stateId == d.sedeId + '_' + d.colaId
+        && d.fecha is string && d.fecha.size() == 10
+        && d.secuencia is int && d.secuencia >= 0
+        && d.espera is list && d.espera.size() <= 300
+        && d.atendidosRecientes is list && d.atendidosRecientes.size() <= 8
+        && d.totalEmitidos is int && d.totalAtendidos is int
+        && d.version is int;
+    }
+
+    // Emisión desde kiosco: solo puede añadir a la fila y subir el correlativo en 1.
+    // No puede tocar a quién se está llamando ni los atendidos (eso es de ventanilla).
+    function colaStateEmisionMismoDia() {
+      return request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.secuencia == resource.data.secuencia + 1
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['secuencia', 'espera', 'totalEmitidos', 'prefijo', 'version', 'actualizadoEn']);
+    }
+
+    // Primer turno de un día nuevo: reinicia correlativo y contadores del día anterior.
+    function colaStateEmisionDiaNuevo() {
+      let d = request.resource.data;
+      return d.fecha != resource.data.fecha
+        && d.secuencia == 1
+        && d.totalEmitidos == 1
+        && d.totalAtendidos == 0
+        && d.llamando == null
+        && d.atendidosRecientes.size() == 0
+        && d.espera.size() == 1;
+    }
+
+    match /colaState/{stateId} {
+      // Lectura pública: es exactamente lo que la TV escucha (1 doc, sin PII).
+      allow read: if true;
+      // Los operadores conservan la compatibilidad histórica de documentos colaState antiguos.
+      // La validación estricta se aplica a la emisión anónima del kiosco.
+      allow create: if canOperar()
+        || (colaStateValido(stateId)
+            && request.resource.data.secuencia == 1
+            && request.resource.data.version == 1
+            && request.resource.data.llamando == null);
+      allow update: if canOperar()
+        || (colaStateValido(stateId)
+            && request.resource.data.version == resource.data.version + 1
+            && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo()));
+      allow delete: if isMtps() && isAdmin();
+    }
+
+    // Agregado diario por sede. Escrito en la misma txn que mueve turnos (canOperar).
+    function metricsDailyValido() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['sedeId', 'fecha', 'porCola', 'porAgente', 'reencoladosA', 'version', 'actualizadoEn'])
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.fecha is string && d.fecha.size() == 10
+        && d.porCola is map
+        && d.porAgente is map
+        && d.reencoladosA is map
+        && d.version is int
+        && d.actualizadoEn is string;
+    }
+
+    match /metricsDaily/{id} {
+      allow read: if isStaff();
+      allow create, update: if canOperar() && metricsDailyValido();
+      allow delete: if isMtps() && isAdmin();
+    }
+
+    // Presencia de agentes (Ventanilla abierta). Cada quien solo escribe su propio latido.
+    function presenceValido(uid) {
+      let d = request.resource.data;
+      return d.uid == uid
+        && d.uid == request.auth.uid
+        && d.email is string
+        && d.email == email().lower()
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaIds is list
+        && d.sessionId is string
+        && d.lastSeenAt is string
+        && (!('puestoEtiqueta' in d) || d.puestoEtiqueta is string)
+        && (!('puestoId' in d) || d.puestoId is string)
+        && (!('direccionId' in d) || d.direccionId is string);
+    }
+
+    // Lectura de listado (Supervisión) no puede depender del docId: si no, la query
+    // where(sedeId==…) falla con "Missing or insufficient permissions" aunque seas ROOT.
+    function canSupervisePresence() {
+      return isMtps() && (isAdmin() || hasRole('SUPERVISOR'));
+    }
+
+    match /agentPresence/{uid} {
+      allow get: if canSupervisePresence() || (isMtps() && request.auth.uid == uid);
+      allow list: if canSupervisePresence();
+      allow create, update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && presenceValido(uid);
+      allow delete: if isMtps() && (isAdmin() || request.auth.uid == uid);
+    }
+
+    // Asignación remota de ventanilla. Solo Supervisión/Admin escribe; el agente solo lee la suya.
+    function assignmentValido(uid) {
+      let d = request.resource.data;
+      return d.uid == uid
+        && d.sedeId is string && d.sedeId.size() > 0 && d.sedeId.size() <= 60
+        && d.colaId is string && d.colaId.size() <= 60
+        && d.puestoEtiqueta is string && d.puestoEtiqueta.size() > 0 && d.puestoEtiqueta.size() <= 80
+        && d.assignedByUid == request.auth.uid
+        && d.revision is int
+        && d.assignedAt is string
+        && (!('puestoId' in d) || d.puestoId is string)
+        && (!('direccionId' in d) || d.direccionId is string)
+        && (!('assignedByEmail' in d) || d.assignedByEmail is string)
+        && (!('disponibilidad' in d) || d.disponibilidad in ['ACTIVO', 'PAUSADO'])
+        && (!('disponibilidadAt' in d) || d.disponibilidadAt is string)
+        && (!('disponibilidadPorUid' in d) || d.disponibilidadPorUid is string)
+        && (!('disponibilidadPorEmail' in d) || d.disponibilidadPorEmail is string);
+    }
+
+    match /agentAssignments/{uid} {
+      allow get: if canSupervisePresence() || (isMtps() && request.auth.uid == uid);
+      allow list: if canSupervisePresence();
+      allow create, update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('SUPERVISOR'))
+        && assignmentValido(uid);
+      allow delete: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('SUPERVISOR'));
+    }
+
+    // Espejo KEY_ATUS (doc 29 §16): kiosco identifica sin abrir ATUS/BQ.
+    // Lectura pública (kiosco). Escritura: roles operativos desde el formulario ATUS-SIAC.
+    match /atusEspejo/{keyAtus} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if (canOperar() || canOperarCC())
+        && request.resource.data.keys().hasOnly([
+          'keyAtus', 'tipoDoc', 'docNorm', 'nombre', 'actualizadoEn', 'fuente'
+        ])
+        && request.resource.data.keyAtus == keyAtus
+        && request.resource.data.keyAtus is string
+        && request.resource.data.tipoDoc is string
+        && request.resource.data.docNorm is string
+        && request.resource.data.nombre is string
+        && request.resource.data.fuente is string;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Índice telefónico ATUS (F2.2c): TEL_USUARIO / TELEFONO_USUARIO → candidatos KEY_ATUS.
+    // Solo staff (PII). Escritura operativa desde GAS (SA) o ROOT.
+    match /atusTelIndex/{telNorm} {
+      allow get: if isStaff();
+      allow list: if false;
+      allow create, update: if isMtps() && (isRoot() || isAdmin())
+        && request.resource.data.telefono is string
+        && request.resource.data.telefono == telNorm
+        && request.resource.data.candidatos is list;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // ── Catálogo de conocimiento F8 (docs/35) ──────────────────
+    // ADMIN_SEDE no edita la ficha nacional (`isAdmin` lo incluye: no usarlo aquí).
+    function isKbNacional() {
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN']);
+    }
+
+    function dirEnAlcanceDg(direccionId) {
+      return direccionId is string
+        && hasUserDoc()
+        && userDoc().unidadIds is list
+        && direccionId in userDoc().unidadIds;
+    }
+
+    // Sin re-llamar isStaff(): antes isStaff×13 hasRole + isKbNacional tumba el get (límite 1000).
+    function canReadKbFichaData(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && (
+          userDoc().roles.hasAny(['ROOT', 'ADMIN', 'AUDITOR'])
+          || (
+            userDoc().roles.hasAny(['EDITOR_DG', 'REVISOR_DG'])
+            && dirEnAlcanceDg(d.direccionId)
+          )
+        );
+    }
+
+    function kbIdentidadKeysOk() {
+      return request.resource.data.keys().hasOnly([
+        'servicioId', 'codigo', 'nombre', 'nombreCorto',
+        'descripcion', 'descripcionCiudadano',
+        'direccionId', 'unidadResponsableId', 'sedeCasaId',
+        'enlaceCentralNombre', 'enlaceCentralTelefono', 'enlaceCentralCelular',
+        'enlaceCentralCorreo', 'enlaceCentralExtension',
+        'publicoObjetivo', 'canales', 'tipoContactoCc', 'taxonomiaInspeccion',
+        'estado', 'visibilidadDefault', 'servicioSttId', 'tramiteCod',
+        'operativo130',
+        'calculadoraKey', 'keywords',
+        'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
+        'version', 'pendienteValidacion', 'notasInternas',
+        'requisitos', 'legal', 'tiempoRespuesta', 'plazoLegal',
+        'documentos', 'procesoTexto', 'sistemas', 'faq', 'escalamiento'
+      ]);
+    }
+
+    function kbIdentidadValida(servicioId) {
+      let d = request.resource.data;
+      return kbIdentidadKeysOk()
+        && d.keys().hasAll(['servicioId', 'nombre', 'direccionId', 'sedeCasaId', 'estado', 'visibilidadDefault'])
+        && d.servicioId == servicioId
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 180
+        && d.direccionId is string && d.direccionId.size() > 0 && d.direccionId.size() <= 60
+        && d.sedeCasaId is string && d.sedeCasaId.size() > 0 && d.sedeCasaId.size() <= 60
+        && d.estado in ['BORRADOR', 'EN_REVISION', 'OBSERVADO', 'APROBADO', 'VIGENTE', 'OBSOLETO']
+        && d.visibilidadDefault in ['INTERNO', 'PUBLICO']
+        && (!('canales' in d) || d.canales is list)
+        && (!('keywords' in d) || d.keywords is list)
+        && (!('requisitos' in d) || (d.requisitos is list && d.requisitos.size() <= 40))
+        && (!('legal' in d) || (d.legal is list && d.legal.size() <= 20))
+        && (!('documentos' in d) || (d.documentos is list && d.documentos.size() <= 40))
+        && (!('sistemas' in d) || (d.sistemas is list && d.sistemas.size() <= 20))
+        && (!('faq' in d) || (d.faq is list && d.faq.size() <= 40))
+        && (!('escalamiento' in d) || (d.escalamiento is list && d.escalamiento.size() <= 20))
+        && (!('version' in d) || ((d.version is int || d.version is float) && d.version >= 1));
+    }
+
+    function canWriteKbFichaData(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && (
+          userDoc().roles.hasAny(['ROOT', 'ADMIN'])
+          || (hasRole('EDITOR_DG') && dirEnAlcanceDg(d.direccionId) && d.estado in ['BORRADOR', 'OBSERVADO', 'EN_REVISION'])
+          || (hasRole('REVISOR_DG') && dirEnAlcanceDg(d.direccionId) && d.estado in ['EN_REVISION', 'OBSERVADO', 'APROBADO', 'VIGENTE', 'OBSOLETO', 'BORRADOR'])
+        );
+    }
+
+    function kbEditorGuardaCuerpo() {
+      return hasRole('EDITOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && resource.data.estado in ['BORRADOR', 'OBSERVADO']
+        && request.resource.data.estado == resource.data.estado;
+    }
+
+    function kbEditorEnviaRevision() {
+      return hasRole('EDITOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && resource.data.estado in ['BORRADOR', 'OBSERVADO']
+        && request.resource.data.estado == 'EN_REVISION';
+    }
+
+    function kbEditorNuevaVersion() {
+      return hasRole('EDITOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && resource.data.estado == 'VIGENTE'
+        && request.resource.data.estado == 'BORRADOR'
+        && request.resource.data.version == resource.data.version + 1;
+    }
+
+    function kbRevisorCambiaEstado() {
+      return hasRole('REVISOR_DG')
+        && dirEnAlcanceDg(request.resource.data.direccionId)
+        && resource.data.direccionId == request.resource.data.direccionId
+        && (
+          (resource.data.estado == 'EN_REVISION' && request.resource.data.estado in ['OBSERVADO', 'APROBADO'])
+          || (resource.data.estado == 'APROBADO' && request.resource.data.estado == 'VIGENTE')
+          || (resource.data.estado == 'VIGENTE' && request.resource.data.estado == 'OBSOLETO')
+        );
+    }
+
+    match /kbFichas/{servicioId} {
+      // get inexistente: basta isStaff. get existente: canReadKbFichaData (sin doble isStaff).
+      allow get: if resource == null
+        ? isStaff()
+        : canReadKbFichaData(resource.data);
+      // list nacional sin tocar resource.data — si no, un OR con direccionId tumba el query de ROOT/ADMIN.
+      allow list: if isStaff() && (isKbNacional() || hasRole('AUDITOR'));
+      allow list: if isStaff()
+        && (hasRole('EDITOR_DG') || hasRole('REVISOR_DG'))
+        && dirEnAlcanceDg(resource.data.direccionId);
+      allow create: if kbIdentidadValida(servicioId)
+        && (
+          isKbNacional()
+          || (hasRole('EDITOR_DG') && dirEnAlcanceDg(request.resource.data.direccionId) && request.resource.data.estado == 'BORRADOR')
+        );
+      allow update: if kbIdentidadValida(servicioId)
+        && (
+          isKbNacional()
+          || kbEditorGuardaCuerpo()
+          || kbEditorEnviaRevision()
+          || kbEditorNuevaVersion()
+          || kbRevisorCambiaEstado()
+        );
+      allow delete: if isMtps() && isRoot();
+
+      match /{subcol}/{itemId} {
+        allow read: if exists(/databases/$(database)/documents/kbFichas/$(servicioId))
+          && canReadKbFichaData(get(/databases/$(database)/documents/kbFichas/$(servicioId)).data);
+        allow create, update: if exists(/databases/$(database)/documents/kbFichas/$(servicioId))
+          && canWriteKbFichaData(get(/databases/$(database)/documents/kbFichas/$(servicioId)).data);
+        allow delete: if isMtps() && isRoot();
+      }
+    }
+
+    function canWriteKbProyeccion(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && d.servicioId is string
+        && d.direccionId is string
+        && (
+          isKbNacional()
+          || (hasRole('REVISOR_DG') && dirEnAlcanceDg(d.direccionId))
+        );
+    }
+
+    match /kbPublicado/{servicioId} {
+      allow read: if isStaff();
+      allow create, update: if canWriteKbProyeccion(request.resource.data);
+      allow delete: if isMtps() && (
+        isRoot()
+        || isKbNacional()
+        || (hasRole('REVISOR_DG') && resource.data.direccionId is string && dirEnAlcanceDg(resource.data.direccionId))
+      );
+    }
+
+    match /kbVersiones/{docId} {
+      allow read: if isStaff() && (
+        isKbNacional()
+        || hasRole('AUDITOR')
+        || hasRole('EDITOR_DG')
+        || hasRole('REVISOR_DG')
+      );
+      allow create: if canWriteKbProyeccion(request.resource.data)
+        && (request.resource.data.version is int || request.resource.data.version is float);
+      allow update, delete: if isMtps() && isRoot();
+    }
+
+    match /kbAprobaciones/{docId} {
+      allow read: if isStaff() && (
+        isKbNacional()
+        || hasRole('AUDITOR')
+        || hasRole('EDITOR_DG')
+        || hasRole('REVISOR_DG')
+      );
+      allow create: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && request.resource.data.servicioId is string
+        && request.resource.data.direccionId is string
+        && request.resource.data.actorEmail == request.auth.token.email
+        && (
+          isKbNacional()
+          || (hasRole('EDITOR_DG') && dirEnAlcanceDg(request.resource.data.direccionId))
+          || (hasRole('REVISOR_DG') && dirEnAlcanceDg(request.resource.data.direccionId))
+        );
+      allow update, delete: if false;
+    }
+
+    function canWriteOfertaLocalData(d) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && d.sedeId is string
+        && d.sedeId.size() > 0
+        && d.sedeId.size() <= 60
+        && (
+          isKbNacional()
+          || (
+            hasRole('ADMIN_SEDE')
+            && userDoc().sedeIds is list
+            && d.sedeId in userDoc().sedeIds
+          )
+        );
+    }
+
+    match /ofertaSede/{docId} {
+      allow read: if isStaff();
+      allow create, update: if canWriteOfertaLocalData(request.resource.data)
+        && request.resource.data.servicioId is string;
+      allow delete: if canWriteOfertaLocalData(resource.data);
+    }
+
+    match /enlaceSedeDir/{docId} {
+      allow read: if isStaff();
+      allow create, update: if canWriteOfertaLocalData(request.resource.data)
+        && request.resource.data.direccionId is string;
+      allow delete: if canWriteOfertaLocalData(resource.data);
+    }
+
+    // Propuestas de rol (catálogo UI). No otorgan acceso: el contrato sigue en roles.ts + rules.
+    match /roleProposals/{propId} {
+      allow read: if isStaff() && (isAdmin() || hasRole('AUDITOR') || hasRole('SUPERVISOR'));
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['codigo', 'etiqueta', 'estado', 'creadoEn'])
+        && request.resource.data.codigo is string
+        && request.resource.data.codigo.size() > 1
+        && request.resource.data.codigo.size() <= 40
+        && request.resource.data.etiqueta is string
+        && request.resource.data.etiqueta.size() <= 80
+        && request.resource.data.estado in ['PROPUESTA', 'DESCARTADA'];
+      allow delete: if isRoot();
+    }
+
+    // Deny-by-default for anything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -7,10 +7,17 @@ import type { User } from 'firebase/auth'
 import type { SiacUserProfile } from '@/types/siac'
 import { getSiacFirestore } from '../firebase'
 import { loadUserProfile } from './userProfile'
+import { gestionarAccesoUsuario } from '../siacGasClient'
 
 function inviteIdFromEmail(email: string): string {
   return email.trim().toLowerCase()
 }
+
+/**
+ * Opción 2, desactivada: reclamarInvitacion en GAS si auditoría exige
+ * que toda escritura de users sea de servidor. // SIAC-SEG-2026-001
+ */
+export const RECLAMAR_INVITACION_EN_GAS = false
 
 export async function claimUserInvite(user: User): Promise<SiacUserProfile | null> {
   const email = (user.email || '').trim().toLowerCase()
@@ -29,7 +36,18 @@ export async function claimUserInvite(user: User): Promise<SiacUserProfile | nul
   const sedeIds = Array.isArray(data.sedeIds) ? data.sedeIds.map(String) : []
   const unidadIds = Array.isArray(data.unidadIds) ? data.unidadIds.map(String) : []
   const colaIds = Array.isArray(data.colaIds) ? data.colaIds.map(String) : []
+  const rolesVersion = Number(data.rolesVersion || 0)
   const now = new Date().toISOString()
+
+  if (RECLAMAR_INVITACION_EN_GAS) {
+    await gestionarAccesoUsuario({
+      operacion: 'reclamarInvitacion',
+      email,
+      ticket: 'SIAC-SEG-2026-001',
+      motivo: 'alta',
+    })
+    return loadUserProfile(user.uid)
+  }
 
   const profile: SiacUserProfile = {
     uid: user.uid,
@@ -43,6 +61,7 @@ export async function claimUserInvite(user: User): Promise<SiacUserProfile | nul
 
   await setDoc(doc(db, 'users', user.uid), {
     ...profile,
+    rolesVersion,
     updatedAt: now,
     linkedFromInvite: true,
   })

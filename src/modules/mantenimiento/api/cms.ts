@@ -4,7 +4,6 @@
  */
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -12,13 +11,13 @@ import {
   orderBy,
   query,
   setDoc,
-  writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import type { IdentityDoc, IdentityVersionDoc, UiCopyDoc } from '@/types/cms'
 import {
   getSiacFirestore,
-  logAdminAction,
+  upsertAuditado,
+  escrituraAuditada,
   DEFAULT_IDENTITY,
   buildDefaultUiCopyDocs,
   invalidateIdentityCache,
@@ -31,15 +30,8 @@ function db(): Firestore {
   return getSiacFirestore()
 }
 
-function audit(
-  actorEmail: string | undefined,
-  accion: 'crear' | 'actualizar' | 'eliminar' | 'publicar' | 'restaurar' | 'descartar',
-  entidad: string,
-  entidadId: string,
-  detalle?: string
-): void {
-  if (!actorEmail) return
-  void logAdminAction({ actorEmail, modulo: entidad === 'uiCopy' ? 'textos' : 'identidad', accion, entidad, entidadId, detalle })
+function audit(..._detalle: unknown[]): void {
+  void _detalle
 }
 
 function identityVersionsCol() {
@@ -62,16 +54,23 @@ export async function fetchIdentityDraftOrCurrent(): Promise<IdentityDoc> {
 }
 
 export async function saveIdentityDraft(input: IdentityDoc, actorEmail?: string): Promise<void> {
-  await setDoc(doc(db(), 'identity', 'draft'), {
-    ...input,
-    draft: true,
-    updatedAt: new Date().toISOString(),
+  await upsertAuditado({
+    ref: doc(db(), 'identity', 'draft'),
+    data: { ...input, draft: true, updatedAt: new Date().toISOString() },
+    motivo: 'borrador de identidad',
+    ticket: 'SIAC-SEG-2026-001',
   })
   audit(actorEmail, 'actualizar', 'identity', 'draft')
 }
 
 export async function discardIdentityDraft(actorEmail?: string): Promise<void> {
-  await deleteDoc(doc(db(), 'identity', 'draft'))
+  await escrituraAuditada({
+    ref: doc(db(), 'identity', 'draft'),
+    data: null,
+    accion: 'eliminar',
+    motivo: 'descartar borrador',
+    ticket: 'SIAC-SEG-2026-001',
+  })
   audit(actorEmail, 'descartar', 'identity', 'draft')
 }
 
@@ -90,7 +89,12 @@ export async function publishIdentity(input: Partial<IdentityDoc>, publishedBy: 
     publishedBy,
   }
 
-  await setDoc(doc(db(), 'identity', 'current'), payload)
+  await upsertAuditado({
+    ref: doc(db(), 'identity', 'current'),
+    data: { ...payload },
+    motivo: `publicar identidad v${nextVersion}`,
+    ticket: 'SIAC-SEG-2026-001',
+  })
   await setDoc(doc(identityVersionsCol(), String(nextVersion)), {
     ...payload,
     versionId: String(nextVersion),
@@ -157,17 +161,24 @@ export async function fetchUiCopyAll(): Promise<UiCopyDoc[]> {
 }
 
 export async function upsertUiCopy(row: UiCopyDoc, updatedBy?: string): Promise<void> {
-  await setDoc(
-    doc(db(), 'uiCopy', row.clave),
-    { ...row, updatedAt: new Date().toISOString(), updatedBy },
-    { merge: true }
-  )
+  await upsertAuditado({
+    ref: doc(db(), 'uiCopy', row.clave),
+    data: { ...row, updatedAt: new Date().toISOString(), updatedBy },
+    motivo: row.valor,
+    ticket: 'SIAC-SEG-2026-001',
+  })
   invalidateUiCopyCache()
   audit(updatedBy, 'actualizar', 'uiCopy', row.clave, row.valor)
 }
 
 export async function deleteUiCopy(clave: string, actorEmail?: string): Promise<void> {
-  await deleteDoc(doc(db(), 'uiCopy', clave))
+  await escrituraAuditada({
+    ref: doc(db(), 'uiCopy', clave),
+    data: null,
+    accion: 'eliminar',
+    motivo: 'baja de texto',
+    ticket: 'SIAC-SEG-2026-001',
+  })
   invalidateUiCopyCache()
   audit(actorEmail, 'eliminar', 'uiCopy', clave)
 }
@@ -178,16 +189,15 @@ export async function seedMissingUiCopy(existing: UiCopyDoc[], updatedBy?: strin
   const missing = buildDefaultUiCopyDocs().filter((row) => !existingKeys.has(row.clave))
   if (!missing.length) return 0
 
-  const batch = writeBatch(db())
   const now = new Date().toISOString()
   for (const row of missing) {
-    batch.set(doc(db(), 'uiCopy', row.clave), {
-      ...row,
-      updatedAt: now,
-      updatedBy,
+    await upsertAuditado({
+      ref: doc(db(), 'uiCopy', row.clave),
+      data: { ...row, updatedAt: now, updatedBy },
+      motivo: 'semilla de textos',
+      ticket: 'SIAC-SEG-2026-001',
     })
   }
-  await batch.commit()
   invalidateUiCopyCache()
   audit(updatedBy, 'crear', 'uiCopy', 'seed', `${missing.length} claves`)
   return missing.length

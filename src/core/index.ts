@@ -19,6 +19,9 @@ export {
   ROLES_ALCANCE_DIRECCION_DG,
   ROLES_AUDIENCE_MENSAJE_CC,
   assignableRoles,
+  esAdminSedePuro,
+  rolesAsignablesPor,
+  ROLES_NO_ASIGNABLES_POR_ADMIN_SEDE,
   canAccessModule,
   canAccessBuzonesCc,
   canAccessTableroCc,
@@ -94,7 +97,7 @@ export { applyIdentityTheme, hexToRgbTriplet } from './cms/theme'
 export { useIdentity } from './cms/useIdentity'
 export { useUiCopy, type TFunction } from './cms/useUiCopy'
 export { useTicketTemplate } from './cms/useTicketTemplate'
-export { logAdminAction, type LogAdminActionInput } from './audit'
+export { escrituraAuditada, upsertAuditado, type AccionAuditada, type EscrituraAuditadaInput } from './audit'
 export {
   DEFAULT_SYSTEM_STATUS,
   fetchSystemStatus,
