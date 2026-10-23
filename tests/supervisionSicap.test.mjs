@@ -244,13 +244,15 @@ describe('supervisión SICAP — autenticación (token propio, fail-closed)', ()
     assert.equal(JSON.stringify(estado).includes('token-vigente-16ch'), false)
   })
 
-  it('sicapErrorRespuesta_ colapsa cualquier error no previsto a {ok:false,error:"No autorizado"}', () => {
+  it('sicapErrorRespuesta_ colapsa cualquier error no previsto a {ok:false,codigo:"NO_AUTORIZADO",error:"No autorizado"}', () => {
     const ctx = cargarSupervisionSicap()
     const r1 = ctx.sicapErrorRespuesta_(new Error('No autorizado'))
     assert.equal(r1.ok, false)
+    assert.equal(r1.codigo, 'NO_AUTORIZADO')
     assert.equal(r1.error, 'No autorizado')
     const r2 = ctx.sicapErrorRespuesta_(new Error('algo inesperado de Firestore'))
     assert.equal(r2.ok, false)
+    assert.equal(r2.codigo, 'NO_AUTORIZADO')
     assert.equal(r2.error, 'No autorizado')
   })
 
@@ -262,6 +264,48 @@ describe('supervisión SICAP — autenticación (token propio, fail-closed)', ()
     const r2 = ctx.sicapErrorRespuesta_(new Error('LIMITE: Demasiadas solicitudes.'))
     assert.equal(r2.ok, false)
     assert.equal(r2.error, 'Demasiadas solicitudes.')
+  })
+
+  it('sicapErrorRespuesta_ agrega un campo `codigo` estable (NO_AUTORIZADO/LIMITE/VALIDACION) sin cambiar `error`', () => {
+    const ctx = cargarSupervisionSicap()
+
+    const auth = ctx.sicapErrorRespuesta_(new Error('No autorizado'))
+    assert.deepEqual(Object.keys(auth).sort(), ['codigo', 'error', 'ok'])
+    assert.equal(auth.codigo, 'NO_AUTORIZADO')
+    assert.equal(auth.error, 'No autorizado')
+
+    const inesperado = ctx.sicapErrorRespuesta_(new Error('cualquier otra cosa no prevista'))
+    assert.equal(inesperado.codigo, 'NO_AUTORIZADO')
+    assert.equal(inesperado.error, 'No autorizado')
+
+    const limite = ctx.sicapErrorRespuesta_(new Error('LIMITE: Demasiadas solicitudes. Intente de nuevo en un minuto.'))
+    assert.deepEqual(Object.keys(limite).sort(), ['codigo', 'error', 'ok'])
+    assert.equal(limite.codigo, 'LIMITE')
+    assert.equal(limite.error, 'Demasiadas solicitudes. Intente de nuevo en un minuto.')
+
+    const validacion = ctx.sicapErrorRespuesta_(new Error('VALIDACION: agenteEmail inválido; debe ser @mtps.gob.sv en minúsculas.'))
+    assert.deepEqual(Object.keys(validacion).sort(), ['codigo', 'error', 'ok'])
+    assert.equal(validacion.codigo, 'VALIDACION')
+    assert.equal(validacion.error, 'agenteEmail inválido; debe ser @mtps.gob.sv en minúsculas.')
+  })
+
+  it('el error real de `sicapLimitarTasa_` tras superar el límite produce `codigo:"LIMITE"` sin exponer el token', () => {
+    const ctx = cargarSupervisionSicap({ SICAP_SERVICE_TOKEN: 'token-vigente-16ch' })
+    const token = 'token-vigente-16ch'
+    for (let i = 0; i < ctx.SICAP_RATE_LIMIT_POR_MIN_; i++) {
+      ctx.sicapLimitarTasa_(token)
+    }
+    let errorCapturado = null
+    try {
+      ctx.sicapLimitarTasa_(token)
+    } catch (err) {
+      errorCapturado = err
+    }
+    assert.ok(errorCapturado, 'se esperaba que se lanzara el error de límite')
+    const respuesta = ctx.sicapErrorRespuesta_(errorCapturado)
+    assert.equal(respuesta.ok, false)
+    assert.equal(respuesta.codigo, 'LIMITE')
+    assert.equal(JSON.stringify(respuesta).includes(token), false)
   })
 })
 
