@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+
+const require = createRequire(import.meta.url)
 import { rolesAsignablesPor, esAdminSedePuro, SIAC_ROLES } from '../src/core/auth/roles.ts'
 import { armarEntradaHistorialTurno } from '../src/core/seguridad/historialTurno.ts'
 import {
@@ -118,6 +121,90 @@ test('logAdminAction ya no se usa en el código', () => {
       if (!/\.(ts|tsx|js|mjs)$/.test(nombre)) continue
       const texto = readFileSync(ruta, 'utf8')
       assert.equal(texto.includes('logAdminAction'), false, ruta)
+      assert.equal(/SIAC-\d{4}-\d{2}-\d{4}/.test(texto), false, ruta)
     }
   }
+})
+
+function cuerpoFuncion(src, nombre) {
+  const inicio = src.indexOf('function ' + nombre)
+  assert.notEqual(inicio, -1, nombre)
+  let i = src.indexOf('{', inicio)
+  let nivel = 0
+  for (; i < src.length; i++) {
+    if (src[i] === '{') nivel++
+    else if (src[i] === '}') {
+      nivel--
+      if (nivel === 0) return src.slice(inicio, i + 1)
+    }
+  }
+  throw new Error('sin cierre ' + nombre)
+}
+
+test('el actor se verifica y legacy no autoriza', () => {
+  const acceso = readFileSync(join('gas', 'siac', 'UsuariosRolesSiac.js'), 'utf8')
+  const roles = readFileSync(join('gas', 'siac', 'SiacRoles.js'), 'utf8')
+  for (const cuerpo of [cuerpoFuncion(acceso, 'siacGestionarAcceso_'), cuerpoFuncion(roles, 'exigirRolSiac_')]) {
+    assert.match(cuerpo, /verificarFirebaseIdTokenSiac_\(/)
+    assert.doesNotMatch(cuerpo, /siacJwtPayload_/)
+    assert.match(cuerpo, /legacy/)
+    assert.match(cuerpo, /NO_AUTORIZADO|No autorizado/)
+  }
+})
+
+test('la respuesta de acceso conserva rev y rolesVersion', () => {
+  const { respuestaAccesoUsuarioSiac_ } = require('../gas/siac/UsuariosRolesSiac.js')
+  assert.deepEqual(respuestaAccesoUsuarioSiac_({ ok: true, rev: 2, rolesVersion: 3, extra: 'no' }), {
+    ok: true,
+    rev: 2,
+    rolesVersion: 3,
+  })
+  assert.deepEqual(respuestaAccesoUsuarioSiac_({ ok: false }), { ok: false, codigo: 'NO_AUTORIZADO' })
+})
+
+test('ADMIN_SEDE no toca otra sede y ADMIN no toca una invitación ROOT', () => {
+  const { siacPuedeTocarUsuario_ } = require('../gas/siac/UsuariosRolesSiac.js')
+  assert.equal(
+    siacPuedeTocarUsuario_(
+      { roles: ['ADMIN_SEDE'], sedeIds: ['SEDE-A'] },
+      { roles: ['VENTANILLA'], sedeIds: ['SEDE-B'] },
+      ['SUPERVISOR', 'VENTANILLA']
+    ),
+    false
+  )
+  assert.equal(
+    siacPuedeTocarUsuario_(
+      { roles: ['ADMIN'], sedeIds: [] },
+      { roles: ['ROOT'], sedeIds: [] },
+      ['ADMIN', 'VENTANILLA']
+    ),
+    false
+  )
+  const invitacion = cuerpoFuncion(readFileSync(join('gas', 'siac', 'UsuariosRolesSiac.js'), 'utf8'), 'siacGuardarInvitacion_')
+  assert.match(invitacion, /emailPushDominioOk_\(/)
+  assert.doesNotMatch(invitacion, /indexOf\('@mtps\.gob\.sv'\)/)
+})
+
+test('el timestamp de Firestore va y vuelve', () => {
+  const { _siacFsFromValue_, _siacFsToValue_ } = require('../gas/siac/Firestore.js')
+  const original = { timestampValue: '2026-10-23T20:00:00.000Z' }
+  assert.deepEqual(_siacFsToValue_(_siacFsFromValue_(original)), original)
+  const punto = { geoPointValue: { latitude: 13.7, longitude: -89.2 } }
+  assert.deepEqual(_siacFsToValue_(_siacFsFromValue_(punto)), punto)
+})
+
+test('el outbox no retiene el ScriptLock durante UrlFetch', () => {
+  const src = readFileSync(join('gas', 'siac', 'SicapOutbox.js'), 'utf8')
+  const proceso = cuerpoFuncion(src, 'procesarSicapOutbox')
+  const lease = cuerpoFuncion(src, 'siacReclamarLease_')
+  assert.match(proceso, /siacOutboxLease|siacReclamarLease_/)
+  assert.doesNotMatch(proceso, /getScriptLock/)
+  assert.match(lease, /siacOutboxLease/)
+  assert.match(lease, /releaseLock/)
+  assert.doesNotMatch(lease, /UrlFetchApp/)
+  assert.match(src, /ALERTA_15/)
+  assert.match(src, /creadoAt/)
+  const cuadre = cuerpoFuncion(src, 'siacEjecutarCuadre_')
+  assert.match(cuadre, /rolesCargaInicialSiac/)
+  assert.match(cuadre, /codigo !== 'OK'/)
 })

@@ -209,3 +209,18 @@ test('interruptor apagado no envía', () => {
   assert.equal(lib.pushActivo_('false'), false)
   assert.equal(lib.pushActivo_('true'), true)
 })
+
+test('ordena correos por unidades de código', () => {
+  const fila = (email) => ({ email, roles: ['AGENTE_CC'], sedeIds: [], activo: true, version: 1 })
+  const correos = ['ab@', 'a_b@', 'a-b@', 'a1@', 'a.b@']
+  const lista = lib.listaCanonicaPush_(correos.map(fila))
+  assert.deepEqual(
+    lista.split('\n').map((l) => l.split('|')[0]),
+    ['a-b@', 'a.b@', 'a1@', 'a_b@', 'ab@']
+  )
+  const bloque = JSON.parse(lib.bloquesDeCuadre_(correos.map(fila), { fecha: '2026-10-23', hash: 'h' })[0])
+  assert.deepEqual(
+    bloque.items.map((i) => i.email),
+    ['a-b@', 'a.b@', 'a1@', 'a_b@', 'ab@']
+  )
+})
