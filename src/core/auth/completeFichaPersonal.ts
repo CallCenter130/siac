@@ -5,7 +5,9 @@ import {
   validateFichaPersonal,
   type FichaPersonalInput,
 } from './fichaPersonal'
+import { accesoGasActivo } from '../accesoGas'
 import { gestionarAccesoUsuario } from '../siacGasClient'
+import { exigirTicketMotivo } from '../ticketMotivo'
 import { loadUserProfile } from './userProfile'
 
 /** Completa ficha de primer ingreso (self). Fusiona sede/dirección en alcance si estaba vacío. */
@@ -32,6 +34,24 @@ export async function completeFichaPersonal(
   const celularAsignado = String(input.celularAsignado || '').trim()
 
   const sedeVacia = !current.sedeIds?.length && !current.unidadIds?.length
+  const porGas = accesoGasActivo()
+
+  if (porGas && sedeVacia) {
+    const meta = exigirTicketMotivo()
+    const acceso = await gestionarAccesoUsuario({
+      operacion: 'completarFichaSede',
+      sedeFichaId,
+      direccionId,
+      nombres,
+      apellidos,
+      ticket: meta.ticket,
+      motivo: meta.motivo,
+    })
+    if (acceso.ok !== true) throw new Error('No se pudo fijar la sede.')
+  }
+
+  const sedeIds = current.sedeIds?.length ? current.sedeIds : [sedeFichaId]
+  const unidadIds = current.unidadIds?.length ? current.unidadIds : [direccionId]
 
   await setDoc(
     doc(getSiacFirestore(), 'users', uid),
@@ -50,21 +70,10 @@ export async function completeFichaPersonal(
       puestoFuncional: null,
       fichaCompletadaAt: now,
       updatedAt: now,
+      ...(porGas ? {} : { sedeIds, unidadIds }),
     },
     { merge: true }
   )
-
-  if (sedeVacia) {
-    await gestionarAccesoUsuario({
-      operacion: 'completarFichaSede',
-      sedeFichaId,
-      direccionId,
-      nombres,
-      apellidos,
-      ticket: 'SIAC-2026-10-0001',
-      motivo: 'completar ficha',
-    })
-  }
 
   const next = await loadUserProfile(uid)
   if (!next) throw new Error('No se pudo releer el perfil')

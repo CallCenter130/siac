@@ -274,7 +274,7 @@ export type RespuestaAccesoSiac = {
   codigo?: string
 }
 
-/** Asignación de roles y fichas. // SIAC-2026-10-0001 */
+/** Asignación de roles y fichas.  */
 export async function gestionarAccesoUsuario(
   body: Record<string, unknown>
 ): Promise<RespuestaAccesoSiac> {

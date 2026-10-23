@@ -1,6 +1,6 @@
 /**
  * Historial de gestión y caso en el mismo lote que el update.
- * // SIAC-2026-10-0001
+ * 
  */
 import {
   doc,

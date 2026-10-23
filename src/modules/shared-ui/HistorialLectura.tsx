@@ -6,7 +6,7 @@ const ROLES_HISTORIAL = ['SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR', 'A
 
 type Fila = { id: string; texto: string }
 
-/** Sección de solo lectura. // SIAC-2026-10-0001 */
+/** Sección de solo lectura.  */
 export function HistorialLectura({
   coleccion,
   docId,

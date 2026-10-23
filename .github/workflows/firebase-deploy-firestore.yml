@@ -2,6 +2,15 @@ name: Deploy SIAC — Firestore rules/indexes (manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      objetivo:
+        description: Qué publicar en la base siac
+        required: true
+        type: choice
+        options:
+          - reglas-e2
+          - reglas-e4
+          - indices
 
 concurrency:
   group: siac-firestore-manual
@@ -27,18 +36,32 @@ jobs:
       - name: Install Firebase CLI
         run: npm install -g firebase-tools@13.29.1
 
+      - name: Reglas E2 en el runner
+        if: inputs.objetivo == 'reglas-e2'
+        run: cp firestore.rules.e2 firestore.rules
+
       - name: Dry-run Firestore
         run: |
           test "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" = "mtpssv"
+          if [ "${{ inputs.objetivo }}" = "indices" ]; then
+            ONLY="firestore:indexes"
+          else
+            ONLY="firestore:rules"
+          fi
           firebase deploy \
-            --only firestore \
+            --only "$ONLY" \
             --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" \
             --dry-run \
             --non-interactive
 
       - name: Deploy Firestore (DB siac)
         run: |
+          if [ "${{ inputs.objetivo }}" = "indices" ]; then
+            ONLY="firestore:indexes"
+          else
+            ONLY="firestore:rules"
+          fi
           firebase deploy \
-            --only firestore \
+            --only "$ONLY" \
             --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" \
             --non-interactive

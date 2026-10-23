@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, esAdminSedePuro, useAuth } from '@/core'
+import { TicketMotivoCampos } from '@/modules/shared-ui/TicketMotivoCampos'
 import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { CopyPanel } from '../components/CopyPanel'
@@ -104,6 +105,8 @@ export function MantenimientoPage() {
           </p>
         </div>
       </header>
+
+      {auth.canWrite ? <TicketMotivoCampos /> : null}
 
       {showNoProfile ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">

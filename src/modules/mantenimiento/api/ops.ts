@@ -1,3 +1,4 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Operación admin — auditoría (solo lectura) + modo mantenimiento (F0.11) +
  * resembrado de catálogo mínimo (F0.10).
@@ -64,7 +65,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: doc(db(), 'sedes', sede.sedeId),
       data: { ...sede, updatedAt: now },
       motivo: 'resembrar sede',
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
   }
 
@@ -74,7 +75,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: listasMetaRef,
       data: { ...SEED_LISTAS_META, publishedAt: null, publishedBy: null },
       motivo: 'resembrar listasMeta',
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
     creados.push('listasMeta/config')
   }
@@ -85,7 +86,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: identityRef,
       data: { ...DEFAULT_IDENTITY, publishedAt: now, publishedBy: actorEmail },
       motivo: 'resembrar identidad',
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
     creados.push('identity/current')
   }
@@ -96,7 +97,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: statusRef,
       data: { ...DEFAULT_SYSTEM_STATUS, updatedAt: now, updatedBy: actorEmail },
       motivo: 'resembrar systemStatus',
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
     creados.push('config/systemStatus')
   }
@@ -115,7 +116,7 @@ export async function setSystemStatus(input: SystemStatusDoc, actorEmail: string
       updatedBy: actorEmail,
     },
     motivo: input.enabled ? `Activado: ${input.mensaje.trim()}` : 'Desactivado',
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
   invalidateSystemStatusCache()
 }
@@ -140,7 +141,7 @@ export async function setFichaPersonalConfig(
     motivo: input.enabled
       ? 'Exigencia de ficha personal ACTIVADA'
       : 'Exigencia de ficha personal DESACTIVADA',
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
   invalidateFichaPersonalConfigCache()
 }

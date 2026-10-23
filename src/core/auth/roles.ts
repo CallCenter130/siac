@@ -355,7 +355,7 @@ export function rolesVisiblesParaActor(actorIsRoot: boolean): readonly SiacRole[
 
 /**
  * Roles nacionales que ADMIN_SEDE no puede asignar.
- * // SIAC-2026-10-0001
+ * 
  */
 export const ROLES_NO_ASIGNABLES_POR_ADMIN_SEDE = [
   'ROOT',
@@ -372,7 +372,7 @@ export const ROLES_NO_ASIGNABLES_POR_ADMIN_SEDE = [
   'REVISOR_DG',
 ] as const
 
-/** ADMIN_SEDE puro: tiene ese rol y no es nacional ni trae otro rol operativo. // SIAC-2026-10-0001 */
+/** ADMIN_SEDE puro: tiene ese rol y no es nacional ni trae otro rol operativo.  */
 export function esAdminSedePuro(roles: string[] | undefined): boolean {
   if (!roles?.includes('ADMIN_SEDE')) return false
   if (roles.includes('ROOT') || roles.includes('ADMIN')) return false
@@ -382,7 +382,7 @@ export function esAdminSedePuro(roles: string[] | undefined): boolean {
 /**
  * Matriz de asignación. La misma lista vive en gas/siac/UsuariosRolesSiac.js
  * (SIAC_MATRIZ_ASIGNACION_). Un test de paridad compara ambas.
- * // SIAC-2026-10-0001
+ * 
  */
 export function rolesAsignablesPor(actorRoles: string[] | undefined): readonly SiacRole[] {
   const roles = actorRoles || []

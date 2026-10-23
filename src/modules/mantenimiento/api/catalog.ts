@@ -1,8 +1,10 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 import {
   collection,
   doc,
   getDoc,
   getDocs,
+  setDoc,
   query,
   where,
   type DocumentData,
@@ -42,7 +44,7 @@ async function guardar(
       data: null,
       accion: 'eliminar',
       motivo,
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
     return
   }
@@ -50,7 +52,7 @@ async function guardar(
     ref: doc(db(), coleccion, id),
     data,
     motivo,
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
 }
 
@@ -468,6 +470,20 @@ export async function fetchOrgUnidades(opts?: CatalogReadOpts): Promise<OrgUnida
   )
 }
 
+/** Alta de jefatura desde la ficha. Sin _rev: la rama de staff no es la auditada. */
+export async function crearJefaturaFicha(u: {
+  unidadId: string
+  parentId: string
+  nombre: string
+}): Promise<void> {
+  await setDoc(doc(db(), 'orgUnidades', u.unidadId), {
+    tipo: 'JEFATURA',
+    parentId: u.parentId,
+    nombre: u.nombre,
+    activo: true,
+  })
+}
+
 export async function upsertOrgUnidad(u: OrgUnidad, actorEmail?: string): Promise<void> {
   if (u.tipo === 'DIRECCION' && u.parentId) {
     throw new Error('Una DIRECCIÓN no puede tener padre')
@@ -543,7 +559,7 @@ export async function deleteOrgUnidad(
       data: null,
       accion: 'eliminar',
       motivo: 'cascada de catálogo',
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
   }
 
@@ -564,7 +580,7 @@ export async function deleteServicioCascade(servicioId: string, actorEmail?: str
       data: null,
       accion: 'eliminar',
       motivo: 'cascada de catálogo',
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
     })
   }
   await guardar('servicios', id, null, actorEmail)

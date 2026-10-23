@@ -1,3 +1,4 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Config operativa SIAC (nativa) — Firestore DB `siac`.
  * No secretos aquí: NUM_LOOKUP_API_KEY vive solo en Script Properties del GAS SIAC.
@@ -315,6 +316,6 @@ export async function saveSiacOperativo(
     ref: doc(getSiacFirestore(), 'configOperativo', SIAC_OPERATIVO_DOC),
     data: payload,
     motivo: 'Config operativa SIAC (SLAs/correos/estados cierre)',
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
 }

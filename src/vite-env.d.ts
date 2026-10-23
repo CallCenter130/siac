@@ -23,6 +23,8 @@ interface ImportMetaEnv {
   readonly VITE_PBX_ORIGEN_ALT?: string
   readonly VITE_PBX_DESEMPENO_URL?: string
   readonly VITE_PBX_AGENTES_URL?: string
+  /** true enciende gestionarAccesoUsuario. Apagado hasta después de E3. */
+  readonly VITE_SIAC_ACCESO_GAS?: string
 }
 
 interface ImportMeta {

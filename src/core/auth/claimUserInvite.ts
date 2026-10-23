@@ -1,3 +1,4 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Vincula invitación ROOT/ADMIN → users/{uid} en el primer login.
  * El UID lo genera Firebase Auth (Google); el front solo copia roles/sedes del invite.
@@ -15,7 +16,7 @@ function inviteIdFromEmail(email: string): string {
 
 /**
  * Opción 2, desactivada: reclamarInvitacion en GAS si auditoría exige
- * que toda escritura de users sea de servidor. // SIAC-2026-10-0001
+ * que toda escritura de users sea de servidor. 
  */
 export const RECLAMAR_INVITACION_EN_GAS = false
 
@@ -43,7 +44,7 @@ export async function claimUserInvite(user: User): Promise<SiacUserProfile | nul
     await gestionarAccesoUsuario({
       operacion: 'reclamarInvitacion',
       email,
-      ticket: 'SIAC-2026-10-0001',
+      ticket: exigirTicketMotivo().ticket,
       motivo: 'alta',
     })
     return loadUserProfile(user.uid)

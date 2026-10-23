@@ -2,7 +2,7 @@
  * Auditoría de servidor (fail-closed).
  * El documento y la entrada `auditLog` salen en el mismo writeBatch.
  * Si el commit falla, no queda la escritura a medias: se propaga el error.
- * // SIAC-2026-10-0001
+ * 
  */
 import {
   doc,

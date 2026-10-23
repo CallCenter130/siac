@@ -1,4 +1,4 @@
-/** Arma la entrada de historial del turno, sin Firebase. // SIAC-2026-10-0001 */
+/** Arma la entrada de historial del turno, sin Firebase.  */
 
 const CAMPOS_VIGILADOS = ['estado', 'colaId', 'puestoId', 'agenteEmail', 'prioridad', 'servicioId']
 

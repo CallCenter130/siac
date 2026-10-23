@@ -1,13 +1,17 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 import {
   collection,
+  deleteDoc,
   doc,
   getDocs,
   query,
+  setDoc,
   where,
   type Firestore,
 } from 'firebase/firestore'
 import type { SiacDevice, SiacDirectoryUser, SiacUserInvite, SiacUserProfile } from '@/types/siac'
 import { getSiacFirestore, upsertAuditado, escrituraAuditada } from '@/core'
+import { accesoGasActivo } from '@/core/accesoGas'
 import { gestionarAccesoUsuario } from '@/core/siacGasClient'
 import { normalizarMacInventario } from '@/modules/mantenimiento/lib/macInventario'
 
@@ -123,6 +127,23 @@ export async function upsertUser(
   if (!profile.uid.trim()) {
     throw new Error('uid de Firebase Auth requerido para editar un perfil vinculado')
   }
+  if (!accesoGasActivo()) {
+    await setDoc(
+      doc(db(), 'users', profile.uid),
+      {
+        uid: profile.uid,
+        email,
+        roles: profile.roles,
+        sedeIds: profile.sedeIds || [],
+        unidadIds: profile.unidadIds || [],
+        colaIds: profile.colaIds || [],
+        activo: profile.activo !== false,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    )
+    return
+  }
   await gestionarAccesoUsuario({
     operacion: 'actualizarAcceso',
     email,
@@ -157,6 +178,24 @@ export async function upsertUserInvite(
   if (!input.roles.length) {
     throw new Error('Asigná al menos un rol')
   }
+  if (!accesoGasActivo()) {
+    const now = new Date().toISOString()
+    await setDoc(doc(db(), 'userInvites', email), {
+      email,
+      roles: input.roles,
+      sedeIds: input.sedeIds || [],
+      unidadIds: input.unidadIds || [],
+      colaIds: input.colaIds || [],
+      activo: input.activo !== false,
+      status: 'pending',
+      linkedUid: null,
+      linkedAt: null,
+      updatedAt: now,
+      createdAt: now,
+      createdBy: _actorEmail || '',
+    })
+    return
+  }
   await gestionarAccesoUsuario({
     operacion: 'invitar',
     email,
@@ -178,6 +217,10 @@ export async function deleteUserProfile(
 ): Promise<void> {
   const id = uid.trim()
   if (!id) throw new Error('uid requerido')
+  if (!accesoGasActivo()) {
+    await deleteDoc(doc(db(), 'users', id))
+    return
+  }
   await gestionarAccesoUsuario({
     operacion: 'eliminarUsuario',
     uid: id,
@@ -193,6 +236,10 @@ export async function deleteUserInvite(
 ): Promise<void> {
   const id = normalizeEmail(email)
   if (!id) throw new Error('correo requerido')
+  if (!accesoGasActivo()) {
+    await deleteDoc(doc(db(), 'userInvites', id))
+    return
+  }
   await gestionarAccesoUsuario({
     operacion: 'eliminarInvitacion',
     email: id,
@@ -267,7 +314,7 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
       alcanceTv: device.tipo === 'TV' ? device.alcanceTv || 'ZONA' : '',
     },
     motivo: device.etiqueta.trim() || 'dispositivo',
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
   void actorEmail
 }
@@ -280,7 +327,7 @@ export async function deleteDevice(deviceId: string, actorEmail?: string): Promi
     data: null,
     accion: 'eliminar',
     motivo: 'baja de dispositivo',
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
   void actorEmail
 }

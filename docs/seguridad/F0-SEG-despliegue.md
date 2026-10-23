@@ -10,11 +10,14 @@ Ticket: SIAC-2026-10-0001. Este documento no ejecuta nada. Cada etapa la corre e
 | --- | --- | --- | --- | --- |
 | E0 | Workflow de inventario, solo lectura. Corregir a mano los ADMIN_SEDE sin `sedeIds`. | Usuario | Conteos sin PII | No escribe |
 | E1 | Front compatible por Hosting (`firebase-deploy.yml`). Las reglas vigentes aceptan las escrituras nuevas. | Usuario | Prueba de sede, invitación y un turno | Redesplegar el front anterior |
-| E2 | Publicar `firestore.rules.e2` con `firebase-deploy-firestore.yml`. Observar `permission-denied` 24–48 h. | Usuario | Emulador contra `firestore.rules.e2` | Volver al archivo previo |
-| E3 | GAS: `:commit` auditado, historial y caché `siacFsTok`. `scripts/deploy-gas.ps1 --deploymentId`. Nunca un deployment nuevo. | Usuario | Cierre de cita no presentada deja historial | Redesplegar el GAS anterior al mismo deployment |
-| E3-ROLES | Push de roles a SICAP. El interruptor nace apagado. Ver el detalle de esta etapa más abajo. No se ejecuta desde el repositorio. | Usuario | OK, DUPLICADO, FIRMA_INVALIDA, cuadre `hash_ok` y acceso DOMAIN | Cualquier valor distinto de `true` en el interruptor |
-| E4 | Publicar `firestore.rules` (exige A, B, C y R2). | Usuario | `npm run test:rules` | Redesplegar `firestore.rules.e2` |
+| E2 | Workflow `firebase-deploy-firestore.yml`, input `reglas-e2`: el runner copia `firestore.rules.e2` sobre `firestore.rules` y publica `--only firestore:rules`. Observar `permission-denied` 24–48 h. | Usuario | Emulador contra `firestore.rules.e2` | Volver al archivo previo |
+| E3 | GAS: `:commit` auditado, historial y caché `siacFsTok`. `scripts/deploy-gas.ps1 --deploymentId`. Nunca un deployment nuevo. `VITE_SIAC_ACCESO_GAS` sigue apagado. | Usuario | Cierre de cita no presentada deja historial | Redesplegar el GAS anterior al mismo deployment |
+| E3-ROLES | Push de roles a SICAP. El interruptor nace apagado. Ver el detalle de esta etapa más abajo. No se ejecuta desde el repositorio. Después de E3 se puede poner `VITE_SIAC_ACCESO_GAS=true` y volver a publicar Hosting. | Usuario | OK, DUPLICADO, FIRMA_INVALIDA, cuadre `hash_ok` y acceso DOMAIN | Cualquier valor distinto de `true` en el interruptor. La bandera de acceso vuelve a vacío |
+| E4 | Workflow input `reglas-e4`: publica `firestore.rules` con `--only firestore:rules`. | Usuario | `npm run test:rules` | Input `reglas-e2` |
+| Índices | Workflow input `indices`: `--only firestore:indexes`. | Usuario | La consola muestra el índice compuesto | No borrar índices en uso |
 | E5 | Rol por acción ya está en el GAS. Pasar a strict solo si `estadoAuthSiac()` lleva N días hábiles sin ausentes y `FIREBASE_PROJECT_NUMBER` está configurado: `fijarAuthModeSiac('strict')`. | Usuario | `estadoAuthSiac()` | `fijarAuthModeSiac('dual')` |
+
+`firebase-deploy.yml` publica Hosting al fusionar en `main`. `VITE_SIAC_ACCESO_GAS` nace apagado: usuarios, invitaciones y la ficha siguen el camino anterior, compatible con las reglas que ya están en producción. La bandera se enciende después de E3. Con la bandera encendida, si la ficha tiene que fijar sede, llama primero a GAS y escribe `fichaCompletadaAt` solo cuando la respuesta es `ok: true`.
 
 ## Pantallas
 

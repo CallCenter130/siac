@@ -1,3 +1,4 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Plantilla de ticket térmico — admin CRUD (F0.8).
  * @see docs/14-restricciones-exigencias-prioridades.md §8
@@ -33,7 +34,7 @@ export async function saveTicketTemplate(input: TicketTemplateDoc, actorEmail: s
     ref: doc(db(), 'ticket', 'current'),
     data: { ...payload },
     motivo: `v${payload.version} · ${payload.anchoMm}mm`,
-    ticket: 'SIAC-2026-10-0001',
+    ticket: exigirTicketMotivo().ticket,
   })
   invalidateTicketCache()
 }

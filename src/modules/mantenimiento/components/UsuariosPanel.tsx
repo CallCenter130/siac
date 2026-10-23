@@ -14,6 +14,7 @@ import {
   type AlcanceAgenteModo,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 import type { Cola, OrgUnidad, Sede, SiacDirectoryUser } from '@/types/siac'
 import { direccionesUnicas } from '@/modules/conocimiento/lib/orgKb'
 import { fetchColasBySede, fetchOrgUnidades } from '../api/catalog'
@@ -69,8 +70,6 @@ export function UsuariosPanel({
 }: UsuariosPanelProps) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const [ticketAcceso, setTicketAcceso] = useState('SIAC-2026-10-0001')
-  const [motivoAcceso, setMotivoAcceso] = useState('alta')
   const confirm = useConfirm()
   const [email, setEmail] = useState('')
   const [roles, setRoles] = useState<string[]>(['VENTANILLA'])
@@ -164,9 +163,7 @@ export function UsuariosPanel({
   )
 
   function metaAcceso(): { ticket: string; motivo: string } {
-    const ticket = ticketAcceso.trim()
-    const motivo = motivoAcceso.trim()
-    if (!ticket || !motivo) throw new Error('Ticket y motivo son obligatorios.')
+    const { ticket, motivo } = exigirTicketMotivo()
     if (esAdminSedePuro([...actorRoles]) && sedeIds.some((id) => !actorSedeIds.includes(id))) {
       throw new Error('Solo puede asignar sus sedes.')
     }
@@ -583,24 +580,6 @@ export function UsuariosPanel({
         </button>
         )}
       </nav>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-xs text-slate-600">
-          Ticket
-          <input className="mt-1 w-full rounded border px-2 py-1" value={ticketAcceso} onChange={(e) => setTicketAcceso(e.target.value)} />
-        </label>
-        <label className="text-xs text-slate-600">
-          Motivo
-          <select className="mt-1 w-full rounded border px-2 py-1" value={motivoAcceso} onChange={(e) => setMotivoAcceso(e.target.value)}>
-            <option value="alta">alta</option>
-            <option value="cambio de rol">cambio de rol</option>
-            <option value="cambio de sede">cambio de sede</option>
-            <option value="activacion">activacion</option>
-            <option value="desactivacion">desactivacion</option>
-            <option value="baja">baja</option>
-          </select>
-        </label>
-      </div>
-
       {seccion === 'roles' ? (
         <RolesPanel
           users={visibleUsers}
