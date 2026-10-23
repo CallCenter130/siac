@@ -5,7 +5,7 @@
  * Lookup: NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY en Script Properties).
  */
 
-import { adjuntarIdentidadSiac, applySiacGasAuth, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasToken, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
 import {
   analizarTelefonoCc,
@@ -37,7 +37,7 @@ export type LookupPaisTelCc = {
   location?: string
 }
 
-function jsonpLookup(urlBase: string, phone: string, withSiacToken: boolean): Promise<LookupPaisTelCc> {
+function jsonpLookup(urlBase: string, phone: string): Promise<LookupPaisTelCc> {
   return new Promise((resolve, reject) => {
     void (async () => {
     try {
@@ -84,8 +84,6 @@ function jsonpLookup(urlBase: string, phone: string, withSiacToken: boolean): Pr
     u.searchParams.set('action', 'lookupPhone')
     u.searchParams.set('phone', phone)
     u.searchParams.set('callback', cb)
-    if (withSiacToken) applySiacGasAuth(u)
-    if (withSiacToken) await adjuntarIdentidadSiac(u)
     script.src = u.toString()
     document.body.appendChild(script)
     } catch (err) {
@@ -99,7 +97,19 @@ async function lookupViaSiacGas(phoneDisplay: string): Promise<LookupPaisTelCc |
   const url = siacGasUrl()
   if (!url) return null
   try {
-    return await jsonpLookup(url, phoneDisplay, true)
+    const token = siacGasToken()
+    const d = await siacApiPost<Record<string, unknown>>(
+      { action: 'lookupPhone', phone: phoneDisplay, ...(token ? { token } : {}) },
+      15_000
+    )
+    const country = String(d.country || d.country_name || '').trim()
+    if (!country) return null
+    return {
+      country,
+      valid: d.valid === true || d.success === true,
+      countryCode: String(d.countryCode || d.country_code || '').trim() || undefined,
+      location: String(d.location || '').trim() || undefined,
+    }
   } catch {
     return null
   }
@@ -109,7 +119,7 @@ async function lookupViaCrmGas(phoneDisplay: string): Promise<LookupPaisTelCc | 
   const crm = resolveCrmBridgeConfig()
   if (!crm.enabled || !crm.legacyWebAppUrl) return null
   try {
-    return await jsonpLookup(crm.legacyWebAppUrl, phoneDisplay, false)
+    return await jsonpLookup(crm.legacyWebAppUrl, phoneDisplay)
   } catch {
     return null
   }

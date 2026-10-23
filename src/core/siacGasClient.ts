@@ -48,6 +48,24 @@ export function aplicarAppCheckSiCabe(u: URL, appCheckToken: string, maxLen = 75
   return true
 }
 
+/**
+ * Copia idToken y appCheckToken al cuerpo POST. No pisa un idToken ya puesto.
+ * No pone el token en la URL: el query de /exec se queda corto (idToken + App Check
+ * + respuesta de correo) y GAS anotaba falta:'appCheck' porque el parámetro no llegaba.
+ */
+export function conIdentidadSiac(
+  body: Record<string, unknown>,
+  id: { idToken: string; appCheckToken: string }
+): Record<string, unknown> {
+  const idToken = String(body.idToken || id.idToken || '').trim()
+  const yaApp = String(body.appCheckToken || body.appCheck || '').trim()
+  return {
+    ...body,
+    ...(idToken ? { idToken } : {}),
+    ...(!yaApp && id.appCheckToken ? { appCheckToken: id.appCheckToken } : {}),
+  }
+}
+
 async function leerIdentidadCliente_(): Promise<{ idToken: string; appCheckToken: string }> {
   try {
     const mod = await import('./firebase')
@@ -184,13 +202,7 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
   let payload = body
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const id = await leerIdentidadCliente_()
-    const rec = payload as Record<string, unknown>
-    const idToken = String(rec.idToken || id.idToken || '')
-    payload = {
-      ...rec,
-      ...(idToken ? { idToken } : {}),
-      ...(!rec.appCheckToken && id.appCheckToken ? { appCheckToken: id.appCheckToken } : {}),
-    }
+    payload = conIdentidadSiac(payload as Record<string, unknown>, id)
   }
   try {
     const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
@@ -210,6 +222,42 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
     }
     if (err instanceof TypeError) {
       throw new Error('Puede que la captura ya se haya enviado; revise el chat antes de reintentar.')
+    }
+    throw err
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/**
+ * POST JSON al mismo /exec para las acciones que antes iban por JSONP
+ * (marcas, buzones, notify, lookup, productividad). El cuerpo es text/plain
+ * (sin preflight). doPost reenvía a doGet con los mismos parámetros, así que
+ * el token estático, el ID token y App Check se exigen igual que en el GET.
+ */
+export async function siacApiPost<T = unknown>(
+  body: Record<string, unknown>,
+  timeoutMs = 20_000
+): Promise<T> {
+  const base = siacGasUrl()
+  if (!base) throw new Error(siacGasMissingConfigMessage())
+  const ctrl = new AbortController()
+  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
+  const id = await leerIdentidadCliente_()
+  const payload = conIdentidadSiac({ page: 'api', ...body }, id)
+  try {
+    const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
+    const text = (await res.text()).trim()
+    if (!text || text.startsWith('<')) {
+      throw new Error('Respuesta no JSON del Web App')
+    }
+    return JSON.parse(text) as T
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Timeout hacia GAS SIAC')
+    }
+    if (err instanceof TypeError) {
+      throw new Error('Fallo de red hacia GAS SIAC')
     }
     throw err
   } finally {
