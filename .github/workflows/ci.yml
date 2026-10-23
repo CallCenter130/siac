@@ -25,6 +25,12 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID || '0' }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID || '1:0:web:0' }}
           VITE_FIRESTORE_DATABASE_ID: siac
+      - name: Escáner anti-datos en dist
+        run: node scripts/checks/anti-datos-personales.mjs --dir dist
+      - name: Pruebas unitarias
+        run: npm run test:unit
+        env:
+          REQUIRE_DIST: '1'
       - run: npm run lint
         continue-on-error: true
       - name: Verificar scripts/deploy-gas.ps1 (nunca clasp deploy sin --deploymentId)

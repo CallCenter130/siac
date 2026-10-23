@@ -72,8 +72,8 @@ Nombre sugerido del dataset: `VW_SIAC_CITAS_DIA` o archivo `citas_YYYY-MM-DD.csv
 | Columna | Tipo | Ejemplo | Notas |
 |---------|------|---------|-------|
 | `cita_codigo` | string | `D6-DGPS-C956156` | PK lógica externa |
-| `documento` | string | `00665585-3` | DUI normalizado (con guión) |
-| `documento_norm` | string | `006655853` | Solo dígitos (facilita match) |
+| `documento` | string | `00000000-0` | DUI normalizado (con guión) |
+| `documento_norm` | string | `000000000` | Solo dígitos (facilita match) |
 | `nombre_completo` | string | … | |
 | `genero` | string | `HOMBRE` | Nullable |
 | `otra_caracteristica` | string | `NINGUNA` | Nullable |

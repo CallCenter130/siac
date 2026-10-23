@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { useAuth } from '@/core'
+import { collection, getDocs } from 'firebase/firestore'
+import { getSiacFirestore, profileHasRoot, useAuth } from '@/core'
 import {
   MANUALES_ROUTE,
   MANUALS_BY_ID,
@@ -9,9 +10,11 @@ import {
   MANUAL_SECTION_SHORT,
   canSeeManual,
   defaultManualId,
+  esManualPublico,
   filterManualsCatalog,
   isManualSectionId,
   manualsForRoles,
+  sectionOfId,
   type ManualArticle,
   type ManualSectionId,
 } from '../lib/manualesCatalog'
@@ -46,6 +49,22 @@ function ArticleButton({
   )
 }
 
+type AccesoTecnico = 'no' | 'cargando' | 'si' | 'denegado'
+
+function articuloDesdeFirestore(data: { ruta?: string; titulo?: string; cuerpo?: string }): ManualArticle | null {
+  const ruta = (data.ruta || '').replace(/\\/g, '/').trim()
+  if (!ruta || ruta.includes('..') || esManualPublico(ruta)) return null
+  const archivo = ruta.split('/').pop() ?? ruta
+  return {
+    id: ruta,
+    title: (data.titulo || archivo).trim(),
+    section: sectionOfId(ruta),
+    source: data.cuerpo || '',
+    isPlantilla: archivo.startsWith('_PLANTILLA'),
+    isIndex: archivo.toLowerCase() === 'readme.md',
+  }
+}
+
 export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
   const auth = useAuth()
   const navigate = useNavigate()
@@ -55,9 +74,46 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [localSection, setLocalSection] = useState<ManualSectionId>('usuario')
   const [localDocId, setLocalDocId] = useState<string | null>(null)
+  const [tecnicos, setTecnicos] = useState<ManualArticle[]>([])
+  const [accesoTecnico, setAccesoTecnico] = useState<AccesoTecnico>('no')
 
   const roles = auth.profile?.roles
-  const visible = useMemo(() => manualsForRoles(roles), [roles])
+  const esRoot = profileHasRoot(roles)
+  const haySesion = Boolean(auth.user)
+
+  useEffect(() => {
+    if (!auth.profileReady || !haySesion || !esRoot) {
+      setTecnicos([])
+      setAccesoTecnico('no')
+      return
+    }
+    let vivo = true
+    setAccesoTecnico('cargando')
+    getDocs(collection(getSiacFirestore(), 'manualesTecnicos'))
+      .then((snap) => {
+        if (!vivo) return
+        const arts = snap.docs
+          .map((item) => articuloDesdeFirestore(item.data() as { ruta?: string; titulo?: string; cuerpo?: string }))
+          .filter((item): item is ManualArticle => Boolean(item))
+        setTecnicos(arts)
+        setAccesoTecnico('si')
+      })
+      .catch(() => {
+        if (!vivo) return
+        setTecnicos([])
+        setAccesoTecnico('denegado')
+      })
+    return () => {
+      vivo = false
+    }
+  }, [auth.profileReady, haySesion, esRoot])
+
+  const visible = useMemo(() => {
+    const base = manualsForRoles(roles)
+    if (!esRoot) return base
+    const ids = new Set(base.map((a) => a.id))
+    return [...base, ...tecnicos.filter((a) => !ids.has(a.id))]
+  }, [roles, esRoot, tecnicos])
 
   const seccionParam = params.get('seccion')
   const urlSection: ManualSectionId | null = isManualSectionId(seccionParam) ? seccionParam : null
@@ -69,8 +125,20 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
   )
 
   const requestedId = syncUrl ? urlDoc : localDocId
-  const requested = requestedId ? MANUALS_BY_ID[requestedId] : undefined
-  const requestedOk = Boolean(requested && canSeeManual(roles, requested))
+  const pedidoFuera = Boolean(requestedId && !esManualPublico(requestedId))
+  const tecnicoPedido = requestedId ? tecnicos.find((a) => a.id === requestedId) : undefined
+  const requested = requestedId ? (MANUALS_BY_ID[requestedId] ?? tecnicoPedido) : undefined
+  const requestedOk = Boolean(
+    requested && (canSeeManual(roles, requested) || (esRoot && tecnicoPedido)),
+  )
+  const restringido =
+    pedidoFuera &&
+    auth.profileReady &&
+    (!haySesion || !esRoot || accesoTecnico === 'denegado')
+  const cargandoTecnico =
+    pedidoFuera &&
+    !restringido &&
+    (!auth.profileReady || (haySesion && esRoot && accesoTecnico === 'cargando' && !tecnicoPedido))
 
   const section: ManualSectionId | null =
     requestedOk && requested && sections.includes(requested.section)
@@ -105,19 +173,19 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
   )
 
   useEffect(() => {
-    if (!syncUrl || !section) return
+    if (!syncUrl || !section || restringido || cargandoTecnico) return
     if (urlSection === section && (!docId || urlDoc === docId)) return
     const next = new URLSearchParams()
     next.set('seccion', section)
     if (docId) next.set('doc', docId)
     setParams(next, { replace: true })
-  }, [syncUrl, section, docId, urlSection, urlDoc, setParams])
+  }, [syncUrl, section, docId, urlSection, urlDoc, setParams, restringido, cargandoTecnico])
 
   useEffect(() => {
-    if (syncUrl || !section) return
+    if (syncUrl || !section || restringido || cargandoTecnico) return
     if (localSection !== section) setLocalSection(section)
     if (docId && localDocId !== docId) setLocalDocId(docId)
-  }, [syncUrl, section, docId, localSection, localDocId])
+  }, [syncUrl, section, docId, localSection, localDocId, restringido, cargandoTecnico])
 
   useEffect(() => {
     const hash = location.hash.replace(/^#/, '')
@@ -188,6 +256,19 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
           })
         })
       }
+      return
+    }
+    if (docParam && !esManualPublico(docParam)) {
+      setQuery('')
+      setMobileNavOpen(false)
+      if (syncUrl) {
+        navigate({
+          pathname: MANUALES_ROUTE,
+          search: `?doc=${encodeURIComponent(docParam)}`,
+        })
+        return
+      }
+      setLocalDocId(docParam)
     }
   }
 
@@ -265,7 +346,15 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
         <p className="text-xs font-semibold uppercase tracking-wider text-mtps-navy/70">
           {section ? MANUAL_SECTION_LABELS[section] : 'Manuales'}
         </p>
-        {!article ? (
+        {restringido ? (
+          <div className="mt-4 rounded border border-mtps-line bg-mtps-mist/40 p-4 text-sm text-slate-700">
+            Documento restringido
+          </div>
+        ) : cargandoTecnico ? (
+          <div className="mt-4 rounded border border-mtps-line bg-mtps-mist/40 p-4 text-sm text-slate-700">
+            Cargando documento…
+          </div>
+        ) : !article ? (
           <div className="mt-4 rounded border border-mtps-line bg-mtps-mist/40 p-4 text-sm text-slate-700">
             Documento no disponible.
           </div>

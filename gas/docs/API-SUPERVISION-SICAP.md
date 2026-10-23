@@ -47,10 +47,10 @@ Request:
 {
   "action": "consultaSupervisionSicap",
   "token": "••••••••••••••••",
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "agenteEmail": "callcenter@mtps.gob.sv",
   "fecha": "2026-10-21",
   "telefono": "7012-3456",
-  "correo": "ciudadano.ejemplo@correo.test"
+  "correo": "ciudadano@example.com"
 }
 ```
 
@@ -70,7 +70,7 @@ Response (datos **ficticios**):
 ```json
 {
   "ok": true,
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "agenteEmail": "callcenter@mtps.gob.sv",
   "fecha": "2026-10-21",
   "horaIngreso": "2026-10-21T08:02:11-06:00",
   "gestiones": [
@@ -84,7 +84,7 @@ Response (datos **ficticios**):
       "callId": "CALL-0001",
       "extension": "3801",
       "telefonoEnmascarado": "****3456",
-      "correoEnmascarado": "c***@c***.test"
+      "correoEnmascarado": "c***@e***.com"
     }
   ]
 }
@@ -114,7 +114,7 @@ Request (fecha-hora, hora SV):
   "token": "••••••••••••••••",
   "desdeSv": "2026-10-01T00:00",
   "hastaSv": "2026-10-21T23:59",
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv"
+  "agenteEmail": "callcenter@mtps.gob.sv"
 }
 ```
 
@@ -126,7 +126,7 @@ Request (solo fecha — incluye el día completo en `hastaSv`):
   "token": "••••••••••••••••",
   "desdeSv": "2026-10-01",
   "hastaSv": "2026-10-21",
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv"
+  "agenteEmail": "callcenter@mtps.gob.sv"
 }
 ```
 
@@ -143,7 +143,7 @@ Response (datos **ficticios**, truncado por ejemplo):
 ```json
 {
   "ok": true,
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "agenteEmail": "callcenter@mtps.gob.sv",
   "desdeSv": "2026-10-01",
   "hastaSv": "2026-10-21",
   "truncado": false,
@@ -184,7 +184,7 @@ Request:
 {
   "action": "consultaFoliosMqSicap",
   "token": "••••••••••••••••",
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "agenteEmail": "callcenter@mtps.gob.sv",
   "desdeEvento": "2026-10-01",
   "hastaEvento": "2026-10-21"
 }
@@ -204,7 +204,7 @@ Response (datos **ficticios**):
 ```json
 {
   "ok": true,
-  "agenteEmail": "agente.ejemplo@mtps.gob.sv",
+  "agenteEmail": "callcenter@mtps.gob.sv",
   "desdeEvento": "2026-10-01",
   "hastaEvento": "2026-10-21",
   "truncado": false,
@@ -213,7 +213,7 @@ Response (datos **ficticios**):
       "folio": "MQ-2026-10-05-0001",
       "fechaEvento": "2026-10-05",
       "fechaEvaluacion": "2026-10-06",
-      "evaluadorEmail": "supervisor.ejemplo@mtps.gob.sv",
+      "evaluadorEmail": "alcaldia@mtps.gob.sv",
       "canal": "Voz",
       "referenciaEnmascarada": "****3456",
       "tipoInteraccion": "consulta_laboral",

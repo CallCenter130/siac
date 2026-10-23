@@ -29,7 +29,7 @@ O Actions: **Seed Firestore F0.2** / **Seed Firestore F0.5b**.
 ```powershell
 $env:GOOGLE_APPLICATION_CREDENTIALS = "D:\ruta\real\sa.json"
 $env:ROOT_UID = "pegaElUidDeLaUi"
-$env:ROOT_EMAIL = "tu.usuario@mtps.gob.sv"
+$env:ROOT_EMAIL = "<usuario>@mtps.gob.sv"
 npm run seed:root
 ```
 

@@ -137,7 +137,7 @@ git remote set-url origin https://github.com/CallCenter130/siac.git
 ## 8. Sesiones Firebase CLI (`firebase login`)
 
 **Por qué importa:** igual que con GitHub, si `firebase-tools` está logueado con la cuenta equivocada
-(ej. `svagdysa@gmail.com`, del proyecto AGDYSA), los comandos `firebase deploy` fallan o —peor—
+(ej. `<usuario>@mtps.gob.sv`, del proyecto AGDYSA), los comandos `firebase deploy` fallan o —peor—
 despliegan al proyecto incorrecto. El proyecto de SIAC es **`mtpssv`**.
 
 **Importante:** `firebase login` requiere una terminal **interactiva** (abre el navegador y espera el

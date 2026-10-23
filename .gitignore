@@ -43,3 +43,8 @@ scripts/diag-out.txt
 scripts/out-homologacion.json
 *.pdf
 !docs/**/*.pdf
+
+# Exportaciones de chat (no versionar)
+InformacionAgente*.md
+*chat-export*
+*.cursor-chat.md

@@ -85,7 +85,7 @@ describe('supervisión SICAP — máscaras', () => {
 
   it('enmascara correo conservando el dominio/tld', () => {
     assert.equal(ctx.sicapMaskCorreo_('Carlos.Lopez@Dominio.test'), 'c***@d***.test')
-    assert.equal(ctx.sicapMaskCorreo_('ana@mtps.gob.sv'), 'a***@m***.gob.sv')
+    assert.equal(ctx.sicapMaskCorreo_('callcenter@mtps.gob.sv'), 'c***@m***.gob.sv')
     assert.equal(ctx.sicapMaskCorreo_('no-es-correo'), null)
     assert.equal(ctx.sicapMaskCorreo_(''), null)
   })
@@ -130,7 +130,7 @@ describe('supervisión SICAP — correo (normalización, keyAtus MAIL- y coincid
   })
 
   it('usa compacto+hash cuando el correo no cabe en 48 caracteres', () => {
-    const largo = 'nombre.muy.largo.de.prueba.para.exceder.el.limite@dominio-largo.test'
+    const largo = 'nombre.muy.largo.de.prueba.para.exceder.el.limite@example.com'
     const key = ctx.sicapConstruirKeyMail_(largo)
     assert.ok(key.length <= 48)
     assert.ok(key.startsWith('MAIL-'))
@@ -208,9 +208,9 @@ describe('supervisión SICAP — validación de agenteEmail', () => {
   const ctx = cargarSupervisionSicap()
 
   it('exige @mtps.gob.sv en minúsculas', () => {
-    assert.equal(ctx.sicapAgenteEmailValido_('agente@mtps.gob.sv'), true)
-    assert.equal(ctx.sicapAgenteEmailValido_('Agente@mtps.gob.sv'), false)
-    assert.equal(ctx.sicapAgenteEmailValido_('agente@gmail.com'), false)
+    assert.equal(ctx.sicapAgenteEmailValido_('callcenter@mtps.gob.sv'), true)
+    assert.equal(ctx.sicapAgenteEmailValido_('Callcenter@mtps.gob.sv'), false)
+    assert.equal(ctx.sicapAgenteEmailValido_('agente1@dominio.test'), false)
     assert.equal(ctx.sicapAgenteEmailValido_(''), false)
   })
 })
@@ -389,7 +389,7 @@ describe('supervisión SICAP — referenciaEnmascarada de folios MQ', () => {
   })
 
   it('esquema v1_legacy: usa llamadaRef, distinguiendo correo de teléfono por el "@"', () => {
-    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ llamadaRef: 'ciudadano@correo.test' }), 'c***@c***.test')
+    assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ llamadaRef: 'ciudadano@example.com' }), 'c***@e***.com')
     assert.equal(ctx.sicapFolioMqReferenciaEnmascarada_({ llamadaRef: '7012-3456' }), '****3456')
   })
 
@@ -407,7 +407,7 @@ describe('supervisión SICAP — salida de folios MQ (null en campos faltantes)'
       folio: 'MQ-2026-10-05-0001',
       fechaEvento: '2026-10-05',
       fecha: '2026-10-06',
-      evaluadorEmail: 'supervisor@mtps.gob.sv',
+      evaluadorEmail: 'alcaldia@mtps.gob.sv',
       canal: 'Voz',
       telefono: '7012-3456',
       correoContacto: '',
@@ -442,7 +442,7 @@ describe('supervisión SICAP — salida de folios MQ (null en campos faltantes)'
     assert.equal(out.folio, 'MQ-2026-10-05-0001')
     assert.equal(out.fechaEvento, '2026-10-05')
     assert.equal(out.fechaEvaluacion, '2026-10-06')
-    assert.equal(out.evaluadorEmail, 'supervisor@mtps.gob.sv')
+    assert.equal(out.evaluadorEmail, 'alcaldia@mtps.gob.sv')
     assert.equal(out.canal, 'Voz')
     assert.equal(out.referenciaEnmascarada, '****3456')
     assert.equal(out.tipoInteraccion, 'consulta_laboral')
@@ -454,11 +454,11 @@ describe('supervisión SICAP — salida de folios MQ (null en campos faltantes)'
 
   it('esquema v1_legacy: devuelve null en los campos que falten (no inventa valores)', () => {
     const out = ctx.sicapFolioMqSalida_({
-      agenteEmail: 'agente.ejemplo@mtps.gob.sv',
+      agenteEmail: 'callcenter@mtps.gob.sv',
       fechaEvento: '2026-10-10',
       fecha: '2026-10-10',
-      evaluadorEmail: 'supervisor@mtps.gob.sv',
-      llamadaRef: 'ciudadano@correo.test',
+      evaluadorEmail: 'alcaldia@mtps.gob.sv',
+      llamadaRef: 'ciudadano@example.com',
       score: 65,
       esquema: 'v1_legacy',
       // Sin folio, canal, tipoInteraccion, resultadoInteraccion, aprobado, incumplimientoCritico.
@@ -471,7 +471,7 @@ describe('supervisión SICAP — salida de folios MQ (null en campos faltantes)'
     assert.equal(out.incumplimientoCritico, null)
     assert.equal(out.puntaje, 65)
     assert.equal(out.fechaEvaluacion, '2026-10-10')
-    assert.equal(out.referenciaEnmascarada, 'c***@c***.test')
+    assert.equal(out.referenciaEnmascarada, 'c***@e***.com')
   })
 })
 
@@ -535,13 +535,13 @@ function cargarSupervisionSicapConFirestore(propsIniciales, docsPorColeccion) {
 }
 
 describe('supervisión SICAP — consultaFoliosMqSicap (handler completo, Firestore stub)', () => {
-  const agenteEmail = 'agente.ejemplo@mtps.gob.sv'
+  const agenteEmail = 'callcenter@mtps.gob.sv'
   const docBase = {
     agenteEmail,
     folio: 'MQ-2026-10-05-0001',
     fechaEvento: '2026-10-05',
     fecha: '2026-10-06',
-    evaluadorEmail: 'supervisor@mtps.gob.sv',
+    evaluadorEmail: 'alcaldia@mtps.gob.sv',
     canal: 'Voz',
     telefono: '7012-3456',
     tipoInteraccion: 'consulta_laboral',
@@ -634,7 +634,7 @@ describe('supervisión SICAP — consultaFoliosMqSicap (handler completo, Firest
       () =>
         ctx.handleConsultaFoliosMqSicapPost_({
           token: 'token-vigente-16ch',
-          agenteEmail: 'Agente@mtps.gob.sv',
+          agenteEmail: 'Callcenter@mtps.gob.sv',
           desdeEvento: '2026-10-01',
           hastaEvento: '2026-10-21',
         }),

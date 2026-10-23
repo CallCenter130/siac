@@ -68,10 +68,19 @@ jobs:
           VITE_PBX_DESEMPENO_URL: ${{ vars.VITE_PBX_DESEMPENO_URL }}
           VITE_PBX_AGENTES_URL: ${{ vars.VITE_PBX_AGENTES_URL }}
 
+      - name: Publicar manuales técnicos en Firestore
+        run: node scripts/publicarManualesTecnicos.mjs
+        env:
+          GCLOUD_PROJECT: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          GOOGLE_APPLICATION_CREDENTIALS_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SIAC }}
+
       - name: CSP frame-src de la planta
         run: node scripts/aplicarCspPbx.mjs
         env:
           SIAC_PBX_FRAME_ORIGINS: ${{ vars.SIAC_PBX_FRAME_ORIGINS }}
+
+      - name: Escáner anti-datos en dist
+        run: node scripts/checks/anti-datos-personales.mjs --dir dist
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools@13.29.1
