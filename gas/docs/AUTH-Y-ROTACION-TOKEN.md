@@ -47,13 +47,27 @@ La extensión MTPS-Chrome-Bridge 1.4.1 no llama a este `/exec`. Habla con `agent
 
 `verificarFirebaseIdTokenSiac_` (`gas/siac/MarcasSicap.js`) revisa `aud`, `iss` (`https://securetoken.google.com/mtpssv`), `exp` e `iat`, y luego `POST https://identitytoolkit.googleapis.com/v1/accounts:lookup`. Identity Toolkit rechaza firma inválida, token vencido o de otro proyecto. GAS no verifica RS256 del ID token en local: no hace falta, porque lookup ya lo hace Google. El resultado correcto se guarda en `CacheService` unos minutos (clave = hash del token, valor = email).
 
-El navegador lo manda en el query JSONP o en el cuerpo `text/plain` del POST. No va en una cabecera: un header custom dispara preflight y el Web App no responde OPTIONS.
+El navegador lo manda en el cuerpo `text/plain` del POST al mismo `/exec` (marcas, buzones, notify, lookup, productividad y capturas). No va en una cabecera: un header custom dispara preflight y el Web App no responde OPTIONS. El GET JSONP sigue existiendo, pero el front ya no lo usa para estas acciones: el query no alcanza para el ID token y el token de App Check a la vez, y el parámetro que se caía era `appCheckToken` (`falta:'appCheck'`, el token ni siquiera llegaba a verificarse).
 
 ## App Check
 
 `gas/siac/SiacJwtVerify.js` baja `https://firebaseappcheck.googleapis.com/v1/jwks`, cachea las claves 6 horas y comprueba PKCS#1 v1.5 / SHA-256 con `BigInt`. Revisa `alg=RS256`, `iss` y `aud` contra `FIREBASE_PROJECT_NUMBER`.
 
-En `dual` un fallo de App Check no corta la llamada (se anota `appCheck:<motivo>`). Así un número de proyecto mal cargado o un kid nuevo no tira el Call Center. `strict` sí rechaza.
+En `dual` un fallo de App Check no corta la llamada. Si el parámetro no viene, se anota `appCheck`. Si viene y la firma no cierra, se anota `appCheck:<motivo>` (`firma`, `iss-aud`, `jwks`, …). `strict` rechaza los dos casos. Este cambio no afloja esa verificación: el mismo `exigirIdentidadSiac_` corre sobre el cuerpo POST.
+
+`doPost` reconoce las acciones de `doGet` y las reenvía a `doGet` con un `e.parameter` armado desde el JSON. No hay deployment nuevo ni URL nueva. Hace falta `clasp push` y **una versión nueva de la misma implementación** `/exec` antes de publicar el front: si el front llega primero, esas acciones reciben `No autorizado` hasta que el GAS nuevo esté en esa implementación.
+
+### Si después del despliegue `estadoAuthSiac` sigue anotando `appCheck`
+
+Eso ya no es el query: el cuerpo trae el token solo si `getToken` de App Check devolvió uno. El SDK traga un HTTP 403 del intercambio (`content-firebaseappcheck.googleapis.com`) y deja de reintentar cerca de 24 h en esa pestaña. La consola del navegador muestra una sola línea `[SIAC] App Check sin token (appCheck/…)` sin el token. Si el código es `appCheck/recaptcha-error`, `appCheck/fetch-status-error` o `appCheck/initial-throttle`, hay que revisar la consola (no se puede deducir el valor desde el repo):
+
+1. Firebase Console del proyecto `mtpssv` → App Check → la app web cuyo `appId` es el de `VITE_FIREBASE_APP_ID` → registrarla con el proveedor reCAPTCHA Enterprise y la **misma** site key que `VITE_FIREBASE_APPCHECK_KEY`. La clave tiene que ser score (invisible), no checkbox.
+2. Google Cloud → Security → reCAPTCHA Enterprise → esa clave → dominios: `siac-mtps.web.app`. `localhost` solo si se prueba en dev.
+3. Google Cloud → APIs y servicios → «Firebase App Check API» habilitada.
+4. Credenciales → la API key de navegador (`VITE_FIREBASE_API_KEY`) → restricciones de API que incluyan Firebase App Check API, y referrers `https://siac-mtps.web.app/*`.
+5. Cerrar la pestaña de SIAC (el SDK puede seguir en backoff) y volver a entrar. En el editor GAS: `limpiarAuthAusentesSiac()` y después `estadoAuthSiac()`.
+
+La extensión MTPS Chrome Bridge no llama a este `/exec` (habla con `agente.php` y con otro Web App de CRM). Los triggers de tiempo tampoco pasan por `doGet`/`doPost`.
 
 Enforcement de App Check en Identity Toolkit y Storage sigue siendo un ajuste de consola. Ver el checklist del PR.
 

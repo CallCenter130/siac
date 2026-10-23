@@ -280,6 +280,53 @@ function estadoNumLookupSiac() {
  * Siempre devuelve ContentService JSON. No llama a logAction.
  * La primera línea de traza se escribe antes de JSON.parse.
  */
+/**
+ * Acciones que doGet ya atiende. doPost las reenvía al mismo doGet para que
+ * idToken y appCheckToken viajen en el cuerpo (text/plain) y no en el query:
+ * el query de /exec no alcanza para los dos JWT y GAS veía falta:'appCheck'.
+ * No crea otra implementación. callback no se copia: la respuesta es JSON.
+ */
+function siacAccionApiGet_(action) {
+  switch (String(action || '')) {
+    case 'ping':
+    case 'marcarPrimerAcceso':
+    case 'marcarCierreSesion':
+    case 'pingBuzones':
+    case 'listCorreos':
+    case 'syncCorreos':
+    case 'detalleCorreo':
+    case 'cerrarCorreo':
+    case 'lookupPhone':
+    case 'notifyGestion':
+    case 'notifyAcceso':
+    case 'productividadHist':
+      return true;
+    default:
+      return false;
+  }
+}
+
+function siacEventoApiDesdeCuerpo_(body) {
+  var parameter = { page: 'api' };
+  var src = body && typeof body === 'object' ? body : {};
+  var k;
+  for (k in src) {
+    if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+    if (k === 'callback') continue;
+    var v = src[k];
+    if (v == null) continue;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      parameter[k] = String(v);
+    }
+  }
+  if (!parameter.appCheckToken && parameter.appCheck) {
+    parameter.appCheckToken = parameter.appCheck;
+  }
+  parameter.page = 'api';
+  parameter.action = String(src.action || parameter.action || '');
+  return { parameter: parameter };
+}
+
 function doPost(e) {
   siacDoPostActivo_ = true;
   var traza = null;
@@ -320,6 +367,9 @@ function doPost(e) {
       return responderPostCaptura_(traza, { success: false, ok: false, message: 'Cuerpo JSON inválido.' });
     }
     var action = String(body.action || '').trim();
+    if (siacAccionApiGet_(action)) {
+      return doGet(siacEventoApiDesdeCuerpo_(body));
+    }
     if (
       (action === 'enviarCapturaPantalla' || action === 'enviarCapturaPantallaAutomatica') &&
       typeof exigirIdentidadSiac_ === 'function'
