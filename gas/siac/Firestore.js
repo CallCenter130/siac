@@ -159,6 +159,23 @@ function _siacFsToValue_(v) {
       },
     };
   }
+  if (v instanceof Date) {
+    return { timestampValue: v.toISOString() };
+  }
+  if (typeof v === 'object' && v._firestore === 'timestamp') {
+    return { timestampValue: String(v.value) };
+  }
+  if (typeof v === 'object' && v._firestore === 'reference') {
+    return { referenceValue: String(v.value) };
+  }
+  if (typeof v === 'object' && v._firestore === 'geoPoint') {
+    return {
+      geoPointValue: {
+        latitude: v.latitude,
+        longitude: v.longitude,
+      },
+    };
+  }
   if (typeof v === 'object') {
     return { mapValue: { fields: _siacFsToFields_(v) } };
   }
@@ -189,6 +206,15 @@ function _siacFsFromValue_(f) {
   }
   if ('mapValue' in f) {
     return _siacFsFromFields_((f.mapValue && f.mapValue.fields) || {});
+  }
+  if ('timestampValue' in f) return { _firestore: 'timestamp', value: f.timestampValue };
+  if ('referenceValue' in f) return { _firestore: 'reference', value: f.referenceValue };
+  if ('geoPointValue' in f) {
+    return {
+      _firestore: 'geoPoint',
+      latitude: f.geoPointValue.latitude,
+      longitude: f.geoPointValue.longitude,
+    };
   }
   return null;
 }
@@ -299,7 +325,11 @@ function _siacFsDocName_(coleccion, docId) {
 /** Commit atómico. writes: [{ delete } | { name, fields, transforms }]. // SIAC-2026-10-0001 */
 function siacFsCommit_(writes, transaction) {
   var rest = (writes || []).map(function (w) {
-    if (w.delete) return { delete: w.delete };
+    if (w.delete) {
+      var borrado = { delete: w.delete };
+      if (w.currentDocument) borrado.currentDocument = w.currentDocument;
+      return borrado;
+    }
     var fields = _siacFsToFields_(w.fields || {});
     var transforms = w.transforms || [];
     transforms.forEach(function (path) {
@@ -312,6 +342,7 @@ function siacFsCommit_(writes, transaction) {
       });
     }
     if (w.updateMask) out.updateMask = { fieldPaths: w.updateMask };
+    if (w.currentDocument) out.currentDocument = w.currentDocument;
     return out;
   });
   var body = { writes: rest };
@@ -324,6 +355,13 @@ function siacFsBeginTransaction_() {
   return res && res.transaction ? res.transaction : '';
 }
 
+function siacFsRollback_(transaction) {
+  if (!transaction) return;
+  try {
+    _siacFsFetch_(':rollback', { method: 'post', payload: { transaction: transaction } });
+  } catch (ignoreRollback) {}
+}
+
 function siacFsGetEnTransaccion_(coleccion, docId, transaction) {
   var res = _siacFsFetch_(':batchGet', {
     method: 'post',
@@ -332,16 +370,20 @@ function siacFsGetEnTransaccion_(coleccion, docId, transaction) {
       transaction: transaction,
     },
   });
-  var found = res && res.found ? res.found : res;
-  var first = Array.isArray(found) ? found[0] : found;
-  if (!first || first.missing || !first.found && !first.fields) {
-    var item = first && first.found ? first.found : first;
-    if (!item || !item.fields) return { success: true, data: null };
-    return { success: true, data: _siacFsFromFields_(item.fields) };
-  }
+  var lista = [];
+  if (Array.isArray(res)) lista = res;
+  else if (res && Array.isArray(res.found)) lista = res.found;
+  else if (res) lista = [res];
+  var first = lista[0] || {};
   var doc = first.found || first;
-  if (!doc.fields) return { success: true, data: null };
-  return { success: true, data: _siacFsFromFields_(doc.fields) };
+  if (first.missing || !doc || !doc.fields) {
+    return { success: true, data: null, updateTime: '' };
+  }
+  return {
+    success: true,
+    data: _siacFsFromFields_(doc.fields),
+    updateTime: doc.updateTime || '',
+  };
 }
 
 function siacFsRunQuery_(structuredQuery) {
@@ -355,9 +397,34 @@ function siacFsRunQuery_(structuredQuery) {
  * Lee el antes, sube _rev y escribe documento + auditLog en un commit.
  * data null = eliminar. ts y updatedAt van con REQUEST_TIME. // SIAC-2026-10-0001
  */
+function siacFsMascaraCambio_(base, cuerpo) {
+  var reservados = { _rev: 1, _auditId: 1, _histId: 1, updatedBy: 1, updatedAt: 1 };
+  var mask = [];
+  var campos = {};
+  var fijos = ['_rev', '_auditId', '_histId', 'updatedBy'];
+  var i;
+  for (i = 0; i < fijos.length; i++) {
+    if (cuerpo[fijos[i]] !== undefined) {
+      campos[fijos[i]] = cuerpo[fijos[i]];
+      mask.push(fijos[i]);
+    }
+  }
+  var clave;
+  for (clave in cuerpo) {
+    if (!Object.prototype.hasOwnProperty.call(cuerpo, clave) || reservados[clave]) continue;
+    if (JSON.stringify(base[clave]) !== JSON.stringify(cuerpo[clave])) {
+      campos[clave] = cuerpo[clave];
+      mask.push(clave);
+    }
+  }
+  return { campos: campos, mask: mask };
+}
+
 function siacFsCommitAuditado_(coleccion, docId, data, meta) {
   var info = meta || {};
-  var prev = siacFsGetDocument(coleccion, docId);
+  var prev = info.transaction
+    ? siacFsGetEnTransaccion_(coleccion, docId, info.transaction)
+    : siacFsGetDocument(coleccion, docId);
   if (!prev.success) throw new Error('No autorizado');
   var antes = prev.data || null;
   var rev = antes ? Number(antes._rev || 0) + 1 : 1;
@@ -367,8 +434,12 @@ function siacFsCommitAuditado_(coleccion, docId, data, meta) {
   var accion = data === null ? 'eliminar' : antes ? 'actualizar' : 'crear';
   var cuerpo = null;
   var writes = [];
+  var precondicion = antes && prev.updateTime ? { updateTime: prev.updateTime } : { exists: false };
   if (data === null) {
-    writes.push({ delete: _siacFsDocName_(coleccion, docId) });
+    writes.push({
+      delete: _siacFsDocName_(coleccion, docId),
+      currentDocument: precondicion,
+    });
   } else {
     cuerpo = {};
     var clave;
@@ -382,10 +453,14 @@ function siacFsCommitAuditado_(coleccion, docId, data, meta) {
     cuerpo._rev = rev;
     cuerpo._auditId = auditId;
     cuerpo.updatedBy = actor;
+    var parche = siacFsMascaraCambio_(base, cuerpo);
+    parche.mask.push('updatedAt');
     writes.push({
       name: _siacFsDocName_(coleccion, docId),
-      fields: cuerpo,
+      fields: parche.campos,
       transforms: ['updatedAt'],
+      updateMask: parche.mask,
+      currentDocument: precondicion,
     });
   }
   writes.push({
@@ -404,6 +479,7 @@ function siacFsCommitAuditado_(coleccion, docId, data, meta) {
       origen: info.origen || 'gas',
     },
     transforms: ['ts'],
+    currentDocument: { exists: false },
   });
   if (info.extra && info.extra.length) {
     writes = writes.concat(info.extra);
@@ -414,45 +490,63 @@ function siacFsCommitAuditado_(coleccion, docId, data, meta) {
 
 /** Parche de gestión con historial en el mismo commit. // SIAC-2026-10-0001 */
 function siacFsParcheGestionConHistorial_(gestionId, patch) {
-  var prev = siacFsGetDocument('gestiones', gestionId);
-  if (!prev.success || !prev.data) throw new Error('No autorizado');
-  var antes = prev.data;
-  var rev = Number(antes._rev || 0) + 1;
-  var histId = 'gestiones__' + gestionId + '__' + rev;
-  var despues = {};
-  var k;
-  for (k in antes) {
-    if (Object.prototype.hasOwnProperty.call(antes, k)) despues[k] = antes[k];
+  var tx = siacFsBeginTransaction_();
+  try {
+    var prev = tx
+      ? siacFsGetEnTransaccion_('gestiones', gestionId, tx)
+      : siacFsGetDocument('gestiones', gestionId);
+    if (!prev.success || !prev.data) throw new Error('No autorizado');
+    var antes = prev.data;
+    var rev = Number(antes._rev || 0) + 1;
+    var histId = 'gestiones__' + gestionId + '__' + rev;
+    var despues = {};
+    var k;
+    for (k in antes) {
+      if (Object.prototype.hasOwnProperty.call(antes, k)) despues[k] = antes[k];
+    }
+    for (k in patch) {
+      if (Object.prototype.hasOwnProperty.call(patch, k)) despues[k] = patch[k];
+    }
+    despues._rev = rev;
+    despues._histId = histId;
+    despues.updatedBy = 'system@siac';
+    var parche = siacFsMascaraCambio_(antes, despues);
+    parche.campos._histId = histId;
+    if (parche.mask.indexOf('_histId') === -1) parche.mask.push('_histId');
+    siacFsCommit_(
+      [
+        {
+          name: _siacFsDocName_('gestiones', gestionId),
+          fields: parche.campos,
+          updateMask: parche.mask,
+          currentDocument: prev.updateTime ? { updateTime: prev.updateTime } : { exists: false },
+        },
+        {
+          name: _siacFsDocName_('gestiones/' + gestionId + '/historial', String(rev)),
+          fields: {
+            rev: rev,
+            actorUid: 'gas',
+            actorEmail: 'system@siac',
+            accion: 'actualizar',
+            antes: antes,
+            despues: despues,
+          },
+          transforms: ['ts'],
+          currentDocument: { exists: false },
+        },
+      ],
+      tx
+    );
+    return { rev: rev };
+  } catch (errParche) {
+    siacFsRollback_(tx);
+    throw errParche;
   }
-  for (k in patch) {
-    if (Object.prototype.hasOwnProperty.call(patch, k)) despues[k] = patch[k];
-  }
-  despues._rev = rev;
-  despues._histId = histId;
-  var campos = {};
-  for (k in patch) {
-    if (Object.prototype.hasOwnProperty.call(patch, k)) campos[k] = patch[k];
-  }
-  campos._rev = rev;
-  campos._histId = histId;
-  siacFsCommit_([
-    {
-      name: _siacFsDocName_('gestiones', gestionId),
-      fields: campos,
-      updateMask: Object.keys(campos),
-    },
-    {
-      name: _siacFsDocName_('gestiones/' + gestionId + '/historial', String(rev)),
-      fields: {
-        rev: rev,
-        actorUid: 'gas',
-        actorEmail: 'system@siac',
-        accion: 'actualizar',
-        antes: antes,
-        despues: despues,
-      },
-      transforms: ['ts'],
-    },
-  ]);
-  return { rev: rev };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    _siacFsFromValue_: _siacFsFromValue_,
+    _siacFsToValue_: _siacFsToValue_,
+  };
 }
