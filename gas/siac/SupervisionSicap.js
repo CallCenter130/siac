@@ -99,7 +99,7 @@ function estadoServicioSicap() {
   var actual = String(props.getProperty(SICAP_SERVICE_TOKEN_PROP_) || '').trim();
   var anterior = String(props.getProperty(SICAP_SERVICE_TOKEN_ANTERIOR_PROP_) || '').trim();
   var asistenciaSsId = String(props.getProperty('SICAP_ASISTENCIA_SS_ID') || '').trim();
-  return {
+  var resultado = {
     tokenConfigurado: actual.length >= 16,
     tokenAnteriorConfigurado: anterior.length >= 16,
     asistenciaSheetConfigurado: !!asistenciaSsId,
@@ -107,6 +107,10 @@ function estadoServicioSicap() {
     rangoMaxDias: SICAP_RANGO_DIAS_MAX_,
     rangoMaxGestiones: SICAP_RANGO_GESTIONES_MAX_,
   };
+  // Solo booleanos/números (nunca el valor de un token); así se ve el resultado al ejecutar
+  // esta función desde el editor GAS, donde el valor de retorno no se muestra en ningún lado.
+  console.log('estadoServicioSicap: ' + JSON.stringify(resultado));
+  return resultado;
 }
 
 /* ───────────────────────── Control de abuso (CacheService; nada en Sheets) ───────────────────────── */
@@ -931,13 +935,18 @@ function sicapResponderPost_(handler, body) {
   }
 }
 
+/**
+ * `codigo` es estable para que el llamador (SICAP) pueda ramificar sin parsear el texto de
+ * `error` (que es para humanos y puede cambiar de redacción). No reemplaza ni debilita el
+ * colapso a 'No autorizado' en fallos de auth/no previstos: ese texto de error no cambia.
+ */
 function sicapErrorRespuesta_(err) {
   var m = String((err && err.message) || err || '');
   if (m.indexOf('VALIDACION:') === 0) {
-    return { ok: false, error: m.slice('VALIDACION:'.length).trim() };
+    return { ok: false, codigo: 'VALIDACION', error: m.slice('VALIDACION:'.length).trim() };
   }
   if (m.indexOf('LIMITE:') === 0) {
-    return { ok: false, error: m.slice('LIMITE:'.length).trim() };
+    return { ok: false, codigo: 'LIMITE', error: m.slice('LIMITE:'.length).trim() };
   }
-  return { ok: false, error: 'No autorizado' };
+  return { ok: false, codigo: 'NO_AUTORIZADO', error: 'No autorizado' };
 }
