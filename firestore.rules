@@ -1021,13 +1021,20 @@ service cloud.firestore {
         ]);
     }
 
+    function fichaYaCerrada() {
+      return 'fichaCompletadaAt' in resource.data
+        && resource.data.fichaCompletadaAt != null;
+    }
+
     function selfUserUpdateOk() {
       let diff = request.resource.data.diff(resource.data).affectedKeys();
       return request.auth.uid == request.resource.data.uid
         && !diff.hasAny([
           'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'email', 'uid',
           'rolesVersion', '_rev', '_auditId', 'linkedFromInvite'
-        ]);
+        ])
+        // nivelPuesto solo mientras la ficha no esté cerrada. Después lo escribe GAS.
+        && !(fichaYaCerrada() && diff.hasAny(['nivelPuesto']));
     }
 
     match /users/{uid} {
@@ -1089,9 +1096,7 @@ service cloud.firestore {
     }
 
     function canWriteAlertasGeneral() {
-      return isMtps()
-        && hasUserDoc()
-        && userDoc().activo != false
+      return isStaff()
         && (
           hasRole('SUPERVISOR')
           || (
@@ -1120,11 +1125,14 @@ service cloud.firestore {
 
     match /alertasSiac/{alertaId} {
       allow read: if isStaff();
-      allow create, update: if canPublishAlertas()
+      allow create: if canPublishAlertas()
         || (canWriteAlertasGeneral() && request.resource.data.requireAck != true)
         || (canDraftAlertasCc() && isDraftOrPendingAlerta());
+      allow update: if canPublishAlertas()
+        || (canWriteAlertasGeneral() && resource.data.requireAck != true)
+        || (canDraftAlertasCc() && isDraftOrPendingAlerta());
       allow delete: if canPublishAlertas()
-        || canWriteAlertasGeneral()
+        || (canWriteAlertasGeneral() && resource.data.requireAck != true)
         || (canDraftAlertasCc() && resource.data.activa != true);
     }
 

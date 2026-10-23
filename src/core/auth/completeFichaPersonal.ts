@@ -5,7 +5,7 @@ import {
   validateFichaPersonal,
   type FichaPersonalInput,
 } from './fichaPersonal'
-import { accesoGasActivo } from '../accesoGas'
+import { accesoGasActivo, mensajeSiBanderaApagada } from '../accesoGas'
 import { gestionarAccesoUsuario } from '../siacGasClient'
 import { exigirTicketMotivo } from '../ticketMotivo'
 import { loadUserProfile } from './userProfile'
@@ -53,27 +53,33 @@ export async function completeFichaPersonal(
   const sedeIds = current.sedeIds?.length ? current.sedeIds : [sedeFichaId]
   const unidadIds = current.unidadIds?.length ? current.unidadIds : [direccionId]
 
-  await setDoc(
-    doc(getSiacFirestore(), 'users', uid),
-    {
-      nombres,
-      apellidos,
-      nr,
-      dui,
-      sedeFichaId,
-      direccionId,
-      jefaturaId,
-      nivelPuesto,
-      extensionAsignada,
-      celularAsignado: celularAsignado || null,
-      oficina: null,
-      puestoFuncional: null,
-      fichaCompletadaAt: now,
-      updatedAt: now,
-      ...(porGas ? {} : { sedeIds, unidadIds }),
-    },
-    { merge: true }
-  )
+  try {
+    await setDoc(
+      doc(getSiacFirestore(), 'users', uid),
+      {
+        nombres,
+        apellidos,
+        nr,
+        dui,
+        sedeFichaId,
+        direccionId,
+        jefaturaId,
+        nivelPuesto,
+        extensionAsignada,
+        celularAsignado: celularAsignado || null,
+        oficina: null,
+        puestoFuncional: null,
+        fichaCompletadaAt: now,
+        updatedAt: now,
+        ...(porGas ? {} : { sedeIds, unidadIds }),
+      },
+      { merge: true }
+    )
+  } catch (err) {
+    const claro = mensajeSiBanderaApagada(err)
+    if (claro) throw claro
+    throw err
+  }
 
   const next = await loadUserProfile(uid)
   if (!next) throw new Error('No se pudo releer el perfil')

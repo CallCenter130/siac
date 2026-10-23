@@ -173,7 +173,7 @@ export function FichaPersonalModal({ onCompleted }: Props) {
         </div>
 
         <form className="space-y-3 px-4 py-4" onSubmit={(e) => void onSubmit(e)}>
-          {accesoGasActivo() ? <TicketMotivoCampos /> : null}
+          {accesoGasActivo() ? <TicketMotivoCampos motivoFijo="completar ficha" /> : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
               Nombres *

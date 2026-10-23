@@ -314,9 +314,6 @@ export async function upsertKbFichaIdentidad(
     version: ficha.version || 1,
   }
   await setDoc(doc(db(), 'kbFichas', docData.servicioId), payloadIdentidad(docData))
-  if (email) {
-    void 0
-  }
 }
 
 export function emptyKbFicha(defaults?: Partial<KbFicha>): KbFicha {

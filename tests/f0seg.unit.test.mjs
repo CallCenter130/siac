@@ -105,6 +105,14 @@ test('plan de auditoría y entrada de historial', () => {
   assert.deepEqual(entrada.antes, { estado: 'ESPERA' })
   assert.deepEqual(entrada.despues, { estado: 'LLAMADO' })
   assert.equal(entrada.actorEmail, 'agente@mtps.gob.sv')
+  const ausente = armarEntradaHistorialTurno(
+    { estado: 'ESPERA' },
+    { estado: 'ESPERA', colaId: null },
+    { uid: 'u1', email: 'agente@mtps.gob.sv' }
+  )
+  assert.deepEqual(ausente.campos, ['colaId'])
+  assert.deepEqual(ausente.antes, { colaId: null })
+  assert.deepEqual(ausente.despues, { colaId: null })
 })
 
 test('logAdminAction ya no se usa en el código', () => {
@@ -207,4 +215,21 @@ test('el outbox no retiene el ScriptLock durante UrlFetch', () => {
   const cuadre = cuerpoFuncion(src, 'siacEjecutarCuadre_')
   assert.match(cuadre, /rolesCargaInicialSiac/)
   assert.match(cuadre, /codigo !== 'OK'/)
+})
+
+test('los motivos de acceso coinciden con GAS', async () => {
+  const { MOTIVOS_ACCESO, motivoAccesoValido, fijarTicketMotivo, exigirTicketMotivo } = await import(
+    '../src/core/ticketMotivo.ts'
+  )
+  const gas = readFileSync(join('gas', 'siac', 'UsuariosRolesSiac.js'), 'utf8')
+  const bloque = gas.match(/var SIAC_MOTIVOS_ACCESO_ = \[([\s\S]*?)\];/)
+  assert.ok(bloque)
+  const lista = [...bloque[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
+  assert.deepEqual([...MOTIVOS_ACCESO], lista)
+  assert.equal(motivoAccesoValido('completar ficha'), true)
+  assert.equal(motivoAccesoValido('texto libre'), false)
+  fijarTicketMotivo('SIAC-2026-10-0001', 'texto libre')
+  assert.throws(() => exigirTicketMotivo(), /lista/)
+  fijarTicketMotivo('SIAC-2026-10-0001', 'completar ficha')
+  assert.equal(exigirTicketMotivo().motivo, 'completar ficha')
 })

@@ -11,12 +11,22 @@ import {
 } from 'firebase/firestore'
 import type { SiacDevice, SiacDirectoryUser, SiacUserInvite, SiacUserProfile } from '@/types/siac'
 import { getSiacFirestore, upsertAuditado, escrituraAuditada } from '@/core'
-import { accesoGasActivo } from '@/core/accesoGas'
+import { accesoGasActivo, mensajeSiBanderaApagada } from '@/core/accesoGas'
 import { gestionarAccesoUsuario } from '@/core/siacGasClient'
 import { normalizarMacInventario } from '@/modules/mantenimiento/lib/macInventario'
 
 function db(): Firestore {
   return getSiacFirestore()
+}
+
+async function escribirDirecto<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op()
+  } catch (err) {
+    const claro = mensajeSiBanderaApagada(err)
+    if (claro) throw claro
+    throw err
+  }
 }
 
 function normalizeEmail(email: string): string {
@@ -128,19 +138,21 @@ export async function upsertUser(
     throw new Error('uid de Firebase Auth requerido para editar un perfil vinculado')
   }
   if (!accesoGasActivo()) {
-    await setDoc(
-      doc(db(), 'users', profile.uid),
-      {
-        uid: profile.uid,
-        email,
-        roles: profile.roles,
-        sedeIds: profile.sedeIds || [],
-        unidadIds: profile.unidadIds || [],
-        colaIds: profile.colaIds || [],
-        activo: profile.activo !== false,
-        updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
+    await escribirDirecto(() =>
+      setDoc(
+        doc(db(), 'users', profile.uid),
+        {
+          uid: profile.uid,
+          email,
+          roles: profile.roles,
+          sedeIds: profile.sedeIds || [],
+          unidadIds: profile.unidadIds || [],
+          colaIds: profile.colaIds || [],
+          activo: profile.activo !== false,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      )
     )
     return
   }
@@ -180,20 +192,22 @@ export async function upsertUserInvite(
   }
   if (!accesoGasActivo()) {
     const now = new Date().toISOString()
-    await setDoc(doc(db(), 'userInvites', email), {
-      email,
-      roles: input.roles,
-      sedeIds: input.sedeIds || [],
-      unidadIds: input.unidadIds || [],
-      colaIds: input.colaIds || [],
-      activo: input.activo !== false,
-      status: 'pending',
-      linkedUid: null,
-      linkedAt: null,
-      updatedAt: now,
-      createdAt: now,
-      createdBy: _actorEmail || '',
-    })
+    await escribirDirecto(() =>
+      setDoc(doc(db(), 'userInvites', email), {
+        email,
+        roles: input.roles,
+        sedeIds: input.sedeIds || [],
+        unidadIds: input.unidadIds || [],
+        colaIds: input.colaIds || [],
+        activo: input.activo !== false,
+        status: 'pending',
+        linkedUid: null,
+        linkedAt: null,
+        updatedAt: now,
+        createdAt: now,
+        createdBy: _actorEmail || '',
+      })
+    )
     return
   }
   await gestionarAccesoUsuario({
@@ -218,7 +232,7 @@ export async function deleteUserProfile(
   const id = uid.trim()
   if (!id) throw new Error('uid requerido')
   if (!accesoGasActivo()) {
-    await deleteDoc(doc(db(), 'users', id))
+    await escribirDirecto(() => deleteDoc(doc(db(), 'users', id)))
     return
   }
   await gestionarAccesoUsuario({
@@ -237,7 +251,7 @@ export async function deleteUserInvite(
   const id = normalizeEmail(email)
   if (!id) throw new Error('correo requerido')
   if (!accesoGasActivo()) {
-    await deleteDoc(doc(db(), 'userInvites', id))
+    await escribirDirecto(() => deleteDoc(doc(db(), 'userInvites', id)))
     return
   }
   await gestionarAccesoUsuario({

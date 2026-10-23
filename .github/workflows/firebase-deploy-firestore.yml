@@ -11,6 +11,11 @@ on:
           - reglas-e2
           - reglas-e4
           - indices
+      bandera_acceso:
+        description: reglas-e4 — confirmo que VITE_SIAC_ACCESO_GAS=true está publicada y verificada en Hosting
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: siac-firestore-manual
@@ -35,6 +40,15 @@ jobs:
 
       - name: Install Firebase CLI
         run: npm install -g firebase-tools@13.29.1
+
+      - name: E4 exige la bandera de acceso encendida
+        if: inputs.objetivo == 'reglas-e4'
+        run: |
+          if [ "${{ inputs.bandera_acceso }}" != "true" ]; then
+            echo "reglas-e4 exige VITE_SIAC_ACCESO_GAS=true publicada y verificada en Hosting."
+            echo "No apague esa bandera mientras E4 esté en vigor. El rollback es publicar reglas-e2 primero."
+            exit 1
+          fi
 
       - name: Reglas E2 en el runner
         if: inputs.objetivo == 'reglas-e2'

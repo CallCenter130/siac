@@ -19,9 +19,12 @@ export function armarEntradaHistorialTurno(
       ? (antes.historial as Record<string, unknown>)
       : {}
   const clave = String(Object.keys(previo).length + 1)
-  const campos = Object.keys(cambios).filter(
-    (k) => k !== 'historial' && JSON.stringify(antes[k] ?? null) !== JSON.stringify(cambios[k] ?? null)
-  )
+  const campos = Object.keys(cambios).filter((k) => {
+    if (k === 'historial') return false
+    // Ausente y null no son lo mismo: null sobre un campo que no estaba sí es cambio.
+    if (!(k in antes)) return true
+    return JSON.stringify(antes[k]) !== JSON.stringify(cambios[k])
+  })
   const antesCampos: Record<string, unknown> = {}
   const despuesCampos: Record<string, unknown> = {}
   for (const k of CAMPOS_VIGILADOS) {

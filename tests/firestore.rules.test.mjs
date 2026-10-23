@@ -38,6 +38,8 @@ import {
 
   updateDoc,
 
+  deleteDoc,
+
   where,
 
   serverTimestamp,
@@ -190,13 +192,17 @@ function ctxStaff(uid, email = 'agente@mtps.gob.sv') {
 
 function parcheTurnoConHistorial(prev, cambios, uid, email) {
   const vigilados = ['estado', 'colaId', 'puestoId', 'agenteEmail', 'prioridad', 'servicioId']
+  const campos = Object.keys(cambios).filter((k) => {
+    if (k === 'historial') return false
+    if (!(k in prev)) return true
+    return JSON.stringify(prev[k]) !== JSON.stringify(cambios[k])
+  })
   const antes = {}
   const despues = {}
   for (const k of vigilados) {
-    if (k in cambios) {
-      antes[k] = prev[k] ?? null
-      despues[k] = cambios[k]
-    }
+    if (!campos.includes(k)) continue
+    antes[k] = k in prev ? prev[k] : null
+    despues[k] = cambios[k]
   }
   return {
     ...cambios,
@@ -205,7 +211,7 @@ function parcheTurnoConHistorial(prev, cambios, uid, email) {
         ts: serverTimestamp(),
         actorUid: uid,
         actorEmail: email,
-        campos: Object.keys(cambios),
+        campos,
         antes,
         despues,
       },
@@ -358,6 +364,59 @@ async function testTurnoUpdateStaffReencolado() {
 
   )
 
+}
+
+/** Reencolar sin colaDestinoId, servicioDestinoId ni agentePreferido* sigue permitido. */
+async function testReencolarSinDestinoPermitido() {
+  await seedStaff('staff-reenc', ['VENTANILLA'], 'agente@mtps.gob.sv')
+  const prev = { ...TURNO_BASE, turnoId: 'T-REENC' }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'turnos/T-REENC'), prev)
+  })
+  const staff = ctxStaff('staff-reenc', 'agente@mtps.gob.sv')
+  const parche = parcheTurnoConHistorial(prev, { reencolados: 1 }, 'staff-reenc', 'agente@mtps.gob.sv')
+  if ('colaDestinoId' in parche || 'servicioDestinoId' in parche || 'agentePreferidoUid' in parche || 'agentePreferidoEmail' in parche) {
+    throw new Error('el parche no debe inventar destino ni agente preferido')
+  }
+  await assertSucceeds(updateDoc(doc(db(staff), 'turnos/T-REENC'), parche))
+}
+
+async function testNivelPuestoTrasFichaDenegado() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/agente-ficha'), {
+      uid: 'agente-ficha',
+      email: 'agente@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Analista',
+      fichaCompletadaAt: '2026-08-01T00:00:00.000Z',
+    })
+  })
+  const yo = ctxStaff('agente-ficha', 'agente@mtps.gob.sv')
+  await assertFails(updateDoc(doc(db(yo), 'users/agente-ficha'), { nivelPuesto: 'Director' }))
+}
+
+async function testBorrarAlertaRequireAckDirectorDenegado() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/dir-alerta'), {
+      uid: 'dir-alerta',
+      email: 'director@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Director',
+    })
+    await setDoc(doc(db(ctx), 'alertasSiac/ack-1'), {
+      requireAck: true,
+      activa: true,
+      titulo: 'Aviso',
+    })
+  })
+  const dir = ctxStaff('dir-alerta', 'director@mtps.gob.sv')
+  await assertFails(deleteDoc(doc(db(dir), 'alertasSiac/ack-1')))
 }
 
 
@@ -1346,6 +1405,12 @@ async function run() {
     await testTurnoUpdateRequiereStaff()
 
     await testTurnoUpdateStaffReencolado()
+
+    await testReencolarSinDestinoPermitido()
+
+    await testNivelPuestoTrasFichaDenegado()
+
+    await testBorrarAlertaRequireAckDirectorDenegado()
 
     await testColaStateEmisionDiaNuevo()
 

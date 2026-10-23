@@ -12,12 +12,22 @@ Ticket: SIAC-2026-10-0001. Este documento no ejecuta nada. Cada etapa la corre e
 | E1 | Front compatible por Hosting (`firebase-deploy.yml`). Las reglas vigentes aceptan las escrituras nuevas. | Usuario | Prueba de sede, invitación y un turno | Redesplegar el front anterior |
 | E2 | Workflow `firebase-deploy-firestore.yml`, input `reglas-e2`: el runner copia `firestore.rules.e2` sobre `firestore.rules` y publica `--only firestore:rules`. Observar `permission-denied` 24–48 h. | Usuario | Emulador contra `firestore.rules.e2` | Volver al archivo previo |
 | E3 | GAS: `:commit` auditado, historial y caché `siacFsTok`. `scripts/deploy-gas.ps1 --deploymentId`. Nunca un deployment nuevo. `VITE_SIAC_ACCESO_GAS` sigue apagado. | Usuario | Cierre de cita no presentada deja historial | Redesplegar el GAS anterior al mismo deployment |
-| E3-ROLES | Push de roles a SICAP. El interruptor nace apagado. Ver el detalle de esta etapa más abajo. No se ejecuta desde el repositorio. Después de E3 se puede poner `VITE_SIAC_ACCESO_GAS=true` y volver a publicar Hosting. | Usuario | OK, DUPLICADO, FIRMA_INVALIDA, cuadre `hash_ok` y acceso DOMAIN | Cualquier valor distinto de `true` en el interruptor. La bandera de acceso vuelve a vacío |
-| E4 | Workflow input `reglas-e4`: publica `firestore.rules` con `--only firestore:rules`. | Usuario | `npm run test:rules` | Input `reglas-e2` |
+| E3-ROLES | Push de roles a SICAP. El interruptor nace apagado. Ver el detalle de esta etapa más abajo. No se ejecuta desde el repositorio. Después de E3, y antes de E4, se puede poner `VITE_SIAC_ACCESO_GAS=true` y volver a publicar Hosting. | Usuario | OK, DUPLICADO, FIRMA_INVALIDA, cuadre `hash_ok` y acceso DOMAIN | Cualquier valor distinto de `true` en el interruptor de roles. La bandera de acceso solo vuelve a vacío si E4 no está publicada, o después de `reglas-e2` |
+| E4 | Workflow input `reglas-e4`: publica `firestore.rules` con `--only firestore:rules`. Exige `VITE_SIAC_ACCESO_GAS=true` ya publicada en Hosting y verificada (el input `bandera_acceso` del workflow). No apagar la bandera mientras E4 esté en vigor. | Usuario | `npm run test:rules` y una escritura de acceso por GAS | Input `reglas-e2` primero. Solo después se puede apagar la bandera |
 | Índices | Workflow input `indices`: `--only firestore:indexes`. | Usuario | La consola muestra el índice compuesto | No borrar índices en uso |
 | E5 | Rol por acción ya está en el GAS. Pasar a strict solo si `estadoAuthSiac()` lleva N días hábiles sin ausentes y `FIREBASE_PROJECT_NUMBER` está configurado: `fijarAuthModeSiac('strict')`. | Usuario | `estadoAuthSiac()` | `fijarAuthModeSiac('dual')` |
 
-`firebase-deploy.yml` publica Hosting al fusionar en `main`. `VITE_SIAC_ACCESO_GAS` nace apagado: usuarios, invitaciones y la ficha siguen el camino anterior, compatible con las reglas que ya están en producción. La bandera se enciende después de E3. Con la bandera encendida, si la ficha tiene que fijar sede, llama primero a GAS y escribe `fichaCompletadaAt` solo cuando la respuesta es `ok: true`.
+`firebase-deploy.yml` publica Hosting al fusionar en `main`. `VITE_SIAC_ACCESO_GAS` nace apagado y así es compatible con las reglas anteriores a E4. Con la bandera encendida, si la ficha tiene que fijar sede, llama primero a GAS y escribe `fichaCompletadaAt` solo cuando la respuesta es `ok: true`.
+
+## Bandera y reglas E4
+
+E4 no admite la bandera apagada. Con las reglas E4, la ficha que todavía no tiene sede, `upsertUser`, las invitaciones y los borrados de usuario o invitación se deniegan si el cliente escribe directo en Firestore. Por eso `reglas-e4` solo se publica cuando `VITE_SIAC_ACCESO_GAS=true` ya está en el Hosting publicado y se comprobó en una sesión real.
+
+No se apaga la bandera mientras E4 esté en vigor. El rollback es publicar `reglas-e2` primero (`firebase-deploy-firestore.yml`, objetivo `reglas-e2`) y, solo después, volver a publicar Hosting con la bandera vacía.
+
+Si la bandera está apagada y esa escritura recibe `permission-denied`, la pantalla muestra que hay que encenderla, publicarla y verificarla, y que el rollback de E4 es `reglas-e2`.
+
+`upsertKbFichaIdentidad` (`src/modules/conocimiento/api/kbFichas.ts`) y, con la bandera apagada, `upsertUser`, `upsertUserInvite`, `deleteUserProfile` y `deleteUserInvite` (`src/modules/mantenimiento/api/usersDevices.ts`) no dejan auditoría. La auditoría de esas rutas llega con E4 y la bandera encendida (el acceso de usuarios pasa por GAS; la ficha de conocimiento no lleva `_rev` en las reglas y no puede usar `escrituraAuditada` sin ampliar `kbIdentidadKeysOk`). Los dispositivos sí usan `escrituraAuditada`.
 
 ## Pantallas
 
