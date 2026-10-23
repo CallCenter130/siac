@@ -1033,8 +1033,8 @@ service cloud.firestore {
           'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'email', 'uid',
           'rolesVersion', '_rev', '_auditId', 'linkedFromInvite'
         ])
-        // nivelPuesto solo mientras la ficha no esté cerrada. Después lo escribe GAS.
-        && !(fichaYaCerrada() && diff.hasAny(['nivelPuesto']));
+        // nivelPuesto y el cierre de la ficha solo mientras no esté cerrada. Después lo escribe GAS.
+        && !(fichaYaCerrada() && diff.hasAny(['nivelPuesto', 'fichaCompletadaAt']));
     }
 
     match /users/{uid} {
@@ -1129,7 +1129,8 @@ service cloud.firestore {
         || (canWriteAlertasGeneral() && request.resource.data.requireAck != true)
         || (canDraftAlertasCc() && isDraftOrPendingAlerta());
       allow update: if canPublishAlertas()
-        || (canWriteAlertasGeneral() && resource.data.requireAck != true)
+        || (canWriteAlertasGeneral() && resource.data.requireAck != true
+            && request.resource.data.requireAck != true)
         || (canDraftAlertasCc() && isDraftOrPendingAlerta());
       allow delete: if canPublishAlertas()
         || (canWriteAlertasGeneral() && resource.data.requireAck != true)
