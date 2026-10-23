@@ -1,6 +1,6 @@
 # Inventario F0-SEG
 
-Ticket: SIAC-SEG-2026-001. Solo conteos. El workflow `inventario-f0-seg.yml` es de lectura y no se ejecuta desde este cambio.
+Ticket: SIAC-2026-10-0001. Solo conteos. El workflow `inventario-f0-seg.yml` es de lectura y no se ejecuta desde este cambio.
 
 ## Llamadores de la actualización libre de gestiones
 

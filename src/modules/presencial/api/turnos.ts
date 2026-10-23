@@ -327,7 +327,7 @@ function turnoRef(turnoId: string) {
 /**
  * Añade una entrada al mapa `historial` y escribe el turno en la transacción.
  * El SDK no admite serverTimestamp dentro de un arreglo; la rev es la clave del mapa.
- * // SIAC-SEG-2026-001
+ * // SIAC-2026-10-0001
  */
 export function conHistorial(
   tx: Transaction,

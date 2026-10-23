@@ -1,6 +1,6 @@
 /**
  * Rol por acción de la Web App. No consulta roles en tiempo real para SICAP.
- * // SIAC-SEG-2026-001
+ * // SIAC-2026-10-0001
  */
 
 var SIAC_ROLES_POR_ACCION_JSON_ =

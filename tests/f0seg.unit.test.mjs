@@ -5,11 +5,7 @@ import test from 'node:test'
 import { rolesAsignablesPor, esAdminSedePuro, SIAC_ROLES } from '../src/core/auth/roles.ts'
 import { armarEntradaHistorialTurno } from '../src/core/seguridad/historialTurno.ts'
 import {
-  VECTOR_FIRMA_HEX,
-  VECTOR_FIRMA_MSG,
-  VECTOR_FIRMA_TOKEN,
   SIAC_ROLES_POR_ACCION,
-  firmaRolesPush,
   backoffMinutos,
   coalescerPorVersion,
   listaCanonicaRoles,
@@ -44,10 +40,6 @@ test('paridad de matriz front y GAS', () => {
   assert.deepEqual(JSON.parse(mapa[1]), SIAC_ROLES_POR_ACCION)
 })
 
-test('HMAC con vector fijo', () => {
-  assert.equal(firmaRolesPush(VECTOR_FIRMA_MSG, VECTOR_FIRMA_TOKEN), VECTOR_FIRMA_HEX)
-})
-
 test('backoff y jitter acotado', () => {
   assert.equal(backoffMinutos(0, 0.5), 1)
   assert.equal(backoffMinutos(10, 0.5), 60)
@@ -70,7 +62,7 @@ test('lista canónica y hash del cuadre', () => {
     { email: 'b@mtps.gob.sv', roles: ['JEFE_CC', 'AGENTE_CC'], sedeIds: ['s2', 's1'], activo: true, version: 2 },
     { email: 'a@mtps.gob.sv', roles: ['AUDITOR'], sedeIds: [], activo: false, version: 1 },
   ])
-  assert.equal(lista.split('\n')[0].startsWith('a@mtps.gob.sv|AUDITOR||0|1'), true)
+  assert.equal(lista.split('\n')[0], 'a@mtps.gob.sv|AUDITOR||false|1')
   assert.equal(hashLista(lista), hashLista(lista))
   assert.equal(hashLista(lista).length, 64)
 })

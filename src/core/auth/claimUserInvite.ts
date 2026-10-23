@@ -15,7 +15,7 @@ function inviteIdFromEmail(email: string): string {
 
 /**
  * Opción 2, desactivada: reclamarInvitacion en GAS si auditoría exige
- * que toda escritura de users sea de servidor. // SIAC-SEG-2026-001
+ * que toda escritura de users sea de servidor. // SIAC-2026-10-0001
  */
 export const RECLAMAR_INVITACION_EN_GAS = false
 
@@ -43,7 +43,7 @@ export async function claimUserInvite(user: User): Promise<SiacUserProfile | nul
     await gestionarAccesoUsuario({
       operacion: 'reclamarInvitacion',
       email,
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
       motivo: 'alta',
     })
     return loadUserProfile(user.uid)

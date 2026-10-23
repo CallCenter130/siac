@@ -129,7 +129,7 @@ async function main() {
       seededAt: now,
       seedVersion: 'F0.5c',
       updatedAt: now,
-    }, { motivo: 'semilla ROOT', ticket: 'SIAC-SEG-2026-001' })
+    }, { motivo: 'semilla ROOT', ticket: 'SIAC-2026-10-0001' })
 
   console.log(`OK — users/${uid} ROOT (${email}) en DB "${DB_ID}" [vía ${via}].`)
   console.log('Recarga Mantenimiento e inicia sesión; deberías ver escritura habilitada.')

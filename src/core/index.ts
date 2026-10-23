@@ -98,6 +98,7 @@ export { useIdentity } from './cms/useIdentity'
 export { useUiCopy, type TFunction } from './cms/useUiCopy'
 export { useTicketTemplate } from './cms/useTicketTemplate'
 export { escrituraAuditada, upsertAuditado, type AccionAuditada, type EscrituraAuditadaInput } from './audit'
+export { TICKET_REF_REGEX, TICKET_SIAC_REGEX, ticketRefValido, ticketSiacValido } from './tickets'
 export {
   DEFAULT_SYSTEM_STATUS,
   fetchSystemStatus,

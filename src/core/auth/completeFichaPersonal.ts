@@ -61,7 +61,7 @@ export async function completeFichaPersonal(
       direccionId,
       nombres,
       apellidos,
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
       motivo: 'completar ficha',
     })
   }

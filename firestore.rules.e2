@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// SIAC-SEG-2026-001 — instantánea de las reglas anteriores a F0-SEG.
+// SIAC-2026-10-0001 — instantánea de las reglas anteriores a F0-SEG.
 // E2 y rollback: redesplegar este archivo. No publicar firestore.rules (E4) antes de tiempo.
 
 /**

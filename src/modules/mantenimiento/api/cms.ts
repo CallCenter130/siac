@@ -58,7 +58,7 @@ export async function saveIdentityDraft(input: IdentityDoc, actorEmail?: string)
     ref: doc(db(), 'identity', 'draft'),
     data: { ...input, draft: true, updatedAt: new Date().toISOString() },
     motivo: 'borrador de identidad',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   audit(actorEmail, 'actualizar', 'identity', 'draft')
 }
@@ -69,7 +69,7 @@ export async function discardIdentityDraft(actorEmail?: string): Promise<void> {
     data: null,
     accion: 'eliminar',
     motivo: 'descartar borrador',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   audit(actorEmail, 'descartar', 'identity', 'draft')
 }
@@ -93,7 +93,7 @@ export async function publishIdentity(input: Partial<IdentityDoc>, publishedBy: 
     ref: doc(db(), 'identity', 'current'),
     data: { ...payload },
     motivo: `publicar identidad v${nextVersion}`,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   await setDoc(doc(identityVersionsCol(), String(nextVersion)), {
     ...payload,
@@ -165,7 +165,7 @@ export async function upsertUiCopy(row: UiCopyDoc, updatedBy?: string): Promise<
     ref: doc(db(), 'uiCopy', row.clave),
     data: { ...row, updatedAt: new Date().toISOString(), updatedBy },
     motivo: row.valor,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   invalidateUiCopyCache()
   audit(updatedBy, 'actualizar', 'uiCopy', row.clave, row.valor)
@@ -177,7 +177,7 @@ export async function deleteUiCopy(clave: string, actorEmail?: string): Promise<
     data: null,
     accion: 'eliminar',
     motivo: 'baja de texto',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   invalidateUiCopyCache()
   audit(actorEmail, 'eliminar', 'uiCopy', clave)
@@ -195,7 +195,7 @@ export async function seedMissingUiCopy(existing: UiCopyDoc[], updatedBy?: strin
       ref: doc(db(), 'uiCopy', row.clave),
       data: { ...row, updatedAt: now, updatedBy },
       motivo: 'semilla de textos',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
   }
   invalidateUiCopyCache()

@@ -32,7 +32,7 @@ export async function saveDocumentoCms(input: DocumentoCmsDoc, actorEmail: strin
     ref: doc(db(), 'documento', 'current'),
     data: { ...payload },
     motivo: `v${payload.version} · ${payload.plantillas.length} plantillas`,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   invalidateDocumentoCache()
 }

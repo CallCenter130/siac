@@ -1,30 +1,80 @@
 # Push de roles SIAC → SICAP
 
-Ticket: SIAC-SEG-2026-001. El receptor es SICAP. La firma viaja en el cuerpo porque un Web App de Apps Script no lee cabeceras.
+Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves: viven en Script Properties y las carga el editor.
 
-## Cuerpo `ROLES`
+## Transporte
 
-`{ tipo:'ROLES', eventId, ts, payload, firma }`
+- URL: Script Property `SICAP_ROLES_PUSH_URL` (el web app de SICAP del ambiente).
+- Clave: Script Property `SIAC_ROLES_PUSH_TOKEN`, de al menos 32 caracteres y distinta de `SICAP_SERVICE_TOKEN`. SIAC firma siempre con la vigente. `SIAC_ROLES_PUSH_TOKEN_ANTERIOR` queda guardada para el receptor; SIAC no firma con ella.
+- El editor las carga con `configurarSicapRolesPushUrl(url)` y `configurarSiacRolesPushToken(token)`. Esas funciones no devuelven el valor.
+- Envío: `POST` `text/plain`, cuerpo JSON del sobre, cabecera `Authorization` con el token OAuth de la cuenta que instaló el trigger (`ScriptApp.getOAuthToken()`). El web app de SICAP es de acceso DOMAIN. La cuenta tiene que ser la de `SIAC_ROLES_CUENTA_ESPERADA`.
+- El resultado está en el campo `codigo` del JSON. Una respuesta que no es JSON cuenta como `ERROR_INTERNO`. No se decide por el código HTTP.
+- `gas/appsscript.json` incluye `https://www.googleapis.com/auth/drive.readonly` además de los alcances que ya tenía. Tras `clasp push` hay que volver a autorizar el proyecto en el editor, con la cuenta del dominio. Los triggers que ya existían siguen después de esa reautorización.
 
-`firma = hex(HMAC-SHA256(ts + '.' + eventId + '.' + JSON.stringify(payload), SIAC_ROLES_PUSH_TOKEN))`.
+## Interruptor
 
-`payload` trae `email`, los roles que intersectan `AGENTE_CC`, `SUPERVISOR_CC`, `JEFE_CC`, `CORREO_CC` y `AUDITOR`, `sedeIds`, `activo` y `version`.
+`SIAC_ROLES_PUSH_ACTIVO` nace ausente (apagado). Apagado: los eventos siguen en `sicapOutbox` y no se envían; el cuadre y la carga inicial tampoco. Una vez al día queda en `auditLog` el resumen `push apagado: N pendientes`.
 
-## Cuerpo `CUADRE`
+## Sobre
 
-`{ tipo:'CUADRE', eventId, ts, payload, firma }` con `payload = { fecha, total, hash, bloque, totalBloques, items }`.
+`{ action, eventId, ts, cuerpo, firma }`
 
-`hash` es SHA-256 de la lista canónica ordenada por correo: `email|roles|sedeIds|activo|version`.
+- `action`: `rolesCambioSiac`, `rolesCuadreSiac` o `rolesCargaInicialSiac`.
+- `eventId`: UUID en minúsculas, fijo desde el encolado.
+- `ts`: milisegundos UTC de ese envío. Cada reintento firma otra vez con un `ts` nuevo y el mismo `eventId`.
+- `cuerpo`: texto JSON. En un cambio, las claves van en este orden: `email`, `roles`, `sedeIds`, `activo`, `version` y, si viene, `ticket`.
+- Cadena canónica: `action.ts.eventId.cuerpo` (el `ts` en decimal, UTF-8).
+- `firma`: HMAC-SHA256 de esa cadena con la clave vigente, hexadecimal en minúsculas. El vector ficticio lo comprueba el test unitario.
 
-Lo que SICAP tenga y no venga en el cuadre se considera revocado.
+## Payload de un cambio
 
-## Receptor
+| Campo | Regla |
+| --- | --- |
+| email | Minúsculas, sin espacios, `@mtps.gob.sv` |
+| roles | Intersección con `AGENTE_CC`, `AUDITOR`, `CORREO_CC`, `JEFE_CC`, `SUPERVISOR_CC`, ordenada y sin repetidos. Nunca salen `ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR` ni `VENTANILLA`. |
+| sedeIds | Identificadores de sede de SIAC, ordenados y sin repetidos |
+| activo | `false` es una baja. Un usuario desactivado, borrado o sin roles de la lista blanca se envía así, o con `roles` vacío. |
+| version | `rolesVersion`, entero ≥ 1, creciente por usuario. Lo sube GAS en el mismo commit. Al reclamar la invitación se hereda. Una discrepancia del cuadre se reencola con la versión actual, sin subirla. |
+| ticket | Opcional, `SIAC-AAAA-MM-NNNN`, con mes `01`–`12`. |
 
-1. Verificar el HMAC en tiempo constante. Ante firma inválida, responder cerrado (`ok: false`) y no aplicar nada.
-2. Aceptar `ts` solo dentro de ±5 minutos.
-3. `eventId` único durante 24 h.
-4. Aplicar solo si `version` es mayor que la guardada.
-5. Responder `{ ok:true, eventId }`.
-6. En el cuadre, responder `{ discrepancias:[emails] }` con los correos que no cuadran.
+Se encola solo si cambian los roles ya filtrados, las sedes o `activo`, y al menos un lado tiene roles de la lista blanca. Un cambio que solo toca roles ajenos a esa lista no sale hacia SICAP.
 
-El interruptor `SIAC_ROLES_PUSH_ACTIVO` nace en `false`. Sin él, SIAC encola y no envía.
+## Códigos
+
+| codigo | Estado en la cola |
+| --- | --- |
+| OK, DUPLICADO | ENVIADO, sin reintento |
+| VERSION_ANTIGUA | SUPERADO, sin reintento |
+| FIRMA_INVALIDA | Hasta 3 intentos; luego FALLIDO y alerta |
+| TS_FUERA_DE_VENTANA | Reintenta con `ts` nuevo. Alerta si se repite 3 veces seguidas |
+| ROL_NO_PERMITIDO, SOLICITUD_INVALIDA | FALLIDO y alerta, sin reintento |
+| USUARIO_NO_ENCONTRADO | ENVIADO con nota. El cuadre lo vuelve a informar |
+| RECEPTOR_DESACTIVADO, ERROR_INTERNO, respuesta no JSON, timeout | Espera creciente, sigue PENDIENTE |
+
+Espera: `min(2^intentos, 60)` minutos, jitter ±20 %. Tope 12 intentos; después FALLIDO y alerta. Una baja que siga pendiente a los 15 minutos avisa a `SIAC_ROLES_ALERTA_EMAIL`. La alerta no lleva cuerpo, firma ni clave.
+
+## Cola
+
+`sicapOutbox` solo la escribe la cuenta de servicio. Las reglas del cliente son `read, write: if false`. El documento guarda `eventId`, `action`, `email`, `version`, `cuerpo`, `ticket`, `estado`, `intentos`, `intentosFirma`, `proximoIntentoAt`, `ultimoCodigo`, `ultimoError` (máximo 200 caracteres), `nota`, `creadoAt`, `enviadoAt` y `esBaja`. Sale en el mismo commit que el cambio de `users` o `userInvites`.
+
+`procesarSicapOutbox` corre cada 5 minutos, con candado. Toma hasta 50 pendientes vencidos, ordenados por `proximoIntentoAt`. Por correo envía solo la versión mayor; las menores pasan a SUPERADO sin enviarse. Corta a los 4,5 minutos. Cada resultado queda en `auditLog` (`accion: push_roles`) sin cuerpo ni firma.
+
+Los ENVIADO y SUPERADO de más de 35 días los anota el fin de día en Drive si existe `ID_FILE_HIST_OUTBOX`. En F0 no se borran.
+
+## Cuadre
+
+`cuadreRolesSicapDiario` a las 02:00 America/El_Salvador. Lee `users` con `array-contains-any` de la lista blanca, de 300 en 300, también los inactivos (`activo: false`).
+
+Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`, líneas ordenadas por correo, unidas con salto de línea y sin salto final. El hash es SHA-256 de esa lista completa.
+
+Bloques de 500. El último bloque trae `discrepancias`. Por cada correo, SIAC reencola un `rolesCambioSiac` con la versión actual y un `eventId` nuevo. Si `hash_ok` es falso o el código es `ERROR_INTERNO`, reenvía el cuadre completo con otro `cuadreId`, como máximo dos veces, y alerta.
+
+SICAP revoca sola a quien no aparezca o aparezca con `activo: false`. El cuadre nunca otorga roles.
+
+## Carga inicial
+
+`cargaInicialRolesSicap(ticket, dryRun)` la ejecuta el editor, no este cambio. `dryRun` nace en `true`. Valida el ticket y respeta el interruptor. El cuerpo es el del cuadre más `dryRun` y `ticket`. Primero el ensayo (SICAP responde conteos) y, después de revisarlo, `dryRun: false`. SICAP solo acepta la carga real si su propietario abrió la ventana. Cada ejecución queda en `auditLog` con `accion: carga_inicial`.
+
+## Instalación
+
+`instalarTriggerSicapOutbox` e `instalarTriggerCuadreRolesSicap` comprueban que la cuenta efectiva sea `SIAC_ROLES_CUENTA_ESPERADA`. Si no coincide, no instalan nada. No se ejecutan desde este repositorio.

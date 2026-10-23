@@ -442,7 +442,7 @@ function mapGestionCc(id: string, data: Record<string, unknown>): GestionCcDoc {
   }
 }
 
-/** Actualiza la URL de seguimiento. Lista blanca: solo ese campo. // SIAC-SEG-2026-001 */
+/** Actualiza la URL de seguimiento. Lista blanca: solo ese campo. // SIAC-2026-10-0001 */
 export async function actualizarCitaUrlSeguimientoCc(gestionId: string, url: string): Promise<void> {
   if (!gestionId) throw new Error('Falta gestión')
   await actualizarConHistorial(doc(db(), COL, gestionId), 'gestiones', {

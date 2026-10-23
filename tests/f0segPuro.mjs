@@ -1,8 +1,4 @@
-import { createHmac, createHash } from 'node:crypto'
-
-export const VECTOR_FIRMA_MSG = '1700000000.evt-1.{"email":"a@mtps.gob.sv"}'
-export const VECTOR_FIRMA_TOKEN = 'vector-fijo-siac'
-export const VECTOR_FIRMA_HEX = '5487b4f548a3d3fb9ad908e0ffa5675d6841382ad6f900918d5ccac1e45d2ff1'
+import { createHash } from 'node:crypto'
 
 export const SIAC_ROLES_POR_ACCION = {
   marcarPrimerAcceso: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','VENTANILLA','AUDITOR','ADMIN_COMUNICACION','AGENTE_CC','SUPERVISOR_CC','JEFE_CC','CORREO_CC','NORMATIVA','EDITOR_DG','REVISOR_DG','COLABORADOR','ETICA'],
@@ -19,10 +15,6 @@ export const SIAC_ROLES_POR_ACCION = {
   detalleCorreo: ['ROOT','ADMIN','CORREO_CC','SUPERVISOR_CC','JEFE_CC'],
   cerrarCorreo: ['ROOT','ADMIN','CORREO_CC','SUPERVISOR_CC','JEFE_CC'],
   gestionarAccesoUsuario: ['ROOT','ADMIN','ADMIN_SEDE'],
-}
-
-export function firmaRolesPush(mensaje, token) {
-  return createHmac('sha256', token).update(mensaje).digest('hex')
 }
 
 export function backoffMinutos(intentos, aleatorio) {
@@ -53,7 +45,7 @@ export function listaCanonicaRoles(usuarios) {
     .slice()
     .sort((a, b) => a.email.localeCompare(b.email))
     .map((u) =>
-      [u.email, u.roles.slice().sort().join(','), u.sedeIds.slice().sort().join(','), u.activo ? '1' : '0', String(u.version)].join('|')
+      [u.email, u.roles.slice().sort().join(','), u.sedeIds.slice().sort().join(','), u.activo ? 'true' : 'false', String(u.version)].join('|')
     )
     .join('\n')
 }

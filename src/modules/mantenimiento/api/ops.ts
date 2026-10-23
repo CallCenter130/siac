@@ -64,7 +64,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: doc(db(), 'sedes', sede.sedeId),
       data: { ...sede, updatedAt: now },
       motivo: 'resembrar sede',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
   }
 
@@ -74,7 +74,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: listasMetaRef,
       data: { ...SEED_LISTAS_META, publishedAt: null, publishedBy: null },
       motivo: 'resembrar listasMeta',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
     creados.push('listasMeta/config')
   }
@@ -85,7 +85,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: identityRef,
       data: { ...DEFAULT_IDENTITY, publishedAt: now, publishedBy: actorEmail },
       motivo: 'resembrar identidad',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
     creados.push('identity/current')
   }
@@ -96,7 +96,7 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
       ref: statusRef,
       data: { ...DEFAULT_SYSTEM_STATUS, updatedAt: now, updatedBy: actorEmail },
       motivo: 'resembrar systemStatus',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
     creados.push('config/systemStatus')
   }
@@ -115,7 +115,7 @@ export async function setSystemStatus(input: SystemStatusDoc, actorEmail: string
       updatedBy: actorEmail,
     },
     motivo: input.enabled ? `Activado: ${input.mensaje.trim()}` : 'Desactivado',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   invalidateSystemStatusCache()
 }
@@ -140,7 +140,7 @@ export async function setFichaPersonalConfig(
     motivo: input.enabled
       ? 'Exigencia de ficha personal ACTIVADA'
       : 'Exigencia de ficha personal DESACTIVADA',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   invalidateFichaPersonalConfigCache()
 }

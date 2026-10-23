@@ -1,6 +1,6 @@
 /**
  * Inventario de solo lectura para F0-SEG. No escribe.
- * Salida: conteos y uids enmascarados. // SIAC-SEG-2026-001
+ * Salida: conteos y uids enmascarados. // SIAC-2026-10-0001
  *
  *   $env:GOOGLE_APPLICATION_CREDENTIALS = "sa.json"
  *   node scripts/inventario-f0-seg.mjs

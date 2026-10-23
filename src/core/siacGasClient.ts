@@ -9,6 +9,8 @@
  * el token compartido VITE_SIAC_BUZONES_TOKEN.
  */
 
+import { ticketSiacValido } from './tickets'
+
 export function siacGasUrl(): string {
   return String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
 }
@@ -272,13 +274,15 @@ export type RespuestaAccesoSiac = {
   codigo?: string
 }
 
-/** Asignación de roles y fichas. // SIAC-SEG-2026-001 */
+/** Asignación de roles y fichas. // SIAC-2026-10-0001 */
 export async function gestionarAccesoUsuario(
   body: Record<string, unknown>
 ): Promise<RespuestaAccesoSiac> {
   const ticket = String(body.ticket || '').trim()
   const motivo = String(body.motivo || '').trim()
-  if (!ticket || !motivo) throw new Error('Ticket y motivo son obligatorios.')
+  if (!ticketSiacValido(ticket) || !motivo) {
+    throw new Error('Ticket y motivo son obligatorios. El ticket es SIAC-AAAA-MM-NNNN.')
+  }
   const res = await siacGasPost<RespuestaAccesoSiac>({
     action: 'gestionarAccesoUsuario',
     ...body,

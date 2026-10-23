@@ -77,19 +77,19 @@ async function main() {
       ...sede,
       seededAt: now,
       seedVersion: 'F0.2',
-    }, { motivo: 'semilla sede', ticket: 'SIAC-SEG-2026-001' })
+    }, { motivo: 'semilla sede', ticket: 'SIAC-2026-10-0001' })
     n++
   }
 
   await escribirAuditado(db, 'listasMeta', 'config', { ...meta.listasMeta.config, seededAt: now }, {
     motivo: 'semilla listasMeta',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   n++
 
   await escribirAuditado(db, 'identity', 'current', { ...meta.identity.current, updatedAt: now, seededAt: now }, {
     motivo: 'semilla identidad',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   n++
   console.log(`OK — seed F0.2 en DB "${DB_ID}" (${n} docs: ${sedes.length} sedes + meta).`)

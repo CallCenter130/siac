@@ -315,6 +315,6 @@ export async function saveSiacOperativo(
     ref: doc(getSiacFirestore(), 'configOperativo', SIAC_OPERATIVO_DOC),
     data: payload,
     motivo: 'Config operativa SIAC (SLAs/correos/estados cierre)',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
 }

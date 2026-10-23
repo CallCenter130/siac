@@ -1,6 +1,6 @@
 name: Inventario F0-SEG
 
-# Solo lectura. No modifica Firestore. // SIAC-SEG-2026-001
+# Solo lectura. No modifica Firestore. // SIAC-2026-10-0001
 on:
   workflow_dispatch:
 

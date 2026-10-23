@@ -33,7 +33,7 @@ export async function saveTicketTemplate(input: TicketTemplateDoc, actorEmail: s
     ref: doc(db(), 'ticket', 'current'),
     data: { ...payload },
     motivo: `v${payload.version} · ${payload.anchoMm}mm`,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   invalidateTicketCache()
 }

@@ -69,7 +69,7 @@ export function UsuariosPanel({
 }: UsuariosPanelProps) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const [ticketAcceso, setTicketAcceso] = useState('SIAC-SEG-2026-001')
+  const [ticketAcceso, setTicketAcceso] = useState('SIAC-2026-10-0001')
   const [motivoAcceso, setMotivoAcceso] = useState('alta')
   const confirm = useConfirm()
   const [email, setEmail] = useState('')

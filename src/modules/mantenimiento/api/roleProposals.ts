@@ -61,7 +61,7 @@ export async function crearRoleProposal(
       creadoPor: actorEmail || null,
     },
     motivo: input.codigo,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   return ref.id
 }
@@ -72,7 +72,7 @@ export async function descartarRoleProposal(id: string, actorEmail?: string): Pr
     ref: doc(db(), 'roleProposals', id),
     data: { estado: 'DESCARTADA' },
     motivo: 'DESCARTADA',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
 }
 
@@ -83,6 +83,6 @@ export async function borrarRoleProposal(id: string, actorEmail?: string): Promi
     data: null,
     accion: 'eliminar',
     motivo: id,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
 }

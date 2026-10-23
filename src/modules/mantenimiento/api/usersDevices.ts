@@ -267,7 +267,7 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
       alcanceTv: device.tipo === 'TV' ? device.alcanceTv || 'ZONA' : '',
     },
     motivo: device.etiqueta.trim() || 'dispositivo',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   void actorEmail
 }
@@ -280,7 +280,7 @@ export async function deleteDevice(deviceId: string, actorEmail?: string): Promi
     data: null,
     accion: 'eliminar',
     motivo: 'baja de dispositivo',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
   void actorEmail
 }

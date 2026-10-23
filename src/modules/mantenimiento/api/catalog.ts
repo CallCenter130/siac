@@ -42,7 +42,7 @@ async function guardar(
       data: null,
       accion: 'eliminar',
       motivo,
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
     return
   }
@@ -50,7 +50,7 @@ async function guardar(
     ref: doc(db(), coleccion, id),
     data,
     motivo,
-    ticket: 'SIAC-SEG-2026-001',
+    ticket: 'SIAC-2026-10-0001',
   })
 }
 
@@ -543,7 +543,7 @@ export async function deleteOrgUnidad(
       data: null,
       accion: 'eliminar',
       motivo: 'cascada de catálogo',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
   }
 
@@ -564,7 +564,7 @@ export async function deleteServicioCascade(servicioId: string, actorEmail?: str
       data: null,
       accion: 'eliminar',
       motivo: 'cascada de catálogo',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
   }
   await guardar('servicios', id, null, actorEmail)

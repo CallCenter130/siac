@@ -998,6 +998,27 @@ async function testF0SegAlcanceYAuditoria() {
   await assertFails(
     loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-otra', { sedeId: 'sede-otra', nombre: 'Otra' }, 'sede-admin', 'sede@mtps.gob.sv')
   )
+  await assertSucceeds(
+    loteCrearAuditado(
+      db(nacional),
+      'orgUnidades',
+      'unidad-ticket-ok',
+      { nombre: 'Nacional', tipo: 'DIRECCION' },
+      'nacional',
+      'admin@mtps.gob.sv',
+    ),
+  )
+  await assertFails(
+    loteCrearAuditado(
+      db(nacional),
+      'orgUnidades',
+      'unidad-ticket-malo',
+      { nombre: 'Mala', tipo: 'DIRECCION' },
+      'nacional',
+      'admin@mtps.gob.sv',
+      'SIAC-2026-13-0001',
+    ),
+  )
   await assertFails(setDoc(doc(db(nacional), 'users/nacional'), { roles: ['ROOT'] }, { merge: true }))
   await assertFails(setDoc(doc(db(nacional), 'userInvites/nuevo@mtps.gob.sv'), { email: 'nuevo@mtps.gob.sv', roles: ['VENTANILLA'] }))
   await assertFails(setDoc(doc(db(nacional), 'sicapOutbox/e1'), { eventId: 'e1' }))
@@ -1006,7 +1027,7 @@ async function testF0SegAlcanceYAuditoria() {
   )
 }
 
-function loteCrearAuditado(firestore, coleccion, id, datos, uid, email) {
+function loteCrearAuditado(firestore, coleccion, id, datos, uid, email, ticket = 'SIAC-2026-10-0001') {
   const auditId = `${coleccion}__${id}__1`
   const cuerpo = {
     ...datos,
@@ -1028,7 +1049,7 @@ function loteCrearAuditado(firestore, coleccion, id, datos, uid, email) {
     antes: null,
     despues: { ...cuerpo, updatedAt: serverTimestamp() },
     motivo: 'prueba',
-    ticket: 'SIAC-SEG-2026-001',
+    ticket,
     origen: 'web',
   })
   return batch.commit()

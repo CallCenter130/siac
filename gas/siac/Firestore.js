@@ -296,7 +296,7 @@ function _siacFsDocName_(coleccion, docId) {
   );
 }
 
-/** Commit atómico. writes: [{ delete } | { name, fields, transforms }]. // SIAC-SEG-2026-001 */
+/** Commit atómico. writes: [{ delete } | { name, fields, transforms }]. // SIAC-2026-10-0001 */
 function siacFsCommit_(writes, transaction) {
   var rest = (writes || []).map(function (w) {
     if (w.delete) return { delete: w.delete };
@@ -353,7 +353,7 @@ function siacFsRunQuery_(structuredQuery) {
 
 /**
  * Lee el antes, sube _rev y escribe documento + auditLog en un commit.
- * data null = eliminar. ts y updatedAt van con REQUEST_TIME. // SIAC-SEG-2026-001
+ * data null = eliminar. ts y updatedAt van con REQUEST_TIME. // SIAC-2026-10-0001
  */
 function siacFsCommitAuditado_(coleccion, docId, data, meta) {
   var info = meta || {};
@@ -412,7 +412,7 @@ function siacFsCommitAuditado_(coleccion, docId, data, meta) {
   return { rev: rev, auditId: auditId };
 }
 
-/** Parche de gestión con historial en el mismo commit. // SIAC-SEG-2026-001 */
+/** Parche de gestión con historial en el mismo commit. // SIAC-2026-10-0001 */
 function siacFsParcheGestionConHistorial_(gestionId, patch) {
   var prev = siacFsGetDocument('gestiones', gestionId);
   if (!prev.success || !prev.data) throw new Error('No autorizado');

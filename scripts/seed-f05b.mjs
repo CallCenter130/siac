@@ -57,35 +57,35 @@ async function main() {
   let n = 0
 
   for (const u of data.orgUnidades) {
-    await escribirAuditado(db, 'orgUnidades', u.unidadId, { ...u, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla org', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'orgUnidades', u.unidadId, { ...u, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla org', ticket: 'SIAC-2026-10-0001' })
     n++
   }
   for (const s of data.servicios) {
-    await escribirAuditado(db, 'servicios', s.servicioId, { ...s, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla servicio', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'servicios', s.servicioId, { ...s, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla servicio', ticket: 'SIAC-2026-10-0001' })
     n++
   }
   for (const c of data.colas) {
-    await escribirAuditado(db, 'colas', c.colaId, { ...c, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla cola', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'colas', c.colaId, { ...c, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla cola', ticket: 'SIAC-2026-10-0001' })
     n++
   }
   for (const su of data.sedeUnidades) {
-    await escribirAuditado(db, 'sedeUnidades', su.id, { ...su, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla sedeUnidad', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'sedeUnidades', su.id, { ...su, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla sedeUnidad', ticket: 'SIAC-2026-10-0001' })
     n++
   }
   for (const ss of data.sedeServicios) {
-    await escribirAuditado(db, 'sedeServicios', ss.id, { ...ss, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla sedeServicio', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'sedeServicios', ss.id, { ...ss, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla sedeServicio', ticket: 'SIAC-2026-10-0001' })
     n++
   }
   for (const p of data.puestos) {
-    await escribirAuditado(db, 'puestos', p.puestoId, { ...p, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla puesto', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'puestos', p.puestoId, { ...p, seededAt: now, seedVersion: 'F0.5b' }, { motivo: 'semilla puesto', ticket: 'SIAC-2026-10-0001' })
     n++
   }
 
   const legacy = await db.collection('orgUnidades').doc('JEF-DSHO').get()
   if (legacy.exists) {
-    await escribirAuditado(db, 'orgUnidades', 'JEF-DSHO', { activo: false, migratedTo: 'DEP-DSHO', updatedAt: now, seedVersion: 'F0.5e-depto' }, { motivo: 'migrar jefatura', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'orgUnidades', 'JEF-DSHO', { activo: false, migratedTo: 'DEP-DSHO', updatedAt: now, seedVersion: 'F0.5e-depto' }, { motivo: 'migrar jefatura', ticket: 'SIAC-2026-10-0001' })
     n++
-    await escribirAuditado(db, 'sedeUnidades', 'SS-CENTRAL_JEF-DSHO', { activo: false, migratedTo: 'SS-CENTRAL_DEP-DSHO', updatedAt: now }, { motivo: 'migrar sedeUnidad', ticket: 'SIAC-SEG-2026-001' })
+    await escribirAuditado(db, 'sedeUnidades', 'SS-CENTRAL_JEF-DSHO', { activo: false, migratedTo: 'SS-CENTRAL_DEP-DSHO', updatedAt: now }, { motivo: 'migrar sedeUnidad', ticket: 'SIAC-2026-10-0001' })
     n++
   }
   console.log(`OK — seed F0.5b DB "${DB_ID}" (${n} docs, piloto SS-CENTRAL / DGPS).`)

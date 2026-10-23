@@ -2,7 +2,7 @@
  * Auditoría de servidor (fail-closed).
  * El documento y la entrada `auditLog` salen en el mismo writeBatch.
  * Si el commit falla, no queda la escritura a medias: se propaga el error.
- * // SIAC-SEG-2026-001
+ * // SIAC-2026-10-0001
  */
 import {
   doc,
@@ -12,6 +12,7 @@ import {
   type DocumentReference,
 } from 'firebase/firestore'
 import { getFirebaseAuth, getSiacFirestore } from './firebase'
+import { ticketSiacValido } from './tickets'
 
 export type AccionAuditada = 'crear' | 'actualizar' | 'eliminar'
 
@@ -54,8 +55,8 @@ export async function escrituraAuditada(input: EscrituraAuditadaInput): Promise<
   }
   const motivo = (input.motivo || '').trim()
   const ticket = (input.ticket || '').trim()
-  if (!motivo || !ticket) {
-    throw new Error('Ticket y motivo son obligatorios. No se guardó nada.')
+  if (!motivo || !ticketSiacValido(ticket)) {
+    throw new Error('Ticket y motivo son obligatorios. El ticket es SIAC-AAAA-MM-NNNN. No se guardó nada.')
   }
 
   const coleccion = input.ref.parent.id

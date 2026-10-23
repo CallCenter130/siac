@@ -1,7 +1,12 @@
 /**
  * Escritura auditada para semillas (Admin SDK, un documento por vez).
- * origen: actions. // SIAC-SEG-2026-001
+ * origen: actions. // SIAC-2026-10-0001
  */
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const { ticketSiacValido_ } = require('../../gas/siac/Tickets.js')
+
 export async function escribirAuditado(db, coleccion, docId, data, meta = {}) {
   const ref = db.collection(coleccion).doc(String(docId))
   await db.runTransaction(async (tx) => {
@@ -9,6 +14,8 @@ export async function escribirAuditado(db, coleccion, docId, data, meta = {}) {
     const antes = snap.exists ? snap.data() : null
     const rev = antes ? Number(antes._rev || 0) + 1 : 1
     const auditId = `${coleccion}__${docId}__${rev}`
+    const ticket = String(meta.ticket || 'SIAC-2026-10-0001')
+    if (!ticketSiacValido_(ticket)) throw new Error('Ticket SIAC inválido.')
     const actor = String(meta.actorEmail || 'actions@siac').toLowerCase()
     const ahora = new Date()
     let despues = null
@@ -36,7 +43,7 @@ export async function escribirAuditado(db, coleccion, docId, data, meta = {}) {
       antes,
       despues,
       motivo: meta.motivo || 'semilla',
-      ticket: meta.ticket || 'SIAC-SEG-2026-001',
+      ticket,
       origen: 'actions',
     })
   })

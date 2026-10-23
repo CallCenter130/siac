@@ -92,7 +92,7 @@ async function commitInChunks(db, writes) {
     const coleccion = parts[0]
     await escribirAuditado(db, coleccion, docId, w.data, {
       motivo: 'semilla atus',
-      ticket: 'SIAC-SEG-2026-001',
+      ticket: 'SIAC-2026-10-0001',
     })
   }
 }
@@ -147,7 +147,7 @@ async function main() {
       publishedAt: now,
       publishedBy: 'seed:atus-listas',
     },
-    { motivo: 'semilla listasMeta', ticket: 'SIAC-SEG-2026-001' }
+    { motivo: 'semilla listasMeta', ticket: 'SIAC-2026-10-0001' }
   )
 
   console.log(

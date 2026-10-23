@@ -1,12 +1,10 @@
 /**
  * Asignación de acceso. Identidad obligatoria aunque el modo sea dual.
- * Respuesta uniforme. // SIAC-SEG-2026-001
+ * Respuesta uniforme. // SIAC-2026-10-0001
  */
 
 var SIAC_MATRIZ_ASIGNACION_JSON_ =
   '{"ROOT":["ROOT","ADMIN","ADMIN_SEDE","SUPERVISOR","VENTANILLA","AUDITOR","ADMIN_COMUNICACION","AGENTE_CC","SUPERVISOR_CC","JEFE_CC","CORREO_CC","NORMATIVA","EDITOR_DG","REVISOR_DG","COLABORADOR","ETICA"],"ADMIN":["ADMIN","ADMIN_SEDE","SUPERVISOR","VENTANILLA","AUDITOR","ADMIN_COMUNICACION","AGENTE_CC","SUPERVISOR_CC","JEFE_CC","CORREO_CC","NORMATIVA","EDITOR_DG","REVISOR_DG","COLABORADOR","ETICA"],"ADMIN_SEDE":["SUPERVISOR","VENTANILLA"]}';
-
-var SIAC_ROLES_PUSH_ = ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC', 'AUDITOR'];
 
 var SIAC_MOTIVOS_ACCESO_ = [
   'alta',
@@ -32,7 +30,7 @@ function gestionarAccesoUsuarioSiac_(body) {
 function siacGestionarAcceso_(body) {
   var ticket = String(body.ticket || '').trim();
   var motivo = String(body.motivo || '').trim();
-  if (!ticket || SIAC_MOTIVOS_ACCESO_.indexOf(motivo) === -1) {
+  if (!ticketSiacValido_(ticket) || SIAC_MOTIVOS_ACCESO_.indexOf(motivo) === -1) {
     return { ok: false, codigo: 'DATOS' };
   }
   var idToken = String(body.idToken || '').trim();
@@ -91,13 +89,27 @@ function siacPrepararAcceso_(operacion, body, actor) {
   if (operacion === 'eliminarInvitacion') {
     var emailInv = String(body.email || '').trim().toLowerCase();
     if (!emailInv) return { ok: false, codigo: 'DATOS' };
-    return { ok: true, coleccion: 'userInvites', docId: emailInv, data: null, outbox: null };
+    var prevInv = siacFsGetDocument('userInvites', emailInv);
+    return {
+      ok: true,
+      coleccion: 'userInvites',
+      docId: emailInv,
+      data: null,
+      outbox: siacBajaOutbox_(prevInv && prevInv.data ? prevInv.data : null, body.ticket),
+    };
   }
   if (operacion === 'eliminarUsuario') {
     if ((actor.roles || []).indexOf('ROOT') === -1) return { ok: false, codigo: 'NO_AUTORIZADO' };
     var uidBaja = String(body.uid || '').trim();
     if (!uidBaja) return { ok: false, codigo: 'DATOS' };
-    return { ok: true, coleccion: 'users', docId: uidBaja, data: null, outbox: null };
+    var prevUser = siacFsGetDocument('users', uidBaja);
+    return {
+      ok: true,
+      coleccion: 'users',
+      docId: uidBaja,
+      data: null,
+      outbox: siacBajaOutbox_(prevUser && prevUser.data ? prevUser.data : null, body.ticket),
+    };
   }
   var uid = String(body.uid || '').trim();
   if (!uid) return { ok: false, codigo: 'DATOS' };
@@ -132,7 +144,7 @@ function siacPrepararAcceso_(operacion, body, actor) {
     coleccion: 'users',
     docId: uid,
     data: siguiente,
-    outbox: siacOutboxSiCambia_(actual.data, siguiente),
+    outbox: siacOutboxSiCambia_(actual.data, siguiente, body.ticket),
   };
 }
 
@@ -160,7 +172,17 @@ function siacGuardarInvitacion_(body, actor, asignables, editar) {
       rolesVersion: version,
       createdBy: String(actor.email || '').toLowerCase(),
     },
-    outbox: null,
+    outbox: siacOutboxSiCambia_(
+      prev && prev.data ? prev.data : { email: email, roles: [], sedeIds: [], activo: false },
+      {
+        email: email,
+        roles: roles,
+        sedeIds: body.sedeIds || [],
+        activo: body.activo !== false,
+        rolesVersion: version,
+      },
+      body.ticket
+    ),
   };
 }
 
@@ -186,7 +208,7 @@ function siacCompletarFicha_(body, actor) {
     coleccion: 'users',
     docId: String(actor.uid || ''),
     data: siguiente,
-    outbox: siacOutboxSiCambia_(actor, siguiente),
+    outbox: siacOutboxSiCambia_(actor, siguiente, body.ticket),
   };
 }
 
@@ -221,47 +243,70 @@ function siacSedesDentro_(actor, sedeIds) {
 }
 
 function siacRolesPushDe_(roles) {
-  var out = [];
-  var i;
-  for (i = 0; i < (roles || []).length; i++) {
-    if (SIAC_ROLES_PUSH_.indexOf(String(roles[i])) !== -1) out.push(String(roles[i]));
-  }
-  out.sort();
-  return out;
+  return rolesPushNormalizar_(roles);
 }
 
-function siacOutboxSiCambia_(antes, despues) {
-  var rolesAntes = siacRolesPushDe_(antes.roles).join(',');
-  var rolesDespues = siacRolesPushDe_(despues.roles).join(',');
-  var sedesAntes = (antes.sedeIds || []).join(',');
-  var sedesDespues = (despues.sedeIds || []).join(',');
-  var activoAntes = antes.activo !== false;
-  var activoDespues = despues.activo !== false;
-  if (rolesAntes === rolesDespues && sedesAntes === sedesDespues && activoAntes === activoDespues) {
+function siacBajaOutbox_(antes, ticket) {
+  if (!antes) return null;
+  var despues = {};
+  var k;
+  for (k in antes) {
+    if (Object.prototype.hasOwnProperty.call(antes, k)) despues[k] = antes[k];
+  }
+  despues.activo = false;
+  despues.roles = [];
+  despues.rolesVersion = Number(antes.rolesVersion || 0) + 1;
+  return siacOutboxSiCambia_(antes, despues, ticket);
+}
+
+function siacOutboxSiCambia_(antes, despues, ticket) {
+  var previo = antes || {};
+  var nuevo = despues || {};
+  var rolesAntes = rolesPushNormalizar_(previo.roles);
+  var rolesDespues = rolesPushNormalizar_(nuevo.roles);
+  var sedesAntes = sedesPushNormalizar_(previo.sedeIds).join(',');
+  var sedesDespues = sedesPushNormalizar_(nuevo.sedeIds).join(',');
+  var activoAntes = previo.activo !== false;
+  var activoDespues = nuevo.activo !== false;
+  if (rolesAntes.join(',') === rolesDespues.join(',') && sedesAntes === sedesDespues && activoAntes === activoDespues) {
     return null;
   }
-  if (!rolesDespues && !rolesAntes) return null;
-  var eventId = Utilities.getUuid();
-  var payload = {
-    email: String(despues.email || '').toLowerCase(),
-    roles: siacRolesPushDe_(despues.roles),
-    sedeIds: despues.sedeIds || [],
-    activo: despues.activo !== false,
-    version: Number(despues.rolesVersion || 0),
-  };
+  if (!rolesAntes.length && !rolesDespues.length) return null;
+  var email = String(nuevo.email || previo.email || '').trim().toLowerCase();
+  if (!emailPushDominioOk_(email)) return null;
+  var version = Number(nuevo.rolesVersion || 0);
+  if (version < 1) return null;
+  var t = String(ticket || '').trim();
+  if (t && !ticketSiacValido_(t)) return null;
+  var eventId = String(Utilities.getUuid() || '').toLowerCase();
+  var cuerpo = cuerpoRolesPush_({
+    email: email,
+    roles: rolesDespues,
+    sedeIds: sedesPushNormalizar_(nuevo.sedeIds),
+    activo: activoDespues,
+    version: version,
+    ticket: t || undefined,
+  });
   return {
     name: _siacFsDocName_('sicapOutbox', eventId),
     fields: {
       eventId: eventId,
-      email: payload.email,
-      version: payload.version,
-      payload: payload,
+      action: 'rolesCambioSiac',
+      email: email,
+      version: version,
+      cuerpo: cuerpo,
+      ticket: t,
       estado: 'PENDIENTE',
       intentos: 0,
+      intentosFirma: 0,
       proximoIntentoAt: new Date().toISOString(),
+      ultimoCodigo: '',
       ultimoError: '',
+      nota: '',
       creadoAt: new Date().toISOString(),
       enviadoAt: '',
+      esBaja: activoDespues === false || rolesDespues.length === 0,
+      tsRacha: 0,
     },
   };
 }
