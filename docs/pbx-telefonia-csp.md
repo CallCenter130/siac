@@ -35,7 +35,7 @@ Una URL pública de tablero que no sea una IP privada puede seguir como respaldo
 
 El workflow de Hosting aplica el CSP con `node scripts/aplicarCspPbx.mjs` antes de `firebase deploy`. Hay que correr ese script también en un deploy manual y en el workflow que publica solo Hosting (`sync-identity-json.yml`), para que no salga el marcador `__SIAC_PBX_FRAME_SRC__`.
 
-`SIAC_PBX_FRAME_ORIGINS` es la variable del repositorio (en Actions, `vars.SIAC_PBX_FRAME_ORIGINS`). Si viene vacía, `scripts/aplicarCspPbx.mjs` escribe el respaldo LAN en la cabecera CSP (`frame-src` y `connect-src`). Ese es el comportamiento actual: el iframe de la planta no se queda sin origen. El escáner permite esa IP solo en esa línea de `firebase.json` (`scripts/checks/ips-permitidas.json`, clave `cabeceras`). El resto del archivo sigue siendo hallazgo.
+`SIAC_PBX_FRAME_ORIGINS` es la variable del repositorio (en Actions, `vars.SIAC_PBX_FRAME_ORIGINS`). Si viene vacía, `scripts/aplicarCspPbx.mjs` escribe el respaldo LAN en la cabecera CSP (`frame-src` y `connect-src`). Ese es el comportamiento actual: el iframe de la planta no se queda sin origen. El log del script no imprime orígenes: solo `origenes=<n> sha=<8 hex>`. Si la variable trae valor, el script emite `::add-mask::` antes de escribir `firebase.json`. El escáner permite esa IP solo en esa línea de `firebase.json` (`scripts/checks/ips-permitidas.json`, clave `cabeceras`). El resto del archivo sigue siendo hallazgo.
 
 ## Lo que debe hacer IT
 
