@@ -27,6 +27,9 @@ interface ImportMetaEnv {
   readonly VITE_SIAC_ACCESO_GAS?: string
 }
 
+/** La pone Vite en el build. El JS publicado contiene bandera-acceso=true o bandera-acceso=false. */
+declare const __SIAC_BANDERA_ACCESO_MARCA__: string
+
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
