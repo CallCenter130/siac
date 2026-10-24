@@ -10,6 +10,11 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const stable = mode === 'stable'
   const upstream = String(env.ATUS_UPSTREAM_URL || '').trim()
+  const banderaCruda = process.env.VITE_SIAC_ACCESO_GAS || env.VITE_SIAC_ACCESO_GAS || ''
+  const banderaAcceso =
+    String(banderaCruda).trim().toLowerCase() === 'true'
+      ? 'bandera-acceso=true'
+      : 'bandera-acceso=false'
 
   let atusProxy: Record<string, object> | undefined
   if (upstream) {
@@ -33,6 +38,9 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    define: {
+      __SIAC_BANDERA_ACCESO_MARCA__: JSON.stringify(banderaAcceso),
+    },
     plugins: [
       react(),
       {

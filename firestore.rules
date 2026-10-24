@@ -1131,17 +1131,33 @@ service cloud.firestore {
         );
     }
 
+    // Un string en requireAck cumplía `!= true` y quedaba guardado sin efecto de acuse.
+    function requireAckEsBool(data) {
+      return !('requireAck' in data) || data.requireAck is bool;
+    }
+
+    function requireAckNoExigido(data) {
+      return requireAckEsBool(data) && data.get('requireAck', false) != true;
+    }
+
     match /alertasSiac/{alertaId} {
       allow read: if isStaff();
-      allow create: if canPublishAlertas()
-        || (canWriteAlertasGeneral() && request.resource.data.requireAck != true)
-        || (canDraftAlertasCc() && isDraftOrPendingAlerta());
-      allow update: if canPublishAlertas()
-        || (canWriteAlertasGeneral() && resource.data.requireAck != true
-            && request.resource.data.requireAck != true)
-        || (canDraftAlertasCc() && isDraftOrPendingAlerta());
+      allow create: if requireAckEsBool(request.resource.data)
+        && (
+          canPublishAlertas()
+          || (canWriteAlertasGeneral() && request.resource.data.get('requireAck', false) != true)
+          || (canDraftAlertasCc() && isDraftOrPendingAlerta())
+        );
+      allow update: if requireAckEsBool(request.resource.data)
+        && (
+          canPublishAlertas()
+          || (canWriteAlertasGeneral()
+              && requireAckNoExigido(resource.data)
+              && request.resource.data.get('requireAck', false) != true)
+          || (canDraftAlertasCc() && isDraftOrPendingAlerta())
+        );
       allow delete: if canPublishAlertas()
-        || (canWriteAlertasGeneral() && resource.data.requireAck != true)
+        || (canWriteAlertasGeneral() && requireAckNoExigido(resource.data))
         || (canDraftAlertasCc() && resource.data.activa != true);
     }
 

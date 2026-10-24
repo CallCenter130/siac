@@ -20,3 +20,5 @@ En cada update el cliente también escribe `_rev` y `_histId`, y la subcolecció
 ## ADMIN_SEDE
 
 Puede leer catálogos y listas nacionales. Solo escribe documentos de su `sedeId`. No asigna roles nacionales. Decisión del 2026-10-23.
+
+Este inventario no corrige datos. Si hay `ADMIN_SEDE` sin sede, la corrección es el workflow `e0-admin-sede-sin-sede.yml` (ver `docs/seguridad/F0-SEG-despliegue.md`).
