@@ -1,10 +1,10 @@
 /**
  * Padrón ciudadano SIAC — colección `ciudadanos/{keyAtus}`
- * Proyección pública kiosco: `atusEspejo` (6 campos).
+ * Proyección pública del kiosco: `atusEspejo` (registrado + nombre corto).
  */
 
-import { doc, getDoc, setDoc, collection, addDoc } from 'firebase/firestore'
-import { getSiacFirestore } from '@/core'
+import { doc, getDoc, writeBatch, collection, serverTimestamp } from 'firebase/firestore'
+import { getFirebaseAuth, getSiacFirestore } from '@/core'
 import type {
   CaracteristicaCiudadano,
   CiudadanoDoc,
@@ -16,9 +16,11 @@ import {
   numeroDocumentoValido,
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
-import { getEspejoByKey, upsertEspejoAtus } from './atusEspejoAdmin'
+import { getEspejoByKey } from './atusEspejoAdmin'
 import { assertSexo, partirNombreCompleto } from '../lib/fichaVisitante'
 import { AVISO_PADRON_NO_DISPONIBLE, esFalloReglasPadron } from '../lib/busquedaPadron'
+import { mapCaracteristicaLegacy } from '../lib/homologacionAtus'
+import { nombreCortoAtus } from '../lib/nombreCortoAtus'
 
 export { assertSexo, mapSexoLegacy, partirNombreCompleto } from '../lib/fichaVisitante'
 
@@ -43,7 +45,7 @@ function ciudadanoDesdeEspejo(espejo: {
   docNorm: string
   nombre: string
 }): CiudadanoDoc {
-  const { nombres, apellidos } = partirNombreCompleto(espejo.nombre)
+  const { nombres, apellidos } = partirNombreCompleto(espejo.nombre || '')
   const ahora = new Date().toISOString()
   return {
     keyAtus: espejo.keyAtus,
@@ -132,6 +134,12 @@ export async function buscarCiudadano(input: {
   return { ciudadano: ciudadanoDesdeEspejo(espejo), fuente: 'espejo', avisoPadron }
 }
 
+export type ActorFichaAtus = {
+  email?: string
+  uid?: string
+  ticket?: string
+}
+
 export type UpsertCiudadanoInput = {
   tipoDoc: TipoDocumentoAtus
   numero: string
@@ -150,7 +158,7 @@ export type UpsertCiudadanoInput = {
  */
 export async function upsertCiudadano(
   input: UpsertCiudadanoInput,
-  actorEmail?: string
+  actor?: string | ActorFichaAtus
 ): Promise<CiudadanoDoc> {
   const tipoDoc = input.tipoDoc
   const docNorm = normalizarNumeroDocumento(tipoDoc, input.numero)
@@ -162,10 +170,26 @@ export async function upsertCiudadano(
   if (!nombres || !apellidos) throw new Error('Nombres y apellidos son requeridos')
 
   const sexo = assertSexo(input.sexo ? String(input.sexo).trim().toUpperCase() : undefined)
+  const caracteristica = input.caracteristica
+    ? mapCaracteristicaLegacy(String(input.caracteristica))
+    : undefined
+  if (input.caracteristica && !caracteristica) {
+    throw new Error('Característica no reconocida')
+  }
   const keyAtus = construirKeyAtus(tipoDoc, docNorm)
   const ahora = new Date().toISOString()
-  const prev = await getCiudadanoByKey(keyAtus)
+  const snapPrev = await getDoc(doc(db(), COL, keyAtus))
+  const prevRaw = snapPrev.exists() ? (snapPrev.data() as Record<string, unknown>) : null
+  const prev = prevRaw ? mapCiudadano(snapPrev.id, prevRaw) : null
   const nombreCompleto = `${nombres} ${apellidos}`.trim()
+  const sesion = sesionActor(actor)
+  if (!sesion.uid || !sesion.email) {
+    throw new Error('No hay sesión de agente. Vuelva a entrar antes de guardar la ficha.')
+  }
+  const esAlta = !prevRaw
+  if (!esAlta && !ticketSiacOk(sesion.ticket)) {
+    throw new Error('La corrección de una ficha existente requiere ticket SIAC-AAAA-MM-NNNN')
+  }
 
   const payload: CiudadanoDoc = {
     keyAtus,
@@ -177,38 +201,73 @@ export async function upsertCiudadano(
     sexo,
     telefono: input.telefono?.trim() || undefined,
     correo: input.correo?.trim().toLowerCase() || undefined,
-    caracteristica: input.caracteristica
-      ? (String(input.caracteristica).trim().toUpperCase() as CaracteristicaCiudadano)
-      : undefined,
+    caracteristica,
     paisId: input.paisId?.trim().toUpperCase() || undefined,
     origen: prev?.origen || 'SIAC',
     activo: true,
     creadoEn: prev?.creadoEn || ahora,
     actualizadoEn: ahora,
-    creadoPor: prev?.creadoPor || actorEmail,
-    actualizadoPor: actorEmail,
+    creadoPor: prev?.creadoPor || sesion.email,
+    actualizadoPor: sesion.email,
   }
 
-  await setDoc(doc(db(), COL, keyAtus), sinUndefined({ ...payload }), { merge: true })
-
-  await addDoc(
-    collection(db(), COL, keyAtus, 'versiones'),
-    sinUndefined({
-      ...payload,
-      versionAt: ahora,
-      actorEmail: actorEmail || null,
-    })
-  )
-
-  // Proyección kiosco (6 campos)
-  await upsertEspejoAtus(
-    { tipoDoc, numero: docNorm, nombre: nombreCompleto },
-    actorEmail
-  )
-
-  if (actorEmail) {
-    void 0
+  const rev = Number(prevRaw?._rev || 0) + 1
+  const auditId = `ciudadanos__${keyAtus}__${rev}`
+  const cuerpo = sinUndefined({
+    ...payload,
+    _rev: rev,
+    _auditId: auditId,
+  })
+  const audit: Record<string, unknown> = {
+    ts: serverTimestamp(),
+    actorUid: sesion.uid,
+    actorEmail: sesion.email,
+    coleccion: COL,
+    docId: keyAtus,
+    rev,
+    accion: esAlta ? 'crear' : 'actualizar',
+    antes: prevRaw,
+    despues: cuerpo,
+    motivo: esAlta ? 'alta en ventanilla' : 'corrección en ventanilla',
+    origen: 'web',
   }
+  if (!esAlta && sesion.ticket) audit.ticket = sesion.ticket
+
+  const firestore = db()
+  const lote = writeBatch(firestore)
+  lote.set(doc(firestore, COL, keyAtus), cuerpo)
+  lote.set(doc(collection(firestore, COL, keyAtus, 'versiones')), {
+    ...cuerpo,
+    versionAt: ahora,
+    actorEmail: sesion.email,
+  })
+  lote.set(doc(firestore, 'atusEspejo', keyAtus), {
+    keyAtus,
+    registrado: true,
+    nombreCorto: nombreCortoAtus(nombres, apellidos),
+    actualizadoEn: ahora,
+    fuente: 'SIAC',
+  })
+  lote.set(doc(firestore, 'auditLog', auditId), audit)
+  await lote.commit()
 
   return payload
+}
+
+function ticketSiacOk(ticket: string | undefined): boolean {
+  return /^SIAC-[0-9]{4}-(0[1-9]|1[0-2])-[0-9]{4}$/.test(String(ticket || '').trim())
+}
+
+function sesionActor(actor?: string | ActorFichaAtus): { email: string; uid: string; ticket?: string } {
+  const authUser = getFirebaseAuth().currentUser
+  const emailExplicito = typeof actor === 'string' ? actor : actor?.email
+  const uidExplicito = typeof actor === 'string' ? undefined : actor?.uid
+  const ticket = typeof actor === 'string' ? undefined : actor?.ticket
+  return {
+    email: String(emailExplicito || authUser?.email || '')
+      .trim()
+      .toLowerCase(),
+    uid: String(uidExplicito || authUser?.uid || '').trim(),
+    ticket: ticket?.trim() || undefined,
+  }
 }

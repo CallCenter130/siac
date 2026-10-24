@@ -1055,6 +1055,117 @@ async function testCiudadanosSoloOperadores() {
   )
 }
 
+/** Nombre corto en el espejo, identidad de la ficha y alta auditada sin ticket. */
+async function testFichaAtusIdentidadYEspejo() {
+  await seedStaff('ficha-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
+  await seedStaff('ficha-sup', ['SUPERVISOR'], 'asesorialaboral@mtps.gob.sv')
+  const vent = ctxStaff('ficha-vent', 'callcenter@mtps.gob.sv')
+  const sup = ctxStaff('ficha-sup', 'asesorialaboral@mtps.gob.sv')
+
+  await assertFails(
+    setDoc(doc(db(vent), 'atusEspejo/DUI-000000000'), {
+      keyAtus: 'DUI-000000000',
+      nombre: 'ANA LOPEZ',
+      tipoDoc: 'DUI-',
+      docNorm: '000000000',
+      actualizadoEn: '2026-10-24T12:00:00.000Z',
+      fuente: 'SIAC',
+    })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(vent), 'atusEspejo/DUI-000000000'), {
+      keyAtus: 'DUI-000000000',
+      registrado: true,
+      nombreCorto: 'ANA L.',
+      actualizadoEn: '2026-10-24T12:00:00.000Z',
+      fuente: 'SIAC',
+    })
+  )
+  const anon = testEnv.unauthenticatedContext()
+  await assertSucceeds(getDoc(doc(db(anon), 'atusEspejo/DUI-000000000')))
+
+  const base = { ...CIUDADANO_BASE, keyAtus: 'DUI-000000003', docNorm: '000000003' }
+  await assertSucceeds(setDoc(doc(db(vent), 'ciudadanos/DUI-000000003'), base))
+  await assertFails(
+    setDoc(doc(db(vent), 'ciudadanos/DUI-000000003'), {
+      ...base,
+      apellidos: 'GARCIA',
+      nombreCompleto: 'ANA GARCIA',
+    })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(vent), 'ciudadanos/DUI-000000003'), { ...base, telefono: '70000000' })
+  )
+  await assertSucceeds(
+    setDoc(doc(db(sup), 'ciudadanos/DUI-000000003'), {
+      ...base,
+      apellidos: 'GARCIA',
+      nombreCompleto: 'ANA GARCIA',
+    })
+  )
+
+  const id = 'DUI-000000004'
+  const auditId = `ciudadanos__${id}__1`
+  const cuerpo = {
+    ...CIUDADANO_BASE,
+    keyAtus: id,
+    docNorm: '000000004',
+    _rev: 1,
+    _auditId: auditId,
+    updatedAt: serverTimestamp(),
+  }
+  const alta = writeBatch(db(vent))
+  alta.set(doc(db(vent), 'ciudadanos', id), cuerpo)
+  alta.set(doc(db(vent), 'auditLog', auditId), {
+    ts: serverTimestamp(),
+    actorUid: 'ficha-vent',
+    actorEmail: 'callcenter@mtps.gob.sv',
+    coleccion: 'ciudadanos',
+    docId: id,
+    rev: 1,
+    accion: 'crear',
+    antes: null,
+    despues: { ...cuerpo, updatedAt: serverTimestamp() },
+    motivo: 'alta en ventanilla',
+    origen: 'web',
+  })
+  await assertSucceeds(alta.commit())
+
+  const previo = {
+    ...CIUDADANO_BASE,
+    keyAtus: 'DUI-000000005',
+    docNorm: '000000005',
+    _rev: 1,
+    _auditId: 'ciudadanos__DUI-000000005__1',
+  }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ciudadanos/DUI-000000005'), previo)
+  })
+  const audit2 = 'ciudadanos__DUI-000000005__2'
+  const cuerpo2 = {
+    ...previo,
+    _rev: 2,
+    _auditId: audit2,
+    updatedAt: serverTimestamp(),
+  }
+  const correccion = writeBatch(db(vent))
+  correccion.set(doc(db(vent), 'ciudadanos/DUI-000000005'), cuerpo2)
+  correccion.set(doc(db(vent), 'auditLog', audit2), {
+    ts: serverTimestamp(),
+    actorUid: 'ficha-vent',
+    actorEmail: 'callcenter@mtps.gob.sv',
+    coleccion: 'ciudadanos',
+    docId: 'DUI-000000005',
+    rev: 2,
+    accion: 'actualizar',
+    antes: previo,
+    despues: { ...cuerpo2, updatedAt: serverTimestamp() },
+    motivo: 'corrección en ventanilla',
+    origen: 'web',
+  })
+  await assertFails(correccion.commit())
+}
+
 /** La bitácora queda atada al agente que la registra. */
 async function testGestionesAtadasAlAgente() {
   await seedStaff('gest-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
@@ -1790,6 +1901,8 @@ async function run() {
     await testAssignmentListSoloSupervision()
 
     await testCiudadanosSoloOperadores()
+
+    await testFichaAtusIdentidadYEspejo()
 
     await testGestionesAtadasAlAgente()
 

@@ -7,6 +7,7 @@ import {
   filtrarColasDireccionPorAlcance,
   filtrarDireccionesPorAlcance,
   filtrarSedesPorAlcance,
+  canModificarFichaAtus,
   mensajeSinSedesAlcance,
   modoAlcanceAgente,
   veTodasLasSedes,
@@ -1119,6 +1120,7 @@ export function VentanillaPage() {
                     currentUid={auth.user?.uid || undefined}
                     canWrite
                     integradoEnVentanilla
+                    puedeModificarFicha={canModificarFichaAtus(auth.profile?.roles)}
                     onComprobanteVisible={setAtusComprobanteAbierto}
                     onResuelto={(info) => {
                       setReencolarAbierto(false)

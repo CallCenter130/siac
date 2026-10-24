@@ -31,6 +31,8 @@ import {
 } from '@/modules/presencial/api/turnos'
 import { buscarCiudadano, upsertCiudadano, type ResultadoBusquedaCiudadano } from '../api/ciudadanos'
 import { partirNombreCompleto } from '../lib/fichaVisitante'
+import { PAISES_CA } from '../lib/homologacionAtus'
+import { PAISES_ISO_ES } from '@/modules/mantenimiento/lib/seedPaisesIso'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
 import { resolverTramiteParaServicio } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import { TimelineCiudadano } from '@/modules/casos'
@@ -72,6 +74,8 @@ export type FormularioAtusSiacProps = {
    * Ventanilla lo usa para no desmontar el formulario al limpiar el turno.
    */
   onComprobanteVisible?: (visible: boolean) => void
+  /** false: puede completar campos vacíos, no cambiar nombres ya guardados. */
+  puedeModificarFicha?: boolean
 }
 
 type Pestana = 'atencion' | 'visitante' | 'historial'
@@ -89,6 +93,7 @@ export function FormularioAtusSiac({
   integradoEnVentanilla = false,
   onResuelto,
   onComprobanteVisible,
+  puedeModificarFicha = false,
 }: FormularioAtusSiacProps) {
   const { sedes } = useSedesActivas()
   const [sedeId, setSedeId] = useSeleccionRecordada('atus.sede', sedeIdInicial || '')
@@ -101,6 +106,8 @@ export function FormularioAtusSiac({
   const [telefono, setTelefono] = useState('')
   const [correo, setCorreo] = useState('')
   const [caracteristica, setCaracteristica] = useState('NINGUNA')
+  const [paisId, setPaisId] = useState('')
+  const [ticketCorreccion, setTicketCorreccion] = useState('')
   const [ciudadano, setCiudadano] = useState<CiudadanoDoc | null>(null)
   const [buscado, setBuscado] = useState(false)
   /** Origen del último hit: padron | espejo | null (no encontrado) */
@@ -325,6 +332,7 @@ export function FormularioAtusSiac({
     setTelefono(c.telefono || '')
     setCorreo(c.correo || '')
     setCaracteristica(c.caracteristica || 'NINGUNA')
+    setPaisId(c.paisId || '')
     setTelContacto(c.telefono || '')
     setEmailContacto(c.correo || '')
   }
@@ -341,6 +349,8 @@ export function FormularioAtusSiac({
     setTelefono('')
     setCorreo('')
     setCaracteristica('NINGUNA')
+    setPaisId('')
+    setTicketCorreccion('')
     setMsg(null)
   }
 
@@ -432,6 +442,16 @@ export function FormularioAtusSiac({
 
   async function asegurarCiudadano(): Promise<CiudadanoDoc> {
     if (!canWrite) throw new Error('Sin permiso de escritura')
+    if (tipoDoc !== 'DUI-' && !paisId.trim()) throw new Error('Seleccione el país')
+    if (ciudadano && origenBusqueda === 'padron' && !puedeModificarFicha) {
+      const mismosNombres = ciudadano.nombres === nombres.trim().toUpperCase()
+      const mismosApellidos = ciudadano.apellidos === apellidos.trim().toUpperCase()
+      if (!mismosNombres || !mismosApellidos) {
+        throw new Error(
+          'No puede cambiar nombres o apellidos ya guardados. Pida la corrección a un supervisor.'
+        )
+      }
+    }
     return upsertCiudadano(
       {
         tipoDoc,
@@ -442,14 +462,23 @@ export function FormularioAtusSiac({
         telefono: telefono || undefined,
         correo: correo || undefined,
         caracteristica: caracteristica || undefined,
+        paisId: tipoDoc === 'DUI-' ? undefined : paisId,
       },
-      currentEmail
+      {
+        email: currentEmail,
+        uid: currentUid,
+        ticket: ticketCorreccion || undefined,
+      }
     )
   }
 
   /** Mínimo para guardar ficha: documento + nombres + apellidos + sexo. */
   const datosVisitanteMinimos = Boolean(
-    numero.trim() && nombres.trim() && apellidos.trim() && String(sexo || '').trim()
+    numero.trim() &&
+      nombres.trim() &&
+      apellidos.trim() &&
+      String(sexo || '').trim() &&
+      (tipoDoc === 'DUI-' || paisId.trim())
   )
   /** Ficha en padrón + documento; campos restantes se validan por servicio. */
   const visitanteListo = Boolean(
@@ -908,7 +937,11 @@ export function FormularioAtusSiac({
             <select id="formularioatussiac-tipodoc" name="formularioatussiac-tipodoc"
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
               value={tipoDoc}
-              onChange={(e) => setTipoDoc(e.target.value as TipoDocumentoAtus)}
+              onChange={(e) => {
+                const siguiente = e.target.value as TipoDocumentoAtus
+                setTipoDoc(siguiente)
+                if (siguiente === 'DUI-') setPaisId('')
+              }}
               disabled={busy}
             >
               {TIPOS_DOCUMENTO_ATUS.map((t) => (
@@ -940,6 +973,32 @@ export function FormularioAtusSiac({
               placeholder="Ej. 000000012"
             />
           </label>
+          {tipoDoc !== 'DUI-' ? (
+            <label className="text-sm sm:col-start-2">
+              <span className="siac-field-label">País *</span>
+              <select
+                id="formularioatussiac-pais"
+                name="formularioatussiac-pais"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                value={paisId}
+                onChange={(e) => setPaisId(e.target.value)}
+                disabled={busy || !canWrite}
+              >
+                <option value="">Seleccione país</option>
+                {tipoDoc === 'DCA-'
+                  ? PAISES_CA.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre}
+                      </option>
+                    ))
+                  : PAISES_ISO_ES.map(([id, nombre]) => (
+                      <option key={id} value={id}>
+                        {nombre}
+                      </option>
+                    ))}
+              </select>
+            </label>
+          ) : null}
           <label className="text-sm">
             <span className="siac-field-label">Nombres *</span>
             <input id="formularioatussiac-nombres" name="formularioatussiac-nombres"
@@ -1012,6 +1071,21 @@ export function FormularioAtusSiac({
 
         {keyPreview ? (
           <p className="mt-2 font-mono text-xs text-slate-500">KEY_ATUS · {keyPreview}</p>
+        ) : null}
+
+        {ciudadano && origenBusqueda === 'padron' ? (
+          <label className="mt-3 block text-sm">
+            <span className="siac-field-label">Ticket de corrección *</span>
+            <input
+              id="formularioatussiac-ticket"
+              name="formularioatussiac-ticket"
+              className="w-full max-w-xs rounded-lg border border-slate-300 px-3 py-2 font-mono"
+              value={ticketCorreccion}
+              onChange={(e) => setTicketCorreccion(e.target.value.toUpperCase())}
+              disabled={busy || !canWrite}
+              placeholder="SIAC-2026-10-0001"
+            />
+          </label>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">

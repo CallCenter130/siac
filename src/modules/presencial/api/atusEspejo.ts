@@ -49,7 +49,14 @@ export async function consultarEspejoAtus(keyAtus: string): Promise<AtusEspejoRe
       return { encontrado: false, keyAtus: key, motivo: 'not_found' }
     }
     const data = snap.data()
-    const nombre = data.nombre ? String(data.nombre).trim() : undefined
+    if (data.registrado === false) {
+      return { encontrado: false, keyAtus: key, motivo: 'not_found' }
+    }
+    const nombre = data.nombreCorto
+      ? String(data.nombreCorto).trim()
+      : data.nombre
+        ? String(data.nombre).trim()
+        : undefined
     return {
       encontrado: true,
       keyAtus: key,
