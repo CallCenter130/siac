@@ -1,6 +1,8 @@
 /**
- * F0-SEG2 — escáner de DUI y correos.
- * Informa ruta y línea. Nunca imprime el valor encontrado.
+ * F0-SEG2 — escáner de DUI, correos, citas e IP privadas.
+ * La IP se busca en todo el árbol versionado. Solo se omite la lista
+ * `ips-permitidas.json` (puente de planta). Informa ruta y línea.
+ * Nunca imprime el valor encontrado.
  */
 import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -10,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const RAIZ = join(AQUI, '..', '..')
 const PERMITIDOS_PATH = join(AQUI, 'correos-permitidos.json')
+const IPS_PERMITIDAS_PATH = join(AQUI, 'ips-permitidas.json')
 
 const BINARIOS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2',
@@ -25,13 +28,43 @@ const MARCA_LICENCIA = /copyright|@author|@license|all rights reserved/i
 const DOMINIOS_LIBRES = new Set(['dominio.test', 'example.com'])
 const DUI_PERMITIDO = '00000000-0'
 
-function rutaConIpProhibida(ruta) {
+function normalizarRutaLista(ruta) {
+  return String(ruta).replace(/\\/g, '/').replace(/^\.\//, '')
+}
+
+/** Rutas versionadas donde una IP privada es el ancla del puente de planta. El resto del árbol es hallazgo. */
+export function cargarIpsPermitidas(ruta = IPS_PERMITIDAS_PATH) {
+  const data = JSON.parse(readFileSync(ruta, 'utf8'))
+  const lista = Array.isArray(data.rutas) ? data.rutas : []
+  return new Set(lista.map(normalizarRutaLista))
+}
+
+/**
+ * Excepción por línea, no por archivo. `contieneTodas` son fragmentos que
+ * tienen que estar juntos en esa línea (la cabecera CSP).
+ */
+export function cargarCabecerasIp(ruta = IPS_PERMITIDAS_PATH) {
+  const data = JSON.parse(readFileSync(ruta, 'utf8'))
+  const lista = Array.isArray(data.cabeceras) ? data.cabeceras : []
+  return lista.map((item) => ({
+    ruta: normalizarRutaLista(item.ruta || ''),
+    contieneTodas: (Array.isArray(item.contieneTodas) ? item.contieneTodas : []).map((t) => String(t)),
+  }))
+}
+
+function rutaIpPermitida(ruta, permitidas) {
   const norm = String(ruta).replace(/\\/g, '/')
-  return norm.includes('/manuales/usuarios/')
-    || norm.startsWith('manuales/usuarios/')
-    || norm.endsWith('/00-enlaces-sistema.md')
-    || norm === 'docs/00-enlaces-sistema.md'
-    || norm === '00-enlaces-sistema.md'
+  return permitidas.has(norm)
+}
+
+function lineaPermiteIp(ruta, linea, permitidas, cabeceras) {
+  if (rutaIpPermitida(ruta, permitidas)) return true
+  const norm = String(ruta).replace(/\\/g, '/')
+  for (const cab of cabeceras) {
+    if (cab.ruta !== norm || cab.contieneTodas.length === 0) continue
+    if (cab.contieneTodas.every((frag) => linea.includes(frag))) return true
+  }
+  return false
 }
 
 /** Cabecera corta de licencia. Una línea minificada no cuenta, aunque diga copyright. */
@@ -62,6 +95,10 @@ export function cargarPermitidos(ruta = PERMITIDOS_PATH) {
 
 export function revisarTexto(texto, ruta, permitidos, opciones = {}) {
   const hallazgos = []
+  const ipsPermitidas = opciones.ipsPermitidas || cargarIpsPermitidas()
+  const cabecerasIp = opciones.cabecerasIp !== undefined
+    ? opciones.cabecerasIp
+    : (opciones.ipsPermitidas ? [] : cargarCabecerasIp())
   const lineas = String(texto).split(/\n/)
   lineas.forEach((linea, i) => {
     const n = i + 1
@@ -71,7 +108,7 @@ export function revisarTexto(texto, ruta, permitidos, opciones = {}) {
     for (const coincidencia of linea.matchAll(CITA_EXTERNA)) {
       if (coincidencia[0]) hallazgos.push({ ruta, linea: n, tipo: 'cita' })
     }
-    if (rutaConIpProhibida(ruta)) {
+    if (!lineaPermiteIp(ruta, linea, ipsPermitidas, cabecerasIp)) {
       for (const coincidencia of linea.matchAll(IP_INTERNA)) {
         if (coincidencia[0]) hallazgos.push({ ruta, linea: n, tipo: 'ip' })
       }
@@ -104,6 +141,10 @@ export function archivosVersionados(cwd = RAIZ) {
 
 export function revisarVersionados(cwd = RAIZ, permitidos = cargarPermitidos()) {
   const hallazgos = []
+  const opcionesIp = {
+    ipsPermitidas: cargarIpsPermitidas(),
+    cabecerasIp: cargarCabecerasIp(),
+  }
   for (const rel of archivosVersionados(cwd)) {
     if (esBinario(rel)) continue
     const abs = join(cwd, rel)
@@ -111,7 +152,7 @@ export function revisarVersionados(cwd = RAIZ, permitidos = cargarPermitidos()) 
     const buf = readFileSync(abs)
     if (buf.includes(0)) continue
     const ruta = rel.replace(/\\/g, '/')
-    hallazgos.push(...revisarTexto(buf.toString('utf8'), ruta, permitidos))
+    hallazgos.push(...revisarTexto(buf.toString('utf8'), ruta, permitidos, opcionesIp))
   }
   return hallazgos
 }
@@ -134,6 +175,11 @@ export function revisarDirectorio(dir, permitidos = cargarPermitidos(), raiz = d
   if (!existsSync(dir)) return { estado: 'ausente', hallazgos: [] }
   const hallazgos = []
   let revisados = 0
+  const opcionesIp = {
+    ipsPermitidas: cargarIpsPermitidas(),
+    cabecerasIp: cargarCabecerasIp(),
+    ignorarLicencia: true,
+  }
   for (const abs of walk(dir)) {
     const rel = relative(raiz, abs).replace(/\\/g, '/')
     if (esBinario(rel)) continue
@@ -142,7 +188,7 @@ export function revisarDirectorio(dir, permitidos = cargarPermitidos(), raiz = d
     const buf = readFileSync(abs)
     if (buf.includes(0)) continue
     revisados += 1
-    hallazgos.push(...revisarTexto(buf.toString('utf8'), rel, permitidos, { ignorarLicencia: true }))
+    hallazgos.push(...revisarTexto(buf.toString('utf8'), rel, permitidos, opcionesIp))
   }
   if (revisados === 0) return { estado: 'vacio', hallazgos }
   return { estado: 'ok', hallazgos }

@@ -3,11 +3,16 @@ import { MOTIVOS_ACCESO, fijarTicketMotivo } from '@/core/ticketMotivo'
 
 type TicketMotivoCamposProps = {
   /** Motivo fijo de la operación. Si no viene, el agente elige de la lista. */
-  motivoFijo?: (typeof MOTIVOS_ACCESO)[number]
+  motivoFijo?: string
+  /** Lista de la pantalla. Alertas trae la suya; el resto usa la de acceso. */
+  motivos?: readonly string[]
 }
 
 /** Ticket y motivo de la escritura auditada. Lo comparten mantenimiento y la ficha. */
-export function TicketMotivoCampos({ motivoFijo }: TicketMotivoCamposProps) {
+export function TicketMotivoCampos({
+  motivoFijo,
+  motivos = MOTIVOS_ACCESO,
+}: TicketMotivoCamposProps) {
   const [ticket, setTicket] = useState('')
   const [motivo, setMotivo] = useState(motivoFijo || '')
 
@@ -21,6 +26,11 @@ export function TicketMotivoCampos({ motivoFijo }: TicketMotivoCamposProps) {
     if (!motivoFijo) return
     fijarTicketMotivo(ticket, motivoFijo)
   }, [ticket, motivoFijo])
+
+  useEffect(() => {
+    if (motivoFijo || !motivo || motivos.includes(motivo)) return
+    publicar(ticket, '')
+  }, [motivos, motivo, motivoFijo, ticket])
 
   return (
     <div className="grid gap-2 sm:grid-cols-2">
@@ -47,7 +57,7 @@ export function TicketMotivoCampos({ motivoFijo }: TicketMotivoCamposProps) {
             onChange={(e) => publicar(ticket, e.target.value)}
           >
             <option value="">Seleccione</option>
-            {MOTIVOS_ACCESO.map((opcion) => (
+            {motivos.map((opcion) => (
               <option key={opcion} value={opcion}>
                 {opcion}
               </option>

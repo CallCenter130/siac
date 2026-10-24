@@ -7,6 +7,7 @@ import { exigirTicketMotivo } from '@/core/ticketMotivo'
  */
 import { doc, getDoc } from 'firebase/firestore'
 import { upsertAuditado } from '@/core/audit'
+import { fechaIso } from '@/core/fechaLegible'
 import { getSiacFirestore } from '@/core/firebase'
 import { pbxAgentesUrl, pbxAgenteUrl, pbxDesempenoUrl, pbxOrigen } from '@/core/pbxEnv'
 
@@ -271,7 +272,7 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,
     kpiUmbralesCc: normalizeKpiUmbralesCc(d.kpiUmbralesCc),
-    updatedAt: d.updatedAt ? String(d.updatedAt) : undefined,
+    updatedAt: fechaIso(d.updatedAt) || undefined,
     updatedBy: d.updatedBy ? String(d.updatedBy) : undefined,
   }
 }

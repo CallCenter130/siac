@@ -1,6 +1,6 @@
 /**
  * SIAC — Web API mínima (JSONP) para Hosting / Mant / Call Center.
- * Proyecto: 16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou
+ * Proyecto: scriptId en .clasp.json local (no versionado).
  *
  * Deploy: Implementar → Web App → Ejecutar como Yo → Cualquier persona
  *         (JSONP cross-origin). Acciones sensibles EXIGEN token
@@ -84,12 +84,20 @@ function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
 
   if (page === 'api' && action === 'ping') {
+    try {
+      assertSiacApiToken_(e);
+    } catch (errPing) {
+      return respuestaNoAutorizado_(e);
+    }
     return jsonpOrJson_(e, { success: true });
   }
 
   if (page === 'api' && action === 'marcarPrimerAcceso') {
     try {
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'marcarPrimerAcceso');
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(e, 'marcarPrimerAcceso');
       return jsonpOrJson_(e, handleMarcarPrimerAccesoApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
@@ -101,7 +109,10 @@ function doGet(e) {
 
   if (page === 'api' && action === 'marcarCierreSesion') {
     try {
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'marcarCierreSesion');
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(e, 'marcarCierreSesion');
       return jsonpOrJson_(e, handleMarcarCierreSesionApi_(e));
     } catch (err) {
       return jsonpOrJson_(e, {
@@ -210,8 +221,8 @@ function lookupPhoneSiac_(phone) {
   }
 
   const digits = String(phone || '').replace(/\D/g, '');
-  if (!digits) {
-    return { success: false, valid: false, country: 'Internacional (teléfono vacío)' };
+  if (!digits || digits.length < 8 || digits.length > 15) {
+    return { success: false, valid: false, country: 'Internacional (teléfono inválido)' };
   }
 
   const encoded = encodeURIComponent(digits.startsWith('+') ? digits : '+' + digits);
@@ -370,10 +381,10 @@ function doPost(e) {
     if (siacAccionApiGet_(action)) {
       return doGet(siacEventoApiDesdeCuerpo_(body));
     }
-    if (
-      (action === 'enviarCapturaPantalla' || action === 'enviarCapturaPantallaAutomatica') &&
-      typeof exigirIdentidadSiac_ === 'function'
-    ) {
+    if (action === 'enviarCapturaPantalla' || action === 'enviarCapturaPantallaAutomatica') {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
       exigirIdentidadSiac_(
         {
           parameter: {
@@ -406,17 +417,18 @@ function doPost(e) {
     }
     var resultado;
     if (action === 'gestionarAccesoUsuario') {
-      if (typeof exigirIdentidadSiac_ === 'function') {
-        exigirIdentidadSiac_(
-          {
-            parameter: {
-              idToken: body.idToken,
-              appCheckToken: body.appCheckToken || body.appCheck || ''
-            }
-          },
-          action
-        );
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
       }
+      exigirIdentidadSiac_(
+        {
+          parameter: {
+            idToken: body.idToken,
+            appCheckToken: body.appCheckToken || body.appCheck || ''
+          }
+        },
+        action
+      );
       resultado = gestionarAccesoUsuarioSiac_(body);
       return siacWebJson_(respuestaAccesoUsuarioSiac_(resultado));
     } else if (action === 'enviarCapturaPantalla') {

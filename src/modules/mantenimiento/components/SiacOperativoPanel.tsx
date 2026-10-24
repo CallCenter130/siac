@@ -6,7 +6,8 @@ import {
   saveSiacOperativo,
 } from '../api/siacOperativo'
 import { correosDeEstadoCierre } from '@/modules/callcenter/lib/correosPorEstadoCierreCc'
-import { pbxAgenteUrl, pbxOrigen } from '@/core/pbxEnv'
+import { fechaLegible } from '@/core/fechaLegible'
+import { pbxAgenteUrl, pbxOrigen, TEXTO_HOST_PLANTA_LOCAL } from '@/core/pbxEnv'
 
 type Props = {
   canRoot: boolean
@@ -160,9 +161,9 @@ export function SiacOperativoPanel({
               onChange={(e) => setField(key, e.target.value)}
               placeholder={
                 key === 'dmsAgenteUrl'
-                  ? pbxAgenteUrl()
+                  ? pbxAgenteUrl() || TEXTO_HOST_PLANTA_LOCAL
                   : key === 'plantaUrlCertificada'
-                    ? `${pbxOrigen()}  →  https://pbx.<dominio interno>`
+                    ? `${pbxOrigen() || TEXTO_HOST_PLANTA_LOCAL}  →  https://pbx.<dominio interno>`
                     : key === 'tableroLookerUrl'
                       ? 'https://lookerstudio.google.com/embed/reporting/…'
                       : key === 'sicapAsistenciaUrl'
@@ -177,7 +178,7 @@ export function SiacOperativoPanel({
             ) : null}
             {key === 'plantaUrlCertificada' ? (
               <span className="block text-[10px] text-slate-500">
-                <strong>Hoy:</strong> HTTP en LAN (<code>{pbxOrigen()}</code>). <strong>Futuro:</strong>{' '}
+                <strong>Hoy:</strong> HTTP en LAN ({pbxOrigen() || TEXTO_HOST_PLANTA_LOCAL}). <strong>Futuro:</strong>{' '}
                 IT publica <code>https://pbx.&lt;dominio interno&gt;</code> y se cambia esta URL.
                 Mientras sea HTTP, SIAC en HTTPS no embebe planta (abrir en pestaña). Ranking,
                 productividad y snapshots cmstat vía Bridge siguen activos.
@@ -400,7 +401,7 @@ export function SiacOperativoPanel({
 
       {cfg.updatedAt ? (
         <p className="text-[11px] text-slate-500">
-          Última actualización: {cfg.updatedAt}
+          Última actualización: {fechaLegible(cfg.updatedAt) || cfg.updatedAt}
           {cfg.updatedBy ? ` · ${cfg.updatedBy}` : ''}
         </p>
       ) : null}

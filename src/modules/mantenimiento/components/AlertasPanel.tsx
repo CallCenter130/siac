@@ -131,7 +131,12 @@ export function AlertasPanel({
     if (!acusesAlertaId) return null
     const a = rows.find((r) => r.alertaId === acusesAlertaId)
     if (!a) return null
-    const snap = a.audienceSnapshot || []
+    const snap = a.audienceSnapshot?.length
+      ? a.audienceSnapshot
+      : buildAudienceSnapshotCc(
+          usersCcFull,
+          a.audienceMode === 'uids' ? a.audienceUids || [] : null,
+        )
     const confirmed = acusesMap.get(a.alertaId) || new Set<string>()
     const rowsOut = snap.map((s) => ({
       ...s,
@@ -144,7 +149,7 @@ export function AlertasPanel({
       leidos,
       total: rowsOut.length,
     }
-  }, [acusesAlertaId, rows, acusesMap])
+  }, [acusesAlertaId, rows, acusesMap, usersCcFull])
 
   async function reload() {
     setLoading(true)
@@ -471,7 +476,7 @@ export function AlertasPanel({
     if (!ok) return
     setBusy(true)
     try {
-      await deleteAlertaManual(id, currentEmail)
+      await deleteAlertaManual(id)
       await reload()
     } finally {
       setBusy(false)
@@ -656,6 +661,7 @@ export function AlertasPanel({
               <input id="alertaspanel-titulo" name="alertaspanel-titulo"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={form.titulo}
+                maxLength={140}
                 onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
               />
             </label>
@@ -664,6 +670,7 @@ export function AlertasPanel({
               <textarea id="alertaspanel-mensaje" name="alertaspanel-mensaje"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 rows={3}
+                maxLength={4000}
                 value={form.mensaje}
                 onChange={(e) => setForm((f) => ({ ...f, mensaje: e.target.value }))}
               />
@@ -900,7 +907,7 @@ export function AlertasPanel({
             <tbody>
               {rows.map((a) => {
                 const conf = acusesMap.get(a.alertaId)?.size || 0
-                const total = a.audienceSnapshot?.length || 0
+                const total = a.audienceSnapshotCount ?? a.audienceSnapshot?.length ?? 0
                 return (
                   <tr key={a.alertaId} className="border-b border-mtps-line/60">
                     <td className="px-3 py-2 font-medium text-mtps-navy">{a.titulo}</td>

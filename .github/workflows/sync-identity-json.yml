@@ -66,6 +66,11 @@ jobs:
           VITE_FIREBASE_APPCHECK_ENABLED: ${{ secrets.VITE_FIREBASE_APPCHECK_ENABLED }}
           VITE_FIREBASE_APPCHECK_KEY: ${{ secrets.VITE_FIREBASE_APPCHECK_KEY }}
 
+      - name: CSP frame-src de la planta
+        run: node scripts/aplicarCspPbx.mjs
+        env:
+          SIAC_PBX_FRAME_ORIGINS: ${{ vars.SIAC_PBX_FRAME_ORIGINS }}
+
       - name: Bandera de acceso en el bundle
         run: node scripts/verificar-bandera-acceso.mjs --dist dist
 

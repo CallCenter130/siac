@@ -370,8 +370,12 @@ function siacSyncCorreos_(filtro, limite) {
   return out;
 }
 
+function siacIdHiloOk_(id) {
+  return /^[a-f0-9]{8,40}$/i.test(String(id || '').trim());
+}
+
 function siacDetalleCorreo_(threadId, agenteEmail) {
-  if (!threadId) return { success: false, message: 'ID de hilo requerido' };
+  if (!siacIdHiloOk_(threadId)) return { success: false, message: 'Identificador de hilo inválido' };
   if (!siacGmailServicioOk_()) {
     return {
       success: false,
@@ -443,8 +447,11 @@ function siacCerrarCorreo_(opts) {
   );
   var respuesta = String((opts && opts.respuesta) || '').trim();
 
-  if (!threadId) {
-    return { success: false, message: 'Falta threadId' };
+  if (!siacIdHiloOk_(threadId)) {
+    return { success: false, message: 'Identificador de hilo inválido' };
+  }
+  if (respuesta.length > 4000) {
+    return { success: false, message: 'La respuesta supera el largo permitido' };
   }
   if (!siacGmailServicioOk_()) {
     return {
@@ -527,8 +534,15 @@ function handleSiacBuzonesApi_(e) {
       e.parameter.token
     );
     if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
-    var filtro = String(e.parameter.filtro || e.parameter.filtroBuzon || 'general');
-    var limite = Number(e.parameter.limite || SIAC_BUZONES_MAX_HILOS_) || SIAC_BUZONES_MAX_HILOS_;
+    var filtro = String(e.parameter.filtro || e.parameter.filtroBuzon || 'general')
+      .trim()
+      .toLowerCase();
+    if (filtro !== 'general' && filtro !== 'asesoria' && filtro !== 'sugerencias') {
+      return { success: false, message: 'Filtro no permitido' };
+    }
+    var limite = Number(e.parameter.limite || SIAC_BUZONES_MAX_HILOS_);
+    if (!isFinite(limite) || limite < 1) limite = SIAC_BUZONES_MAX_HILOS_;
+    limite = Math.min(Math.floor(limite), SIAC_BUZONES_MAX_HILOS_);
     if (action === 'listCorreos') return siacListCorreos_(filtro, limite);
     if (action === 'syncCorreos') return siacSyncCorreos_(filtro, limite);
     if (action === 'detalleCorreo') {

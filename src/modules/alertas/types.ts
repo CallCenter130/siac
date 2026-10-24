@@ -72,8 +72,10 @@ export type SiacAlertaManual = {
   aprobadoPor?: string
   aprobadoAt?: string
   rechazoMotivo?: string
-  /** Congelado al publicar (matriz de acuses). */
+  /** Congelado al publicar (matriz de acuses). Documentos anteriores. */
   audienceSnapshot?: SiacAudienceSnapshotRow[]
+  /** Conteo que queda en la bitácora. La lista no se copia a auditLog. */
+  audienceSnapshotCount?: number
 }
 
 /** Evento de historial `alertaEventos/{id}` — no volátil. */

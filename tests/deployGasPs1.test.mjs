@@ -52,4 +52,13 @@ describe('scripts/deploy-gas.ps1 nunca crea una implementación /exec nueva', ()
     assert.match(contenido, /\[switch\]\$SoloVerificar\b/)
     assert.match(contenido, /\[string\]\$Ref\b/)
   })
+
+  it('regenera .clasp.json si falta y rechaza un scriptId vacío', () => {
+    assert.match(contenido, /\[string\]\$ScriptId\b/)
+    assert.match(contenido, /Asegurar-ClaspJson/)
+    assert.match(contenido, /Falta el scriptId/)
+    assert.match(contenido, /El scriptId no puede estar vacio/)
+    assert.match(contenido, /"rootDir": "gas"/)
+    assert.doesNotMatch(contenido, /"scriptId":\s*"[A-Za-z0-9_-]{10,}"/)
+  })
 })

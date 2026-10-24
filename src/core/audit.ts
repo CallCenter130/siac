@@ -23,6 +23,8 @@ export interface EscrituraAuditadaInput {
   accion: AccionAuditada
   motivo?: string
   ticket?: string
+  /** Claves que no deben copiarse del documento anterior al nuevo. */
+  quitarClaves?: string[]
 }
 
 function sinVacios(obj: Record<string, unknown>): Record<string, unknown> {
@@ -101,6 +103,7 @@ export async function escrituraAuditada(input: EscrituraAuditadaInput): Promise<
       updatedBy: actorEmail,
     })
     despues.updatedAt = serverTimestamp()
+    for (const clave of input.quitarClaves || []) delete despues[clave]
     batch.set(input.ref, despues)
   }
 
