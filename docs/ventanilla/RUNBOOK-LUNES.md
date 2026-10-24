@@ -6,7 +6,7 @@ Cada PR parte del anterior. El legado de hojas sigue abierto y no se toca.
 ## 0. Resumen
 
 1. **Un solo merge.** Se fusiona **un** PR de integración (`cursor/ventanilla-integracion-712d` → `main`), no siete. Un merge = un Hosting, y `CI SIAC` corre sobre todo el cambio junto.
-2. **Las reglas van antes que Hosting.** Se publican desde la rama de integración, con el workflow manual, antes del merge. Si fallan, no se tocó nada más.
+2. **Las reglas van antes que Hosting, y son las de E2 (`reglas-e2`).** PROD está hoy en E2 (se publicó `reglas-e2` el 23-oct); E3/E4 los decide el propietario después y **no** forman parte de este corte. Se publican desde la rama de integración, con el workflow manual, antes del merge. Si fallan, no se tocó nada más.
 3. El Hosting **no** publica reglas ni índices ni GAS. Solo `firebase-deploy.yml` (push a `main`) publica Hosting. Reglas e índices salen únicamente por el workflow manual `firebase-deploy-firestore.yml`.
 4. Orden: validar en local → reglas → índices → merge único → esperar Hosting → GAS → migrar espejo → importar padrón → sincronizar espejo.
 5. Entre «reglas» y «Hosting» hay una ventana de unos minutos en que **guardar una ficha** da `permission-denied` en el cliente viejo. Turnos y gestiones no se afectan. Va fuera de horario.
@@ -23,7 +23,7 @@ Ventajas frente a fusionar siete PR apilados:
 
 Cómo fusionarlo: **«Create a merge commit»** (no squash), para conservar un commit por fase. Después, cerrar #21 a #27 como reemplazados por el de integración (el contenido ya está en `main`).
 
-Si se agrega algo a la cadena antes del lunes, la rama de integración se actualiza avanzándola al nuevo head de #27 (`git push origin cursor/ventanilla-f7-reporte-712d:cursor/ventanilla-integracion-712d`). No se le hacen commits propios.
+Desde la revisión del #28 la rama de integración lleva commits propios (captura CC auditada, reglas E2, CI de reglas, runbook) que **no** están en las ramas de #21–#27. Por eso se fusiona la de integración y los apilados solo se cierran; no se debe fusionar ninguno de ellos.
 
 Contenido y qué publica cada parte (todo se publica a mano salvo Hosting):
 
@@ -32,9 +32,9 @@ Contenido y qué publica cada parte (todo se publica a mano salvo Hosting):
 | #21 | `cursor/inventario-ventanilla-atus-712d` | Inventario, ajustes de `ciudadanos.ts`, `gestiones.ts`, `turnos.ts`, `codigoTurno.ts` | No | No | No |
 | #22 | `cursor/ventanilla-f0-regresion-712d` | F0: pruebas puras, checklist V1–V41 en `docs/manuales/usuarios/05-STT-VENTANILLA.md` | No | No | No |
 | #23 | `cursor/ventanilla-f1-flujo-712d` | F1: comprobante abierto, `onResuelto`, nombre partido, aviso del padrón, sin correo de respaldo, anti doble envío | No | No | No |
-| #24 | `cursor/ventanilla-f3-id-gestion-712d` | F3-1: id determinista de gestión (sin documento en el id); lectura de id libre para ADMIN_SEDE | **Sí** (`gestiones`) | No | No |
-| #25 | `cursor/ventanilla-f2-visitante-712d` | F2: país, ficha auditada (alta sin ticket, identidad con ticket), espejo con nombre corto, reglas de `ciudadanos` con `auditLog` obligatorio | **Sí** (`ciudadanos`, `atusEspejo`, `auditLog`) | No | **Sí** (`SyncEspejoAtus.js`, `MigrarEspejoAtus.js`, `Firestore.js`) |
-| #26 | `cursor/ventanilla-f5-import-padron-712d` | F5: importador del padrón (clave validada, precondición, dryRun con `desde` y conteo completo), regla `importRuns` | **Sí** (`importRuns`) | No | **Sí** (`ImportPadronAtus.js`) |
+| #24 | `cursor/ventanilla-f3-id-gestion-712d` | F3-1: id determinista de gestión (sin documento en el id); lectura de id libre para ADMIN_SEDE | **Solo E4** (`gestiones`; en E2 `gestiones` ya se lee con `isStaff` y no hace falta regla) | No | No |
+| #25 | `cursor/ventanilla-f2-visitante-712d` | F2: país, ficha auditada (alta sin ticket, identidad con ticket), espejo con nombre corto, reglas de `ciudadanos` con `auditLog` obligatorio para **todos** los roles, incluida la captura del Call Center | **Sí, en E2 y E4** (`ciudadanos`, `atusEspejo`) | No | **Sí** (`SyncEspejoAtus.js`, `MigrarEspejoAtus.js`, `Firestore.js`) |
+| #26 | `cursor/ventanilla-f5-import-padron-712d` | F5: importador del padrón (clave validada, precondición, dryRun con `desde` y conteo completo), regla `importRuns` | **Sí, en E2 y E4** (`importRuns`) | No | **Sí** (`ImportPadronAtus.js`) |
 | #27 | `cursor/ventanilla-f7-reporte-712d` | F7: pestaña «Atención al Usuario», menú GAS | No | **Sí** (`gestiones` por sede y fecha) | **Sí** (`Menu.js`) |
 
 ## 2. Por qué reglas antes que Hosting, y qué pasa en la ventana
@@ -59,20 +59,25 @@ Cada paso nombra el archivo donde está la función o el workflow.
 
 1. **Validar en local.** `npm.cmd run dev` desde la rama de integración y recorrer V1–V41 de `docs/manuales/usuarios/05-STT-VENTANILLA.md`. La directriz del proyecto exige esta confirmación antes de cualquier push a `main` o despliegue.
 2. **Pruebas.** `npm.cmd run test:unit`, `npm.cmd run lint`, `npm.cmd run build` y `npm.cmd run test:rules` (necesita Java y el emulador). Todo en verde. En el PR de integración verificar además `CI SIAC` y `guard-cost` en verde.
-3. **Confirmar qué etapa de reglas rige hoy.** Ver `docs/seguridad/F0-SEG-despliegue.md`. Los cambios de F2, F3-1 y F5 están en `firestore.rules` (etapa E4). `firestore.rules.e2` **no** los lleva (decisión del propietario: no se retocó).
-   - Si ya rige E4: seguir. El objetivo del workflow será `reglas-e4`.
-   - Si rige E2: **parar.** Publicar `reglas-e4` exige completar E3-ROLES y `VITE_SIAC_ACCESO_GAS=true` en Hosting. Es una decisión aparte; sin ella F2 no sale con sus reglas.
+3. **Etapa de reglas.** PROD está en **E2** (`reglas-e2` publicado el 23-oct). Este corte publica de nuevo `reglas-e2`, ahora con los bloques de Ventanilla + ATUS (`ciudadanos`, `atusEspejo`, `importRuns`) que `firestore.rules.e2` ya lleva, idénticos a los de E4 (lo comprueba `tests/ventanilla.reglasE2.test.mjs`). **No** se publica `reglas-e4` ni se toca `VITE_SIAC_ACCESO_GAS`: E3/E4 los decide el propietario después. Ver `docs/seguridad/F0-SEG-despliegue.md`. Lo propio de E4 (alcance de ADMIN_SEDE por sede, auditLog estricto, historial) no entra en este corte.
 4. **Entorno `production-firestore`:** comprobar que permite la rama de integración (sección 2). Anotar el resultado.
 5. **Propiedades de Script del proyecto GAS SIAC** (no van al git). Ya deben existir `FIREBASE_SA_JSON`, `ATUS_SHEET_ID` y `ATUS_SHEET_TAB` si la pestaña no se llama `dba_DATOS_USUARIO`. Opcionales: `ATUS_IMPORT_MAX_FILAS` (200 por corrida), `ATUS_ESPEJO_MAX_WRITES` (500 por corrida del sync). `ATUS_IMPORT_TICKET` se crea en el paso 18. `ATUS_ESPEJO_MIGRA_CURSOR` lo crea la migración sola.
 6. **Probar `-SoloVerificar` de GAS** (`scripts/deploy-gas.ps1`) sin subir nada.
+6b. **Dejar el punto de retorno** (sección 4): crear la etiqueta `pre-ventanilla` sobre el `main` actual y subirla. Sin ella la reversa depende de revertir el merge.
 
 ### B. El momento del cambio (fuera de horario)
 
-7. **Reglas.** Actions → `Deploy SIAC — Firestore rules/indexes (manual)` (`.github/workflows/firebase-deploy-firestore.yml`) → «Use workflow from» `cursor/ventanilla-integracion-712d` → objetivo `reglas-e4`. Marcar `bandera_acceso` solo si `VITE_SIAC_ACCESO_GAS=true` ya está publicada y verificada. El paso «Dry-run Firestore» corre solo antes de publicar. **Si falla, parar: Hosting no se ha tocado.**
+7. **Reglas.** Actions → `Deploy SIAC — Firestore rules/indexes (manual)` (`.github/workflows/firebase-deploy-firestore.yml`) → «Use workflow from» `cursor/ventanilla-integracion-712d` → objetivo **`reglas-e2`**. No marcar `bandera_acceso` (solo aplica a `reglas-e4`). El workflow copia `firestore.rules.e2` sobre `firestore.rules` en el runner y el paso «Dry-run Firestore» corre solo antes de publicar. **Si falla, parar: Hosting no se ha tocado.**
 8. **Índices.** Mismo workflow → objetivo `indices`. Publica `firestore.indexes.json` con `gestiones(sedeId, registradoEn)` de F7. Un índice nuevo tarda unos minutos; no bloquea el merge, pero sí la pestaña F7 hasta que figure activo en la consola de Firestore.
 9. **Merge único.** Fusionar el PR de integración con «Create a merge commit». Lo hace el propietario; nadie más.
 10. **Esperar el Hosting.** Actions → `Deploy SIAC — Firebase Hosting` (`.github/workflows/firebase-deploy.yml`), ejecución del merge, en verde. Aquí termina la ventana.
-11. **Probar guardar una ficha** con un documento ficticio desde Ventanilla: alta nueva, y luego asignar un servicio a la misma ficha (no debe pedir ticket ni reescribir la ficha). Si da `permission-denied`, ver `docs/seguridad/F0-SEG-despliegue.md` (reversa a `reglas-e2`).
+11. **Probar Ventanilla y la captura del Call Center** con documentos y teléfonos ficticios:
+    1. *Ventanilla:* alta nueva de ficha, y luego asignar un servicio a la misma ficha (no debe pedir ticket ni reescribir la ficha).
+    2. *Captura CC con un usuario ADMIN:* alta por **teléfono** (clave `TEL-`) con nombre, y alta **anónima** (Anónimo = Sí). Es el caso que rompía la rama antigua de las reglas.
+    3. *Captura CC con un usuario de varios roles* (por ejemplo AGENTE_CC + SUPERVISOR, y AGENTE_CC + VENTANILLA): alta `TEL-`, alta anónima y **agregar teléfono** a una ficha ya guardada (hidratación del candidato).
+    4. *Captura CC con un AGENTE_CC solo*: lo mismo, y confirmar que una ficha vieja (por ejemplo con apellido de una inicial) acepta que se le agregue un teléfono.
+    5. En la consola de Firestore, `auditLog` debe tener una entrada por cada escritura anterior (`ciudadanos__<clave>__<rev>`).
+    Si algo da `permission-denied`, parar y ver la sección 4 (reversa en pareja).
 
 ### C. GAS (después del Hosting)
 
@@ -95,14 +100,24 @@ Cada paso nombra el archivo donde está la función o el workflow.
 
 ## 4. Reversa
 
+**Reglas y Hosting van en pareja.** El cliente nuevo y las reglas nuevas se necesitan mutuamente (sección 2). Si se revierte solo una mitad, **guardar una ficha falla** (cliente viejo con reglas nuevas: el espejo viejo lleva `nombre` y la ficha vieja no trae `_rev`/`auditLog`; cliente nuevo con reglas viejas: el espejo nuevo y el `auditLog` sin ticket no pasan). Hay que revertir las dos, una tras otra, fuera de horario.
+
+**Antes del merge (paso 9), dejar un punto de retorno:** el propietario crea una etiqueta (o rama) sobre el `main` actual, por ejemplo `pre-ventanilla`, en GitHub (Releases → nueva etiqueta, o `git tag pre-ventanilla origin/main` y `git push origin pre-ventanilla`). Sirve para lanzar los dos workflows sobre el estado anterior sin depender del merge.
+
+Cómo revertir los dos:
+
+1. **Reglas.** Actions → `Deploy SIAC — Firestore rules/indexes (manual)` → «Use workflow from» = la etiqueta `pre-ventanilla` → objetivo `reglas-e2`. Publica el `firestore.rules.e2` anterior al corte.
+2. **Hosting.** Actions → `Deploy SIAC — Firebase Hosting` (`firebase-deploy.yml` acepta ejecución manual) → «Use workflow from» = `pre-ventanilla`. Publica el front anterior.
+3. Hacer 1 y 2 seguidos. En medio, guardar fichas falla unos minutos, igual que en la ventana del corte.
+4. **Dejar `main` coherente:** abrir un PR que revierta el merge de integración (botón «Revert» del PR). Mientras no se fusione, **cualquier push a `main` volvería a publicar el Hosting nuevo** y dejaría el par roto otra vez. No fusionar nada más a `main` hasta entonces.
+
 | Qué | Cómo |
 |-----|------|
-| Hosting | Re-ejecutar el workflow de Hosting sobre el commit anterior de `main`, o revertir el merge. |
-| Reglas | Workflow de reglas, objetivo `reglas-e2` (ver `docs/seguridad/F0-SEG-despliegue.md` antes). Cuidado: con E2 los campos nuevos de F2 no están protegidos. |
 | Índices | No hace falta. Un índice sobrante no estorba. |
-| GAS | `scripts/deploy-gas.ps1` con `-Ref` apuntando al commit anterior. |
+| GAS | `scripts/deploy-gas.ps1` con `-Ref` apuntando al commit anterior (o a la etiqueta). Las propiedades `ATUS_ESPEJO_MIGRA_CURSOR` y `ATUS_IMPORT_CURSOR` pueden quedarse. |
 | Padrón importado | Las fichas importadas llevan `origen: ATUS_LEGACY` y cada una deja su copia en `ciudadanosLegacy`. Este cambio no borra nada. |
-| Espejo | Correr el espejo del commit anterior reescribe el nombre completo. No se recomienda: reabre la lectura anónima del nombre. La migración no guarda copia del `nombre` viejo; la hoja ATUS sigue intacta. |
+| Espejo | La migración **no** guarda copia del `nombre` viejo y no se deshace. Correr el espejo anterior reescribiría el nombre completo y reabriría la lectura anónima: no se recomienda. La hoja ATUS sigue intacta y el sync nuevo puede regenerar el espejo en cualquier momento. |
+| Cuenta de pareja | La captura CC auditada deja entradas en `auditLog`; no se borran al revertir. |
 
 ## 5. Lo que no entra el lunes
 
@@ -113,7 +128,8 @@ Cada paso nombra el archivo donde está la función o el workflow.
 
 ## 6. Riesgos conocidos que quedan abiertos
 
-- La captura del Call Center escribe `ciudadanos` directo, **sin** `auditLog` (igual que en `main`). Solo la ruta de ventanilla (`canOperar`) queda auditada.
-- `firestore.rules.e2` no lleva los cambios de F2, F3-1 ni F5. La reversa a E2 pierde esas protecciones.
+- **Call Center:** la captura CC (alta `TEL-`/`MAIL-`, anónima, agregar teléfono, hidratación) ya escribe `ciudadanos` con su `auditLog` en el mismo lote, igual que Ventanilla (`escribirFichaCc` en `src/modules/callcenter/api/ciudadanosCc.ts`). Una sola regla vale para todos los roles; la rama «solo CC sin auditoría» **se eliminó** (era la que dejaba sin permiso a ROOT, ADMIN, ADMIN_SEDE y a quienes tienen un rol CC más SUPERVISOR o VENTANILLA). Queda una diferencia deliberada: en claves seudo-documentales (`TEL-`, `MAIL-`) el nombre se puede corregir sin ticket, con auditoría; en fichas por documento el cambio de identidad sigue exigiendo ticket y rol SUPERVISOR/ADMIN.
+- **Validación:** en una actualización solo se validan los campos que cambian. Una ficha vieja o importada con valores que hoy no pasarían se puede seguir completando (por ejemplo agregar un teléfono); si se toca ese campo, ahí sí se valida.
+- **E2 es más laxo que E4 por diseño:** el `auditLog` de E2 solo exige personal autenticado y el correo del autor (no valida el contenido), y E2 no acota a ADMIN_SEDE por sede. Los bloques de `ciudadanos`, `atusEspejo` e `importRuns` sí son los mismos.
 - `atusTelIndex` guarda `candidatos` con nombre; solo lo lee personal (`isStaff`), no es anónimo. No se tocó.
-- Los PR apilados no tuvieron `CI SIAC`; el de integración sí. No fusionar hasta que esté verde.
+- Los PR apilados no tuvieron `CI SIAC`; el de integración sí, incluido el job `rules` (emulador, contra E4 y E2). No fusionar hasta que esté verde.

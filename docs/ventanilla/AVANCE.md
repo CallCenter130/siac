@@ -25,10 +25,22 @@ Cadena rebasada sobre el `main` actual, un commit por fase, push con `--force-wi
 - **#26** `gas/atus/ImportPadronAtus.js`: clave `DUI-#########` o `RES|DCA|PAS-` + 5–20 alfanuméricos y coherente con tipo y número; altas con `currentDocument: { exists: false }` y revisión del estado de cada escritura; el dryRun no mueve el cursor, acepta `desde`, y `contar: true` recorre toda la hoja sin tocar Firestore; los duplicados se detectan en toda la hoja.
 - **No hecho:** #23 desmontaje opcional `onComprobanteVisible?.(false)` (opcional en la revisión); cuentas sintéticas @mtps.gob.sv de prueba (se usan las ya permitidas del escáner).
 
+## Revisión del #28 (head 92b260a)
+
+Todo en la rama de integración `cursor/ventanilla-integracion-712d` (PR #28). Un commit por punto. Nada fusionado.
+
+1. **Regresión del Call Center.** La captura CC (`ciudadanosCc.ts`: alta `TEL-`/`MAIL-`, anónima, agregar teléfono, hidratación) ahora escribe la ficha con su `auditLog` en el mismo lote, con el mismo armado que Ventanilla (`src/modules/atus/lib/fichaAuditoria.ts`). Se eliminó la rama «solo CC sin auditoría» de `firestore.rules`: una sola regla vale para todos los roles. En `TEL-`/`MAIL-` el nombre se corrige sin ticket (auditado). Pruebas de reglas: ROOT, ADMIN, ADMIN_SEDE, AGENTE_CC, AGENTE_CC+SUPERVISOR, AGENTE_CC+VENTANILLA, JEFE_CC+SUPERVISOR+VENTANILLA y CORREO_CC en alta `TEL-`, anónima, agregar teléfono y alta desde candidato, más negativas (sin `auditLog`, cambio de identidad por documento sin ticket). La prueba falla contra las reglas anteriores.
+2. **Fichas heredadas.** En una actualización solo se validan los campos que cambian (`diff().affectedKeys()`), incluido `hasOnly` de claves. Pruebas con apellido de una inicial, nombres de más de 60, `docNorm` vacío o fuera de rango, característica no homologada, clave heredada ajena y correo largo: agregar teléfono pasa (AGENTE_CC, AGENTE_CC+SUPERVISOR, VENTANILLA, ADMIN); tocar el campo inválido sigue fallando.
+3. **E2.** `firestore.rules.e2` lleva `ciudadanos`, `atusEspejo` e `importRuns` idénticos a E4 (F3-1 y F7 no necesitan regla en E2). `tests/firestore.rules.test.mjs` corre contra los dos archivos (`RULES_FILE` para uno solo; las pruebas propias de E4 están en `E4_SOLO`). `tests/ventanilla.reglasE2.test.mjs` compara los bloques. El runbook publica `reglas-e2`.
+4. **CI.** Job `rules` en `.github/workflows/ci.yml` (Java 21, `npm run test:rules` con el emulador, contra E4 y E2).
+5. **Runbook.** Paso 11 con captura CC (ADMIN y varios roles), reversa en pareja reglas + Hosting con etiqueta `pre-ventanilla`, sección 6 corregida.
+6. **Menores.** `siacFsBatchSetEstricto`: una escritura sin estado cuenta como fallo (`code -1`). Correos de `tests/firestore.rules.test.mjs` cambiados a `agenteNN@mtps.gob.sv` (en `scripts/checks/correos-permitidos.json`).
+
+Además: la hidratación desde el espejo ya no intenta un `merge` sobre un documento inexistente (creaba una ficha sin campos y las reglas la negaban); ahora sigue al alta completa. `docNorm` y `tipoDoc` se derivan de la clave cuando el candidato no los trae.
+
 ## Pendiente
 
-- **Decisión del propietario:** `firestore.rules.e2` no lleva los cambios de F2, F3-1 y F5. Si producción está en E2, esas reglas solo salen con E4 (ver el runbook, paso 3).
-- **Abierto:** la captura del Call Center escribe `ciudadanos` sin `auditLog` (como en `main`).
+- **Decisión del propietario:** E3/E4 (alcance por sede, `auditLog` estricto, historial). PROD sigue en E2; este corte no los publica.
 - **Después del lunes:** F4 y F6, descritos en `docs/ventanilla/PLAN-POST-LUNES.md`, junto con el corte.
 
 ## Siguiente paso
