@@ -11,6 +11,8 @@ import {
   numeroDocumentoValido,
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
+import { partirNombreCompleto } from '../lib/fichaVisitante'
+import { nombreCortoAtus } from '../lib/nombreCortoAtus'
 
 export type EspejoAtusFicha = {
   keyAtus: string
@@ -31,11 +33,12 @@ export async function getEspejoByKey(keyAtus: string): Promise<EspejoAtusFicha |
   const snap = await getDoc(doc(getSiacFirestore(), ESPEJO_ATUS_COLLECTION, key))
   if (!snap.exists()) return null
   const data = snap.data()
+  const corto = String(data.nombreCorto || data.nombre || '').trim()
   return {
     keyAtus: String(data.keyAtus || snap.id),
     tipoDoc: String(data.tipoDoc || ''),
     docNorm: String(data.docNorm || ''),
-    nombre: String(data.nombre || ''),
+    nombre: corto,
     actualizadoEn: data.actualizadoEn ? String(data.actualizadoEn) : undefined,
     fuente: data.fuente ? String(data.fuente) : undefined,
   }
@@ -73,6 +76,8 @@ export async function upsertEspejoAtus(
   }
   const nombre = input.nombre.trim().toUpperCase()
   if (!nombre) throw new Error('Nombre requerido')
+  const partes = partirNombreCompleto(nombre)
+  const nombreCorto = nombreCortoAtus(partes.nombres, partes.apellidos)
 
   const keyAtus = construirKeyAtus(input.tipoDoc, docNorm)
   const existing = await getEspejoByKey(keyAtus)
@@ -81,16 +86,15 @@ export async function upsertEspejoAtus(
     keyAtus,
     tipoDoc: input.tipoDoc,
     docNorm,
-    nombre,
+    nombre: nombreCorto,
     actualizadoEn: ahora,
     fuente: 'SIAC_ADMIN',
   }
 
   await setDoc(doc(getSiacFirestore(), ESPEJO_ATUS_COLLECTION, keyAtus), {
     keyAtus: ficha.keyAtus,
-    tipoDoc: ficha.tipoDoc,
-    docNorm: ficha.docNorm,
-    nombre: ficha.nombre,
+    registrado: true,
+    nombreCorto,
     actualizadoEn: ficha.actualizadoEn,
     fuente: ficha.fuente,
   })

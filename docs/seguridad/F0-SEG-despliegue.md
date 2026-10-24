@@ -4,6 +4,8 @@ Ticket: SIAC-2026-10-0001. Este documento no ejecuta nada. Cada etapa la corre e
 
 `firestore.rules` de esta rama es la etapa E4 (exige historial, auditoría y cierra roles al cliente). `firestore.rules.e2` es la instantánea anterior: sirve de rollback y de reglas que todavía aceptan el formato nuevo porque no tenían `hasOnly` en esas escrituras.
 
+Desde Ventanilla + ATUS, `firestore.rules.e2` lleva además los bloques de `ciudadanos` (ficha auditada para todos los roles), `atusEspejo` (nombre corto) e `importRuns`, idénticos a los de E4 (lo comprueba `tests/ventanilla.reglasE2.test.mjs`). Lo propio de E4 (alcance de ADMIN_SEDE por sede, auditLog estricto, historial) sigue sin portarse. `npm run test:rules` corre contra los dos archivos.
+
 ## Etapas
 
 | Etapa | Qué | Responsable | Verificación | Rollback |

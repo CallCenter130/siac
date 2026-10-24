@@ -418,6 +418,19 @@ export function isWriteAdmin(roles: string[] | undefined): boolean {
   return roles.some((r) => WRITE_ROLES.has(r))
 }
 
+/** Corrige nombres ya guardados en el padrón. El alta y los campos vacíos no usan esto. */
+const ROLES_MODIFICAN_FICHA_ATUS = new Set<string>([
+  'ROOT',
+  'ADMIN',
+  'ADMIN_SEDE',
+  'SUPERVISOR',
+])
+
+export function canModificarFichaAtus(roles: string[] | undefined): boolean {
+  if (!roles?.length) return false
+  return roles.some((r) => ROLES_MODIFICAN_FICHA_ATUS.has(r))
+}
+
 /** Alta/edición espejo ATUS (agentes ventanilla/registro + admin). */
 export function canWriteAtusEspejo(roles: string[] | undefined): boolean {
   if (!roles?.length) return false

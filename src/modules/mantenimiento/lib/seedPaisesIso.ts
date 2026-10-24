@@ -9,7 +9,7 @@ export const CC_CAT_PAIS = 'LIST_PAIS'
 export const CC_CAT_PAIS_NOMBRE = 'PAÍSES (ISO)'
 
 /** [código ISO, nombre ES] — foco operativo CC + cobertura amplia. */
-const PAISES_ISO_ES: ReadonlyArray<readonly [string, string]> = [
+export const PAISES_ISO_ES: ReadonlyArray<readonly [string, string]> = [
   ['AF', 'Afganistán'],
   ['AL', 'Albania'],
   ['DE', 'Alemania'],

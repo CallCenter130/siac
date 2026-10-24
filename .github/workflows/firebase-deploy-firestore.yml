@@ -58,9 +58,9 @@ jobs:
         run: |
           test "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" = "mtpssv"
           if [ "${{ inputs.objetivo }}" = "indices" ]; then
-            ONLY="firestore:indexes"
+            ONLY="firestore:siac,firestore:indexes"
           else
-            ONLY="firestore:rules"
+            ONLY="firestore:siac,firestore:rules"
           fi
           firebase deploy \
             --only "$ONLY" \
@@ -70,12 +70,28 @@ jobs:
 
       - name: Deploy Firestore (DB siac)
         run: |
+          set -euo pipefail
           if [ "${{ inputs.objetivo }}" = "indices" ]; then
-            ONLY="firestore:indexes"
+            ONLY="firestore:siac,firestore:indexes"
           else
-            ONLY="firestore:rules"
+            ONLY="firestore:siac,firestore:rules"
           fi
           firebase deploy \
             --only "$ONLY" \
             --project "${{ secrets.VITE_FIREBASE_PROJECT_ID }}" \
-            --non-interactive
+            --non-interactive \
+            --debug 2>&1 | tee "$RUNNER_TEMP/firebase-deploy.log"
+
+      - name: Comprobar que Firebase publicó de verdad
+        run: |
+          LOG="$RUNNER_TEMP/firebase-deploy.log"
+          if [ "${{ inputs.objetivo }}" = "indices" ]; then
+            ESPERADO="deployed indexes"
+          else
+            ESPERADO="released rules"
+          fi
+          if ! grep -qF "$ESPERADO" "$LOG"; then
+            echo "El log del deploy no contiene «$ESPERADO»: la CLI pudo decir «Deploy complete» sin publicar nada."
+            exit 1
+          fi
+          echo "Confirmado en el log: $ESPERADO"

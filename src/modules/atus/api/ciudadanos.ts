@@ -1,10 +1,10 @@
 /**
  * Padrón ciudadano SIAC — colección `ciudadanos/{keyAtus}`
- * Proyección pública kiosco: `atusEspejo` (6 campos).
+ * Proyección pública del kiosco: `atusEspejo` (registrado + nombre corto).
  */
 
-import { doc, getDoc, setDoc, collection, addDoc } from 'firebase/firestore'
-import { getSiacFirestore } from '@/core'
+import { doc, getDoc, writeBatch, collection, serverTimestamp } from 'firebase/firestore'
+import { getFirebaseAuth, getSiacFirestore } from '@/core'
 import type {
   CaracteristicaCiudadano,
   CiudadanoDoc,
@@ -16,41 +16,25 @@ import {
   numeroDocumentoValido,
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
-import { getEspejoByKey, upsertEspejoAtus } from './atusEspejoAdmin'
+import { getEspejoByKey } from './atusEspejoAdmin'
+import { ticketSiacValido } from '@/core/tickets'
+import {
+  assertSexo,
+  esApellidoIncompleto,
+  partirNombreParaFormulario,
+  planificarEscrituraFicha,
+} from '../lib/fichaVisitante'
+import { AVISO_PADRON_NO_DISPONIBLE, esFalloReglasPadron } from '../lib/busquedaPadron'
+import { mapCaracteristicaLegacy } from '../lib/homologacionAtus'
+import { nombreCortoAtus } from '../lib/nombreCortoAtus'
+import { armarEntradaFichaAuditada } from '../lib/fichaAuditoria'
+
+export { assertSexo, mapSexoLegacy, partirNombreCompleto } from '../lib/fichaVisitante'
 
 const COL = 'ciudadanos'
 
 function db() {
   return getSiacFirestore()
-}
-
-/** Firestore rechaza `undefined`: los opcionales se omiten en vez de enviarse vacíos. */
-function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) out[k] = v
-  }
-  return out
-}
-
-/** Parte el nombre completo del espejo ATUS en nombres / apellidos (heurística SV). */
-export function partirNombreCompleto(nombre: string): { nombres: string; apellidos: string } {
-  const parts = nombre
-    .trim()
-    .toUpperCase()
-    .split(/\s+/)
-    .filter(Boolean)
-  if (parts.length === 0) return { nombres: '', apellidos: '' }
-  if (parts.length === 1) return { nombres: parts[0], apellidos: '' }
-  if (parts.length === 2) return { nombres: parts[0], apellidos: parts[1] }
-  if (parts.length === 3) {
-    return { nombres: parts[0], apellidos: parts.slice(1).join(' ') }
-  }
-  // 4+: primeros 2 = nombres, resto = apellidos
-  return {
-    nombres: parts.slice(0, 2).join(' '),
-    apellidos: parts.slice(2).join(' '),
-  }
 }
 
 function ciudadanoDesdeEspejo(espejo: {
@@ -59,12 +43,16 @@ function ciudadanoDesdeEspejo(espejo: {
   docNorm: string
   nombre: string
 }): CiudadanoDoc {
-  const { nombres, apellidos } = partirNombreCompleto(espejo.nombre)
+  // El espejo nuevo trae solo un nombre corto («JUAN P.»): no se inventa un apellido de una inicial.
+  const { nombres, apellidos } = partirNombreParaFormulario(espejo.nombre || '')
+  const i = espejo.keyAtus.indexOf('-')
+  const tipoDoc = espejo.tipoDoc || (i > 0 ? `${espejo.keyAtus.slice(0, i)}-` : '')
+  const docNorm = espejo.docNorm || (i > 0 ? espejo.keyAtus.slice(i + 1) : '')
   const ahora = new Date().toISOString()
   return {
     keyAtus: espejo.keyAtus,
-    tipoDoc: espejo.tipoDoc,
-    docNorm: espejo.docNorm,
+    tipoDoc,
+    docNorm,
     nombres,
     apellidos,
     nombreCompleto: espejo.nombre.trim().toUpperCase(),
@@ -73,25 +61,6 @@ function ciudadanoDesdeEspejo(espejo: {
     creadoEn: ahora,
     actualizadoEn: ahora,
   }
-}
-
-export function mapSexoLegacy(raw: string | undefined | null): SexoCiudadano | undefined {
-  const v = String(raw || '')
-    .trim()
-    .toUpperCase()
-  if (v === 'MASCULINO' || v === 'H' || v === 'HOMBRE') return 'H'
-  if (v === 'FEMENINO' || v === 'MUJER') return 'M'
-  // Nunca mapear primera letra: MASCULINO[0]=M colisionaría con MUJER
-  return undefined
-}
-
-export function assertSexo(sexo: string | undefined): SexoCiudadano {
-  if (!sexo) throw new Error('Sexo es obligatorio (Hombre o Mujer)')
-  const mapped = mapSexoLegacy(sexo)
-  if (mapped) return mapped
-  const v = String(sexo).trim().toUpperCase()
-  if (v === 'H' || v === 'M') return v
-  throw new Error('Sexo inválido: use H (Hombre) o M (Mujer)')
 }
 
 function mapCiudadano(id: string, data: Record<string, unknown>): CiudadanoDoc {
@@ -133,6 +102,8 @@ export async function getCiudadanoByKey(keyAtus: string): Promise<CiudadanoDoc |
 export type ResultadoBusquedaCiudadano = {
   ciudadano: CiudadanoDoc | null
   fuente: 'padron' | 'espejo' | 'ninguno'
+  /** Presente si las reglas de `ciudadanos` rechazaron la lectura. */
+  avisoPadron?: string
 }
 
 export async function buscarCiudadano(input: {
@@ -152,16 +123,23 @@ export async function buscarCiudadano(input: {
     key = construirKeyAtus(input.tipoDoc, docNorm)
   }
 
+  let avisoPadron: string | undefined
   try {
     const enPadron = await getCiudadanoByKey(key)
     if (enPadron) return { ciudadano: enPadron, fuente: 'padron' }
-  } catch {
-    // Rules de ciudadanos no desplegadas aún, o error de red → seguir con espejo
+  } catch (err: unknown) {
+    if (esFalloReglasPadron(err)) avisoPadron = AVISO_PADRON_NO_DISPONIBLE
   }
 
   const espejo = await getEspejoByKey(key)
-  if (!espejo) return { ciudadano: null, fuente: 'ninguno' }
-  return { ciudadano: ciudadanoDesdeEspejo(espejo), fuente: 'espejo' }
+  if (!espejo) return { ciudadano: null, fuente: 'ninguno', avisoPadron }
+  return { ciudadano: ciudadanoDesdeEspejo(espejo), fuente: 'espejo', avisoPadron }
+}
+
+export type ActorFichaAtus = {
+  email?: string
+  uid?: string
+  ticket?: string
 }
 
 export type UpsertCiudadanoInput = {
@@ -182,7 +160,7 @@ export type UpsertCiudadanoInput = {
  */
 export async function upsertCiudadano(
   input: UpsertCiudadanoInput,
-  actorEmail?: string
+  actor?: string | ActorFichaAtus
 ): Promise<CiudadanoDoc> {
   const tipoDoc = input.tipoDoc
   const docNorm = normalizarNumeroDocumento(tipoDoc, input.numero)
@@ -192,12 +170,41 @@ export async function upsertCiudadano(
   const nombres = input.nombres.trim().toUpperCase()
   const apellidos = input.apellidos.trim().toUpperCase()
   if (!nombres || !apellidos) throw new Error('Nombres y apellidos son requeridos')
+  if (esApellidoIncompleto(apellidos)) {
+    throw new Error('Escriba el apellido completo, no solo la inicial.')
+  }
 
   const sexo = assertSexo(input.sexo ? String(input.sexo).trim().toUpperCase() : undefined)
+  const caracteristicaIn = input.caracteristica
+    ? mapCaracteristicaLegacy(String(input.caracteristica))
+    : undefined
+  if (input.caracteristica && !caracteristicaIn) {
+    throw new Error('Característica no reconocida')
+  }
   const keyAtus = construirKeyAtus(tipoDoc, docNorm)
   const ahora = new Date().toISOString()
-  const prev = await getCiudadanoByKey(keyAtus)
+  const snapPrev = await getDoc(doc(db(), COL, keyAtus))
+  const prevRaw = snapPrev.exists() ? (snapPrev.data() as Record<string, unknown>) : null
+  const prev = prevRaw ? mapCiudadano(snapPrev.id, prevRaw) : null
   const nombreCompleto = `${nombres} ${apellidos}`.trim()
+  const sesion = sesionActor(actor)
+  if (!sesion.uid || !sesion.email) {
+    throw new Error('No hay sesión de agente. Vuelva a entrar antes de guardar la ficha.')
+  }
+
+  // Un campo vacío en el formulario no borra lo guardado.
+  const telefono = input.telefono?.trim() || prev?.telefono
+  const correo = input.correo?.trim().toLowerCase() || prev?.correo
+  const caracteristica = caracteristicaIn || prev?.caracteristica
+  const paisId = input.paisId?.trim().toUpperCase() || prev?.paisId
+
+  const plan = planificarEscrituraFicha(
+    prev,
+    { nombres, apellidos, tipoDoc, docNorm, sexo, telefono, correo, caracteristica, paisId },
+    ticketSiacValido(sesion.ticket || '')
+  )
+  if (plan.accion === 'ninguna' && prev) return prev
+  const identidadCambia = plan.accion === 'actualizar' && plan.identidadCambia
 
   const payload: CiudadanoDoc = {
     keyAtus,
@@ -207,40 +214,83 @@ export async function upsertCiudadano(
     apellidos,
     nombreCompleto,
     sexo,
-    telefono: input.telefono?.trim() || undefined,
-    correo: input.correo?.trim().toLowerCase() || undefined,
-    caracteristica: input.caracteristica
-      ? (String(input.caracteristica).trim().toUpperCase() as CaracteristicaCiudadano)
-      : undefined,
-    paisId: input.paisId?.trim().toUpperCase() || undefined,
+    telefono,
+    correo,
+    caracteristica,
+    paisId,
     origen: prev?.origen || 'SIAC',
     activo: true,
     creadoEn: prev?.creadoEn || ahora,
     actualizadoEn: ahora,
-    creadoPor: prev?.creadoPor || actorEmail,
-    actualizadoPor: actorEmail,
+    creadoPor: prev?.creadoPor || sesion.email,
+    actualizadoPor: sesion.email,
   }
 
-  await setDoc(doc(db(), COL, keyAtus), sinUndefined({ ...payload }), { merge: true })
+  const entrada = armarEntradaFichaAuditada({
+    keyAtus,
+    prevRaw,
+    cambios: { ...payload },
+    actor: { uid: sesion.uid, email: sesion.email },
+    motivo: plan.accion === 'ninguna' ? '' : plan.motivo,
+    ticketIdentidad: identidadCambia ? sesion.ticket : undefined,
+  })
 
-  await addDoc(
-    collection(db(), COL, keyAtus, 'versiones'),
-    sinUndefined({
-      ...payload,
-      versionAt: ahora,
-      actorEmail: actorEmail || null,
-    })
-  )
-
-  // Proyección kiosco (6 campos)
-  await upsertEspejoAtus(
-    { tipoDoc, numero: docNorm, nombre: nombreCompleto },
-    actorEmail
-  )
-
-  if (actorEmail) {
-    void 0
-  }
+  await guardarFichaAuditada(entrada, {
+    versionAt: ahora,
+    espejo: {
+      keyAtus,
+      registrado: true,
+      nombreCorto: nombreCortoAtus(nombres, apellidos),
+      actualizadoEn: ahora,
+      fuente: 'SIAC',
+    },
+  })
 
   return payload
+}
+
+/** Ficha + versión + auditLog (+ espejo si se pide) en un solo lote. */
+export async function guardarFichaAuditada(
+  entrada: ReturnType<typeof armarEntradaFichaAuditada>,
+  opciones: {
+    versionAt: string
+    espejo?: Record<string, unknown>
+  }
+): Promise<void> {
+  const firestore = db()
+  const keyAtus = String(entrada.audit.docId)
+  const lote = writeBatch(firestore)
+  lote.set(doc(firestore, COL, keyAtus), entrada.cuerpo)
+  lote.set(doc(collection(firestore, COL, keyAtus, 'versiones')), {
+    ...entrada.cuerpo,
+    versionAt: opciones.versionAt,
+    actorEmail: entrada.audit.actorEmail,
+  })
+  if (opciones.espejo) lote.set(doc(firestore, 'atusEspejo', keyAtus), opciones.espejo)
+  lote.set(doc(firestore, 'auditLog', entrada.auditId), { ...entrada.audit, ts: serverTimestamp() })
+  await lote.commit()
+}
+
+/** Lee la ficha tal como está guardada (para armar `antes` y conservar lo heredado). */
+export async function leerFichaRaw(keyAtus: string): Promise<Record<string, unknown> | null> {
+  const snap = await getDoc(doc(db(), COL, keyAtus))
+  return snap.exists() ? (snap.data() as Record<string, unknown>) : null
+}
+
+export function sesionActorFicha(actor?: string | ActorFichaAtus) {
+  return sesionActor(actor)
+}
+
+function sesionActor(actor?: string | ActorFichaAtus): { email: string; uid: string; ticket?: string } {
+  const authUser = getFirebaseAuth().currentUser
+  const emailExplicito = typeof actor === 'string' ? actor : actor?.email
+  const uidExplicito = typeof actor === 'string' ? undefined : actor?.uid
+  const ticket = typeof actor === 'string' ? undefined : actor?.ticket
+  return {
+    email: String(emailExplicito || authUser?.email || '')
+      .trim()
+      .toLowerCase(),
+    uid: String(uidExplicito || authUser?.uid || '').trim(),
+    ticket: ticket?.trim() || undefined,
+  }
 }

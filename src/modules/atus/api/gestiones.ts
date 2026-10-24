@@ -2,7 +2,7 @@
  * Bitácora de visitas / gestiones ATUS-SIAC
  */
 
-import { addDoc, collection, doc, getDocs, limit, orderBy, query, setDoc, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, runTransaction, setDoc, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import {
   fetchCaso,
@@ -13,23 +13,20 @@ import {
   vincularGestionACaso,
 } from '@/modules/casos'
 
+import { comentarioObligatorio } from '../lib/validacionGestion'
+import { esFalloReglasPadron } from '../lib/busquedaPadron'
+import {
+  MENSAJE_GESTION_YA_REGISTRADA,
+  contenidoGestionCanonico,
+  gestionIdDeterminista,
+} from '../lib/idGestion'
+
+export { TRAMITES_COMENTARIO_OBLIGATORIO, comentarioObligatorio } from '../lib/validacionGestion'
+
 const COL = 'gestiones'
 
 function db() {
   return getSiacFirestore()
-}
-
-/** Trámites de bitácora pura: comentario obligatorio. */
-export const TRAMITES_COMENTARIO_OBLIGATORIO = new Set([
-  'CORRESPONDENCIA',
-  'V_PERS',
-  'V_COLAB',
-  'PROVEEDORES',
-  'CFL',
-])
-
-export function comentarioObligatorio(tramiteCod: string): boolean {
-  return TRAMITES_COMENTARIO_OBLIGATORIO.has(String(tramiteCod || '').toUpperCase())
 }
 
 export type GestionAtusInput = {
@@ -97,7 +94,8 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
     throw new Error('Seleccione oficina / dirección')
   }
 
-  const ahora = new Date().toISOString()
+  const instante = new Date()
+  const ahora = instante.toISOString()
   const turnoId = input.turnoId?.trim() || undefined
   let casoId = input.casoId?.trim() || undefined
   if (!casoId && turnoId) casoId = casoIdDesdeTurno(turnoId)
@@ -131,12 +129,52 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
     registradoEn: ahora,
   }
 
-  const ref = await addDoc(collection(db(), COL), payload)
+  const gestionId = gestionIdDeterminista({
+    keyAtus: payload.keyAtus,
+    turnoId,
+    ahora: instante,
+    contenido: contenidoGestionCanonico({
+      keyAtus: payload.keyAtus,
+      tramiteCod,
+      tramiteNombre: payload.tramiteNombre,
+      valorExtra,
+      oficinaCod: payload.oficinaCod || '',
+      oficinaNombre: payload.oficinaNombre || '',
+      proviene: payload.proviene || '',
+      comentario,
+      tipoAudienciaCod: payload.tipoAudienciaCod || '',
+      fechaDocumento: payload.fechaDocumento || '',
+      referenciaDocumento: payload.referenciaDocumento || '',
+      remitente: payload.remitente || '',
+      destinatario: payload.destinatario || '',
+      asunto: payload.asunto || '',
+      tipoCorrespondenciaCod: payload.tipoCorrespondenciaCod || '',
+      turnoId: turnoId || '',
+      sedeId: payload.sedeId || '',
+      agenteEmail: payload.agenteEmail,
+    }),
+  })
+
+  const ref = doc(db(), COL, gestionId)
+  try {
+    await runTransaction(db(), async (tx) => {
+      const previo = await tx.get(ref)
+      if (previo.exists()) throw new Error(MENSAJE_GESTION_YA_REGISTRADA)
+      tx.set(ref, { ...payload, gestionId })
+    })
+  } catch (err: unknown) {
+    if (err instanceof Error && err.message === MENSAJE_GESTION_YA_REGISTRADA) throw err
+    if (esFalloReglasPadron(err)) {
+      const snap = await getDoc(ref).catch(() => null)
+      if (snap?.exists()) throw new Error(MENSAJE_GESTION_YA_REGISTRADA)
+    }
+    throw err
+  }
 
   try {
     const existente = await fetchCaso(casoId)
     if (existente) {
-      await vincularGestionACaso(casoId, ref.id)
+      await vincularGestionACaso(casoId, gestionId)
     } else {
       const caso = payloadCasoNuevo({
         casoId,
@@ -144,7 +182,7 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
         keyAtus: input.keyAtus,
         sedeId: input.sedeId,
         turnoId,
-        gestionId: ref.id,
+        gestionId,
         abiertoAt: ahora,
       })
       await setDoc(doc(db(), 'casos', caso.casoId), serializarCaso(caso))
@@ -153,7 +191,7 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
     // La gestión ya quedó; el vínculo al caso se puede reparar después.
   }
 
-  return { ...input, casoId, gestionId: ref.id, registradoEn: ahora }
+  return { ...input, casoId, gestionId, registradoEn: ahora }
 }
 
 export async function fetchGestionesByKey(

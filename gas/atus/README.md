@@ -13,6 +13,14 @@ Estos archivos se despliegan con **`clasp push`** al script **SIAC** (`rootDir: 
 - Upsert en `atusEspejo/{KEY_ATUS}` vía `siac/Firestore.js`.
 - Menú SIAC: **Sincronizar espejo ATUS → Firestore** / **Instalar trigger (03:00)**.
 
+## MigrarEspejoAtus.js (migración única)
+
+- Recorre **todo** `atusEspejo` (no solo las filas del Sheet ni el tope de 500 del sync) y deja cada
+  documento como `{keyAtus, registrado, nombreCorto, actualizadoEn, fuente}`, sin `nombre` completo.
+- `migrarEspejoAtusDryRun()` cuenta sin escribir; `migrarEspejoAtusAplicar()` escribe por lotes con
+  cursor (`ATUS_ESPEJO_MIGRA_CURSOR`) hasta que `terminado` sea true. Candado de script.
+- Escribe con `siacFsBatchSetEstricto` (revisa el estado de cada escritura).
+
 ## SyncTelIndexAtus.js (F2.2c)
 
 - Lee `TEL_USUARIO` + `TELEFONO_USUARIO` del mismo Sheet.

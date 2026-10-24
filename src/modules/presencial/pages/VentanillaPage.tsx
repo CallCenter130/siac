@@ -7,6 +7,7 @@ import {
   filtrarColasDireccionPorAlcance,
   filtrarDireccionesPorAlcance,
   filtrarSedesPorAlcance,
+  canModificarFichaAtus,
   mensajeSinSedesAlcance,
   modoAlcanceAgente,
   veTodasLasSedes,
@@ -338,6 +339,8 @@ export function VentanillaPage() {
   const maxFilaVisible = esRuOperando ? 40 : MAX_FILA_VISIBLE
 
   const [turno, setTurno] = useState<Turno | null>(null)
+  /** Mantiene el formulario ATUS montado mientras el comprobante sigue en pantalla. */
+  const [atusComprobanteAbierto, setAtusComprobanteAbierto] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const tick = useTick(Boolean(turno))
@@ -476,12 +479,13 @@ export function VentanillaPage() {
   const mostrarFormularioAtus = Boolean(
     puedeOperar &&
       auth.canAccess('ATUS') &&
-      (Boolean(
-        turno &&
-          (turno.requiereRegistro ||
-            esColaRegistro(colaDelTurno) ||
-            esColaRegistro({ colaId: turno.colaId, nombre: '', codigo: '' }))
-      ) ||
+      (atusComprobanteAbierto ||
+        Boolean(
+          turno &&
+            (turno.requiereRegistro ||
+              esColaRegistro(colaDelTurno) ||
+              esColaRegistro({ colaId: turno.colaId, nombre: '', codigo: '' }))
+        ) ||
         (!turno && esColaRegistro(colaSeleccionada)))
   )
 
@@ -1116,8 +1120,14 @@ export function VentanillaPage() {
                     currentUid={auth.user?.uid || undefined}
                     canWrite
                     integradoEnVentanilla
-                    onResuelto={() => {
+                    puedeModificarFicha={canModificarFichaAtus(auth.profile?.roles)}
+                    onComprobanteVisible={setAtusComprobanteAbierto}
+                    onResuelto={(info) => {
                       setReencolarAbierto(false)
+                      if (info.tipo === 'gestion') {
+                        setMsg('Gestión registrada')
+                        return
+                      }
                       setTurno(null)
                       setMsg('Registro ATUS completado — turno reencolado')
                     }}

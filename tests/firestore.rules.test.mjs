@@ -33,6 +33,7 @@ import {
   collection,
 
   query,
+  orderBy,
 
   setDoc,
 
@@ -47,6 +48,7 @@ import {
   serverTimestamp,
 
   writeBatch,
+  runTransaction,
 
 } from 'firebase/firestore'
 
@@ -54,7 +56,19 @@ import {
 
 const PROJECT_ID = 'siac-rules-test'
 
-const RULES = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8')
+/**
+ * Sin RULES_FILE corre contra los dos archivos: firestore.rules (E4) y firestore.rules.e2 (E2, la
+ * etapa que rige en PROD). Con RULES_FILE corre solo contra ese.
+ */
+const ARCHIVOS_REGLAS = process.env.RULES_FILE
+  ? [process.env.RULES_FILE]
+  : ['firestore.rules', 'firestore.rules.e2']
+
+let RULES_FILE = ARCHIVOS_REGLAS[0]
+
+let RULES = ''
+
+let ES_E2 = false
 
 
 
@@ -149,6 +163,8 @@ async function before() {
 
   })
 
+  await testEnv.clearFirestore()
+
 }
 
 
@@ -161,7 +177,7 @@ async function after() {
 
 
 
-async function seedStaff(uid, roles, email = 'callcenter@mtps.gob.sv', extra = {}) {
+async function seedStaff(uid, roles, email = 'agente01@mtps.gob.sv', extra = {}) {
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
 
@@ -186,7 +202,7 @@ async function seedStaff(uid, roles, email = 'callcenter@mtps.gob.sv', extra = {
 }
 
 /** Contexto autenticado con dominio institucional (lo exige `isMtps`). */
-function ctxStaff(uid, email = 'callcenter@mtps.gob.sv') {
+function ctxStaff(uid, email = 'agente01@mtps.gob.sv') {
 
   return testEnv.authenticatedContext(uid, { email, email_verified: true })
 
@@ -278,8 +294,8 @@ async function testAtusTelIndexStaffGet() {
       fuente: 'ATUS_SHEET',
     })
   })
-  await seedStaff('cc-tel', ['AGENTE_CC'], 'callcenter@mtps.gob.sv')
-  const staff = ctxStaff('cc-tel', 'callcenter@mtps.gob.sv')
+  await seedStaff('cc-tel', ['AGENTE_CC'], 'agente01@mtps.gob.sv')
+  const staff = ctxStaff('cc-tel', 'agente01@mtps.gob.sv')
   await assertSucceeds(getDoc(doc(db(staff), 'atusTelIndex/70001111')))
   const anon = testEnv.unauthenticatedContext()
   await assertFails(getDoc(doc(db(anon), 'atusTelIndex/70001111')))
@@ -354,7 +370,7 @@ async function testTurnoUpdateStaffReencolado() {
 
   const staff = testEnv.authenticatedContext('staff-1', {
 
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
 
     email_verified: true,
 
@@ -362,7 +378,7 @@ async function testTurnoUpdateStaffReencolado() {
 
   await assertSucceeds(
 
-    updateDoc(doc(db(staff), 'turnos/T-001'), parcheTurnoConHistorial(TURNO_BASE, { estado: 'ESPERA', reencolados: 1 }, 'staff-1', 'callcenter@mtps.gob.sv'))
+    updateDoc(doc(db(staff), 'turnos/T-001'), parcheTurnoConHistorial(TURNO_BASE, { estado: 'ESPERA', reencolados: 1 }, 'staff-1', 'agente01@mtps.gob.sv'))
 
   )
 
@@ -370,12 +386,12 @@ async function testTurnoUpdateStaffReencolado() {
 
 /** Reencolar con los null de reencolarTurno sobre un turno que no trae esos campos. */
 async function testReencolarSinDestinoPermitido() {
-  await seedStaff('staff-reenc', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
+  await seedStaff('staff-reenc', ['VENTANILLA'], 'agente01@mtps.gob.sv')
   const prev = { ...TURNO_BASE, turnoId: 'T-REENC' }
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'turnos/T-REENC'), prev)
   })
-  const staff = ctxStaff('staff-reenc', 'callcenter@mtps.gob.sv')
+  const staff = ctxStaff('staff-reenc', 'agente01@mtps.gob.sv')
   const parche = parcheTurnoConHistorial(
     prev,
     {
@@ -386,7 +402,7 @@ async function testReencolarSinDestinoPermitido() {
       agentePreferidoEmail: null,
     },
     'staff-reenc',
-    'callcenter@mtps.gob.sv'
+    'agente01@mtps.gob.sv'
   )
   await assertSucceeds(updateDoc(doc(db(staff), 'turnos/T-REENC'), parche))
 }
@@ -395,7 +411,7 @@ async function testNivelPuestoTrasFichaDenegado() {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'users/agente-ficha'), {
       uid: 'agente-ficha',
-      email: 'callcenter@mtps.gob.sv',
+      email: 'agente01@mtps.gob.sv',
       activo: true,
       roles: ['VENTANILLA'],
       sedeIds: ['sede-centro'],
@@ -404,7 +420,7 @@ async function testNivelPuestoTrasFichaDenegado() {
       fichaCompletadaAt: '2026-08-01T00:00:00.000Z',
     })
   })
-  const yo = ctxStaff('agente-ficha', 'callcenter@mtps.gob.sv')
+  const yo = ctxStaff('agente-ficha', 'agente01@mtps.gob.sv')
   await assertFails(updateDoc(doc(db(yo), 'users/agente-ficha'), { nivelPuesto: 'Director' }))
 }
 
@@ -412,7 +428,7 @@ async function testBorrarFichaCompletadaAtDenegado() {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'users/agente-cierre'), {
       uid: 'agente-cierre',
-      email: 'callcenter@mtps.gob.sv',
+      email: 'agente01@mtps.gob.sv',
       activo: true,
       roles: ['VENTANILLA'],
       sedeIds: ['sede-centro'],
@@ -421,7 +437,7 @@ async function testBorrarFichaCompletadaAtDenegado() {
       fichaCompletadaAt: '2026-08-01T00:00:00.000Z',
     })
   })
-  const yo = ctxStaff('agente-cierre', 'callcenter@mtps.gob.sv')
+  const yo = ctxStaff('agente-cierre', 'agente01@mtps.gob.sv')
   await assertFails(updateDoc(doc(db(yo), 'users/agente-cierre'), { fichaCompletadaAt: deleteField() }))
 }
 
@@ -429,7 +445,7 @@ async function testBorrarAlertaRequireAckDirectorDenegado() {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'users/dir-alerta'), {
       uid: 'dir-alerta',
-      email: 'info@mtps.gob.sv',
+      email: 'agente04@mtps.gob.sv',
       activo: true,
       roles: ['VENTANILLA'],
       sedeIds: ['sede-centro'],
@@ -442,7 +458,7 @@ async function testBorrarAlertaRequireAckDirectorDenegado() {
       titulo: 'Aviso',
     })
   })
-  const dir = ctxStaff('dir-alerta', 'info@mtps.gob.sv')
+  const dir = ctxStaff('dir-alerta', 'agente04@mtps.gob.sv')
   await assertFails(deleteDoc(doc(db(dir), 'alertasSiac/ack-1')))
 }
 
@@ -450,7 +466,7 @@ async function testSubirAlertaARequireAckDenegado() {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'users/dir-sube'), {
       uid: 'dir-sube',
-      email: 'info@mtps.gob.sv',
+      email: 'agente04@mtps.gob.sv',
       activo: true,
       roles: ['VENTANILLA'],
       sedeIds: ['sede-centro'],
@@ -463,7 +479,7 @@ async function testSubirAlertaARequireAckDenegado() {
       titulo: 'Aviso general',
     })
   })
-  const dir = ctxStaff('dir-sube', 'info@mtps.gob.sv')
+  const dir = ctxStaff('dir-sube', 'agente04@mtps.gob.sv')
   await assertFails(updateDoc(doc(db(dir), 'alertasSiac/normal-1'), { requireAck: true }))
 }
 
@@ -471,7 +487,7 @@ async function testRequireAckDebeSerBool() {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'users/dir-ack-tipo'), {
       uid: 'dir-ack-tipo',
-      email: 'info@mtps.gob.sv',
+      email: 'agente04@mtps.gob.sv',
       activo: true,
       roles: ['VENTANILLA'],
       sedeIds: ['sede-centro'],
@@ -480,7 +496,7 @@ async function testRequireAckDebeSerBool() {
     })
     await setDoc(doc(db(ctx), 'users/admin-ack-tipo'), {
       uid: 'admin-ack-tipo',
-      email: 'alcaldia@mtps.gob.sv',
+      email: 'agente05@mtps.gob.sv',
       activo: true,
       roles: ['ADMIN'],
       sedeIds: [],
@@ -497,8 +513,8 @@ async function testRequireAckDebeSerBool() {
       requireAck: 'si',
     })
   })
-  const dir = ctxStaff('dir-ack-tipo', 'info@mtps.gob.sv')
-  const admin = ctxStaff('admin-ack-tipo', 'alcaldia@mtps.gob.sv')
+  const dir = ctxStaff('dir-ack-tipo', 'agente04@mtps.gob.sv')
+  const admin = ctxStaff('admin-ack-tipo', 'agente05@mtps.gob.sv')
   await assertFails(setDoc(doc(db(dir), 'alertasSiac/ack-string'), {
     titulo: 'Aviso',
     activa: true,
@@ -701,7 +717,7 @@ async function testFinalizarVentanillaPermitidoEnTresColecciones() {
   })
 
   const staff = testEnv.authenticatedContext('ventanilla-finaliza', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: true,
   })
 
@@ -710,7 +726,7 @@ async function testFinalizarVentanillaPermitidoEnTresColecciones() {
       { ...TURNO_BASE, turnoId: 'T-FIN', estado: 'ATENDIENDO' },
       { estado: 'ATENDIDO', finAtencionAt: '2026-07-29T10:15:00.000Z' },
       'ventanilla-finaliza',
-      'callcenter@mtps.gob.sv'
+      'agente01@mtps.gob.sv'
     ))
   )
 
@@ -749,7 +765,7 @@ async function testAuditorNoPuedeOperarTurnos() {
   await seedStaff('auditor-1', ['AUDITOR'])
 
   const auditor = testEnv.authenticatedContext('auditor-1', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: true,
   })
 
@@ -777,7 +793,7 @@ async function testVentanillaNoPuedeFiltrarPiiEnTurnoPublico() {
   await seedStaff('ventanilla-pii', ['VENTANILLA'])
 
   const staff = testEnv.authenticatedContext('ventanilla-pii', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: true,
   })
 
@@ -825,7 +841,7 @@ async function testTodosLosRolesOperativosPuedenActualizar() {
     })
 
     const staff = testEnv.authenticatedContext(uid, {
-      email: 'callcenter@mtps.gob.sv',
+      email: 'agente01@mtps.gob.sv',
       email_verified: true,
     })
 
@@ -834,7 +850,7 @@ async function testTodosLosRolesOperativosPuedenActualizar() {
         { ...TURNO_BASE, turnoId, colaId: `cola-rol-${i}` },
         { estado: 'LLAMADO', llamadoAt: '2026-07-29T11:00:00.000Z' },
         uid,
-        'callcenter@mtps.gob.sv'
+        'agente01@mtps.gob.sv'
       ))
     )
 
@@ -866,7 +882,7 @@ async function testTodosLosRolesOperativosPuedenActualizar() {
 async function testMetricsDailyOperadorPuedeEscribir() {
   await seedStaff('metrics-op', ['VENTANILLA'])
   const staff = testEnv.authenticatedContext('metrics-op', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: true,
   })
   await assertSucceeds(
@@ -886,17 +902,17 @@ async function testPresenceSoloPropioUid() {
   await seedStaff('pres-a', ['VENTANILLA'])
   await seedStaff('pres-b', ['VENTANILLA'])
   const a = testEnv.authenticatedContext('pres-a', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: true,
   })
   const b = testEnv.authenticatedContext('pres-b', {
-    email: 'alcaldia@mtps.gob.sv',
+    email: 'agente05@mtps.gob.sv',
     email_verified: true,
   })
   await assertSucceeds(
     setDoc(doc(db(a), 'agentPresence/pres-a'), {
       uid: 'pres-a',
-      email: 'callcenter@mtps.gob.sv',
+      email: 'agente01@mtps.gob.sv',
       sedeId: 'sede-centro',
       colaIds: ['cola-a'],
       sessionId: 's1',
@@ -906,7 +922,7 @@ async function testPresenceSoloPropioUid() {
   await assertFails(
     setDoc(doc(db(b), 'agentPresence/pres-a'), {
       uid: 'pres-a',
-      email: 'alcaldia@mtps.gob.sv',
+      email: 'agente05@mtps.gob.sv',
       sedeId: 'sede-centro',
       colaIds: [],
       sessionId: 's2',
@@ -919,11 +935,11 @@ async function testAssignmentSoloSupervisor() {
   await seedStaff('asig-vent', ['VENTANILLA'])
   await seedStaff('asig-sup', ['SUPERVISOR'])
   const vent = testEnv.authenticatedContext('asig-vent', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: true,
   })
   const sup = testEnv.authenticatedContext('asig-sup', {
-    email: 'alcaldia@mtps.gob.sv',
+    email: 'agente05@mtps.gob.sv',
     email_verified: true,
   })
   await assertFails(
@@ -944,7 +960,7 @@ async function testAssignmentSoloSupervisor() {
       colaId: 'cola-a',
       puestoEtiqueta: 'Ventanilla 2',
       assignedByUid: 'asig-sup',
-      assignedByEmail: 'alcaldia@mtps.gob.sv',
+      assignedByEmail: 'agente05@mtps.gob.sv',
       assignedAt: '2026-07-29T12:00:00.000Z',
       revision: 1,
     })
@@ -953,13 +969,13 @@ async function testAssignmentSoloSupervisor() {
 
 /** Supervisión lista la presencia de su sede; un agente no puede recorrerla. */
 async function testPresenceListSoloSupervision() {
-  await seedStaff('pres-list-sup', ['SUPERVISOR'], 'callcenter@mtps.gob.sv')
-  await seedStaff('pres-list-vent', ['VENTANILLA'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('pres-list-sup', ['SUPERVISOR'], 'agente01@mtps.gob.sv')
+  await seedStaff('pres-list-vent', ['VENTANILLA'], 'agente02@mtps.gob.sv')
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'agentPresence/pres-list-vent'), {
       uid: 'pres-list-vent',
-      email: 'asesorialaboral@mtps.gob.sv',
+      email: 'agente02@mtps.gob.sv',
       sedeId: 'sede-centro',
       colaIds: ['cola-a'],
       sessionId: 's-list',
@@ -967,8 +983,8 @@ async function testPresenceListSoloSupervision() {
     })
   })
 
-  const sup = ctxStaff('pres-list-sup', 'callcenter@mtps.gob.sv')
-  const vent = ctxStaff('pres-list-vent', 'asesorialaboral@mtps.gob.sv')
+  const sup = ctxStaff('pres-list-sup', 'agente01@mtps.gob.sv')
+  const vent = ctxStaff('pres-list-vent', 'agente02@mtps.gob.sv')
 
   await assertSucceeds(
     getDocs(query(collection(db(sup), 'agentPresence'), where('sedeId', '==', 'sede-centro')))
@@ -980,8 +996,8 @@ async function testPresenceListSoloSupervision() {
 
 /** El agente lee su asignación; solo Supervisión recorre todas. */
 async function testAssignmentListSoloSupervision() {
-  await seedStaff('asig-list-sup', ['SUPERVISOR'], 'callcenter@mtps.gob.sv')
-  await seedStaff('asig-list-vent', ['VENTANILLA'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('asig-list-sup', ['SUPERVISOR'], 'agente01@mtps.gob.sv')
+  await seedStaff('asig-list-vent', ['VENTANILLA'], 'agente02@mtps.gob.sv')
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'agentAssignments/asig-list-vent'), {
@@ -995,8 +1011,8 @@ async function testAssignmentListSoloSupervision() {
     })
   })
 
-  const sup = ctxStaff('asig-list-sup', 'callcenter@mtps.gob.sv')
-  const vent = ctxStaff('asig-list-vent', 'asesorialaboral@mtps.gob.sv')
+  const sup = ctxStaff('asig-list-sup', 'agente01@mtps.gob.sv')
+  const vent = ctxStaff('asig-list-vent', 'agente02@mtps.gob.sv')
 
   await assertSucceeds(getDocs(collection(db(sup), 'agentAssignments')))
   await assertSucceeds(getDoc(doc(db(vent), 'agentAssignments/asig-list-vent')))
@@ -1017,50 +1033,521 @@ const CIUDADANO_BASE = {
   actualizadoEn: '2026-07-29T12:00:00.000Z',
 }
 
-/** El agente de sala registra padrón; el auditor no, y el sexo es cerrado. */
+const TICKET_PRUEBA = 'SIAC-2026-10-0001'
+
+/** Arma el lote que escribe el cliente: ficha con _rev/_auditId + su entrada de auditLog. */
+function loteFicha(firestore, actor, id, previo, cambios, opciones = {}) {
+  const rev = opciones.rev ?? Number(previo?._rev || 0) + 1
+  const auditId = opciones.auditId ?? `ciudadanos__${id}__${rev}`
+  const cuerpo = {
+    ...(previo || { ...CIUDADANO_BASE, docNorm: id.replace(/^[A-Z]+-/, '') }),
+    keyAtus: id,
+    ...cambios,
+    _rev: rev,
+    _auditId: auditId,
+  }
+  const lote = writeBatch(firestore)
+  lote.set(doc(firestore, 'ciudadanos', id), cuerpo)
+  if (!opciones.sinAudit) {
+    lote.set(doc(firestore, 'auditLog', auditId), {
+      ts: serverTimestamp(),
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      coleccion: 'ciudadanos',
+      docId: id,
+      rev,
+      accion: previo ? 'actualizar' : 'crear',
+      antes: previo ?? null,
+      despues: cuerpo,
+      motivo: opciones.motivo ?? (previo ? 'completar ficha en ventanilla' : 'alta en ventanilla'),
+      origen: 'web',
+      ...(opciones.ticket ? { ticket: opciones.ticket } : {}),
+    })
+  }
+  return lote
+}
+
+async function sembrarFicha(id, extra = {}) {
+  const ficha = { ...CIUDADANO_BASE, keyAtus: id, docNorm: id.replace(/^[A-Z]+-/, ''), ...extra }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ciudadanos', id), ficha)
+  })
+  return ficha
+}
+
+/** El agente de sala registra padrón con auditoría; el auditor no, y el sexo es cerrado. */
 async function testCiudadanosSoloOperadores() {
-  await seedStaff('civ-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
-  await seedStaff('civ-audit', ['AUDITOR'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('civ-vent', ['VENTANILLA'], 'agente01@mtps.gob.sv')
+  await seedStaff('civ-audit', ['AUDITOR'], 'agente02@mtps.gob.sv')
 
-  const vent = ctxStaff('civ-vent', 'callcenter@mtps.gob.sv')
-  const audit = ctxStaff('civ-audit', 'asesorialaboral@mtps.gob.sv')
+  const vent = ctxStaff('civ-vent', 'agente01@mtps.gob.sv')
+  const audit = ctxStaff('civ-audit', 'agente02@mtps.gob.sv')
+  const actorVent = { uid: 'civ-vent', email: 'agente01@mtps.gob.sv' }
 
-  await assertSucceeds(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-009998887'), CIUDADANO_BASE)
-  )
+  await assertSucceeds(loteFicha(db(vent), actorVent, 'DUI-009998887', null, {}).commit())
   await assertSucceeds(
     addDoc(collection(db(vent), 'ciudadanos/DUI-009998887/versiones'), {
       ...CIUDADANO_BASE,
       versionAt: '2026-07-29T12:00:00.000Z',
     })
   )
+  // Negativa: la ficha sola, sin auditLog, ya no se guarda.
+  await assertFails(setDoc(doc(db(vent), 'ciudadanos/DUI-009998886'), CIUDADANO_BASE))
+  await assertFails(
+    loteFicha(db(vent), actorVent, 'DUI-009998885', null, {}, { sinAudit: true }).commit()
+  )
   // Auditor es personal de lectura: ve el padrón pero no lo modifica.
   await assertSucceeds(getDoc(doc(db(audit), 'ciudadanos/DUI-009998887')))
   await assertFails(
-    setDoc(doc(db(audit), 'ciudadanos/DUI-000000001'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-000000001',
-      docNorm: '000000001',
-    })
+    loteFicha(db(audit), { uid: 'civ-audit', email: 'agente02@mtps.gob.sv' }, 'DUI-000000001', null, {}).commit()
   )
   // `sexo` fuera de H/M se rechaza para no contaminar la migración legacy.
   await assertFails(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-000000002'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-000000002',
-      docNorm: '000000002',
-      sexo: 'FEMENINO',
+    loteFicha(db(vent), actorVent, 'DUI-000000002', null, { sexo: 'FEMENINO' }).commit()
+  )
+}
+
+async function testImportRunsSoloLecturaStaff() {
+  await seedStaff('imp-aud', ['AUDITOR'], 'agente01@mtps.gob.sv')
+  await seedStaff('imp-vent', ['VENTANILLA'], 'agente02@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'importRuns/IMP_20261024030000'), {
+      runId: 'IMP_20261024030000',
+      dryRun: true,
+      creados: 0,
+      omitidos: 0,
+      conflictos: 0,
+      duplicados: 0,
+    })
+  })
+  const aud = ctxStaff('imp-aud', 'agente01@mtps.gob.sv')
+  const vent = ctxStaff('imp-vent', 'agente02@mtps.gob.sv')
+  await assertSucceeds(getDoc(doc(db(aud), 'importRuns/IMP_20261024030000')))
+  await assertFails(getDoc(doc(db(vent), 'importRuns/IMP_20261024030000')))
+  await assertFails(
+    setDoc(doc(db(aud), 'importRuns/IMP_20261024030001'), { runId: 'IMP_20261024030001', dryRun: true })
+  )
+}
+
+/** Nombre corto en el espejo, identidad de la ficha y auditoría obligatoria. */
+async function testFichaAtusIdentidadYEspejo() {
+  await seedStaff('ficha-vent', ['VENTANILLA'], 'agente01@mtps.gob.sv')
+  await seedStaff('ficha-sup', ['SUPERVISOR'], 'agente02@mtps.gob.sv')
+  await seedStaff('ficha-cc', ['AGENTE_CC'], 'agente03@mtps.gob.sv')
+  const vent = ctxStaff('ficha-vent', 'agente01@mtps.gob.sv')
+  const sup = ctxStaff('ficha-sup', 'agente02@mtps.gob.sv')
+  const cc = ctxStaff('ficha-cc', 'agente03@mtps.gob.sv')
+  const aVent = { uid: 'ficha-vent', email: 'agente01@mtps.gob.sv' }
+  const aSup = { uid: 'ficha-sup', email: 'agente02@mtps.gob.sv' }
+
+  await assertFails(
+    setDoc(doc(db(vent), 'atusEspejo/DUI-000000000'), {
+      keyAtus: 'DUI-000000000',
+      nombre: 'ANA LOPEZ',
+      tipoDoc: 'DUI-',
+      docNorm: '000000000',
+      actualizadoEn: '2026-10-24T12:00:00.000Z',
+      fuente: 'SIAC',
     })
   )
+  await assertSucceeds(
+    setDoc(doc(db(vent), 'atusEspejo/DUI-000000000'), {
+      keyAtus: 'DUI-000000000',
+      registrado: true,
+      nombreCorto: 'ANA L.',
+      actualizadoEn: '2026-10-24T12:00:00.000Z',
+      fuente: 'SIAC',
+    })
+  )
+  const anon = testEnv.unauthenticatedContext()
+  await assertSucceeds(getDoc(doc(db(anon), 'atusEspejo/DUI-000000000')))
+
+  // Alta diaria: auditLog sin ticket.
+  await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000004', null, {}).commit())
+  // Una inicial no es un apellido.
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000006', null, { apellidos: 'P.', nombreCompleto: 'ANA P.' }).commit())
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000006', null, { apellidos: 'P', nombreCompleto: 'ANA P' }).commit())
+  // Campos fuera de la lista no entran.
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000007', null, { notaLibre: 'x' }).commit())
+
+  // Completar contacto en una ficha existente: auditLog sin ticket.
+  const f3 = await sembrarFicha('DUI-000000003', { _rev: 1, _auditId: 'ciudadanos__DUI-000000003__1' })
+  await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000003', f3, { telefono: '70000000' }).commit())
+
+  // Negativa: actualizar sin entrada de auditLog.
+  const f8 = await sembrarFicha('DUI-000000008', { _rev: 1, _auditId: 'ciudadanos__DUI-000000008__1' })
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000008', f8, { telefono: '70000001' }, { sinAudit: true }).commit())
+  // Negativa: saltar la revisión o desalinear el id de auditoría.
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000008', f8, { telefono: '70000001' }, { rev: 5 }).commit())
+  await assertFails(
+    loteFicha(db(vent), aVent, 'DUI-000000008', f8, { telefono: '70000001' }, { auditId: 'ciudadanos__DUI-000000008__9' }).commit()
+  )
+
+  // Negativa: cambio de apellido sin ticket, ni VENTANILLA ni SUPERVISOR.
+  const cambioApellido = { apellidos: 'GARCIA', nombreCompleto: 'ANA GARCIA' }
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000008', f8, cambioApellido).commit())
+  await assertFails(loteFicha(db(sup), aSup, 'DUI-000000008', f8, cambioApellido).commit())
+  await assertFails(
+    loteFicha(db(sup), aSup, 'DUI-000000008', f8, cambioApellido, { motivo: 'corrección en ventanilla' }).commit()
+  )
+  // Con ticket, VENTANILLA sigue sin poder cambiar identidad; SUPERVISOR sí.
+  await assertFails(
+    loteFicha(db(vent), aVent, 'DUI-000000008', f8, cambioApellido, { ticket: TICKET_PRUEBA, motivo: 'corrección en ventanilla' }).commit()
+  )
+  await assertSucceeds(
+    loteFicha(db(sup), aSup, 'DUI-000000008', f8, cambioApellido, { ticket: TICKET_PRUEBA, motivo: 'corrección en ventanilla' }).commit()
+  )
+  // Ticket con mes fuera de rango.
+  const f9 = await sembrarFicha('DUI-000000009', { _rev: 1, _auditId: 'ciudadanos__DUI-000000009__1' })
+  await assertFails(
+    loteFicha(db(sup), aSup, 'DUI-000000009', f9, cambioApellido, { ticket: 'SIAC-2026-13-0001', motivo: 'corrección en ventanilla' }).commit()
+  )
+
+  // Ficha importada (sin _rev): la primera edición auditada es la revisión 1.
+  const importada = await sembrarFicha('DUI-000000010')
+  delete importada._rev
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ciudadanos/DUI-000000010'), importada)
+  })
+  await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000010', importada, { correo: 'x@dominio.test' }).commit())
+
+  // Captura del Call Center: la misma regla auditada vale para los roles CC.
+  const aCc = { uid: 'ficha-cc', email: 'agente03@mtps.gob.sv' }
+  await assertSucceeds(loteFicha(db(cc), aCc, 'DUI-000000011', null, {}).commit())
+  await assertFails(
+    setDoc(doc(db(cc), 'ciudadanos/DUI-000000012'), { ...CIUDADANO_BASE, keyAtus: 'DUI-000000012', docNorm: '000000012' })
+  )
+}
+
+const FICHA_TEL = {
+  tipoDoc: 'TEL-',
+  nombres: 'ANÓNIMO',
+  apellidos: 'CC',
+  nombreCompleto: 'ANÓNIMO CC',
+  caracteristica: 'ANONIMO',
+  origen: 'SIAC',
+}
+
+/** Captura CC (TEL-, anónima, agregar teléfono) con todas las combinaciones de roles. */
+async function testCapturaCcAuditadaTodosLosRoles() {
+  const casos = [
+    { uid: 'cap-root', roles: ['ROOT'], email: 'agente10@mtps.gob.sv' },
+    { uid: 'cap-admin', roles: ['ADMIN'], email: 'agente11@mtps.gob.sv' },
+    { uid: 'cap-sede', roles: ['ADMIN_SEDE'], email: 'agente12@mtps.gob.sv' },
+    { uid: 'cap-cc', roles: ['AGENTE_CC'], email: 'agente13@mtps.gob.sv' },
+    { uid: 'cap-cc-sup', roles: ['AGENTE_CC', 'SUPERVISOR'], email: 'agente14@mtps.gob.sv' },
+    { uid: 'cap-cc-vent', roles: ['AGENTE_CC', 'VENTANILLA'], email: 'agente15@mtps.gob.sv' },
+    { uid: 'cap-jefe', roles: ['JEFE_CC', 'SUPERVISOR', 'VENTANILLA'], email: 'agente16@mtps.gob.sv' },
+    { uid: 'cap-correo', roles: ['CORREO_CC'], email: 'agente17@mtps.gob.sv' },
+    { uid: 'cap-sup-cc', roles: ['SUPERVISOR_CC'], email: 'agente18@mtps.gob.sv' },
+  ]
+  let n = 0
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    n += 1
+    const tel = `7${String(1000000 + n)}`
+    // Alta TEL- con nombre y alta anónima.
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-${tel}`, null, { tipoDoc: 'TEL-', origen: 'SIAC', nombres: 'LUIS', apellidos: 'MEJIA', nombreCompleto: 'LUIS MEJIA', telefono: tel }, { motivo: 'alta captura Call Center' }).commit()
+    )
+    const telAnon = `7${String(2000000 + n)}`
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-${telAnon}`, null, { ...FICHA_TEL, telefono: telAnon }, { motivo: 'alta captura Call Center' }).commit()
+    )
+    // Misma clave otra vez con otro nombre: seudo-identidad, auditada y sin ticket.
+    const previa = await sembrarFichaTel(`TEL-${telAnon}`)
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-${telAnon}`, previa, { nombres: 'ROSA', apellidos: 'CRUZ', nombreCompleto: 'ROSA CRUZ' }, { motivo: 'actualizar captura Call Center' }).commit()
+    )
+    // Agregar teléfono a una ficha documental ya guardada.
+    const idDui = `DUI-0${String(10000000 + n)}`
+    const f = await sembrarFicha(idDui, { _rev: 1, _auditId: `ciudadanos__${idDui}__1` })
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, idDui, f, { telefono: tel, actualizadoPor: c.email }, { motivo: 'agregar teléfono (captura Call Center)' }).commit()
+    )
+    // Alta desde candidato ATUS (hidratación).
+    const idHid = `DUI-0${String(20000000 + n)}`
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, idHid, null, { origen: 'ATUS_LEGACY', telefono: tel }, { motivo: 'alta desde candidato (captura Call Center)' }).commit()
+    )
+    // Negativas: sin auditLog no se guarda, para ningún rol.
+    await assertFails(loteFicha(db(ctx), actor, `TEL-${tel}9`, null, { ...FICHA_TEL }, { sinAudit: true }).commit())
+    await assertFails(
+      setDoc(doc(db(ctx), `ciudadanos/${idDui}`), { ...f, telefono: '79999999' })
+    )
+    // Un cambio de identidad de una ficha documental sigue exigiendo ticket y rol.
+    await assertFails(
+      loteFicha(db(ctx), actor, idDui, f, { apellidos: 'OTRO', nombreCompleto: 'ANA OTRO' }, { motivo: 'x' }).commit()
+    )
+  }
+}
+
+/** La clave del documento queda atada a tipoDoc/docNorm; TEL-/MAIL- no se usan para esquivar el ticket. */
+async function testClaveFichaAtadaATipoDoc() {
+  const casos = [
+    { uid: 'clave-vent', roles: ['VENTANILLA'], email: 'agente30@mtps.gob.sv' },
+    { uid: 'clave-admin', roles: ['ADMIN'], email: 'agente31@mtps.gob.sv' },
+    { uid: 'clave-cc', roles: ['AGENTE_CC'], email: 'agente32@mtps.gob.sv' },
+  ]
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    const dui = `DUI-0${String(30000000 + casos.indexOf(c))}`
+
+    // Alta coherente: pasa.
+    await assertSucceeds(loteFicha(db(ctx), actor, dui, null, {}, { motivo: 'alta' }).commit())
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-7${40000000 + casos.indexOf(c)}`, null, { ...FICHA_TEL }, { motivo: 'alta' }).commit()
+    )
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `MAIL-ana${casos.indexOf(c)}@dominio.test`, null, { ...FICHA_TEL, tipoDoc: 'MAIL-' }, { motivo: 'alta' }).commit()
+    )
+
+    // Un DUI- declarado TEL- no se crea.
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(50000000 + casos.indexOf(c))}`, null, { tipoDoc: 'TEL-' }, { motivo: 'alta' }).commit()
+    )
+    // Un DUI- con docNorm distinto de la clave no se crea.
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(60000000 + casos.indexOf(c))}`, null, { docNorm: '000000001' }, { motivo: 'alta' }).commit()
+    )
+    // Prefijo que no coincide con el tipo declarado.
+    await assertFails(
+      loteFicha(db(ctx), actor, `MAIL-x${casos.indexOf(c)}@dominio.test`, null, { ...FICHA_TEL, tipoDoc: 'TEL-' }, { motivo: 'alta' }).commit()
+    )
+    await assertFails(
+      loteFicha(db(ctx), actor, `TEL-7${70000000 + casos.indexOf(c)}`, null, { ...FICHA_TEL, tipoDoc: 'MAIL-' }, { motivo: 'alta' }).commit()
+    )
+    // Ningún tipoDoc fuera de la lista esquiva la atadura.
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(51000000 + casos.indexOf(c))}`, null, { tipoDoc: 'XX-' }, { motivo: 'alta' }).commit()
+    )
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(52000000 + casos.indexOf(c))}`, null, { tipoDoc: 'DUI' }, { motivo: 'alta' }).commit()
+    )
+    // Un prefijo fuera de la lista pero coherente (clave = tipoDoc + docNorm) sí se crea.
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `NIT-12${casos.indexOf(c)}`, null, { tipoDoc: 'NIT-', docNorm: `12${casos.indexOf(c)}` }, { motivo: 'alta' }).commit()
+    )
+    // Clave TEL- sin cuerpo tras el prefijo.
+    await assertFails(
+      loteFicha(db(ctx), actor, 'TEL-', null, { ...FICHA_TEL, docNorm: 'x' }, { motivo: 'alta' }).commit()
+    )
+
+    // Renombrar sin ticket una ficha documental no pasa.
+    const dui2 = `DUI-0${String(80000000 + casos.indexOf(c))}`
+    const f = await sembrarFicha(dui2, { _rev: 1, _auditId: `ciudadanos__${dui2}__1` })
+    await assertFails(
+      loteFicha(db(ctx), actor, dui2, f, { nombres: 'OTRA', nombreCompleto: 'OTRA PEREZ' }, { motivo: 'renombrar' }).commit()
+    )
+    // Ni siquiera si la ficha heredada dice tipoDoc TEL- (la clave sigue siendo DUI-).
+    const dui3 = `DUI-0${String(90000000 + casos.indexOf(c))}`
+    const g = await sembrarFicha(dui3, { tipoDoc: 'TEL-', _rev: 1, _auditId: `ciudadanos__${dui3}__1` })
+    await assertFails(
+      loteFicha(db(ctx), actor, dui3, g, { nombres: 'OTRA', nombreCompleto: 'OTRA PEREZ' }, { motivo: 'renombrar' }).commit()
+    )
+  }
+}
+
+/** Cambiar tipoDoc o docNorm de una ficha existente: sin ticket nunca; con ticket solo si la clave sigue coherente. */
+async function testCambioIdentidadFichaSinTicketFalla() {
+  const casos = [
+    { uid: 'idn-vent', roles: ['VENTANILLA'], email: 'agente35@mtps.gob.sv' },
+    { uid: 'idn-cc', roles: ['AGENTE_CC'], email: 'agente36@mtps.gob.sv' },
+    { uid: 'idn-cc-sup', roles: ['AGENTE_CC', 'SUPERVISOR'], email: 'agente37@mtps.gob.sv' },
+  ]
+  let n = 0
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    n += 1
+    const dui = `DUI-0${String(41000000 + n)}`
+    const fDui = await sembrarFicha(dui, { _rev: 1, _auditId: `ciudadanos__${dui}__1` })
+    await assertFails(loteFicha(db(ctx), actor, dui, fDui, { docNorm: '099999999' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, dui, fDui, { tipoDoc: 'TEL-' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, dui, fDui, { tipoDoc: 'RES-' }, { motivo: 'x' }).commit())
+    const tel = `TEL-7${42000000 + n}`
+    const fTel = await sembrarFichaTel(tel)
+    await assertFails(loteFicha(db(ctx), actor, tel, fTel, { docNorm: '70000099' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, tel, fTel, { tipoDoc: 'MAIL-' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, tel, fTel, { tipoDoc: 'DUI-', docNorm: tel.slice(4) }, { motivo: 'x' }).commit())
+  }
+
+  // Con ticket y rol, un cambio que dejaría la clave incoherente tampoco pasa: corregir el
+  // documento de una ficha documental implica una ficha nueva.
+  await seedStaff('idn-admin', ['ADMIN'], 'agente38@mtps.gob.sv')
+  const admin = ctxStaff('idn-admin', 'agente38@mtps.gob.sv')
+  const aAdmin = { uid: 'idn-admin', email: 'agente38@mtps.gob.sv' }
+  const dui = 'DUI-043000001'
+  const f = await sembrarFicha(dui, { _rev: 1, _auditId: `ciudadanos__${dui}__1` })
+  await assertFails(loteFicha(db(admin), aAdmin, dui, f, { docNorm: '099999999' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+  await assertFails(loteFicha(db(admin), aAdmin, dui, f, { tipoDoc: 'TEL-' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+  // Reparar una ficha heredada con docNorm vacío al valor que dicta su clave sí pasa, con ticket.
+  const rota = 'DUI-043000002'
+  const fRota = await sembrarFicha(rota, { docNorm: '', _rev: 1, _auditId: `ciudadanos__${rota}__1` })
+  await assertSucceeds(loteFicha(db(admin), aAdmin, rota, fRota, { docNorm: '043000002' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+}
+
+/** Una entrada de auditLog de ficha usa el id canónico y viaja con su ficha: no se reserva por adelantado. */
+async function testAuditLogFichaIdCanonico() {
+  await seedStaff('aud-vent', ['VENTANILLA'], 'agente33@mtps.gob.sv')
+  const ctx = ctxStaff('aud-vent', 'agente33@mtps.gob.sv')
+  const actor = { uid: 'aud-vent', email: 'agente33@mtps.gob.sv' }
+  const entrada = (docId, rev) => ({
+    ts: serverTimestamp(),
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    coleccion: 'ciudadanos',
+    docId,
+    rev,
+    accion: 'crear',
+    antes: null,
+    despues: { ...CIUDADANO_BASE, keyAtus: docId },
+    motivo: 'alta en ventanilla',
+    origen: 'web',
+  })
+  const objetivo = 'DUI-000000777'
+  // Reservar por adelantado el id de una ficha que aún no existe.
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', `ciudadanos__${objetivo}__1`), entrada(objetivo, 1)))
+  // Id que no es el canónico.
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', 'entrada-libre-1'), entrada(objetivo, 1)))
+  // Entrada canónica sin la ficha en el mismo lote.
+  await sembrarFicha('DUI-000000778', { _rev: 1, _auditId: 'ciudadanos__DUI-000000778__1' })
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', 'ciudadanos__DUI-000000778__2'), { ...entrada('DUI-000000778', 2), accion: 'actualizar' }))
+  // El lote completo sí pasa.
+  await assertSucceeds(loteFicha(db(ctx), actor, 'DUI-000000779', null, {}, { motivo: 'alta en ventanilla' }).commit())
+
+  // Ficha viva en rev 1: nadie congela la revisión 2 con una entrada creada por adelantado.
+  const vivo = 'DUI-000000780'
+  const fichaViva = await sembrarFicha(vivo, { _rev: 1, _auditId: `ciudadanos__${vivo}__1` })
+  const idRev2 = `ciudadanos__${vivo}__2`
+  await assertFails(
+    setDoc(doc(db(ctx), 'auditLog', idRev2), { ...entrada(vivo, 2), accion: 'eliminar', antes: fichaViva, despues: null })
+  )
+  // Actualizar la ficha sola apuntando _auditId a esa entrada inexistente.
+  await assertFails(
+    setDoc(doc(db(ctx), 'ciudadanos', vivo), { ...fichaViva, telefono: '70000001', _rev: 2, _auditId: idRev2 })
+  )
+  // Mismo id con otra coleccion, o sin coleccion.
+  await assertFails(
+    setDoc(doc(db(ctx), 'auditLog', idRev2), { ...entrada(vivo, 2), coleccion: 'gestiones', accion: 'actualizar', antes: fichaViva })
+  )
+  const sinColeccion = { ...entrada(vivo, 2), accion: 'actualizar', antes: fichaViva }
+  delete sinColeccion.coleccion
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', idRev2), sinColeccion))
+  // Tras esos intentos el lote legítimo de la revisión 2 pasa.
+  await assertSucceeds(
+    loteFicha(db(ctx), actor, vivo, fichaViva, { telefono: '70000001' }, { motivo: 'agregar teléfono' }).commit()
+  )
+
+  // ROOT borra la ficha con su entrada 'eliminar' (rev = _rev + 1) en el mismo lote.
+  await seedStaff('aud-root', ['ROOT'], 'agente34@mtps.gob.sv')
+  const root = ctxStaff('aud-root', 'agente34@mtps.gob.sv')
+  const loteBaja = (firestore, id, ficha, rev) => {
+    const lote = writeBatch(firestore)
+    lote.delete(doc(firestore, 'ciudadanos', id))
+    lote.set(doc(firestore, 'auditLog', `ciudadanos__${id}__${rev}`), {
+      ts: serverTimestamp(),
+      actorUid: 'aud-root',
+      actorEmail: 'agente34@mtps.gob.sv',
+      coleccion: 'ciudadanos',
+      docId: id,
+      rev,
+      accion: 'eliminar',
+      antes: ficha,
+      despues: null,
+      motivo: 'baja de ficha duplicada',
+      ticket: TICKET_PRUEBA,
+      origen: 'web',
+    })
+    return lote
+  }
+  const bajaOk = 'DUI-000000781'
+  const fBajaOk = await sembrarFicha(bajaOk, { _rev: 1, _auditId: `ciudadanos__${bajaOk}__1` })
+  await assertSucceeds(loteBaja(db(root), bajaOk, fBajaOk, 2).commit())
+  // La misma baja con una revisión equivocada falla.
+  const bajaMal = 'DUI-000000782'
+  const fBajaMal = await sembrarFicha(bajaMal, { _rev: 1, _auditId: `ciudadanos__${bajaMal}__1` })
+  await assertFails(loteBaja(db(root), bajaMal, fBajaMal, 3).commit())
+}
+
+/** Fichas viejas o importadas con valores que hoy no pasarían: agregar un teléfono no se bloquea. */
+async function testFichasHeredadasInvalidasAceptanTelefono() {
+  const casos = [
+    { uid: 'her-cc', roles: ['AGENTE_CC'], email: 'agente20@mtps.gob.sv' },
+    { uid: 'her-cc-sup', roles: ['AGENTE_CC', 'SUPERVISOR'], email: 'agente21@mtps.gob.sv' },
+    { uid: 'her-vent', roles: ['VENTANILLA'], email: 'agente22@mtps.gob.sv' },
+    { uid: 'her-admin', roles: ['ADMIN'], email: 'agente23@mtps.gob.sv' },
+  ]
+  const heredadas = [
+    ['apellido de una inicial', { apellidos: 'P.', nombreCompleto: 'ANA P.' }, { apellidos: 'Q.' }],
+    ['nombres de más de 60 caracteres', { nombres: 'A'.repeat(61) }, { nombres: 'B'.repeat(70) }],
+    ['docNorm vacío (hidratación vieja)', { docNorm: '' }, { docNorm: 'AB' }],
+    ['docNorm fuera de rango', { docNorm: 'X'.repeat(30) }, { docNorm: 'Y'.repeat(30) }],
+    ['característica no homologada', { caracteristica: 'EMBARAZO' }, { caracteristica: 'OTRA' }],
+    ['clave heredada fuera de la lista', { notaVieja: 'x' }, { notaNueva: 'y' }],
+    ['correo de más de 120 caracteres', { correo: `${'c'.repeat(125)}@dominio.test` }, { correo: `${'d'.repeat(125)}@dominio.test` }],
+  ]
+  let n = 0
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    for (const [etiqueta, heredado, intento] of heredadas) {
+      n += 1
+      const id = `DUI-0${String(30000000 + n)}`
+      const prev = await sembrarFicha(id, { _rev: 1, _auditId: `ciudadanos__${id}__1`, ...heredado })
+      // Agregar teléfono (y completar paisId) deja pasar lo heredado que no se toca.
+      await assertSucceeds(
+        loteFicha(db(ctx), actor, id, prev, { telefono: '70000000', actualizadoPor: c.email }, { motivo: `agregar teléfono (${etiqueta})` }).commit()
+      )
+      // Sin auditLog sigue sin guardarse.
+      const prev2 = await sembrarFicha(`${id}X`, { _rev: 1, _auditId: `ciudadanos__${id}X__1`, ...heredado })
+      await assertFails(loteFicha(db(ctx), actor, `${id}X`, prev2, { telefono: '70000000' }, { sinAudit: true }).commit())
+      // Si el campo heredado se toca, ahora sí se valida (las identidades además piden ticket y rol).
+      if (!('notaVieja' in heredado)) {
+        const id3 = `${id}Y`
+        const prev3 = await sembrarFicha(id3, { _rev: 1, _auditId: `ciudadanos__${id3}__1`, ...heredado })
+        await assertFails(loteFicha(db(ctx), actor, id3, prev3, { ...intento, nombreCompleto: 'ANA OTRO' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+      } else {
+        const id3 = `${id}Y`
+        const prev3 = await sembrarFicha(id3, { _rev: 1, _auditId: `ciudadanos__${id3}__1`, ...heredado })
+        await assertFails(loteFicha(db(ctx), actor, id3, prev3, { ...intento }, { motivo: 'x' }).commit())
+      }
+    }
+    // Un teléfono de más de 20 caracteres se rechaza porque ese campo sí cambia.
+    const idT = `DUI-0${String(39000000 + n)}`
+    const prevT = await sembrarFicha(idT, { _rev: 1, _auditId: `ciudadanos__${idT}__1`, apellidos: 'P.' })
+    await assertFails(loteFicha(db(ctx), actor, idT, prevT, { telefono: '7'.repeat(21) }, { motivo: 'x' }).commit())
+  }
+}
+
+async function sembrarFichaTel(id) {
+  const ficha = {
+    ...CIUDADANO_BASE,
+    ...FICHA_TEL,
+    keyAtus: id,
+    docNorm: id.replace(/^TEL-/, ''),
+    _rev: 1,
+    _auditId: `ciudadanos__${id}__1`,
+  }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ciudadanos', id), ficha)
+  })
+  return ficha
 }
 
 /** La bitácora queda atada al agente que la registra. */
 async function testGestionesAtadasAlAgente() {
-  await seedStaff('gest-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
-  await seedStaff('gest-audit', ['AUDITOR'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('gest-vent', ['VENTANILLA'], 'agente01@mtps.gob.sv')
+  await seedStaff('gest-audit', ['AUDITOR'], 'agente02@mtps.gob.sv')
 
-  const vent = ctxStaff('gest-vent', 'callcenter@mtps.gob.sv')
-  const audit = ctxStaff('gest-audit', 'asesorialaboral@mtps.gob.sv')
+  const vent = ctxStaff('gest-vent', 'agente01@mtps.gob.sv')
+  const audit = ctxStaff('gest-audit', 'agente02@mtps.gob.sv')
 
   const base = {
     keyAtus: 'DUI-009998887',
@@ -1072,28 +1559,28 @@ async function testGestionesAtadasAlAgente() {
   await assertSucceeds(
     addDoc(collection(db(vent), 'gestiones'), {
       ...base,
-      agenteEmail: 'callcenter@mtps.gob.sv',
+      agenteEmail: 'agente01@mtps.gob.sv',
     })
   )
   // No se puede firmar una gestión con el correo de otro agente.
   await assertFails(
     addDoc(collection(db(vent), 'gestiones'), {
       ...base,
-      agenteEmail: 'alcaldia@mtps.gob.sv',
+      agenteEmail: 'agente05@mtps.gob.sv',
     })
   )
   await assertFails(
     addDoc(collection(db(audit), 'gestiones'), {
       ...base,
-      agenteEmail: 'asesorialaboral@mtps.gob.sv',
+      agenteEmail: 'agente02@mtps.gob.sv',
     })
   )
 }
 
 /** Auditor y Comunicaciones no pueden alterar las métricas del día. */
 async function testMetricsDailyNiegaLectores() {
-  await seedStaff('met-audit', ['AUDITOR'], 'callcenter@mtps.gob.sv')
-  await seedStaff('met-com', ['ADMIN_COMUNICACION'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('met-audit', ['AUDITOR'], 'agente01@mtps.gob.sv')
+  await seedStaff('met-com', ['ADMIN_COMUNICACION'], 'agente02@mtps.gob.sv')
 
   const payload = {
     sedeId: 'sede-centro',
@@ -1106,8 +1593,8 @@ async function testMetricsDailyNiegaLectores() {
   }
 
   for (const [uid, email] of [
-    ['met-audit', 'callcenter@mtps.gob.sv'],
-    ['met-com', 'asesorialaboral@mtps.gob.sv'],
+    ['met-audit', 'agente01@mtps.gob.sv'],
+    ['met-com', 'agente02@mtps.gob.sv'],
   ]) {
     const ctx = ctxStaff(uid, email)
     await assertSucceeds(getDoc(doc(db(ctx), 'metricsDaily/sede-centro_2026-07-29')))
@@ -1117,13 +1604,13 @@ async function testMetricsDailyNiegaLectores() {
 
 /** La auditoría es append-only y queda atada al autor. */
 async function testAuditLogAppendOnly() {
-  await seedStaff('audit-actor', ['ADMIN'], 'callcenter@mtps.gob.sv')
-  const actor = ctxStaff('audit-actor', 'callcenter@mtps.gob.sv')
+  await seedStaff('audit-actor', ['ADMIN'], 'agente01@mtps.gob.sv')
+  const actor = ctxStaff('audit-actor', 'agente01@mtps.gob.sv')
 
   await assertFails(
     addDoc(collection(db(actor), 'auditLog'), {
       ts: '2026-07-29T12:00:00.000Z',
-      actorEmail: 'callcenter@mtps.gob.sv',
+      actorEmail: 'agente01@mtps.gob.sv',
       modulo: 'atus',
       accion: 'crear',
       entidad: 'ciudadanos',
@@ -1134,7 +1621,7 @@ async function testAuditLogAppendOnly() {
   await assertFails(
     addDoc(collection(db(actor), 'auditLog'), {
       ts: '2026-07-29T12:00:00.000Z',
-      actorEmail: 'alcaldia@mtps.gob.sv',
+      actorEmail: 'agente05@mtps.gob.sv',
       modulo: 'atus',
       accion: 'crear',
       entidad: 'ciudadanos',
@@ -1145,10 +1632,10 @@ async function testAuditLogAppendOnly() {
 }
 
 async function testF0SegAlcanceYAuditoria() {
-  await seedStaff('sede-admin', ['ADMIN_SEDE'], 'centrorecreacion@mtps.gob.sv', { sedeIds: ['sede-centro'] })
-  await seedStaff('nacional', ['ADMIN'], 'info@mtps.gob.sv')
-  const sedeAdmin = ctxStaff('sede-admin', 'centrorecreacion@mtps.gob.sv')
-  const nacional = ctxStaff('nacional', 'info@mtps.gob.sv')
+  await seedStaff('sede-admin', ['ADMIN_SEDE'], 'agente06@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('nacional', ['ADMIN'], 'agente04@mtps.gob.sv')
+  const sedeAdmin = ctxStaff('sede-admin', 'agente06@mtps.gob.sv')
+  const nacional = ctxStaff('nacional', 'agente04@mtps.gob.sv')
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'turnos/T-SEDE'), { ...TURNO_BASE, turnoId: 'T-SEDE', sedeId: 'sede-centro' })
     await setDoc(doc(db(ctx), 'turnos/T-OTRA'), { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra' })
@@ -1158,13 +1645,13 @@ async function testF0SegAlcanceYAuditoria() {
   await assertFails(getDocs(collection(db(sedeAdmin), 'turnos')))
   await assertSucceeds(getDoc(doc(db(nacional), 'turnos/T-OTRA')))
   await assertFails(
-    loteCrearAuditado(db(sedeAdmin), 'listasMaestras', 'X', { nombre: 'no' }, 'sede-admin', 'centrorecreacion@mtps.gob.sv')
+    loteCrearAuditado(db(sedeAdmin), 'listasMaestras', 'X', { nombre: 'no' }, 'sede-admin', 'agente06@mtps.gob.sv')
   )
   await assertSucceeds(
-    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-centro', { sedeId: 'sede-centro', nombre: 'Centro' }, 'sede-admin', 'centrorecreacion@mtps.gob.sv')
+    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-centro', { sedeId: 'sede-centro', nombre: 'Centro' }, 'sede-admin', 'agente06@mtps.gob.sv')
   )
   await assertFails(
-    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-otra', { sedeId: 'sede-otra', nombre: 'Otra' }, 'sede-admin', 'centrorecreacion@mtps.gob.sv')
+    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-otra', { sedeId: 'sede-otra', nombre: 'Otra' }, 'sede-admin', 'agente06@mtps.gob.sv')
   )
   await assertSucceeds(
     loteCrearAuditado(
@@ -1173,7 +1660,7 @@ async function testF0SegAlcanceYAuditoria() {
       'unidad-ticket-ok',
       { nombre: 'Nacional', tipo: 'DIRECCION' },
       'nacional',
-      'info@mtps.gob.sv',
+      'agente04@mtps.gob.sv',
     ),
   )
   await assertFails(
@@ -1183,16 +1670,86 @@ async function testF0SegAlcanceYAuditoria() {
       'unidad-ticket-malo',
       { nombre: 'Mala', tipo: 'DIRECCION' },
       'nacional',
-      'info@mtps.gob.sv',
+      'agente04@mtps.gob.sv',
       'SIAC-2026-13-0001',
     ),
   )
   await assertFails(setDoc(doc(db(nacional), 'users/nacional'), { roles: ['ROOT'] }, { merge: true }))
-  await assertFails(setDoc(doc(db(nacional), 'userInvites/n.laboral@mtps.gob.sv'), { email: 'n.laboral@mtps.gob.sv', roles: ['VENTANILLA'] }))
+  await assertFails(setDoc(doc(db(nacional), 'userInvites/agente08@mtps.gob.sv'), { email: 'agente08@mtps.gob.sv', roles: ['VENTANILLA'] }))
   await assertFails(setDoc(doc(db(nacional), 'sicapOutbox/e1'), { eventId: 'e1' }))
   await assertFails(
     updateDoc(doc(db(sedeAdmin), 'turnos/T-SEDE'), { estado: 'LLAMADO' })
   )
+}
+
+/** #24: la transacción de registrarGestion lee un id libre antes de crear; ADMIN_SEDE puro debe poder. */
+async function testGestionAdminSedePuroTransaccion() {
+  await seedStaff('gest-sede', ['ADMIN_SEDE'], 'agente06@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  const sede = ctxStaff('gest-sede', 'agente06@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'gestiones/G_PROPIA'), { keyAtus: 'DUI-000000000', tramiteCod: 'X', sedeId: 'sede-centro', registradoEn: '2026-10-19T15:00:00.000Z', agenteEmail: 'a@dominio.test' })
+    await setDoc(doc(db(ctx), 'gestiones/G_AJENA'), { keyAtus: 'DUI-000000000', tramiteCod: 'X', sedeId: 'sede-otra', registradoEn: '2026-10-19T15:00:00.000Z', agenteEmail: 'a@dominio.test' })
+  })
+  const nueva = doc(db(sede), 'gestiones/G_NUEVA')
+  await assertSucceeds(
+    runTransaction(db(sede), async (tx) => {
+      const previo = await tx.get(nueva)
+      if (previo.exists()) throw new Error('ya existe')
+      tx.set(nueva, {
+        keyAtus: 'DUI-000000000',
+        tramiteCod: 'CONSULTA',
+        sedeId: 'sede-centro',
+        registradoEn: '2026-10-19T16:00:00.000Z',
+        agenteEmail: 'agente06@mtps.gob.sv',
+      })
+    })
+  )
+  await assertSucceeds(getDoc(doc(db(sede), 'gestiones/G_PROPIA')))
+  // E2 no acota por sede (ADMIN_SEDE lee todo con isStaff); el alcance es propio de E4.
+  if (!ES_E2) {
+    await assertFails(getDoc(doc(db(sede), 'gestiones/G_AJENA')))
+    await assertFails(getDocs(collection(db(sede), 'gestiones')))
+    await assertFails(
+      getDocs(query(collection(db(sede), 'gestiones'), where('sedeId', '==', 'sede-otra')))
+    )
+  }
+}
+
+/** F7: la consulta del reporte Atención al Usuario respeta rol y sede. */
+async function testF7ReporteAtencionUsuario() {
+  await seedStaff('f7-sede', ['ADMIN_SEDE'], 'agente05@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('f7-sup', ['SUPERVISOR'], 'agente18@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('f7-nac', ['ADMIN'], 'agente09@mtps.gob.sv')
+  const sede = ctxStaff('f7-sede', 'agente05@mtps.gob.sv')
+  const sup = ctxStaff('f7-sup', 'agente18@mtps.gob.sv')
+  const nac = ctxStaff('f7-nac', 'agente09@mtps.gob.sv')
+  const anon = testEnv.unauthenticatedContext()
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const base = { keyAtus: 'DUI-000000000', tramiteCod: 'CONSULTA', agenteEmail: 'agente1@dominio.test' }
+    await setDoc(doc(db(ctx), 'gestiones/F7-A'), { ...base, sedeId: 'sede-centro', registradoEn: '2026-10-19T15:00:00.000Z' })
+    await setDoc(doc(db(ctx), 'gestiones/F7-B'), { ...base, sedeId: 'sede-otra', registradoEn: '2026-10-19T16:00:00.000Z' })
+    await setDoc(doc(db(ctx), 'metricsDaily/sede-centro_2026-10-19'), { sedeId: 'sede-centro', fecha: '2026-10-19', porCola: {} })
+    await setDoc(doc(db(ctx), 'ciudadanos/DUI-000000000'), { keyAtus: 'DUI-000000000', tipoDoc: 'DUI-' })
+  })
+  const consulta = (c, sedeId) =>
+    getDocs(
+      query(
+        collection(db(c), 'gestiones'),
+        where('sedeId', '==', sedeId),
+        where('registradoEn', '>=', '2026-10-19T06:00:00.000Z'),
+        where('registradoEn', '<', '2026-10-20T06:00:00.000Z'),
+        orderBy('registradoEn', 'asc')
+      )
+    )
+  const r = await assertSucceeds(consulta(sede, 'sede-centro'))
+  if (r.size !== 1) throw new Error('F7: la consulta de sede debe devolver 1 gestión')
+  if (!ES_E2) await assertFails(consulta(sede, 'sede-otra'))
+  await assertSucceeds(consulta(sup, 'sede-otra'))
+  await assertSucceeds(consulta(nac, 'sede-otra'))
+  await assertFails(consulta(anon, 'sede-centro'))
+  await assertSucceeds(getDoc(doc(db(sede), 'metricsDaily/sede-centro_2026-10-19')))
+  await assertSucceeds(getDoc(doc(db(sede), 'ciudadanos/DUI-000000000')))
+  await assertFails(setDoc(doc(db(sede), 'gestiones/F7-X'), { keyAtus: 'DUI-000000000', sedeId: 'sede-centro' }))
 }
 
 function loteCrearAuditado(firestore, coleccion, id, datos, uid, email, ticket = 'SIAC-2026-10-0001') {
@@ -1224,12 +1781,12 @@ function loteCrearAuditado(firestore, coleccion, id, datos, uid, email, ticket =
 }
 
 async function testF0SegGestionHistorial() {
-  await seedStaff('agente-cc', ['AGENTE_CC'], 'callcenter@mtps.gob.sv')
-  const cc = ctxStaff('agente-cc', 'callcenter@mtps.gob.sv')
+  await seedStaff('agente-cc', ['AGENTE_CC'], 'agente01@mtps.gob.sv')
+  const cc = ctxStaff('agente-cc', 'agente01@mtps.gob.sv')
   const antes = {
     gestionId: 'G-1',
     origen: 'CALLCENTER',
-    agenteEmail: 'callcenter@mtps.gob.sv',
+    agenteEmail: 'agente01@mtps.gob.sv',
     estado: 'ABIERTA',
     keyAtus: 'DUI-1',
   }
@@ -1239,7 +1796,7 @@ async function testF0SegGestionHistorial() {
   const patch = {
     estado: 'CERRADA',
     actualizadoEn: '2026-10-23T12:00:00.000Z',
-    actualizadoPor: 'callcenter@mtps.gob.sv',
+    actualizadoPor: 'agente01@mtps.gob.sv',
     _rev: 1,
     _histId: 'gestiones__G-1__1',
   }
@@ -1250,7 +1807,7 @@ async function testF0SegGestionHistorial() {
     rev: 1,
     ts: serverTimestamp(),
     actorUid: 'agente-cc',
-    actorEmail: 'callcenter@mtps.gob.sv',
+    actorEmail: 'agente01@mtps.gob.sv',
     accion: 'actualizar',
     antes,
     despues,
@@ -1276,21 +1833,21 @@ function kbFichaBase(servicioId, direccionId, extra = {}) {
 
 /** F8.2: EDITOR_DG escribe su Dirección; no la ajena. ADMIN_SEDE no toca la ficha. */
 async function testKbFichasAlcanceDireccion() {
-  await seedStaff('kb-ed', ['EDITOR_DG'], 'callcenter@mtps.gob.sv', { unidadIds: ['DIR-DGT'] })
-  await seedStaff('kb-ed2', ['EDITOR_DG'], 'callcenter@mtps.gob.sv', { unidadIds: ['DIR-DGIT'] })
-  await seedStaff('kb-rev', ['REVISOR_DG'], 'callcenter@mtps.gob.sv', { unidadIds: ['DIR-DGT'] })
-  await seedStaff('kb-sede', ['ADMIN_SEDE'], 'callcenter@mtps.gob.sv', {
+  await seedStaff('kb-ed', ['EDITOR_DG'], 'agente01@mtps.gob.sv', { unidadIds: ['DIR-DGT'] })
+  await seedStaff('kb-ed2', ['EDITOR_DG'], 'agente01@mtps.gob.sv', { unidadIds: ['DIR-DGIT'] })
+  await seedStaff('kb-rev', ['REVISOR_DG'], 'agente01@mtps.gob.sv', { unidadIds: ['DIR-DGT'] })
+  await seedStaff('kb-sede', ['ADMIN_SEDE'], 'agente01@mtps.gob.sv', {
     sedeIds: ['SS-SANTA-ANA'],
   })
-  await seedStaff('kb-cc', ['AGENTE_CC'], 'callcenter@mtps.gob.sv')
-  await seedStaff('kb-adm', ['ADMIN'], 'callcenter@mtps.gob.sv')
+  await seedStaff('kb-cc', ['AGENTE_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('kb-adm', ['ADMIN'], 'agente01@mtps.gob.sv')
 
-  const ed = ctxStaff('kb-ed', 'callcenter@mtps.gob.sv')
-  const ed2 = ctxStaff('kb-ed2', 'callcenter@mtps.gob.sv')
-  const rev = ctxStaff('kb-rev', 'callcenter@mtps.gob.sv')
-  const sede = ctxStaff('kb-sede', 'callcenter@mtps.gob.sv')
-  const cc = ctxStaff('kb-cc', 'callcenter@mtps.gob.sv')
-  const adm = ctxStaff('kb-adm', 'callcenter@mtps.gob.sv')
+  const ed = ctxStaff('kb-ed', 'agente01@mtps.gob.sv')
+  const ed2 = ctxStaff('kb-ed2', 'agente01@mtps.gob.sv')
+  const rev = ctxStaff('kb-rev', 'agente01@mtps.gob.sv')
+  const sede = ctxStaff('kb-sede', 'agente01@mtps.gob.sv')
+  const cc = ctxStaff('kb-cc', 'agente01@mtps.gob.sv')
+  const adm = ctxStaff('kb-adm', 'agente01@mtps.gob.sv')
 
   await assertSucceeds(
     setDoc(doc(db(ed), 'kbFichas/SRV-AGUI'), kbFichaBase('SRV-AGUI', 'DIR-DGT'))
@@ -1354,7 +1911,7 @@ async function testKbFichasAlcanceDireccion() {
       enlaceNombre: 'Enlace DGT Santa Ana',
       telefono: '2440-0000',
       celular: '',
-      correo: 'callcenter@mtps.gob.sv',
+      correo: 'agente01@mtps.gob.sv',
       extension: '123',
       activo: true,
     })
@@ -1415,26 +1972,29 @@ async function testKbFichasAlcanceDireccion() {
 
 /** CC es staff: lee padrón, escribe ciudadanos (captura 130) y gestiones CALLCENTER; no ATUS ni turnos. */
 async function testAgenteCcEsStaffSinOperar() {
-  await seedStaff('cc-agent', ['AGENTE_CC'], 'callcenter@mtps.gob.sv')
-  await seedStaff('cc-vent', ['VENTANILLA'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('cc-agent', ['AGENTE_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('cc-vent', ['VENTANILLA'], 'agente02@mtps.gob.sv')
 
-  const cc = ctxStaff('cc-agent', 'callcenter@mtps.gob.sv')
-  const vent = ctxStaff('cc-vent', 'asesorialaboral@mtps.gob.sv')
+  const cc = ctxStaff('cc-agent', 'agente01@mtps.gob.sv')
+  const vent = ctxStaff('cc-vent', 'agente02@mtps.gob.sv')
 
   await assertSucceeds(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-CC0000001'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-CC0000001',
+    loteFicha(db(vent), { uid: 'cc-vent', email: 'agente02@mtps.gob.sv' }, 'DUI-CC0000001', null, {
       docNorm: 'CC0000001',
-    })
+    }).commit()
   )
   await assertSucceeds(getDoc(doc(db(cc), 'ciudadanos/DUI-CC0000001')))
-  // Captura CC: alta/actualización de padrón permitida (canOperarCC · escritorio 130)
+  // Captura CC: alta de padrón permitida (canOperarCC · escritorio 130), con auditLog en el mismo lote.
   await assertSucceeds(
-    setDoc(doc(db(cc), 'ciudadanos/DUI-CC0000002'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-CC0000002',
+    loteFicha(db(cc), { uid: 'cc-agent', email: 'agente01@mtps.gob.sv' }, 'DUI-CC0000002', null, {
       docNorm: 'CC0000002',
+    }).commit()
+  )
+  await assertFails(
+    setDoc(doc(db(cc), 'ciudadanos/DUI-CC0000003'), {
+      ...CIUDADANO_BASE,
+      keyAtus: 'DUI-CC0000003',
+      docNorm: 'CC0000003',
     })
   )
   // Forma ATUS: denegada a AGENTE_CC
@@ -1444,7 +2004,7 @@ async function testAgenteCcEsStaffSinOperar() {
       tramiteCod: 'ORI_LABORAL',
       tramiteNombre: 'ORIENTACION LABORAL',
       registradoEn: '2026-07-29T12:05:00.000Z',
-      agenteEmail: 'callcenter@mtps.gob.sv',
+      agenteEmail: 'agente01@mtps.gob.sv',
     })
   )
   // Forma CALLCENTER: permitida
@@ -1460,14 +2020,14 @@ async function testAgenteCcEsStaffSinOperar() {
       comentarioUsuario: 'Consulta laboral',
       respuestaColaborador: 'Orientado',
       registradoEn: '2026-07-29T12:05:00.000Z',
-      agenteEmail: 'callcenter@mtps.gob.sv',
+      agenteEmail: 'agente01@mtps.gob.sv',
     })
   )
 }
 
 async function testCcBuzonDiaAperturaCongelada() {
-  await seedStaff('cc-mail', ['CORREO_CC'], 'callcenter@mtps.gob.sv')
-  const cc = ctxStaff('cc-mail', 'callcenter@mtps.gob.sv')
+  await seedStaff('cc-mail', ['CORREO_CC'], 'agente01@mtps.gob.sv')
+  const cc = ctxStaff('cc-mail', 'agente01@mtps.gob.sv')
   const cero = { total: 0, asesoria: 0, buzon: 0 }
   const carga = { total: 3, asesoria: 2, buzon: 1 }
   const base = {
@@ -1478,7 +2038,7 @@ async function testCcBuzonDiaAperturaCongelada() {
     gestionados: cero,
     pendientes: carga,
     abiertoEn: '2026-08-31T13:00:00.000Z',
-    abiertoPor: 'callcenter@mtps.gob.sv',
+    abiertoPor: 'agente01@mtps.gob.sv',
   }
   await assertSucceeds(setDoc(doc(db(cc), 'ccBuzonDia/2026-08-31'), base))
   await assertSucceeds(
@@ -1497,9 +2057,9 @@ async function testCcBuzonDiaAperturaCongelada() {
 
 /** manualesTecnicos: solo ROOT con correo verificado. El cliente no escribe. */
 async function testManualesTecnicosSoloRoot() {
-  await seedStaff('root-man', ['ROOT'], 'callcenter@mtps.gob.sv')
-  await seedStaff('agente-man', ['AGENTE_CC'], 'asesorialaboral@mtps.gob.sv')
-  await seedStaff('admin-man', ['ADMIN'], 'alcaldia@mtps.gob.sv')
+  await seedStaff('root-man', ['ROOT'], 'agente01@mtps.gob.sv')
+  await seedStaff('agente-man', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  await seedStaff('admin-man', ['ADMIN'], 'agente05@mtps.gob.sv')
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'manualesTecnicos/demo'), {
       slug: 'demo',
@@ -1508,9 +2068,9 @@ async function testManualesTecnicosSoloRoot() {
       cuerpo: 'texto',
     })
   })
-  const root = ctxStaff('root-man', 'callcenter@mtps.gob.sv')
-  const agente = ctxStaff('agente-man', 'asesorialaboral@mtps.gob.sv')
-  const admin = ctxStaff('admin-man', 'alcaldia@mtps.gob.sv')
+  const root = ctxStaff('root-man', 'agente01@mtps.gob.sv')
+  const agente = ctxStaff('agente-man', 'agente02@mtps.gob.sv')
+  const admin = ctxStaff('admin-man', 'agente05@mtps.gob.sv')
   const anon = testEnv.unauthenticatedContext()
   await assertSucceeds(getDoc(doc(db(root), 'manualesTecnicos/demo')))
   await assertFails(getDoc(doc(db(agente), 'manualesTecnicos/demo')))
@@ -1521,8 +2081,8 @@ async function testManualesTecnicosSoloRoot() {
 
 /** ROOT sin email_verified no lee manuales técnicos. */
 async function testManualesTecnicosRootSinCorreoVerificado() {
-  await seedStaff('root-noverif', ['ROOT'], 'callcenter@mtps.gob.sv')
-  await seedStaff('root-sinclaim', ['ROOT'], 'callcenter@mtps.gob.sv')
+  await seedStaff('root-noverif', ['ROOT'], 'agente01@mtps.gob.sv')
+  await seedStaff('root-sinclaim', ['ROOT'], 'agente01@mtps.gob.sv')
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(db(ctx), 'manualesTecnicos/demo-noverif'), {
       slug: 'demo-noverif',
@@ -1532,11 +2092,11 @@ async function testManualesTecnicosRootSinCorreoVerificado() {
     })
   })
   const sinVerificar = testEnv.authenticatedContext('root-noverif', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
     email_verified: false,
   })
   const sinClaim = testEnv.authenticatedContext('root-sinclaim', {
-    email: 'callcenter@mtps.gob.sv',
+    email: 'agente01@mtps.gob.sv',
   })
   await assertFails(getDoc(doc(db(sinVerificar), 'manualesTecnicos/demo-noverif')))
   await assertFails(getDoc(doc(db(sinClaim), 'manualesTecnicos/demo-noverif')))
@@ -1555,13 +2115,13 @@ async function testManualesTecnicosEnReglasE2() {
       await setDoc(doc(ctx.firestore(), 'users/root-e2'), {
         ...base,
         uid: 'root-e2',
-        email: 'callcenter@mtps.gob.sv',
+        email: 'agente01@mtps.gob.sv',
         roles: ['ROOT'],
       })
       await setDoc(doc(ctx.firestore(), 'users/agente-e2'), {
         ...base,
         uid: 'agente-e2',
-        email: 'asesorialaboral@mtps.gob.sv',
+        email: 'agente02@mtps.gob.sv',
         roles: ['AGENTE_CC'],
       })
       await setDoc(doc(ctx.firestore(), 'manualesTecnicos/demo-e2'), {
@@ -1572,15 +2132,15 @@ async function testManualesTecnicosEnReglasE2() {
       })
     })
     const root = env.authenticatedContext('root-e2', {
-      email: 'callcenter@mtps.gob.sv',
+      email: 'agente01@mtps.gob.sv',
       email_verified: true,
     })
     const agente = env.authenticatedContext('agente-e2', {
-      email: 'asesorialaboral@mtps.gob.sv',
+      email: 'agente02@mtps.gob.sv',
       email_verified: true,
     })
     const sinVerificar = env.authenticatedContext('root-e2', {
-      email: 'callcenter@mtps.gob.sv',
+      email: 'agente01@mtps.gob.sv',
       email_verified: false,
     })
     await assertSucceeds(getDoc(doc(root.firestore(), 'manualesTecnicos/demo-e2')))
@@ -1593,19 +2153,19 @@ async function testManualesTecnicosEnReglasE2() {
 }
 
 async function testRevisionPr16() {
-  await seedStaff('admin-pr16', ['ADMIN'], 'info@mtps.gob.sv')
-  await seedStaff('root-pr16', ['ROOT'], 'callcenter@mtps.gob.sv')
-  await seedStaff('sede-pr16', ['ADMIN_SEDE'], 'centrorecreacion@mtps.gob.sv', { sedeIds: ['sede-centro'] })
-  await seedStaff('editor-pr16', ['EDITOR_DG'], 'rncam@mtps.gob.sv', { unidadIds: ['dir-pr16'] })
-  const admin = ctxStaff('admin-pr16', 'info@mtps.gob.sv')
-  const root = ctxStaff('root-pr16', 'callcenter@mtps.gob.sv')
-  const sede = ctxStaff('sede-pr16', 'centrorecreacion@mtps.gob.sv')
-  const editor = ctxStaff('editor-pr16', 'rncam@mtps.gob.sv')
+  await seedStaff('admin-pr16', ['ADMIN'], 'agente04@mtps.gob.sv')
+  await seedStaff('root-pr16', ['ROOT'], 'agente01@mtps.gob.sv')
+  await seedStaff('sede-pr16', ['ADMIN_SEDE'], 'agente06@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('editor-pr16', ['EDITOR_DG'], 'agente07@mtps.gob.sv', { unidadIds: ['dir-pr16'] })
+  const admin = ctxStaff('admin-pr16', 'agente04@mtps.gob.sv')
+  const root = ctxStaff('root-pr16', 'agente01@mtps.gob.sv')
+  const sede = ctxStaff('sede-pr16', 'agente06@mtps.gob.sv')
+  const editor = ctxStaff('editor-pr16', 'agente07@mtps.gob.sv')
 
   await assertFails(setDoc(doc(db(admin), 'auditLog/sedes__sede-sola__1'), {
     ts: serverTimestamp(),
     actorUid: 'admin-pr16',
-    actorEmail: 'info@mtps.gob.sv',
+    actorEmail: 'agente04@mtps.gob.sv',
     coleccion: 'sedes',
     docId: 'sede-sola',
     rev: 1,
@@ -1617,13 +2177,13 @@ async function testRevisionPr16() {
     origen: 'web',
   }))
 
-  const futuro = { nombre: 'Futuro', _rev: 1, _auditId: 'sedes__sede-futuro__5', updatedBy: 'info@mtps.gob.sv' }
+  const futuro = { nombre: 'Futuro', _rev: 1, _auditId: 'sedes__sede-futuro__5', updatedBy: 'agente04@mtps.gob.sv' }
   const loteFuturo = writeBatch(db(admin))
   loteFuturo.set(doc(db(admin), 'sedes/sede-futuro'), futuro)
   loteFuturo.set(doc(db(admin), 'auditLog/sedes__sede-futuro__5'), {
     ts: serverTimestamp(),
     actorUid: 'admin-pr16',
-    actorEmail: 'info@mtps.gob.sv',
+    actorEmail: 'agente04@mtps.gob.sv',
     coleccion: 'sedes',
     docId: 'sede-futuro',
     rev: 5,
@@ -1660,7 +2220,7 @@ async function testRevisionPr16() {
   baja.set(doc(db(admin), 'auditLog/sedes__sede-borrar__2'), {
     ts: serverTimestamp(),
     actorUid: 'admin-pr16',
-    actorEmail: 'info@mtps.gob.sv',
+    actorEmail: 'agente04@mtps.gob.sv',
     coleccion: 'sedes',
     docId: 'sede-borrar',
     rev: 2,
@@ -1677,12 +2237,12 @@ async function testRevisionPr16() {
   const prevTurno = { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra', historial: {} }
   await assertFails(updateDoc(
     doc(db(sede), 'turnos/T-OTRA'),
-    parcheTurnoConHistorial(prevTurno, { estado: 'LLAMADO' }, 'sede-pr16', 'centrorecreacion@mtps.gob.sv')
+    parcheTurnoConHistorial(prevTurno, { estado: 'LLAMADO' }, 'sede-pr16', 'agente06@mtps.gob.sv')
   ))
   const prevPropia = { ...TURNO_BASE, turnoId: 'T-PROPIA', sedeId: 'sede-centro', historial: {} }
   await assertFails(updateDoc(
     doc(db(sede), 'turnos/T-PROPIA'),
-    parcheTurnoConHistorial(prevPropia, { estado: 'LLAMADO' }, 'sede-pr16', 'alcaldia@mtps.gob.sv')
+    parcheTurnoConHistorial(prevPropia, { estado: 'LLAMADO' }, 'sede-pr16', 'agente05@mtps.gob.sv')
   ))
 
   await assertSucceeds(setDoc(doc(db(editor), 'orgUnidades/jef-pr16'), {
@@ -1700,100 +2260,96 @@ async function testRevisionPr16() {
   }))
 }
 
-async function run() {
+// Endurecimientos de F0-SEG que E2 (instantánea previa) no lleva a propósito: alcance de ADMIN_SEDE
+// por sede, auditLog estricto, historial de turnos y reglas de alertas/fichas de nivel.
+const E4_SOLO = new Set([
+  'testNivelPuestoTrasFichaDenegado',
+  'testBorrarFichaCompletadaAtDenegado',
+  'testBorrarAlertaRequireAckDirectorDenegado',
+  'testRequireAckDebeSerBool',
+  'testAuditLogAppendOnly',
+  'testF0SegAlcanceYAuditoria',
+  'testRevisionPr16',
+  'testF0SegGestionHistorial',
+])
 
-  await before()
-
-  try {
-
-    await testAtusEspejoGetAllowed()
-
-    await testAtusEspejoListDenied()
-
-    await testAtusTelIndexStaffGet()
-
-    await testTurnoEmisionAnonima()
-
-    await testTurnoGrupoColectivoPermitido()
-
-    await testTurnoUpdateRequiereStaff()
-
-    await testTurnoUpdateStaffReencolado()
-
-    await testReencolarSinDestinoPermitido()
-
-    await testNivelPuestoTrasFichaDenegado()
-
-    await testBorrarFichaCompletadaAtDenegado()
-
-    await testBorrarAlertaRequireAckDirectorDenegado()
-
-    await testSubirAlertaARequireAckDenegado()
-
-    await testRequireAckDebeSerBool()
-
-    await testColaStateEmisionDiaNuevo()
-
-    await testTurnoPublicoGetAnonimo()
-
-    await testTurnoPublicoListDenegado()
-
-    await testTurnoPublicoRechazaPii()
-
-    await testFinalizarVentanillaPermitidoEnTresColecciones()
-
-    await testAuditorNoPuedeOperarTurnos()
-
-    await testVentanillaNoPuedeFiltrarPiiEnTurnoPublico()
-
-    await testTodosLosRolesOperativosPuedenActualizar()
-
-    await testMetricsDailyOperadorPuedeEscribir()
-
-    await testPresenceSoloPropioUid()
-
-    await testAssignmentSoloSupervisor()
-
-    await testPresenceListSoloSupervision()
-
-    await testAssignmentListSoloSupervision()
-
-    await testCiudadanosSoloOperadores()
-
-    await testGestionesAtadasAlAgente()
-
-    await testAgenteCcEsStaffSinOperar()
-
-    await testCcBuzonDiaAperturaCongelada()
-
-    await testMetricsDailyNiegaLectores()
-
-    await testAuditLogAppendOnly()
-
-    await testF0SegAlcanceYAuditoria()
-    await testRevisionPr16()
-
-    await testF0SegGestionHistorial()
-
-    await testKbFichasAlcanceDireccion()
-
-    await testManualesTecnicosSoloRoot()
-
-    await testManualesTecnicosRootSinCorreoVerificado()
-
-    await testManualesTecnicosEnReglasE2()
-
-    console.log('firestore rules: OK')
-
-  } finally {
-
-    await after()
-
-  }
-
+const PRUEBAS = {
+  testAtusEspejoGetAllowed,
+  testAtusEspejoListDenied,
+  testAtusTelIndexStaffGet,
+  testTurnoEmisionAnonima,
+  testTurnoGrupoColectivoPermitido,
+  testTurnoUpdateRequiereStaff,
+  testTurnoUpdateStaffReencolado,
+  testReencolarSinDestinoPermitido,
+  testNivelPuestoTrasFichaDenegado,
+  testBorrarFichaCompletadaAtDenegado,
+  testBorrarAlertaRequireAckDirectorDenegado,
+  testSubirAlertaARequireAckDenegado,
+  testRequireAckDebeSerBool,
+  testColaStateEmisionDiaNuevo,
+  testTurnoPublicoGetAnonimo,
+  testTurnoPublicoListDenegado,
+  testTurnoPublicoRechazaPii,
+  testFinalizarVentanillaPermitidoEnTresColecciones,
+  testAuditorNoPuedeOperarTurnos,
+  testVentanillaNoPuedeFiltrarPiiEnTurnoPublico,
+  testTodosLosRolesOperativosPuedenActualizar,
+  testMetricsDailyOperadorPuedeEscribir,
+  testPresenceSoloPropioUid,
+  testAssignmentSoloSupervisor,
+  testPresenceListSoloSupervision,
+  testAssignmentListSoloSupervision,
+  testCiudadanosSoloOperadores,
+  testFichaAtusIdentidadYEspejo,
+  testCapturaCcAuditadaTodosLosRoles,
+  testClaveFichaAtadaATipoDoc,
+  testAuditLogFichaIdCanonico,
+  testCambioIdentidadFichaSinTicketFalla,
+  testFichasHeredadasInvalidasAceptanTelefono,
+  testImportRunsSoloLecturaStaff,
+  testGestionesAtadasAlAgente,
+  testAgenteCcEsStaffSinOperar,
+  testCcBuzonDiaAperturaCongelada,
+  testMetricsDailyNiegaLectores,
+  testAuditLogAppendOnly,
+  testF0SegAlcanceYAuditoria,
+  testF7ReporteAtencionUsuario,
+  testRevisionPr16,
+  testGestionAdminSedePuroTransaccion,
+  testF0SegGestionHistorial,
+  testKbFichasAlcanceDireccion,
+  testManualesTecnicosSoloRoot,
+  testManualesTecnicosRootSinCorreoVerificado,
+  testManualesTecnicosEnReglasE2,
 }
 
+async function correrContra(archivo) {
+  RULES_FILE = archivo
+  RULES = readFileSync(resolve(process.cwd(), archivo), 'utf8')
+  ES_E2 = archivo.endsWith('.e2')
+  const solo = String(process.env.SOLO || '').trim()
+  await before()
+  try {
+    for (const [nombre, fn] of Object.entries(PRUEBAS)) {
+      if (solo && nombre !== solo) continue
+      if (ES_E2 && E4_SOLO.has(nombre)) continue
+      try {
+        await fn()
+      } catch (err) {
+        console.error(`FALLA ${nombre} (${archivo})`)
+        throw err
+      }
+    }
+    console.log(`firestore rules (${archivo}): OK`)
+  } finally {
+    await after()
+  }
+}
 
+async function run() {
+  for (const archivo of ARCHIVOS_REGLAS) await correrContra(archivo)
+}
 
 run().catch((err) => {
 

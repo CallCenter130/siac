@@ -90,8 +90,12 @@ function _sincronizarEspejoAtusCore_() {
               .trim()
               .toUpperCase()
           : '';
-      var nombreCompleto = (nombre + ' ' + apellido).trim();
-      var payloadHash = _espejoAtusRowHash_(tipoDoc, docNorm, nombreCompleto || nombre);
+      var nombreCorto = _nombreCortoAtus_(nombre, apellido);
+      if (!nombreCorto) {
+        skipped++;
+        continue;
+      }
+      var payloadHash = _espejoAtusRowHash_(nombreCorto);
 
       if (hashMap[keyAtus] === payloadHash) {
         unchanged++;
@@ -104,9 +108,8 @@ function _sincronizarEspejoAtusCore_() {
         docId: keyAtus,
         data: {
           keyAtus: keyAtus,
-          tipoDoc: tipoDoc,
-          docNorm: docNorm,
-          nombre: nombreCompleto || nombre,
+          registrado: true,
+          nombreCorto: nombreCorto,
           actualizadoEn: ahora,
           fuente: 'ATUS_SHEET',
         },
@@ -142,8 +145,27 @@ function _sincronizarEspejoAtusCore_() {
   }
 }
 
-function _espejoAtusRowHash_(tipoDoc, docNorm, nombre) {
-  return [tipoDoc, docNorm, nombre].join('|');
+function _espejoAtusRowHash_(nombreCorto) {
+  return 'corto|' + nombreCorto;
+}
+
+function _nombreCortoAtus_(nombres, apellidos) {
+  var nombre = String(nombres || '')
+    .trim()
+    .toUpperCase()
+    .split(/\s+/)
+    .filter(function (p) {
+      return p;
+    })[0] || '';
+  var apellido = String(apellidos || '')
+    .trim()
+    .toUpperCase()
+    .split(/\s+/)
+    .filter(function (p) {
+      return p;
+    })[0] || '';
+  var corto = apellido ? nombre + ' ' + apellido.charAt(0) + '.' : nombre;
+  return corto.substring(0, 40);
 }
 
 function _espejoAtusLoadHashMap_() {
@@ -200,11 +222,18 @@ function _espejoAtusColIndex_(headers) {
   function idx(name) {
     return headers.indexOf(name);
   }
+  function idxAny(names) {
+    for (var i = 0; i < names.length; i++) {
+      var at = idx(names[i]);
+      if (at >= 0) return at;
+    }
+    return -1;
+  }
   return {
     keyAtus: idx('KEY_ATUS'),
-    tipo: idx('TIPO_IDENTIFICACION'),
+    tipo: idxAny(['TIPO_ID', 'TIPO_IDENTIFICACION']),
     id: idx('ID_USUARIO'),
-    nombre: idx('NOMBRE_USUARIO'),
-    apellido: idx('APELLIDO_USUARIO'),
+    nombre: idxAny(['NOMBRE', 'NOMBRE_USUARIO']),
+    apellido: idxAny(['APELLIDO', 'APELLIDO_USUARIO']),
   };
 }

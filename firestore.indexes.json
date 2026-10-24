@@ -109,6 +109,14 @@
       "collectionGroup": "gestiones",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "sedeId", "order": "ASCENDING" },
+        { "fieldPath": "registradoEn", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "origen", "order": "ASCENDING" },
         { "fieldPath": "agenteEmail", "order": "ASCENDING" },
         { "fieldPath": "registradoEn", "order": "DESCENDING" }

@@ -4,26 +4,20 @@
  * KEY `TEL-` solo para alta sin documento (anónimo / contacto nuevo).
  */
 
-import {
-  addDoc,
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  setDoc,
-  where,
-} from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import {
   buscarCiudadano,
   getCiudadanoByKey,
-  partirNombreCompleto,
+  guardarFichaAuditada,
+  leerFichaRaw,
+  sesionActorFicha,
   upsertCiudadano,
   type UpsertCiudadanoInput,
 } from '@/modules/atus/api/ciudadanos'
 import { upsertEspejoAtus } from '@/modules/atus/api/atusEspejoAdmin'
+import { armarEntradaFichaAuditada, identidadDeClave } from '@/modules/atus/lib/fichaAuditoria'
+import { partirNombreParaFormulario } from '@/modules/atus/lib/fichaVisitante'
 import type { CiudadanoDoc, SexoCiudadano } from '@/types/siac'
 import type { TipoDocumentoAtus } from '@/modules/presencial/lib/documentoIdentidad'
 import { construirKeyTel, esKeyTel, normalizarTelefonoCc } from '../lib/identidadCc'
@@ -35,12 +29,30 @@ function db() {
   return getSiacFirestore()
 }
 
-function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) out[k] = v
+/**
+ * Escribe la ficha de la captura CC con su auditLog en el mismo lote (igual que Ventanilla),
+ * para que una sola regla de `ciudadanos` valga para todos los roles.
+ */
+async function escribirFichaCc(
+  keyAtus: string,
+  cambios: Record<string, unknown>,
+  motivo: string,
+  agenteEmail: string
+): Promise<Record<string, unknown>> {
+  const sesion = sesionActorFicha(agenteEmail)
+  if (!sesion.uid || !sesion.email) {
+    throw new Error('No hay sesión de agente. Vuelva a entrar antes de guardar la ficha.')
   }
-  return out
+  const prevRaw = await leerFichaRaw(keyAtus)
+  const entrada = armarEntradaFichaAuditada({
+    keyAtus,
+    prevRaw,
+    cambios,
+    actor: { uid: sesion.uid, email: sesion.email },
+    motivo,
+  })
+  await guardarFichaAuditada(entrada, { versionAt: String(cambios.actualizadoEn) })
+  return entrada.cuerpo
 }
 
 export type ResolverCiudadanoCcInput = {
@@ -210,35 +222,46 @@ export async function hidratarCandidatoCc(
 
   const found = await buscarCiudadano({ keyAtus: key })
   if (found.ciudadano && found.fuente !== 'ninguno') {
-    if (telefono && !found.ciudadano.telefono) {
-      const tel = normalizarTelefonoCc(telefono)
-      if (tel.length >= 7) {
-        await setDoc(
-          doc(db(), 'ciudadanos', key),
-          { telefono: tel, actualizadoEn: new Date().toISOString(), actualizadoPor: email },
-          { merge: true }
-        )
-        return {
-          ciudadano: { ...found.ciudadano, telefono: tel },
-          fuente: found.fuente === 'espejo' ? 'espejo' : 'padron',
-          creado: false,
-        }
+    const tel = telefono ? normalizarTelefonoCc(telefono) : ''
+    const faltaTel = tel.length >= 7 && !found.ciudadano.telefono
+    if (!faltaTel) {
+      return {
+        ciudadano: found.ciudadano,
+        fuente: found.fuente === 'espejo' ? 'espejo' : 'padron',
+        creado: false,
       }
     }
-    return {
-      ciudadano: found.ciudadano,
-      fuente: found.fuente === 'espejo' ? 'espejo' : 'padron',
-      creado: false,
+    // Con ficha en el padrón solo se agrega el teléfono. Si la ficha viene del espejo no hay
+    // documento en `ciudadanos`: se sigue al alta completa de abajo.
+    if (found.fuente === 'padron') {
+      const ahoraTel = new Date().toISOString()
+      await escribirFichaCc(
+        key,
+        { telefono: tel, actualizadoEn: ahoraTel, actualizadoPor: email },
+        'agregar teléfono (captura Call Center)',
+        email
+      )
+      return {
+        ciudadano: { ...found.ciudadano, telefono: tel },
+        fuente: 'padron',
+        creado: false,
+      }
     }
   }
 
-  const { nombres, apellidos } = partirNombreCompleto(candidato.nombre || 'SIN NOMBRE')
+  const partes = partirNombreParaFormulario(candidato.nombre || 'SIN NOMBRE')
+  const nombres = partes.nombres.slice(0, 60)
+  const apellidos = partes.apellidos.slice(0, 60)
   const ahora = new Date().toISOString()
   const tel = telefono ? normalizarTelefonoCc(telefono) : undefined
+  const { tipoDoc, docNorm, discrepancias } = identidadDeClave(key, candidato)
+  const motivoAlta = discrepancias.length
+    ? `alta desde candidato (captura Call Center); ${discrepancias.join(' y ')} del candidato ${discrepancias.length > 1 ? 'difieren' : 'difiere'} de la clave: gana la clave`
+    : 'alta desde candidato (captura Call Center)'
   const payload: CiudadanoDoc = {
     keyAtus: key,
-    tipoDoc: candidato.tipoDoc || (esKeyTel(key) ? 'TEL-' : 'DUI-'),
-    docNorm: candidato.docNorm || (esKeyTel(key) ? key.replace(/^TEL-/i, '') : ''),
+    tipoDoc,
+    docNorm,
     nombres: nombres || 'SIN',
     apellidos: apellidos || 'NOMBRE',
     nombreCompleto: (candidato.nombre || `${nombres} ${apellidos}`).trim().toUpperCase(),
@@ -251,11 +274,7 @@ export async function hidratarCandidatoCc(
     actualizadoPor: email,
   }
 
-  await setDoc(doc(db(), 'ciudadanos', key), sinUndefined({ ...payload }), { merge: true })
-  await addDoc(
-    collection(db(), 'ciudadanos', key, 'versiones'),
-    sinUndefined({ ...payload, versionAt: ahora, actorEmail: email })
-  )
+  await escribirFichaCc(key, { ...payload }, motivoAlta, email)
 
   if (!esKeyTel(key) && payload.tipoDoc !== 'TEL-' && payload.docNorm) {
     try {
@@ -292,7 +311,8 @@ async function upsertTelOAnonimo(input: {
   agenteEmail: string
 }): Promise<CiudadanoDoc> {
   const ahora = new Date().toISOString()
-  const prev = await getCiudadanoByKey(input.keyAtus)
+  const prevRaw = await leerFichaRaw(input.keyAtus)
+  const prev = prevRaw as { origen?: CiudadanoDoc['origen']; creadoEn?: string; creadoPor?: string } | null
   const nombres = input.nombres.trim().toUpperCase() || (input.anonimo ? 'ANÓNIMO' : '')
   const apellidos = input.apellidos.trim().toUpperCase() || (input.anonimo ? 'CC' : '')
   if (!nombres || !apellidos) throw new Error('Nombres y apellidos son requeridos')
@@ -317,12 +337,11 @@ async function upsertTelOAnonimo(input: {
     actualizadoPor: input.agenteEmail,
   }
 
-  await setDoc(doc(db(), 'ciudadanos', input.keyAtus), sinUndefined({ ...payload }), {
-    merge: true,
-  })
-  await addDoc(
-    collection(db(), 'ciudadanos', input.keyAtus, 'versiones'),
-    sinUndefined({ ...payload, versionAt: ahora, actorEmail: input.agenteEmail })
+  await escribirFichaCc(
+    input.keyAtus,
+    { ...payload },
+    prevRaw ? 'actualizar captura Call Center' : 'alta captura Call Center',
+    input.agenteEmail
   )
   return payload
 }

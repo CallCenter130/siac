@@ -23,6 +23,7 @@ export {
   puedeCapturarPantallaCc,
   ROLES_CAPTURA_PANTALLA_CC,
   canManageUserProfile,
+  canModificarFichaAtus,
   canWriteAtusEspejo,
   canWriteFichaConocimiento,
   esRolOwner,
