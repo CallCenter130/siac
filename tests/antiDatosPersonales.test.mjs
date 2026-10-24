@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { cargarPermitidos, revisarTexto, revisarVersionados } from '../scripts/checks/anti-datos-personales.mjs'
+import {
+  cargarPermitidos,
+  revisarDirectorio,
+  revisarTexto,
+  revisarVersionados,
+} from '../scripts/checks/anti-datos-personales.mjs'
 
 const permitidos = cargarPermitidos()
 
@@ -50,6 +59,92 @@ describe('escáner anti-datos', () => {
       revisarTexto(texto, 'dist/x.js', permitidos, { ignorarLicencia: true }),
       [],
     )
+  })
+
+  it('una línea minificada que menciona copyright no esconde un correo', () => {
+    const correo = ['persona', 'gmail.com'].join('@')
+    const linea = `copyright ${'x'.repeat(4000)}${correo}`
+    const hallazgos = revisarTexto(linea, 'dist/app.js', permitidos, { ignorarLicencia: true })
+    assert.equal(hallazgos.length, 1)
+    assert.equal(hallazgos[0].tipo, 'correo')
+    assert.equal(hallazgos[0].linea, 1)
+    assert.equal(JSON.stringify(hallazgos).includes(correo), false)
+    const trasComentario = `/* copyright */${'y'.repeat(4000)}${correo}`
+    const tras = revisarTexto(trasComentario, 'dist/app.js', permitidos, { ignorarLicencia: true })
+    assert.equal(tras.length, 1)
+    assert.equal(tras[0].tipo, 'correo')
+  })
+
+  it('el correo que está dentro del comentario de licencia no se marca', () => {
+    const correo = ['autor', 'gmail.com'].join('@')
+    const linea = `/* Copyright (c) Ejemplo <${correo}> ${'x'.repeat(4000)} */`
+    assert.deepEqual(
+      revisarTexto(linea, 'dist/app.js', permitidos, { ignorarLicencia: true }),
+      [],
+    )
+  })
+
+  it('rechaza un código de cita con forma de identificador externo', () => {
+    const codigo = ['D9', 'DEMO', 'C000000'].join('-')
+    const hallazgos = revisarTexto(`voucher ${codigo}`, 'fijo.txt', permitidos)
+    assert.equal(hallazgos.length, 1)
+    assert.equal(hallazgos[0].tipo, 'cita')
+    assert.equal(JSON.stringify(hallazgos).includes(codigo), false)
+  })
+
+  it('acepta el código de cita ficticio', () => {
+    assert.deepEqual(revisarTexto('CITA-EJEMPLO-0001', 'fijo.txt', permitidos), [])
+  })
+
+  it('marca una IP interna en un manual de usuario y no en el código de la planta', () => {
+    const ip = ['10', '1', '2', '3'].join('.')
+    const enManual = revisarTexto(`planta ${ip}`, 'docs/manuales/usuarios/nota.md', permitidos)
+    assert.equal(enManual.length, 1)
+    assert.equal(enManual[0].tipo, 'ip')
+    assert.equal(JSON.stringify(enManual).includes(ip), false)
+    assert.deepEqual(revisarTexto(`planta ${ip}`, 'src/core/pbxEnv.ts', permitidos), [])
+  })
+
+  it('no pasa si el directorio no existe', () => {
+    const dir = join(tmpdir(), `siac-scan-ausente-${process.pid}`)
+    const resultado = revisarDirectorio(dir, permitidos, dir)
+    assert.equal(resultado.estado, 'ausente')
+    assert.deepEqual(resultado.hallazgos, [])
+  })
+
+  it('no pasa si el directorio está vacío', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'siac-scan-vacio-'))
+    try {
+      mkdirSync(join(dir, 'vacia'))
+      const resultado = revisarDirectorio(dir, permitidos, dir)
+      assert.equal(resultado.estado, 'vacio')
+      assert.deepEqual(resultado.hallazgos, [])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('el CLI falla si la carpeta no existe o está vacía', () => {
+    const ausente = spawnSync(process.execPath, [
+      'scripts/checks/anti-datos-personales.mjs',
+      '--dir',
+      join(tmpdir(), `siac-cli-ausente-${process.pid}`),
+    ], { encoding: 'utf8' })
+    assert.notEqual(ausente.status, 0)
+    assert.match(ausente.stderr, /directorio ausente/)
+
+    const vacio = mkdtempSync(join(tmpdir(), 'siac-cli-vacio-'))
+    try {
+      const corrida = spawnSync(process.execPath, [
+        'scripts/checks/anti-datos-personales.mjs',
+        '--dir',
+        vacio,
+      ], { encoding: 'utf8' })
+      assert.notEqual(corrida.status, 0)
+      assert.match(corrida.stderr, /directorio vacío/)
+    } finally {
+      rmSync(vacio, { recursive: true, force: true })
+    }
   })
 
   it('el árbol versionado no tiene hallazgos', () => {

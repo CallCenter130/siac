@@ -88,6 +88,6 @@
 |-----|----------|
 | JEFE_CC | |
 | TI / DTIC | |
-| Planta telefónica | 172.16.0.1 (LAN) |
+| Planta telefónica | |
 | RH | |
 | Guardia / seguridad sede | |

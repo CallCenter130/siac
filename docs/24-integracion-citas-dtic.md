@@ -32,10 +32,10 @@ Ejemplo de voucher ciudadano (Sistema de Gestión de Citas):
 
 | Campo en voucher | Ejemplo | Uso en SIAC |
 |------------------|---------|-------------|
-| Código | `D6-DGPS-C956156` | `citaCodigo` — id externo único |
-| Fecha de la cita | `28/03/2025` | Filtro día (`fechaCita`) |
-| Hora (rango) | `08:35 a. m. - 08:40 a. m.` | Ventana programada |
-| Tu cita inicia a | `08:35:00` | **Inicio** para gracia y orden |
+| Código | `CITA-EJEMPLO-0001` | `citaCodigo` — id externo único |
+| Fecha de la cita | `15/01/2026` | Filtro día (`fechaCita`) |
+| Hora (rango) | `09:00 a. m. - 09:30 a. m.` | Ventana programada |
+| Tu cita inicia a | `09:00:00` | **Inicio** para gracia y orden |
 | Detalle / Servicio | Texto trámite | Mapear → `servicioId` SIAC |
 | Dependencia | `DGPS` | Mapear → unidad / dirección |
 | Sección | Depto. Seguridad e Higiene… | Apoyo mapeo fino |
@@ -71,15 +71,15 @@ Nombre sugerido del dataset: `VW_SIAC_CITAS_DIA` o archivo `citas_YYYY-MM-DD.csv
 
 | Columna | Tipo | Ejemplo | Notas |
 |---------|------|---------|-------|
-| `cita_codigo` | string | `D6-DGPS-C956156` | PK lógica externa |
+| `cita_codigo` | string | `CITA-EJEMPLO-0001` | PK lógica externa |
 | `documento` | string | `00000000-0` | DUI normalizado (con guión) |
 | `documento_norm` | string | `000000000` | Solo dígitos (facilita match) |
 | `nombre_completo` | string | … | |
 | `genero` | string | `HOMBRE` | Nullable |
 | `otra_caracteristica` | string | `NINGUNA` | Nullable |
-| `fecha_cita` | date | `2025-03-28` | ISO `YYYY-MM-DD` |
-| `hora_inicio` | time/datetime | `08:35:00` | Preferir datetime TZ El Salvador |
-| `hora_fin` | time/datetime | `08:40:00` | Nullable si no hay slot |
+| `fecha_cita` | date | `2026-01-15` | ISO `YYYY-MM-DD` |
+| `hora_inicio` | time/datetime | `09:00:00` | Preferir datetime TZ El Salvador |
+| `hora_fin` | time/datetime | `09:30:00` | Nullable si no hay slot |
 | `servicio_texto` | string | RECEPCIÓN DE DOCUMENTOS… | Texto origen |
 | `detalle_texto` | string | igual o matiz | Nullable |
 | `dependencia_codigo` | string | `DGPS` | |
@@ -207,7 +207,7 @@ Al crear turno (F05):
 
 ```ts
 origenLlegada: 'CITA' | 'ESPONTANEO'
-citaCodigo?: string          // D6-DGPS-C956156
+citaCodigo?: string          // CITA-EJEMPLO-0001
 citaEnVentana?: boolean
 citaDependencia?: string     // DGPS
 // NO copiar padrón completo ni nombre si no hace falta
@@ -233,7 +233,7 @@ No hay colección `citas` caliente en F0.
 
 - Sheet solo en Drive SIAC; editores = rol catálogo / ROOT.  
 - Kiosco no descarga la hoja completa al navegador: lookup **server-side** (GAS).  
-- Logs: registrar `citaCodigo` + DUI enmascarado (`****5585-3`), no nombre completo innecesario.  
+- Logs: registrar `citaCodigo` + DUI enmascarado (`****0000-0`), no nombre completo innecesario.  
 - Retención: no acumular meses de PII en `CITAS_HOY`; archivar y vaciar.
 
 ---

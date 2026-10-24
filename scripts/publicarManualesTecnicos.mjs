@@ -1,7 +1,7 @@
 /**
  * Sube a Firestore (`manualesTecnicos/{slug}`, DB `siac`) los Markdown de `docs/`
  * que no están en la lista blanca del bundle.
- * Cada archivo pasa antes por el escáner. El que falla no se sube.
+ * Cada archivo pasa antes por el escáner. Si uno falla, no se escribe ninguno.
  * No imprime cuerpos, correos ni identificadores.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -88,6 +88,11 @@ async function main() {
     listos.push({ ...doc, cuerpo })
   }
 
+  if (omitidos.length) {
+    console.error(`Omitidos: ${omitidos.length}`)
+    process.exit(1)
+  }
+
   initAdmin()
   const db = getFirestore(undefined, DB_ID)
   const lote = db.bulkWriter()
@@ -104,10 +109,6 @@ async function main() {
   }
   await lote.close()
   console.log(`Publicados: ${listos.length}`)
-  if (omitidos.length) {
-    console.error(`Omitidos: ${omitidos.length}`)
-    process.exit(1)
-  }
 }
 
 main().catch((err) => {

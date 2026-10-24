@@ -1202,6 +1202,29 @@ async function testManualesTecnicosSoloRoot() {
   await assertFails(setDoc(doc(db(root), 'manualesTecnicos/demo'), { cuerpo: 'x' }))
 }
 
+/** ROOT sin email_verified no lee manuales técnicos. */
+async function testManualesTecnicosRootSinCorreoVerificado() {
+  await seedStaff('root-noverif', ['ROOT'], 'callcenter@mtps.gob.sv')
+  await seedStaff('root-sinclaim', ['ROOT'], 'callcenter@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'manualesTecnicos/demo-noverif'), {
+      slug: 'demo-noverif',
+      titulo: 'Demo',
+      ruta: 'demo.md',
+      cuerpo: 'texto',
+    })
+  })
+  const sinVerificar = testEnv.authenticatedContext('root-noverif', {
+    email: 'callcenter@mtps.gob.sv',
+    email_verified: false,
+  })
+  const sinClaim = testEnv.authenticatedContext('root-sinclaim', {
+    email: 'callcenter@mtps.gob.sv',
+  })
+  await assertFails(getDoc(doc(db(sinVerificar), 'manualesTecnicos/demo-noverif')))
+  await assertFails(getDoc(doc(db(sinClaim), 'manualesTecnicos/demo-noverif')))
+}
+
 async function run() {
 
   await before()
@@ -1264,7 +1287,9 @@ async function run() {
 
     await testManualesTecnicosSoloRoot()
 
-    console.log('firestore rules: OK (27 pruebas)')
+    await testManualesTecnicosRootSinCorreoVerificado()
+
+    console.log('firestore rules: OK (28 pruebas)')
 
   } finally {
 

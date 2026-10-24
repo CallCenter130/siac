@@ -5,11 +5,12 @@ Ticket `SIAC-2026-10-0003`. Este documento describe el PR-A. No contiene valores
 ## Qué cambió
 
 - El registro de ejemplo de `infra/drive-templates/SIAC_CITAS_DIA.csv` fue sustituido por uno ficticio (`00000000-0`, «Persona Ejemplo»).
-- Los ejemplos de documento en `docs/24-integracion-citas-dtic.md` usan el mismo DUI ficticio.
+- Los ejemplos de `docs/24-integracion-citas-dtic.md` usan el DUI ficticio, el código `CITA-EJEMPLO-0001` y la máscara `****0000-0`.
+- El directorio de emergencia de `docs/manuales/usuarios/22-SUP-PISO-CC.md` no trae dirección de la planta. Esa fila se completa en la sede.
 - `ID_FOLDER_ROOT` y `GAS_DEPLOYMENT_ID` en `infra/drive-templates/TBL_CONFIGURACION.csv` quedaron vacíos.
 - `InformacionAgente.md` salió del índice de git. `.gitignore` ignora `InformacionAgente*.md`, `*chat-export*` y `*.cursor-chat.md`.
 - Los manuales de usuario entran al bundle solo por la lista blanca `MANUALES_PUBLICOS` de `src/modules/mantenimiento/lib/manualesCatalog.ts`.
-- El resto de `docs/**/*.md` no va en el JavaScript. Un paso de `.github/workflows/firebase-deploy.yml` los sube a `manualesTecnicos/{slug}` en la base `siac`, después de pasar el escáner. Si un archivo falla, no se sube.
+- El resto de `docs/**/*.md` no va en el JavaScript. En `.github/workflows/firebase-deploy.yml`, el escáner recorre primero los archivos de git y después `dist/`. Solo si ambos pasan se sube a `manualesTecnicos/{slug}` (base `siac`) y, después, a Hosting. Si un archivo falla, no se escribe ninguno.
 - `ManualesPanel.tsx` pide esos documentos solo con sesión iniciada y rol ROOT. Sin permiso muestra «Documento restringido».
 
 ## Manuales que quedan en el bundle
@@ -31,7 +32,7 @@ En `firestore.rules`, `manualesTecnicos/{slug}`:
 
 ## Escáner
 
-`scripts/checks/anti-datos-personales.mjs` recorre `git ls-files` (salvo binarios y `package-lock.json`) y, con `--dir dist`, el directorio de build. Falla ante un DUI distinto de `00000000-0` o ante un correo cuyo dominio no sea `dominio.test` ni `example.com`, salvo `scripts/checks/correos-permitidos.json`. El informe es ruta y línea, nunca el valor. Sobre `dist/` no marca correos que están en una línea de licencia de una dependencia (`Copyright`, `@author`, `@license`): el árbol versionado sí los marcaría si estuvieran en el repo.
+`scripts/checks/anti-datos-personales.mjs` recorre `git ls-files` (salvo binarios y `package-lock.json`) y, con `--dir dist`, el directorio de build. Falla ante un DUI distinto de `00000000-0`, ante un código de cita con forma de identificador externo (el ejemplo `CITA-EJEMPLO-0001` no entra) o ante un correo cuyo dominio no sea `dominio.test` ni `example.com`, salvo `scripts/checks/correos-permitidos.json`. En los manuales de usuario y en `docs/00-enlaces-sistema.md` también falla ante una dirección de red interna. El informe es ruta y línea, nunca el valor. Sobre `dist/` no marca el correo que está dentro del aviso de licencia de una dependencia (`Copyright`, `@author`, `@license`, en su comentario o en una cabecera corta). El resto de esa línea sí se revisa: una línea minificada que solo menciona «copyright» no esconde otros correos. El árbol versionado no aplica esa excepción. Si el directorio no existe, está vacío o no tiene archivos de texto que revisar, el escáner termina con error.
 
 `ci.yml` y `guard-cost.yml` ejecutan ese escáner sobre `dist/` después de `npm run build`. `ci.yml` también corre `npm run test:unit`.
 
@@ -39,7 +40,7 @@ En `firestore.rules`, `manualesTecnicos/{slug}`:
 
 Ninguna función de Apps Script. No hay `configurar*` nuevo.
 
-El paso de publicación es `node scripts/publicarManualesTecnicos.mjs` (archivo `scripts/publicarManualesTecnicos.mjs`), dentro de `.github/workflows/firebase-deploy.yml`, después del build y antes del despliegue de Hosting. Usa la cuenta de servicio que el workflow ya autentica. Ambiente: el del workflow al fusionar en `main` (Hosting de producción). No lanzar el workflow a mano salvo decisión expresa.
+El paso de publicación es `node scripts/publicarManualesTecnicos.mjs` (archivo `scripts/publicarManualesTecnicos.mjs`), dentro de `.github/workflows/firebase-deploy.yml`, después del build y de los dos escáneres (archivos versionados y `dist/`), y antes del despliegue de Hosting. Usa la cuenta de servicio que el workflow ya autentica. Ambiente: el del workflow al fusionar en `main` (Hosting de producción). No lanzar el workflow a mano salvo decisión expresa.
 
 ## Pendiente de decisión
 
