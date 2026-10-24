@@ -307,6 +307,26 @@ test('ERROR_INTERNO reintenta el cuadre y hash_ok falso reenvía discrepancias',
   assert.equal(hashFinal.reenviar, false)
   assert.equal(hashFinal.reenviarDiscrepancias, true)
   assert.equal(hashFinal.alertar, true)
+  const hashVacio = lib.decidirReintentoCuadre_(
+    { jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: [] },
+    0,
+    0.5,
+  )
+  assert.equal(hashVacio.reenviar, true)
+  assert.equal(hashVacio.reenviarDiscrepancias, false)
+  const hashVacioFinal = lib.decidirReintentoCuadre_(
+    { jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: [] },
+    2,
+    0.5,
+  )
+  assert.equal(hashVacioFinal.reenviar, false)
+  assert.equal(hashVacioFinal.reenviarDiscrepancias, false)
+  assert.equal(hashVacioFinal.alertar, true)
+  const presupuesto = lib.decidirReintentoCuadre_({ jsonOk: true, codigo: 'PRESUPUESTO', hash_ok: false }, 0, 0.5)
+  assert.equal(presupuesto.reenviar, true)
+  assert.equal(lib.PRESUPUESTO_CUADRE_MS_, 4 * 60 * 1000)
+  assert.equal(lib.presupuestoCuadreAgotado_(0, lib.PRESUPUESTO_CUADRE_MS_ - 1), false)
+  assert.equal(lib.presupuestoCuadreAgotado_(0, lib.PRESUPUESTO_CUADRE_MS_), true)
   const ok = lib.decidirReintentoCuadre_({ jsonOk: true, codigo: 'OK', hash_ok: true }, 0, 0.5)
   assert.equal(ok.reenviar, false)
   assert.equal(ok.alertar, false)
@@ -356,6 +376,9 @@ function cargarOutboxRoles(props, email) {
           },
           setProperty(key, value) {
             store[key] = value
+          },
+          deleteProperty(key) {
+            delete store[key]
           },
         }
       },
@@ -411,17 +434,97 @@ test('SEDE_INVALIDA no se reintenta y la sede inválida no se envía', () => {
   assert.equal(lib.sedePushValida_('=HOJA'), false)
   assert.equal(lib.sedePushValida_('-guion'), false)
   assert.equal(lib.sedePushValida_('SEDE-PRUEBA'), true)
-  assert.deepEqual(lib.sedesPushNormalizar_(['SEDE-PRUEBA', larga, 'sede mala', '=HOJA', '-guion', 's1']), ['SEDE-PRUEBA', 's1'])
-  const cuerpo = JSON.parse(
+  assert.equal(lib.cuerpoRolesPush_({
+    email: 'agente.prueba@example.com',
+    roles: ['AGENTE_CC'],
+    sedeIds: ['SEDE-PRUEBA', larga],
+    activo: true,
+    version: 3,
+  }), '')
+})
+
+test('San Miguel como única sede no sale y una inválida entre válidas no se recorta', () => {
+  const sola = lib.evaluarSedesPush_(['JEFE_CC'], ['San Miguel'])
+  assert.equal(sola.enviar, false)
+  assert.equal(
     lib.cuerpoRolesPush_({
-      email: 'agente.prueba@example.com',
+      email: 'jefe@dominio.test',
+      roles: ['JEFE_CC'],
+      sedeIds: ['San Miguel'],
+      activo: true,
+      version: 2,
+    }),
+    '',
+  )
+  const mixto = lib.evaluarSedesPush_(['AGENTE_CC'], ['SEDE-PRUEBA', 'San Miguel', 'Usulután', 'S.1'])
+  assert.equal(mixto.enviar, false)
+  assert.deepEqual(mixto.sedeIds, [])
+  assert.equal(
+    lib.cuerpoRolesPush_({
+      email: 'agente.prueba@dominio.test',
       roles: ['AGENTE_CC'],
-      sedeIds: ['SEDE-PRUEBA', larga],
+      sedeIds: ['SEDE-PRUEBA', 'San Miguel'],
       activo: true,
       version: 3,
     }),
+    '',
   )
-  assert.deepEqual(cuerpo.sedeIds, ['SEDE-PRUEBA'])
+  assert.equal(lib.evaluarSedesPush_(['JEFE_CC'], []).enviar, false)
+  assert.equal(lib.evaluarSedesPush_(['ADMIN_SEDE', 'AGENTE_CC'], []).enviar, false)
+  assert.equal(lib.evaluarSedesPush_(['AUDITOR'], []).enviar, true)
+  const texto = lib.textoHashSedePush_(['JEFE_CC'], ['San Miguel'], true, 2)
+  assert.equal(texto.includes('@'), false)
+  assert.equal(texto.includes('San Miguel'), true)
+  const plan = lib.planCambioRolesPush_(
+    { email: 'callcenter@mtps.gob.sv', roles: [], sedeIds: [], activo: false, rolesVersion: 1 },
+    { email: 'callcenter@mtps.gob.sv', roles: ['JEFE_CC'], sedeIds: ['San Miguel'], activo: true, rolesVersion: 2 },
+    '',
+    'EVT-SEDE',
+  )
+  assert.equal(plan.enviar, false)
+  assert.equal(plan.estado, 'BLOQUEADO')
+  assert.equal(plan.cuerpo, '')
+  assert.equal(plan.textoHash.includes('@'), false)
+  assert.equal(plan.textoHash.includes('callcenter@mtps.gob.sv'), false)
+  const preparado = lib.prepararUsuariosCuadre_(
+    [
+      { email: 'jefe@dominio.test', roles: ['JEFE_CC'], sedeIds: ['San Miguel'], activo: true, version: 1 },
+      { email: 'mixto@dominio.test', roles: ['AGENTE_CC'], sedeIds: ['SEDE-PRUEBA', 'S.1'], activo: true, version: 1 },
+      { email: 'ok@dominio.test', roles: ['AGENTE_CC'], sedeIds: ['SEDE-PRUEBA'], activo: true, version: 1 },
+    ],
+    'dominio.test',
+  )
+  assert.deepEqual(preparado.usuarios.map((u) => u.email), ['ok@dominio.test'])
+  assert.equal(preparado.sede, 2)
+  assert.match(preparado.motivo, /sede=2/)
+  assert.equal(JSON.stringify(preparado.usuarios).includes('San Miguel'), false)
+  assert.equal(preparado.textoHashSede.includes('@'), false)
+})
+
+test('la regex de correo es la de SICAP y esos correos se cuentan aparte', () => {
+  assert.equal(lib.CORREO_PUSH_REGEX_SRC_, '^[a-z0-9._%+\\-]+@')
+  assert.equal(lib.emailEnDominioConfigurado_('josé@dominio.test', 'dominio.test'), false)
+  assert.equal(lib.emailEnDominioConfigurado_("o'brien@dominio.test", 'dominio.test'), false)
+  assert.equal(lib.emailEnDominioConfigurado_('+jefe@dominio.test', 'dominio.test'), true)
+  assert.equal(lib.emailEnDominioConfigurado_('-jefe@dominio.test', 'dominio.test'), true)
+  assert.equal(lib.emailEnDominioConfigurado_('agente.prueba@dominio.test', 'dominio.test'), true)
+  assert.equal(lib.motivoExclusionCorreo_('josé@dominio.test', 'dominio.test'), 'correo')
+  assert.equal(lib.motivoExclusionCorreo_("o'brien@dominio.test", 'dominio.test'), 'correo')
+  assert.equal(lib.motivoExclusionCorreo_('otro@example.com', 'dominio.test'), 'dominio')
+  const preparado = lib.prepararUsuariosCuadre_(
+    [
+      { email: 'josé@dominio.test', roles: ['AGENTE_CC'], sedeIds: [], activo: true, version: 1 },
+      { email: "o'brien@dominio.test", roles: ['AUDITOR'], sedeIds: [], activo: true, version: 1 },
+      { email: 'ok@dominio.test', roles: ['AUDITOR'], sedeIds: [], activo: true, version: 1 },
+    ],
+    'dominio.test',
+  )
+  assert.equal(preparado.correo, 2)
+  assert.equal(preparado.usuarios.length, 1)
+  assert.match(preparado.motivo, /correo=2/)
+  assert.equal(preparado.motivo.includes('@'), false)
+  const doc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'docs', 'API-ROLES-PUSH-SICAP.md'), 'utf8')
+  assert.equal(doc.includes(lib.CORREO_PUSH_REGEX_SRC_), true)
 })
 
 test('el vector publicado coincide con la implementación', () => {
@@ -470,4 +573,83 @@ test('la carga inicial rechaza una cuenta distinta de la esperada', () => {
   const sinCuenta = vacia.cargaInicialRolesSicap('SIAC-2026-10-0001', true)
   assert.equal(sinCuenta.ok, false)
   assert.equal(sinCuenta.codigo, 'NO_AUTORIZADO')
+})
+
+test('el reintento del cuadre se reprograma y no duerme', () => {
+  const sleeps = []
+  const triggers = []
+  let envios = 0
+  const ctx = cargarOutboxRoles({ SIAC_ROLES_PUSH_ACTIVO: 'true' }, '')
+  vm.runInContext('Math.random = function () { return 0.5 }', ctx)
+  ctx.Utilities = {
+    sleep(ms) {
+      sleeps.push(ms)
+    },
+  }
+  ctx.ScriptApp = {
+    getProjectTriggers() {
+      return triggers.slice()
+    },
+    deleteTrigger(trig) {
+      const i = triggers.indexOf(trig)
+      if (i >= 0) triggers.splice(i, 1)
+    },
+    newTrigger(handler) {
+      return {
+        timeBased() {
+          return {
+            after(ms) {
+              return {
+                create() {
+                  triggers.push({
+                    handler,
+                    afterMs: ms,
+                    getHandlerFunction() {
+                      return handler
+                    },
+                  })
+                },
+              }
+            },
+          }
+        },
+      }
+    },
+  }
+  ctx.siacUsuariosCuadre_ = () => [
+    { email: 'a@dominio.test', roles: ['AGENTE_CC'], sedeIds: ['s1'], activo: true, version: 1 },
+  ]
+  ctx.siacEnviarCuadre_ = () => {
+    envios += 1
+    if (envios === 1) return { jsonOk: true, codigo: 'ERROR_INTERNO', hash_ok: false, discrepancias: [] }
+    return { jsonOk: true, codigo: 'OK', hash_ok: true, discrepancias: [], cuerpo: { hash_ok: true, discrepancias: [] } }
+  }
+  ctx.siacReencolarDiscrepancias_ = () => {
+    throw new Error('no reencola')
+  }
+  ctx.siacAlertar_ = () => {
+    ctx._alertas = (ctx._alertas || 0) + 1
+  }
+  const primero = ctx.siacEjecutarCuadre_('rolesCuadreSiac', '', false, 0)
+  assert.equal(primero.codigo, 'ERROR_INTERNO')
+  assert.deepEqual(sleeps, [])
+  assert.equal(triggers.length, 1)
+  assert.equal(triggers[0].handler, 'siacReanudarCuadre_')
+  assert.equal(triggers[0].afterMs, 120000)
+  const guardado = JSON.parse(ctx._store.SIAC_ROLES_CUADRE_REINTENTO)
+  assert.equal(guardado.intento, 1)
+  assert.equal(guardado.accion, 'rolesCuadreSiac')
+  assert.equal(JSON.stringify(guardado).includes('@'), false)
+  const segundo = ctx.siacReanudarCuadre_()
+  assert.equal(envios, 2)
+  assert.equal(segundo.codigo, 'OK')
+  assert.equal(triggers.length, 0)
+  assert.equal(ctx._store.SIAC_ROLES_CUADRE_REINTENTO, undefined)
+  assert.deepEqual(sleeps, [])
+  assert.equal(ctx._alertas, undefined)
+  const outbox = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'siac', 'SicapOutbox.js'), 'utf8')
+  const inicio = outbox.indexOf('function siacEjecutarCuadre_')
+  const fin = outbox.indexOf('function siacGuardarReintentoCuadre_')
+  assert.equal(outbox.slice(inicio, fin).includes('Utilities.sleep'), false)
+  assert.equal(lib.decisionProgramacionCuadre_({ reenviar: true, esperaMs: 120000 }).handler, 'siacReanudarCuadre_')
 })

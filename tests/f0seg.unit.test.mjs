@@ -215,6 +215,8 @@ test('el outbox no retiene el ScriptLock durante UrlFetch', () => {
   const cuadre = cuerpoFuncion(src, 'siacEjecutarCuadre_')
   assert.match(cuadre, /rolesCargaInicialSiac/)
   assert.match(cuadre, /decidirReintentoCuadre_/)
+  assert.match(cuadre, /siacProgramarReintentoCuadre_/)
+  assert.doesNotMatch(cuadre, /Utilities\.sleep/)
   assert.doesNotMatch(cuadre, /codigo !== 'OK'/)
   const carga = cuerpoFuncion(src, 'cargaInicialRolesSicap')
   assert.match(carga, /siacCuentaPushAutorizada_/)

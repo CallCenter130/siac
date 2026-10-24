@@ -437,7 +437,8 @@ function cuadreRolesSicapDiario() {
   if (!pushActivo_(PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_PUSH_ACTIVO'))) {
     return { ok: true, enviado: false };
   }
-  return siacEjecutarCuadre_('rolesCuadreSiac', '', false);
+  siacCerrarReintentoCuadre_();
+  return siacEjecutarCuadre_('rolesCuadreSiac', '', false, 0);
 }
 
 function cargaInicialRolesSicap(ticket, dryRun) {
@@ -453,32 +454,108 @@ function cargaInicialRolesSicap(ticket, dryRun) {
   return siacEjecutarCuadre_('rolesCargaInicialSiac', t, esDry);
 }
 
-function siacEjecutarCuadre_(accion, ticket, dryRun) {
+function siacEjecutarCuadre_(accion, ticket, dryRun, intentoInicial) {
+  var inicio = Date.now();
   var usuarios = siacUsuariosCuadre_();
   if (!usuarios) return { ok: false, codigo: 'CONFIG_INCOMPLETA' };
   if (accion === 'rolesCargaInicialSiac') {
-    return siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
+    return siacEnviarCuadre_(accion, ticket, dryRun, usuarios, inicio);
   }
-  var intento = 0;
-  var ultimo = { ok: false, codigo: 'ERROR_INTERNO', jsonOk: false, hash_ok: false, discrepancias: [] };
-  while (intento < 3) {
-    ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
-    var decision = decidirReintentoCuadre_(ultimo, intento, Math.random());
-    if (!decision.reenviar) {
-      if (decision.reenviarDiscrepancias) {
-        siacReencolarDiscrepancias_(ultimo.discrepancias || [], usuarios, ticket);
-      }
-      if (decision.alertar) siacAlertar_('cuadre', decision.codigo || ultimo.codigo || 'ERROR_INTERNO');
-      break;
-    }
-    if (decision.esperaMs > 0) {
-      try {
-        Utilities.sleep(decision.esperaMs);
-      } catch (ignoreSleep) {}
-    }
-    intento++;
+  var intento = Number(intentoInicial || 0);
+  if (!isFinite(intento) || intento < 0) intento = 0;
+  var ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios, inicio);
+  var decision = decidirReintentoCuadre_(ultimo, intento, Math.random());
+  if (decision.reenviar) {
+    siacGuardarReintentoCuadre_({
+      accion: accion,
+      ticket: ticket || '',
+      dryRun: dryRun === true,
+      intento: intento + 1,
+    });
+    siacProgramarReintentoCuadre_(decision.esperaMs);
+    return ultimo;
   }
+  siacCerrarReintentoCuadre_();
+  if (decision.reenviarDiscrepancias) {
+    siacReencolarDiscrepancias_(ultimo.discrepancias || [], usuarios, ticket);
+  }
+  if (decision.alertar) siacAlertar_('cuadre', decision.codigo || ultimo.codigo || 'ERROR_INTERNO');
   return ultimo;
+}
+
+function siacGuardarReintentoCuadre_(estado) {
+  var limpio = {
+    accion: String(estado.accion || 'rolesCuadreSiac'),
+    ticket: String(estado.ticket || ''),
+    dryRun: estado.dryRun === true,
+    intento: Number(estado.intento || 0),
+  };
+  PropertiesService.getScriptProperties().setProperty('SIAC_ROLES_CUADRE_REINTENTO', JSON.stringify(limpio));
+}
+
+function siacLeerReintentoCuadre_() {
+  var crudo = '';
+  try {
+    crudo = PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_CUADRE_REINTENTO') || '';
+  } catch (eLeer) {
+    crudo = '';
+  }
+  if (!crudo) return null;
+  try {
+    var estado = JSON.parse(crudo);
+    if (!estado || !estado.accion) return null;
+    return estado;
+  } catch (eJson) {
+    return null;
+  }
+}
+
+function siacOlvidarReintentoCuadre_() {
+  var props = PropertiesService.getScriptProperties();
+  try {
+    if (props.deleteProperty) props.deleteProperty('SIAC_ROLES_CUADRE_REINTENTO');
+    else props.setProperty('SIAC_ROLES_CUADRE_REINTENTO', '');
+  } catch (eBorrar) {
+    try {
+      props.setProperty('SIAC_ROLES_CUADRE_REINTENTO', '');
+    } catch (eVacio) {}
+  }
+}
+
+function siacBorrarTriggersHandler_(handler) {
+  var existentes = [];
+  try {
+    existentes = ScriptApp.getProjectTriggers();
+  } catch (eTrig) {
+    return;
+  }
+  var i;
+  for (i = 0; i < existentes.length; i++) {
+    if (existentes[i].getHandlerFunction() === handler) {
+      try {
+        ScriptApp.deleteTrigger(existentes[i]);
+      } catch (eDel) {}
+    }
+  }
+}
+
+function siacProgramarReintentoCuadre_(esperaMs) {
+  var plan = decisionProgramacionCuadre_({ reenviar: true, esperaMs: esperaMs });
+  siacBorrarTriggersHandler_(plan.handler);
+  ScriptApp.newTrigger(plan.handler).timeBased().after(plan.esperaMs).create();
+}
+
+function siacCerrarReintentoCuadre_() {
+  siacOlvidarReintentoCuadre_();
+  siacBorrarTriggersHandler_('siacReanudarCuadre_');
+}
+
+/** Activador de una sola vez. Se borra al correr y, si falta otro intento, se vuelve a crear. */
+function siacReanudarCuadre_() {
+  var estado = siacLeerReintentoCuadre_();
+  siacBorrarTriggersHandler_('siacReanudarCuadre_');
+  if (!estado) return { ok: false, codigo: 'SIN_REINTENTO' };
+  return siacEjecutarCuadre_(estado.accion, estado.ticket || '', estado.dryRun === true, estado.intento);
 }
 
 function siacDominioPermitido_() {
@@ -613,9 +690,15 @@ function siacUsuariosCuadre_() {
   }
   var preparado = prepararUsuariosCuadre_(usuarios, dominio);
   if (preparado.excluidos > 0) {
-    siacAuditAccion_('cuadre', 'excluidos', motivoExcluidosCuadre_(preparado.excluidos), '');
+    siacAuditAccion_('cuadre', 'excluidos', preparado.motivo || motivoExcluidosCuadre_(preparado.excluidos), '');
   }
-  if (!preparado.usuarios.length && preparado.excluidos > 0) {
+  if (preparado.sede > 0) {
+    siacAlertar_(
+      'cuadre',
+      'SEDE_INVALIDA n=' + String(preparado.sede) + ' hash=' + siacSha256Hex_(preparado.textoHashSede || '')
+    );
+  }
+  if (!preparado.usuarios.length && preparado.excluidos - preparado.sede > 0) {
     siacAlertar_('cuadre', 'CONFIG_INCOMPLETA');
     return null;
   }
@@ -623,7 +706,8 @@ function siacUsuariosCuadre_() {
   return preparado.usuarios;
 }
 
-function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
+function siacEnviarCuadre_(accion, ticket, dryRun, usuarios, inicioMs) {
+  var inicio = Number(inicioMs || Date.now());
   var fecha = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
   var cuadreId = Utilities.getUuid().toLowerCase();
   var lista = listaCanonicaPush_(usuarios);
@@ -638,7 +722,14 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
   });
   var i;
   var ultimo = { jsonOk: false, codigo: 'ERROR_INTERNO', hash_ok: false };
+  var corto = false;
   for (i = 0; i < cuerpos.length; i++) {
+    if (presupuestoCuadreAgotado_(inicio, Date.now())) {
+      siacAlertar_('cuadre', 'PRESUPUESTO n=' + String(i) + ' hash=' + hash);
+      ultimo = { jsonOk: true, codigo: 'PRESUPUESTO', hash_ok: false, cuerpo: {} };
+      corto = true;
+      break;
+    }
     var sobre = {
       action: accion,
       eventId: Utilities.getUuid().toLowerCase(),
@@ -675,7 +766,8 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
     ' hash_ok=' +
     (hashOk ? 'true' : 'false') +
     ' discrepancias=' +
-    discrepancias.length;
+    discrepancias.length +
+    (corto ? ' presupuesto=1' : '');
   siacAuditAccion_('cuadre', cuadreId, motivo, '');
   return {
     ok: ultimo.jsonOk === true && ultimo.codigo === 'OK',
@@ -696,6 +788,7 @@ function siacReencolarDiscrepancias_(emails, usuarios, ticket) {
     var usuario = porCorreo[String(emails[i] || '').trim().toLowerCase()];
     if (!usuario) continue;
     var plan = planReenvioDiscrepancia_(usuario, Utilities.getUuid());
+    if (!plan.cuerpo) continue;
     if (ticket && ticketSiacValido_(ticket)) {
       usuario = {
         email: usuario.email,
@@ -706,6 +799,7 @@ function siacReencolarDiscrepancias_(emails, usuarios, ticket) {
         ticket: ticket,
       };
       plan = planReenvioDiscrepancia_(usuario, plan.eventId);
+      if (!plan.cuerpo) continue;
     }
     siacFsCommit_([
       {
