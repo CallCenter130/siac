@@ -7,7 +7,7 @@ El orden del lunes es F0 → F1 → F3-1 → F2 → F5 → F7. F4 y F6 quedan pl
 
 - **F0** — PR #22 `cursor/ventanilla-f0-regresion-712d`, head `c38045d558fc45a9de2c1f3fa62a03c7332f0e7a`. Pruebas puras y checklist V1–V41 en el manual de Ventanilla. Sin cambio en `src/`. Sin GAS.
 - **F1** — PR #23, head `5de4ebf8ce711abd899691bd7634b5a32ba4dac2`. R1 el formulario sigue montado mientras el comprobante está abierto. R2 `onResuelto` distingue `servicio` y `gestion`. R3 `partirNombreCompleto`. R4 aviso si fallan las reglas del padrón. R5 sin correo de respaldo. R6 candado síncrono.
-- **F3-1** — en esta rama. Id `G_{keyAtus}_{turno|sinTurno}_{yyyyMMddHHmm}_{hash}` en zona America/El_Salvador. `registrarGestion` hace `runTransaction` + `setDoc` sin merge. Si el id ya existe, el mensaje es «Gestión ya registrada».
+- **F3-1** — head `b8d862290481ead1dff8406634dfd68f90732b07`. Id `G_{keyAtus}_{turno|sinTurno}_{yyyyMMddHHmm}_{hash}` en zona America/El_Salvador. `registrarGestion` hace `runTransaction` + `setDoc` sin merge. Si el id ya existe, el mensaje es «Gestión ya registrada».
 
 ## Pendiente
 
