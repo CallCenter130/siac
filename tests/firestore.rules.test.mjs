@@ -1271,6 +1271,57 @@ async function testCapturaCcAuditadaTodosLosRoles() {
   }
 }
 
+/** Fichas viejas o importadas con valores que hoy no pasarían: agregar un teléfono no se bloquea. */
+async function testFichasHeredadasInvalidasAceptanTelefono() {
+  const casos = [
+    { uid: 'her-cc', roles: ['AGENTE_CC'], email: 'agente20@mtps.gob.sv' },
+    { uid: 'her-cc-sup', roles: ['AGENTE_CC', 'SUPERVISOR'], email: 'agente21@mtps.gob.sv' },
+    { uid: 'her-vent', roles: ['VENTANILLA'], email: 'agente22@mtps.gob.sv' },
+    { uid: 'her-admin', roles: ['ADMIN'], email: 'agente23@mtps.gob.sv' },
+  ]
+  const heredadas = [
+    ['apellido de una inicial', { apellidos: 'P.', nombreCompleto: 'ANA P.' }, { apellidos: 'Q.' }],
+    ['nombres de más de 60 caracteres', { nombres: 'A'.repeat(61) }, { nombres: 'B'.repeat(70) }],
+    ['docNorm vacío (hidratación vieja)', { docNorm: '' }, { docNorm: 'AB' }],
+    ['docNorm fuera de rango', { docNorm: 'X'.repeat(30) }, { docNorm: 'Y'.repeat(30) }],
+    ['característica no homologada', { caracteristica: 'EMBARAZO' }, { caracteristica: 'OTRA' }],
+    ['clave heredada fuera de la lista', { notaVieja: 'x' }, { notaNueva: 'y' }],
+    ['correo de más de 120 caracteres', { correo: `${'c'.repeat(125)}@dominio.test` }, { correo: `${'d'.repeat(125)}@dominio.test` }],
+  ]
+  let n = 0
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    for (const [etiqueta, heredado, intento] of heredadas) {
+      n += 1
+      const id = `DUI-0${String(30000000 + n)}`
+      const prev = await sembrarFicha(id, { _rev: 1, _auditId: `ciudadanos__${id}__1`, ...heredado })
+      // Agregar teléfono (y completar paisId) deja pasar lo heredado que no se toca.
+      await assertSucceeds(
+        loteFicha(db(ctx), actor, id, prev, { telefono: '70000000', actualizadoPor: c.email }, { motivo: `agregar teléfono (${etiqueta})` }).commit()
+      )
+      // Sin auditLog sigue sin guardarse.
+      const prev2 = await sembrarFicha(`${id}X`, { _rev: 1, _auditId: `ciudadanos__${id}X__1`, ...heredado })
+      await assertFails(loteFicha(db(ctx), actor, `${id}X`, prev2, { telefono: '70000000' }, { sinAudit: true }).commit())
+      // Si el campo heredado se toca, ahora sí se valida (las identidades además piden ticket y rol).
+      if (!('notaVieja' in heredado)) {
+        const id3 = `${id}Y`
+        const prev3 = await sembrarFicha(id3, { _rev: 1, _auditId: `ciudadanos__${id3}__1`, ...heredado })
+        await assertFails(loteFicha(db(ctx), actor, id3, prev3, { ...intento, nombreCompleto: 'ANA OTRO' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+      } else {
+        const id3 = `${id}Y`
+        const prev3 = await sembrarFicha(id3, { _rev: 1, _auditId: `ciudadanos__${id3}__1`, ...heredado })
+        await assertFails(loteFicha(db(ctx), actor, id3, prev3, { ...intento }, { motivo: 'x' }).commit())
+      }
+    }
+    // Un teléfono de más de 20 caracteres se rechaza porque ese campo sí cambia.
+    const idT = `DUI-0${String(39000000 + n)}`
+    const prevT = await sembrarFicha(idT, { _rev: 1, _auditId: `ciudadanos__${idT}__1`, apellidos: 'P.' })
+    await assertFails(loteFicha(db(ctx), actor, idT, prevT, { telefono: '7'.repeat(21) }, { motivo: 'x' }).commit())
+  }
+}
+
 async function sembrarFichaTel(id) {
   const ficha = {
     ...CIUDADANO_BASE,
@@ -2036,6 +2087,7 @@ const PRUEBAS = {
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,
+  testFichasHeredadasInvalidasAceptanTelefono,
   testImportRunsSoloLecturaStaff,
   testGestionesAtadasAlAgente,
   testAgenteCcEsStaffSinOperar,
