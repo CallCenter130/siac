@@ -1380,6 +1380,59 @@ async function testAuditLogFichaIdCanonico() {
   await assertFails(setDoc(doc(db(ctx), 'auditLog', 'ciudadanos__DUI-000000778__2'), { ...entrada('DUI-000000778', 2), accion: 'actualizar' }))
   // El lote completo sí pasa.
   await assertSucceeds(loteFicha(db(ctx), actor, 'DUI-000000779', null, {}, { motivo: 'alta en ventanilla' }).commit())
+
+  // Ficha viva en rev 1: nadie congela la revisión 2 con una entrada creada por adelantado.
+  const vivo = 'DUI-000000780'
+  const fichaViva = await sembrarFicha(vivo, { _rev: 1, _auditId: `ciudadanos__${vivo}__1` })
+  const idRev2 = `ciudadanos__${vivo}__2`
+  await assertFails(
+    setDoc(doc(db(ctx), 'auditLog', idRev2), { ...entrada(vivo, 2), accion: 'eliminar', antes: fichaViva, despues: null })
+  )
+  // Actualizar la ficha sola apuntando _auditId a esa entrada inexistente.
+  await assertFails(
+    setDoc(doc(db(ctx), 'ciudadanos', vivo), { ...fichaViva, telefono: '70000001', _rev: 2, _auditId: idRev2 })
+  )
+  // Mismo id con otra coleccion, o sin coleccion.
+  await assertFails(
+    setDoc(doc(db(ctx), 'auditLog', idRev2), { ...entrada(vivo, 2), coleccion: 'gestiones', accion: 'actualizar', antes: fichaViva })
+  )
+  const sinColeccion = { ...entrada(vivo, 2), accion: 'actualizar', antes: fichaViva }
+  delete sinColeccion.coleccion
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', idRev2), sinColeccion))
+  // Tras esos intentos el lote legítimo de la revisión 2 pasa.
+  await assertSucceeds(
+    loteFicha(db(ctx), actor, vivo, fichaViva, { telefono: '70000001' }, { motivo: 'agregar teléfono' }).commit()
+  )
+
+  // ROOT borra la ficha con su entrada 'eliminar' (rev = _rev + 1) en el mismo lote.
+  await seedStaff('aud-root', ['ROOT'], 'agente34@mtps.gob.sv')
+  const root = ctxStaff('aud-root', 'agente34@mtps.gob.sv')
+  const loteBaja = (firestore, id, ficha, rev) => {
+    const lote = writeBatch(firestore)
+    lote.delete(doc(firestore, 'ciudadanos', id))
+    lote.set(doc(firestore, 'auditLog', `ciudadanos__${id}__${rev}`), {
+      ts: serverTimestamp(),
+      actorUid: 'aud-root',
+      actorEmail: 'agente34@mtps.gob.sv',
+      coleccion: 'ciudadanos',
+      docId: id,
+      rev,
+      accion: 'eliminar',
+      antes: ficha,
+      despues: null,
+      motivo: 'baja de ficha duplicada',
+      ticket: TICKET_PRUEBA,
+      origen: 'web',
+    })
+    return lote
+  }
+  const bajaOk = 'DUI-000000781'
+  const fBajaOk = await sembrarFicha(bajaOk, { _rev: 1, _auditId: `ciudadanos__${bajaOk}__1` })
+  await assertSucceeds(loteBaja(db(root), bajaOk, fBajaOk, 2).commit())
+  // La misma baja con una revisión equivocada falla.
+  const bajaMal = 'DUI-000000782'
+  const fBajaMal = await sembrarFicha(bajaMal, { _rev: 1, _auditId: `ciudadanos__${bajaMal}__1` })
+  await assertFails(loteBaja(db(root), bajaMal, fBajaMal, 3).commit())
 }
 
 /** Fichas viejas o importadas con valores que hoy no pasarían: agregar un teléfono no se bloquea. */

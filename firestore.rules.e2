@@ -894,21 +894,29 @@ service cloud.firestore {
     }
 
     // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
-    // Las entradas de fichas (coleccion == 'ciudadanos') llevan el id canónico y quedan atadas
-    // a la ficha del mismo lote: nadie reserva por adelantado el id de una revisión futura.
+    // Una entrada de ficha se reconoce por su id (`ciudadanos__...`) o por su coleccion: ambas
+    // llevan el id canónico y quedan atadas a la ficha del mismo lote, igual que en E4. Nadie
+    // reserva por adelantado el id de una revisión futura ni congela una ficha viva.
     function auditFichaIdOk(entryId) {
       let d = request.resource.data;
-      return d.get('coleccion', '') != 'ciudadanos'
+      let ficha = /databases/$(database)/documents/ciudadanos/$(d.get('docId', 'x'));
+      return !(entryId.matches('^ciudadanos__.+') || d.get('coleccion', '') == 'ciudadanos')
         || (
-          d.docId is string
-          && d.rev is int
+          d.get('coleccion', '') == 'ciudadanos'
+          && d.get('docId', null) is string
+          && d.get('rev', null) is int
           && entryId == 'ciudadanos__' + d.docId + '__' + string(d.rev)
           && (
             d.get('accion', '') == 'eliminar'
-            || (
-              existsAfter(/databases/$(database)/documents/ciudadanos/$(d.docId))
-              && getAfter(/databases/$(database)/documents/ciudadanos/$(d.docId)).data.get('_auditId', '') == entryId
-            )
+              ? (
+                exists(ficha)
+                && !existsAfter(ficha)
+                && d.rev == get(ficha).data.get('_rev', 0) + 1
+              )
+              : (
+                existsAfter(ficha)
+                && getAfter(ficha).data.get('_auditId', '') == entryId
+              )
           )
         );
     }
