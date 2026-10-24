@@ -59,3 +59,37 @@ export function armarEntradaFichaAuditada(input: {
   if (!esAlta && input.ticketIdentidad) audit.ticket = input.ticketIdentidad
   return { cuerpo, auditId, audit, esAlta }
 }
+
+export type IdentidadDeClave = {
+  tipoDoc: string
+  docNorm: string
+  /** Campos del candidato que no coincidían con la clave (gana la clave). */
+  discrepancias: Array<'tipoDoc' | 'docNorm'>
+}
+
+/**
+ * tipoDoc y docNorm salen siempre de la clave (`DUI-123`, `TEL-7000`): las reglas exigen que
+ * la clave sea `tipoDoc + docNorm`. Si el candidato trae otros valores gana la clave y las
+ * diferencias se devuelven para anotarlas en la auditoría.
+ */
+export function identidadDeClave(
+  keyAtus: string,
+  candidato?: { tipoDoc?: string | null; docNorm?: string | null }
+): IdentidadDeClave {
+  const key = String(keyAtus || '').trim().toUpperCase()
+  const guion = key.indexOf('-')
+  if (guion <= 0 || guion === key.length - 1) {
+    throw new Error(`KEY_ATUS inválida: ${key || '(vacía)'}`)
+  }
+  const tipoDoc = key.slice(0, guion + 1)
+  const docNorm = key.slice(guion + 1)
+  const discrepancias: IdentidadDeClave['discrepancias'] = []
+  const tipoCand = String(candidato?.tipoDoc ?? '').trim().toUpperCase()
+  if (tipoCand) {
+    const tipoCandNorm = tipoCand.endsWith('-') ? tipoCand : `${tipoCand}-`
+    if (tipoCandNorm !== tipoDoc) discrepancias.push('tipoDoc')
+  }
+  const docCand = String(candidato?.docNorm ?? '').trim()
+  if (docCand && docCand.toUpperCase() !== docNorm.toUpperCase()) discrepancias.push('docNorm')
+  return { tipoDoc, docNorm, discrepancias }
+}

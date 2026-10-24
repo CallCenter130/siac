@@ -38,6 +38,18 @@ Todo en la rama de integración `cursor/ventanilla-integracion-712d` (PR #28). U
 
 Además: la hidratación desde el espejo ya no intenta un `merge` sobre un documento inexistente (creaba una ficha sin campos y las reglas la negaban); ahora sigue al alta completa. `docNorm` y `tipoDoc` se derivan de la clave cuando el candidato no los trae.
 
+## Tercera revisión del #28 (head 0847ec5)
+
+La captura CC quedó bien; tres ajustes más, un commit por punto en la misma rama. Nada fusionado.
+
+1. **Clave atada a `tipoDoc`/`docNorm`** (`firestore.rules` y `firestore.rules.e2`). Al crear: con `DUI-`, `RES-`, `DCA-` o `PAS-` la clave debe ser `tipoDoc + docNorm`; con `TEL-` o `MAIL-` debe empezar con ese mismo prefijo. `identidadSeudoFicha(keyAtus)` exige además `keyAtus.matches('^(TEL|MAIL)-.+')`, y la tercera rama de `entradaAuditOk` (E4) exige lo mismo sobre `docId`. Así no se crea `ciudadanos/DUI-#########` declarándola `TEL-` para renombrarla sin ticket. Pruebas negativas: crear una clave DUI con `tipoDoc` `TEL-`, `docNorm` distinto de la clave, prefijos cruzados `TEL-`/`MAIL-`, y renombrar sin ticket una clave DUI (también si la ficha heredada dice `TEL-`), con VENTANILLA, ADMIN y AGENTE_CC. Probado: sin el cambio de reglas la prueba falla.
+2. **Hidratación** (`ciudadanosCc.ts`). `tipoDoc` y `docNorm` salen siempre de la clave (`identidadDeClave` en `fichaAuditoria.ts`). Si el candidato trae otros valores gana la clave y el motivo de la auditoría anota «difiere de la clave: gana la clave». Una clave sin prefijo o sin cuerpo se rechaza en vez de caer a `DUI-`. Prueba unitaria en `tests/ventanilla.ccAuditoria.test.mjs`.
+3. **`auditLog` de fichas.** E4 ya exigía el id `ciudadanos__docId__rev` y `getAfter(ficha)._auditId == id` en `entradaAuditOk`. E2 no: se agregó `auditFichaIdOk` (solo cuando `coleccion == 'ciudadanos'`; las demás colecciones de E2 no cambian). Pruebas: reservar por adelantado el id de una ficha inexistente, un id que no es el canónico y una entrada sin su ficha en el lote fallan; el lote completo pasa. Probado: sin el cambio, la prueba falla en E2.
+
+Opcionales: SUPERVISOR_CC agregado a `testCapturaCcAuditadaTodosLosRoles`. No se cambiaron los correos sintéticos a `dominio.test`: `isMtps()` exige el dominio institucional, así que con otro dominio las pruebas de reglas no pueden simular personal.
+
+Pendiente de decidir: en una actualización la clave no se revalida contra `tipoDoc`/`docNorm` (una corrección de identidad con ticket puede cambiarlos y hay fichas heredadas inconsistentes); la coherencia se exige al crear.
+
 ## Pendiente
 
 - **Decisión del propietario:** E3/E4 (alcance por sede, `auditLog` estricto, historial). PROD sigue en E2; este corte no los publica.

@@ -16,7 +16,7 @@ import {
   type UpsertCiudadanoInput,
 } from '@/modules/atus/api/ciudadanos'
 import { upsertEspejoAtus } from '@/modules/atus/api/atusEspejoAdmin'
-import { armarEntradaFichaAuditada } from '@/modules/atus/lib/fichaAuditoria'
+import { armarEntradaFichaAuditada, identidadDeClave } from '@/modules/atus/lib/fichaAuditoria'
 import { partirNombreParaFormulario } from '@/modules/atus/lib/fichaVisitante'
 import type { CiudadanoDoc, SexoCiudadano } from '@/types/siac'
 import type { TipoDocumentoAtus } from '@/modules/presencial/lib/documentoIdentidad'
@@ -254,16 +254,10 @@ export async function hidratarCandidatoCc(
   const apellidos = partes.apellidos.slice(0, 60)
   const ahora = new Date().toISOString()
   const tel = telefono ? normalizarTelefonoCc(telefono) : undefined
-  const guion = key.indexOf('-')
-  const tipoCand = String(candidato.tipoDoc || '').trim().toUpperCase()
-  const tipoDoc = tipoCand
-    ? tipoCand.endsWith('-')
-      ? tipoCand
-      : `${tipoCand}-`
-    : guion > 0
-      ? key.slice(0, guion + 1)
-      : 'DUI-'
-  const docNorm = String(candidato.docNorm || '').trim() || (guion > 0 ? key.slice(guion + 1) : '')
+  const { tipoDoc, docNorm, discrepancias } = identidadDeClave(key, candidato)
+  const motivoAlta = discrepancias.length
+    ? `alta desde candidato (captura Call Center); ${discrepancias.join(' y ')} del candidato difiere de la clave: gana la clave`
+    : 'alta desde candidato (captura Call Center)'
   const payload: CiudadanoDoc = {
     keyAtus: key,
     tipoDoc,
@@ -280,7 +274,7 @@ export async function hidratarCandidatoCc(
     actualizadoPor: email,
   }
 
-  await escribirFichaCc(key, { ...payload }, 'alta desde candidato (captura Call Center)', email)
+  await escribirFichaCc(key, { ...payload }, motivoAlta, email)
 
   if (!esKeyTel(key) && payload.tipoDoc !== 'TEL-' && payload.docNorm) {
     try {

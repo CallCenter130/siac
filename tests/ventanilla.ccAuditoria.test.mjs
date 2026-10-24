@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 
-import { armarEntradaFichaAuditada, sinUndefined } from '../src/modules/atus/lib/fichaAuditoria.ts'
+import { armarEntradaFichaAuditada, identidadDeClave, sinUndefined } from '../src/modules/atus/lib/fichaAuditoria.ts'
 
 const ACTOR = { uid: 'u1', email: 'agente01@mtps.gob.sv' }
 
@@ -94,5 +94,42 @@ describe('código de la captura CC', () => {
     const v = readFileSync('src/modules/atus/api/ciudadanos.ts', 'utf8')
     assert.match(v, /armarEntradaFichaAuditada\(/)
     assert.match(v, /guardarFichaAuditada\(/)
+  })
+})
+
+describe('identidad de la hidratación: gana la clave', () => {
+  it('tipoDoc y docNorm salen de la clave', () => {
+    assert.deepEqual(identidadDeClave('DUI-012345678'), {
+      tipoDoc: 'DUI-',
+      docNorm: '012345678',
+      discrepancias: [],
+    })
+    const tel = identidadDeClave('TEL-70000001', { tipoDoc: 'TEL', docNorm: '70000001' })
+    assert.equal(tel.tipoDoc, 'TEL-')
+    assert.equal(tel.docNorm, '70000001')
+    assert.deepEqual(tel.discrepancias, [])
+  })
+
+  it('un candidato con valores distintos no cambia la clave y se anota', () => {
+    const r = identidadDeClave('DUI-012345678', { tipoDoc: 'TEL-', docNorm: '999' })
+    assert.equal(r.tipoDoc, 'DUI-')
+    assert.equal(r.docNorm, '012345678')
+    assert.deepEqual(r.discrepancias, ['tipoDoc', 'docNorm'])
+    assert.deepEqual(identidadDeClave('RES-55', { docNorm: '56' }).discrepancias, ['docNorm'])
+    assert.deepEqual(identidadDeClave('RES-55', { tipoDoc: 'DUI' }).discrepancias, ['tipoDoc'])
+  })
+
+  it('una clave sin prefijo o sin cuerpo se rechaza', () => {
+    assert.throws(() => identidadDeClave('012345678'), /KEY_ATUS inválida/)
+    assert.throws(() => identidadDeClave('DUI-'), /KEY_ATUS inválida/)
+    assert.throws(() => identidadDeClave(''), /KEY_ATUS inválida/)
+  })
+
+  it('la hidratación usa la clave y anota la discrepancia en el motivo de la auditoría', () => {
+    const src = readFileSync('src/modules/callcenter/api/ciudadanosCc.ts', 'utf8')
+    assert.match(src, /identidadDeClave\(key, candidato\)/)
+    assert.doesNotMatch(src, /candidato\.docNorm/)
+    assert.match(src, /gana la clave/)
+    assert.match(src, /escribirFichaCc\(key, \{ \.\.\.payload \}, motivoAlta, email\)/)
   })
 })
