@@ -19,6 +19,17 @@ describe('F5 ImportPadronAtus', () => {
     assert.match(src, /EMBARAZO/)
     assert.doesNotMatch(src, /SpreadsheetApp\.openById\([\s\S]*setValues/)
   })
+
+  it('el menú ofrece simulación y aplicar; aplicar toma el ticket de una propiedad', () => {
+    assert.match(src, /function importarPadronAtusDryRun\(\) \{\s*return _importarMostrar_\(importarPadronAtus\(\{ dryRun: true \}\)\)/)
+    assert.match(src, /function importarPadronAtusContar/)
+    assert.match(src, /function importarPadronAtusAplicar/)
+    assert.match(src, /getProp\('ATUS_IMPORT_TICKET'\)/)
+    const menu = readFileSync('gas/siac/Menu.js', 'utf8')
+    assert.match(menu, /'importarPadronAtusDryRun'/)
+    assert.match(menu, /'importarPadronAtusAplicar'/)
+    assert.match(menu, /'importarPadronAtusContar'/)
+  })
 })
 
 // ---------- Comportamiento (contexto aislado, datos sintéticos) ----------

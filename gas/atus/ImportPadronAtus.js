@@ -33,6 +33,34 @@ function importarPadronAtus(opciones) {
   }
 }
 
+/** Para el menú y el editor, que no pasan argumentos. Simula una ventana desde el cursor guardado. */
+function importarPadronAtusDryRun() {
+  return _importarMostrar_(importarPadronAtus({ dryRun: true }));
+}
+
+/** Cuenta TODA la hoja (válidas, inválidas, duplicadas) sin leer ni escribir Firestore. */
+function importarPadronAtusContar() {
+  return _importarMostrar_(importarPadronAtus({ contar: true }));
+}
+
+/** Aplica la importación. El ticket sale de la Script Property ATUS_IMPORT_TICKET, no del código. */
+function importarPadronAtusAplicar() {
+  var ticket = String(getProp('ATUS_IMPORT_TICKET') || '').trim();
+  return _importarMostrar_(importarPadronAtus({ dryRun: false, ticket: ticket }));
+}
+
+/** El menú descarta el valor devuelto: se deja en el log y en un aviso (solo conteos, sin datos personales). */
+function _importarMostrar_(resultado) {
+  var texto = JSON.stringify(resultado);
+  Logger.log('Importar padrón ATUS: ' + texto);
+  try {
+    SpreadsheetApp.getUi().alert('Importar padrón ATUS', texto, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) {
+    // Sin interfaz (ejecución desde el editor o un trigger).
+  }
+  return resultado;
+}
+
 function _importarPadronAtusCore_(dryRun, ticket, opts) {
   var o = opts || {};
   var soloContar = o.contar === true;
