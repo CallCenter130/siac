@@ -1,0 +1,29 @@
+{
+  "rutas": [
+    "00-enlaces-sistema.md",
+    "manuales/usuarios/README.md",
+    "manuales/usuarios/01-MANTENIMIENTO.md",
+    "manuales/usuarios/02-IDENTIDAD.md",
+    "manuales/usuarios/03-STT-KIOSCO.md",
+    "manuales/usuarios/04-STT-TV.md",
+    "manuales/usuarios/05-STT-VENTANILLA.md",
+    "manuales/usuarios/06-STT-COLABORADOR.md",
+    "manuales/usuarios/07-ATUS.md",
+    "manuales/usuarios/08-CALLCENTER.md",
+    "manuales/usuarios/09-SATISFACCION.md",
+    "manuales/usuarios/10-NC-AC.md",
+    "manuales/usuarios/11-CANAL-ETICO.md",
+    "manuales/usuarios/12-INFORMES-USUARIO.md",
+    "manuales/usuarios/13-SUPERVISION.md",
+    "manuales/usuarios/14-FILA-VIRTUAL.md",
+    "manuales/usuarios/15-NORMATIVA.md",
+    "manuales/usuarios/16-CATALOGO-CONOCIMIENTO.md",
+    "manuales/usuarios/17-ROLES-Y-USUARIOS.md",
+    "manuales/usuarios/18-DATOS-DATASTUDIO.md",
+    "manuales/usuarios/19-INFORME-MENSUAL-LOOKER.md",
+    "manuales/usuarios/20-CC-MAN-CAL.md",
+    "manuales/usuarios/21-CC-REQUISITOS-SERVICIO.md",
+    "manuales/usuarios/22-SUP-PISO-CC.md",
+    "manuales/usuarios/23-OPS-MAN-CC.md"
+  ]
+}

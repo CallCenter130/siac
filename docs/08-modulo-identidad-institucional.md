@@ -153,7 +153,7 @@ Documento `identity/current` (ejemplo):
     "restricciones": ["No distorsionar", "No recolorear fuera de versiones oficiales"]
   },
   "publishedAt": "…",
-  "publishedBy": "email@mtps.gob.sv"
+  "publishedBy": "<usuario>@mtps.gob.sv"
 }
 ```
 

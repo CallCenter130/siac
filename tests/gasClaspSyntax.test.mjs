@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
-const GAS = new URL('../gas/', import.meta.url)
+const GAS = fileURLToPath(new URL('../gas/', import.meta.url))
 
 function archivosJs(dir) {
   const out = []
@@ -56,14 +57,14 @@ function codigo(src) {
 }
 
 describe('sintaxis que clasp/esprima rechaza en gas/', () => {
-  const files = archivosJs(GAS.pathname)
+  const files = archivosJs(GAS)
 
   it('no hay literales BigInt (sufijo n)', () => {
     const rx = /(?<![\w$])\d+n\b/g
     const mal = []
     for (const file of files) {
       const hits = codigo(fs.readFileSync(file, 'utf8')).match(rx)
-      if (hits) mal.push(`${path.relative(GAS.pathname, file)}: ${hits.join(', ')}`)
+      if (hits) mal.push(`${path.relative(GAS, file)}: ${hits.join(', ')}`)
     }
     assert.deepEqual(mal, [])
   })

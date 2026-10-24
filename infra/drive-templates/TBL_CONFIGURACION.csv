@@ -4,7 +4,7 @@ ALLOWED_DOMAIN,mtps.gob.sv,Dominio Google permitido
 APP_VERSION,0.1.0,Versión de aplicación
 SYSTEM_STATUS,OPERATIVO,OPERATIVO o MANTENIMIENTO
 MAINTENANCE_MESSAGE,El sistema se encuentra en mantenimiento. Intente más tarde.,Mensaje de bloqueo
-ID_FOLDER_ROOT,1lvkUsYNnkHPKCOiwvwWopJODzQM3yONT,Carpeta Drive contenedor SIAC
+ID_FOLDER_ROOT,,Carpeta Drive contenedor SIAC
 ID_FILE_CONFIGURACION,,ID de este mismo Spreadsheet (rellenar tras crear)
 TBL_CONFIGURACION,TBL_CONFIGURACION,Nombre de hoja de configuración
 ID_FILE_LISTAS,,ID SIAC_LISTAS_MAESTRAS
@@ -16,7 +16,7 @@ ID_FOLDER_IDENTIDAD,,Subcarpeta 06_IDENTIDAD
 FIREBASE_PROJECT_ID,,Project ID Firebase SIAC (mtpssv)
 FIRESTORE_DB_ID,siac,Named database Firestore
 HOSTING_URL,https://siac-mtps.web.app,URL Hosting
-GAS_DEPLOYMENT_ID,16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou,ID implementación GAS
+GAS_DEPLOYMENT_ID,,ID implementación GAS
 GAS_WEBAPP_URL,,URL /exec Web App SIAC (tras deploy doGet)
 TIME_CACHE_TTL,3600,TTL caché segundos
 ALERTA_PRESENCIAL_HORAS,48,SLA horas derivación presencial (referencia Sheet; runtime Mant=Firestore)

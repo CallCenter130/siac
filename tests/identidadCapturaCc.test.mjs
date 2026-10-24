@@ -42,8 +42,8 @@ describe('sinUndefinedDeep', () => {
 
 describe('identidad correo CC (buzones)', () => {
   it('construirKeyMail: correo típico cabe en 48 (casos.keyAtus)', () => {
-    const key = construirKeyMail('lindasteffaniaaguilar@gmail.com')
-    assert.equal(key, 'MAIL-LINDASTEFFANIAAGUILAR@GMAIL.COM')
+    const key = construirKeyMail('agente1@dominio.test')
+    assert.equal(key, 'MAIL-AGENTE1@DOMINIO.TEST')
     assert.ok(key && key.length <= 48)
     assert.equal(esKeyMail(key), true)
   })
@@ -51,12 +51,12 @@ describe('identidad correo CC (buzones)', () => {
   it('construirKeyMail: inválido / vacío', () => {
     assert.equal(construirKeyMail(''), null)
     assert.equal(construirKeyMail('no-es-correo'), null)
-    assert.equal(correoValidoCc('lindasteffaniaaguilar@gmail.com'), true)
+    assert.equal(correoValidoCc('agente1@dominio.test'), true)
   })
 
   it('construirKeyMail: correo largo se compacta a 48', () => {
     const key = construirKeyMail(
-      'un.nombre.local.extremadamente.largo.para.desbordar@subdominio.ejemplo.com'
+      'un.nombre.local.extremadamente.largo.para.desbordar@example.com'
     )
     assert.ok(key)
     assert.equal(key.startsWith('MAIL-'), true)
@@ -71,7 +71,7 @@ describe('identidad correo CC (buzones)', () => {
         tieneFicha: false,
         telefono: '',
         numeroDoc: '',
-        correo: 'lindasteffaniaaguilar@gmail.com',
+        correo: 'agente1@dominio.test',
         canalAceptaCorreo: true,
       }),
       true
@@ -85,7 +85,7 @@ describe('identidad correo CC (buzones)', () => {
         tieneFicha: false,
         telefono: '',
         numeroDoc: '',
-        correo: 'alguien@mtps.gob.sv',
+        correo: 'agente2@dominio.test',
         canalAceptaCorreo: false,
       }),
       false

@@ -40,7 +40,7 @@ type ManualAcl = {
 
 /**
  * SOP de usuario: visible si el perfil tiene alguno de los módulos o roles.
- * Técnicos y `docs/*.md` (análisis) solo ROOT — no hace falta mapearlos.
+ * Los docs que no están en MANUALES_PUBLICOS no entran al bundle.
  */
 const STAFF_WIDE_MANUALS = new Set(['00-enlaces-sistema.md'])
 
@@ -84,11 +84,165 @@ const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   },
 }
 
-const rawDocs = import.meta.glob('../../../../docs/**/*.md', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>
+export const MANUALES_PUBLICOS = [
+  '00-enlaces-sistema.md',
+  'manuales/usuarios/README.md',
+  'manuales/usuarios/01-MANTENIMIENTO.md',
+  'manuales/usuarios/02-IDENTIDAD.md',
+  'manuales/usuarios/03-STT-KIOSCO.md',
+  'manuales/usuarios/04-STT-TV.md',
+  'manuales/usuarios/05-STT-VENTANILLA.md',
+  'manuales/usuarios/06-STT-COLABORADOR.md',
+  'manuales/usuarios/07-ATUS.md',
+  'manuales/usuarios/08-CALLCENTER.md',
+  'manuales/usuarios/09-SATISFACCION.md',
+  'manuales/usuarios/10-NC-AC.md',
+  'manuales/usuarios/11-CANAL-ETICO.md',
+  'manuales/usuarios/12-INFORMES-USUARIO.md',
+  'manuales/usuarios/13-SUPERVISION.md',
+  'manuales/usuarios/14-FILA-VIRTUAL.md',
+  'manuales/usuarios/15-NORMATIVA.md',
+  'manuales/usuarios/16-CATALOGO-CONOCIMIENTO.md',
+  'manuales/usuarios/17-ROLES-Y-USUARIOS.md',
+  'manuales/usuarios/18-DATOS-DATASTUDIO.md',
+  'manuales/usuarios/19-INFORME-MENSUAL-LOOKER.md',
+  'manuales/usuarios/20-CC-MAN-CAL.md',
+  'manuales/usuarios/21-CC-REQUISITOS-SERVICIO.md',
+  'manuales/usuarios/22-SUP-PISO-CC.md',
+  'manuales/usuarios/23-OPS-MAN-CC.md',
+] as const
+
+export function esManualPublico(id: string): boolean {
+  return (MANUALES_PUBLICOS as readonly string[]).includes(id)
+}
+
+const rawDocs = {
+  ...import.meta.glob('../../../../docs/00-enlaces-sistema.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/README.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/01-MANTENIMIENTO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/02-IDENTIDAD.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/03-STT-KIOSCO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/04-STT-TV.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/05-STT-VENTANILLA.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/06-STT-COLABORADOR.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/07-ATUS.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/08-CALLCENTER.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/09-SATISFACCION.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/10-NC-AC.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/11-CANAL-ETICO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/12-INFORMES-USUARIO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/13-SUPERVISION.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/14-FILA-VIRTUAL.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/15-NORMATIVA.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/16-CATALOGO-CONOCIMIENTO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/17-ROLES-Y-USUARIOS.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/18-DATOS-DATASTUDIO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/19-INFORME-MENSUAL-LOOKER.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/20-CC-MAN-CAL.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/21-CC-REQUISITOS-SERVICIO.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/22-SUP-PISO-CC.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/23-OPS-MAN-CC.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+} as Record<string, string>
 
 function normalizeViteKey(key: string): string {
   return key.replace(/\\/g, '/')

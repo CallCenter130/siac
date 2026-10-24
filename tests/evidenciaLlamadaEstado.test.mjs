@@ -84,8 +84,8 @@ describe('evidencia de llamada fuera de turno', () => {
     assert.equal(duracionEnEstado(null, 10_000), 'sin marca de inicio')
     assert.equal(duracionEnEstado(1_000, 1_000 + 4 * 60_000 + 12_000), '4 min 12 s')
     const texto = textoAvisoLlamada({
-      nombre: 'Joaquín Serpas',
-      email: 'joaquin.serpas@mtps.gob.sv',
+      nombre: 'Agente Uno',
+      email: 'agente1@dominio.test',
       estado: 'calificando',
       tipoPausa: null,
       desde: '2026-10-21T09:00:00-06:00',

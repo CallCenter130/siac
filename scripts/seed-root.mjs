@@ -9,7 +9,7 @@
  *   2) PowerShell:
  *        $env:GOOGLE_APPLICATION_CREDENTIALS = "D:\ruta\sa.json"
  *        $env:ROOT_UID = "elUidDeLaUi"
- *        $env:ROOT_EMAIL = "tu@mtps.gob.sv"
+ *        $env:ROOT_EMAIL = "<usuario>@mtps.gob.sv"
  *        npm run seed:root
  *
  * Si Identity Toolkit / Auth Admin está habilitado, basta ROOT_EMAIL.
@@ -29,7 +29,7 @@ function initAdmin() {
   if (!credPath) {
     console.error('Falta variable GOOGLE_APPLICATION_CREDENTIALS.')
     console.error(
-      'PowerShell:\n  $env:GOOGLE_APPLICATION_CREDENTIALS = "D:\\carpeta\\sa.json"\n  $env:ROOT_UID = "..."\n  $env:ROOT_EMAIL = "tu@mtps.gob.sv"\n  npm run seed:root'
+      'PowerShell:\n  $env:GOOGLE_APPLICATION_CREDENTIALS = "D:\\carpeta\\sa.json"\n  $env:ROOT_UID = "..."\n  $env:ROOT_EMAIL = "<usuario>@mtps.gob.sv"\n  npm run seed:root'
     )
     process.exit(1)
   }
@@ -106,7 +106,7 @@ async function resolveUser() {
     '1) Entra a Mantenimiento con Google MTPS.\n' +
       '2) Copia el uid bajo el email y ejecuta:\n' +
       '   $env:ROOT_UID = "..."\n' +
-      '   $env:ROOT_EMAIL = "tu@mtps.gob.sv"\n' +
+      '   $env:ROOT_EMAIL = "<usuario>@mtps.gob.sv"\n' +
       '   npm run seed:root'
   )
   process.exit(1)
