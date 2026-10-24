@@ -22,6 +22,20 @@ describe('validar alerta', () => {
       () => validarAlertaEntrada({ ...base, linkTo: 'javascript:alert(1)' }),
       /ruta interna/,
     )
+    assert.throws(
+      () => validarAlertaEntrada({ ...base, linkTo: 'https://example.com/aviso' }),
+      /ruta interna/,
+    )
+    assert.throws(
+      () => validarAlertaEntrada({ ...base, linkTo: '//example.com/aviso' }),
+      /ruta interna/,
+    )
+  })
+
+  it('acepta una ruta interna con consulta, ancla y punto', () => {
+    assert.doesNotThrow(() =>
+      validarAlertaEntrada({ ...base, linkTo: '/manuales/archivo.md?sec=1#titulo' }),
+    )
   })
 
   it('rechaza título vacío, sección ajena y rol inventado', () => {

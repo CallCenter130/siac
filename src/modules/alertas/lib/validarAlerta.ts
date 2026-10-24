@@ -22,6 +22,17 @@ export type AlertaEntrada = {
   rechazoMotivo?: string | null
 }
 
+/** Ruta interna. Acepta `?`, `#` y `.`. Rechaza esquemas y dominios externos. */
+export function enlaceInternoOk(link: string): boolean {
+  if (!link || link.length > 180) return false
+  if (/[\s<>"'\\]/.test(link)) return false
+  if (link.startsWith('//')) return false
+  if (/^(javascript|data|vbscript):/i.test(link)) return false
+  if (/^[a-z][a-z0-9+.-]*:/i.test(link)) return false
+  if (!link.startsWith('/')) return false
+  return /^\/[A-Za-z0-9/_\-.]*([?#][A-Za-z0-9/_\-.:%=&+~#]*)?$/.test(link)
+}
+
 function listaCorta(nombre: string, valores: string[] | undefined, max: number, patron: RegExp): void {
   const lista = valores || []
   if (lista.length > max) throw new Error(`${nombre} supera el máximo permitido.`)
@@ -38,7 +49,7 @@ export function validarAlertaEntrada(input: AlertaEntrada): void {
   if (!mensaje || mensaje.length > 4000) throw new Error('El mensaje debe tener entre 1 y 4000 caracteres.')
   if (!SECCIONES.has(input.seccion)) throw new Error('Sección no permitida.')
   const link = (input.linkTo || '').trim()
-  if (link && !/^\/[A-Za-z0-9/_-]{1,180}$/.test(link)) {
+  if (link && !enlaceInternoOk(link)) {
     throw new Error('El enlace debe ser una ruta interna del sistema.')
   }
   if (input.prioridad != null) {

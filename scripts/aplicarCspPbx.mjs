@@ -1,16 +1,22 @@
 /**
  * Sustituye __SIAC_PBX_FRAME_SRC__ en firebase.json.
- * SIAC_PBX_FRAME_ORIGINS: orígenes separados por espacio.
- * Si no viene, se mantienen los hosts LAN (iframe de agente.php y :3600).
+ *
+ * Origen, en este orden:
+ * 1. SIAC_PBX_FRAME_ORIGINS (en GitHub Actions es la variable del repo
+ *    vars.SIAC_PBX_FRAME_ORIGINS). Orígenes separados por espacio.
+ * 2. Respaldo LAN de abajo, solo si esa variable viene vacía. Es el
+ *    comportamiento actual del CSP: el iframe de la planta no queda sin
+ *    frame-src en PROD.
  *
  * Ejemplo futuro (IT publica DNS + HTTPS):
- *   SIAC_PBX_FRAME_ORIGINS="https://pbx.mtps.gob.sv https://pbx.mtps.gob.sv:*"
+ *   SIAC_PBX_FRAME_ORIGINS="https://pbx.example.com https://pbx.example.com:*"
  */
 import fs from 'node:fs'
 
 const file = new URL('../firebase.json', import.meta.url)
-const fallback = 'http://172.16.0.1 http://172.16.0.1:* http://172.16.8.1 http://172.16.8.1:*'
-const raw = String(process.env.SIAC_PBX_FRAME_ORIGINS || fallback).trim()
+const RESPALDO_LAN = 'http://172.16.0.1 http://172.16.0.1:* http://172.16.8.1 http://172.16.8.1:*'
+const desdeVariable = String(process.env.SIAC_PBX_FRAME_ORIGINS || '').trim()
+const raw = desdeVariable || RESPALDO_LAN
 const origins = raw.split(/\s+/).filter(Boolean)
 const ok = /^https?:\/\/[A-Za-z0-9._-]+(?::[0-9]+|:\*)?$/
 

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, esAdminSedePuro, useAuth } from '@/core'
+import { MOTIVOS_ALERTA } from '@/modules/alertas/lib/motivosAlerta'
+import { MOTIVOS_ACCESO } from '@/core/ticketMotivo'
 import { TicketMotivoCampos } from '@/modules/shared-ui/TicketMotivoCampos'
 import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
@@ -110,7 +112,9 @@ export function MantenimientoPage() {
       canGestionarAlertas(auth.profile) ||
       canPublicarAlertas(auth.profile) ||
       canProponerMensajeCc(auth.profile) ? (
-        <TicketMotivoCampos />
+        <TicketMotivoCampos
+          motivos={tabActiva === 'alertas' ? MOTIVOS_ALERTA : MOTIVOS_ACCESO}
+        />
       ) : null}
 
       {showNoProfile ? (

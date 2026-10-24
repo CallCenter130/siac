@@ -1,4 +1,5 @@
 import { MANUALES_ROUTE, MANUALS_BY_ID, manualsHref } from './manualesCatalog'
+import { hrefSeguro } from './hrefSeguro'
 
 function slugify(text: string): string {
   return text
@@ -62,8 +63,6 @@ export function rewriteManualHref(fromId: string, href: string): string {
   if (!id) return trimmed
   return manualsHref(id, hash)
 }
-
-import { hrefSeguro } from './hrefSeguro'
 
 function renderInline(text: string, fromId: string): string {
   let t = escapeHtml(text)

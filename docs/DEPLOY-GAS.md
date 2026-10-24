@@ -25,8 +25,10 @@ código.
   `.clasprc.json`, cookies ni credenciales.
 - `firebase.cmd` no lo usa este script (es solo para Hosting/rules); se menciona acá porque
   define el orden de despliegue cuando un PR cambia GAS y front a la vez (ver abajo).
-- `.clasp.json` (y `.claspignore` si aplica) en la copia principal, apuntando al mismo
-  `scriptId` del proyecto de Apps Script de SIAC.
+- `.clasp.json` en la copia principal, con el `scriptId` del proyecto de Apps Script de
+  SIAC. **No está en git.** Un `git pull` que traiga este cambio lo borra de la copia
+  local. El script lo regenera si falta (ver abajo). `.claspignore`, si aplica, se
+  sigue copiando cuando está en la copia principal.
 
 ## Uso
 
@@ -52,6 +54,7 @@ powershell -ExecutionPolicy Bypass -File scripts\deploy-gas.ps1 -DeploymentId AK
 |---|---|
 | `-Ref <referencia>` | Referencia de git a desplegar (p. ej. `origin/main` o `origin/cursor/mi-rama-bc47`). Por defecto `origin/main`. |
 | `-DeploymentId <id>` | Id de la implementación `/exec` **existente** a actualizar. Si no se pasa, se lee de `.deploy-gas.local.json`. Si no está en ningún lado, el script aborta: nunca inventa ni crea un deploymentId. |
+| `-ScriptId <id>` | Id del proyecto de Apps Script. Sirve para regenerar `.clasp.json` cuando el archivo no está. Si no se pasa, se lee `scriptId` de `.deploy-gas.local.json`. Si queda vacío, el script aborta y no llama a clasp. |
 | `-Si` | Salta la confirmación S/N antes de `clasp push` / `clasp deploy`. |
 | `-SoloVerificar` | Hace los pasos 1 a 4 (fetch, worktree, copiar `.clasp.json`/`.claspignore`, mostrar el commit) y no sube nada. |
 
@@ -62,9 +65,37 @@ id de la implementación `/exec` que ya existe en producción:
 
 ```json
 {
-  "deploymentId": "AKfycb...-id-de-la-implementacion-exec-actual"
+  "deploymentId": "<id-de-la-implementacion-exec>",
+  "scriptId": "<id-del-proyecto-apps-script>"
 }
 ```
+
+`scriptId` es el del proyecto de Apps Script (el mismo que antes vivía en `.clasp.json`
+local). No se versiona.
+
+## Si `git pull` borró `.clasp.json`
+
+Ese archivo salió del índice y está en `.gitignore`. En la PC del dueño, el pull lo
+elimina y el paso E3 (`clasp push`) no arranca hasta que vuelva a existir.
+
+En esa PC no se cambia la política de ejecución de PowerShell. El script se corre
+siempre así:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy-gas.ps1 -ScriptId <id-del-proyecto-apps-script>
+```
+
+Equivalente, si `scriptId` ya está en `.deploy-gas.local.json` junto al `deploymentId`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy-gas.ps1
+```
+
+El script, antes de copiar al worktree, escribe `.clasp.json` en la copia principal
+(`rootDir`: `gas`) cuando el archivo falta o trae `scriptId` vacío. Si no hay
+`-ScriptId` ni `scriptId` en el JSON local, aborta con «El scriptId no puede estar
+vacio» y no llama a clasp. Si `.clasp.json` ya existe y su `scriptId` tiene valor, no
+lo pisa.
 
 Este id se consigue una sola vez desde el editor de Apps Script (Implementar → Administrar
 implementaciones) o con `clasp.cmd deployments`, y se guarda en este archivo local para que el
@@ -77,7 +108,9 @@ trabajo y no hace falta compartirlo en el repo.
 2. Worktree hermano `..\TomaTurno-main` (`git worktree add --detach` si no existe) en
    `--detach` sobre la referencia resuelta. Si tiene cambios sin commitear en archivos
    versionados (que no sean `.clasp.json`/`.claspignore`), avisa y aborta.
-3. Copia `.clasp.json` y `.claspignore` desde la copia principal al worktree si faltan o
+3. Si `.clasp.json` falta o trae `scriptId` vacío, lo regenera en la copia principal
+   desde `-ScriptId` o desde `scriptId` de `.deploy-gas.local.json`. Si no hay valor,
+   aborta. Después copia `.clasp.json` y `.claspignore` al worktree si faltan o
    difieren (comparando hash SHA-256).
 4. Muestra el commit (sha corto + título) que se va a subir y pide confirmación `S/N`
    (`-Si` la salta). Con `-SoloVerificar` el script termina acá, sin subir nada.

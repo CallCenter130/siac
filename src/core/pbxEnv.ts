@@ -33,3 +33,6 @@ export function pbxAgentesUrl(): string {
 
 /** Texto visible cuando el build no trae el host. No es una dirección. */
 export const TEXTO_HOST_PLANTA_LOCAL = 'IP LAN de planta, ver configuración local'
+
+/** La pantalla lo muestra si el documento operativo no trae la URL. */
+export const AVISO_FALTA_SIAC_OPERATIVO = 'Falta configurar en Mantenimiento → SIAC operativo'

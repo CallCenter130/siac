@@ -1,5 +1,6 @@
 import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, useAuth } from '@/core'
 import { AlertasPanel } from '@/modules/mantenimiento/components/AlertasPanel'
+import { MOTIVOS_ALERTA } from '@/modules/alertas/lib/motivosAlerta'
 import { TicketMotivoCampos } from '@/modules/shared-ui/TicketMotivoCampos'
 
 /** Gestión de alertas y mensajes Call Center con acuse. */
@@ -21,7 +22,9 @@ export function AlertasGestionPage() {
           cambio o baja queda en la bitácora y pide ticket.
         </p>
       </header>
-      {canWrite || canPublicar || soloProponerCc ? <TicketMotivoCampos /> : null}
+      {canWrite || canPublicar || soloProponerCc ? (
+        <TicketMotivoCampos motivos={MOTIVOS_ALERTA} />
+      ) : null}
       <AlertasPanel
         canWrite={canWrite}
         canPublicar={canPublicar}

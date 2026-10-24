@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
+  cargarCabecerasIp,
   cargarIpsPermitidas,
   cargarPermitidos,
   revisarDirectorio,
   revisarTexto,
   revisarVersionados,
 } from '../scripts/checks/anti-datos-personales.mjs'
+import { conCandadoArbol } from './candadoArbol.mjs'
 
 const permitidos = cargarPermitidos()
 
@@ -127,6 +129,34 @@ describe('escáner anti-datos', () => {
     assert.equal(rutas.has('docs/TRACKING-F0.md'), false)
     assert.equal(rutas.has('src/core/pbxEnv.ts'), false)
     assert.equal(rutas.has('docs/pbx-telefonia-csp.md'), false)
+    assert.equal(rutas.has('firebase.json'), false)
+    const cabeceras = cargarCabecerasIp()
+    const csp = cabeceras.find((c) => c.ruta === 'firebase.json')
+    assert.ok(csp)
+    assert.deepEqual(csp.contieneTodas, ['frame-src', 'connect-src'])
+  })
+
+  it('en firebase.json la IP solo pasa en la cabecera CSP', () => {
+    const ip = ['172', '16', '0', '1'].join('.')
+    const cabeceras = cargarCabecerasIp()
+    const enCsp = revisarTexto(
+      `connect-src 'self'; frame-src 'self' http://${ip}`,
+      'firebase.json',
+      permitidos,
+      { cabecerasIp: cabeceras, ipsPermitidas: new Set() },
+    )
+    assert.deepEqual(enCsp, [])
+    const fuera = revisarTexto(`"host": "${ip}"`, 'firebase.json', permitidos, {
+      cabecerasIp: cabeceras,
+      ipsPermitidas: new Set(),
+    })
+    assert.equal(fuera.length, 1)
+    assert.equal(fuera[0].tipo, 'ip')
+    const soloUna = revisarTexto(`frame-src http://${ip}`, 'firebase.json', permitidos, {
+      cabecerasIp: cabeceras,
+      ipsPermitidas: new Set(),
+    })
+    assert.equal(soloUna.length, 1)
   })
 
   it('no pasa si el directorio no existe', () => {
@@ -172,7 +202,7 @@ describe('escáner anti-datos', () => {
   })
 
   it('el árbol versionado no tiene hallazgos', () => {
-    const hallazgos = revisarVersionados()
+    const hallazgos = conCandadoArbol(() => revisarVersionados())
     assert.deepEqual(
       hallazgos.map((h) => `${h.ruta}:${h.linea} ${h.tipo}`),
       [],

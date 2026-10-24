@@ -18,7 +18,24 @@ Por eso siguen en `frame-src`. Quitarlos deja el iframe en blanco en la LAN. La 
 | `VITE_PBX_AGENTES_URL` | iframe de agentes / cola |
 | `SIAC_PBX_FRAME_ORIGINS` | orígenes de `frame-src`, separados por espacio |
 
-Si una variable viene vacía, el front no incrusta una dirección (`src/core/pbxEnv.ts`). La IP LAN de planta va en la configuración local (`VITE_PBX_*` o `.env.local`), no en el repositorio. El workflow de Hosting aplica el CSP con `node scripts/aplicarCspPbx.mjs` antes de `firebase deploy`. Hay que correr ese script también en un deploy manual. Si `SIAC_PBX_FRAME_ORIGINS` viene vacío, ese script usa el host LAN como respaldo; esa dirección está en la lista blanca del escáner.
+Si una variable de build viene vacía, el front no incrusta una dirección (`src/core/pbxEnv.ts`). La pantalla muestra «Falta configurar en Mantenimiento → SIAC operativo» en el botón de planta y en los tableros, en lugar de un enlace vacío.
+
+## Antes de fusionar
+
+En Mantenimiento → SIAC operativo, confirmar o guardar estos cuatro campos del documento `configOperativo`. Si en producción están vacíos, el botón de planta y los tableros del CC quedan con el aviso y no abren:
+
+- URL planta telefónica (`dmsAgenteUrl`)
+- URL planta certificada (`plantaUrlCertificada`)
+- Tablero de desempeño (`tableroDesempenoUrl`)
+- Tablero de agentes (`tableroAgentesUrl`)
+
+Una URL pública de tablero que no sea una IP privada puede seguir como respaldo en código. Estas cuatro, en la LAN, no van en el repositorio.
+
+## CSP
+
+El workflow de Hosting aplica el CSP con `node scripts/aplicarCspPbx.mjs` antes de `firebase deploy`. Hay que correr ese script también en un deploy manual y en el workflow que publica solo Hosting (`sync-identity-json.yml`), para que no salga el marcador `__SIAC_PBX_FRAME_SRC__`.
+
+`SIAC_PBX_FRAME_ORIGINS` es la variable del repositorio (en Actions, `vars.SIAC_PBX_FRAME_ORIGINS`). Si viene vacía, `scripts/aplicarCspPbx.mjs` escribe el respaldo LAN en la cabecera CSP (`frame-src` y `connect-src`). Ese es el comportamiento actual: el iframe de la planta no se queda sin origen. El escáner permite esa IP solo en esa línea de `firebase.json` (`scripts/checks/ips-permitidas.json`, clave `cabeceras`). El resto del archivo sigue siendo hallazgo.
 
 ## Lo que debe hacer IT
 

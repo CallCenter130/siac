@@ -10,6 +10,7 @@ import {
 } from '../lib/faseLlamadaCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { resolvePlantaUrls } from '../lib/plantaCc'
+import { AvisoFaltaSiacOperativo } from './AvisoFaltaSiacOperativo'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -211,15 +212,21 @@ export function PanelLlamadaCc({
               Inicie sesión en el panel DMS (pestaña al lado / vista dividida). Si no lo ve, use{' '}
               <strong>Abrir planta telefónica</strong> arriba, o este enlace:
             </p>
-            <a
-              href={dmsAgenteUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1.5 inline-block font-semibold text-mtps-navy underline underline-offset-2"
-            >
-              Abrir planta telefónica
-            </a>
-            <p className="mt-1 break-all font-mono text-[10px] text-amber-900/70">{dmsAgenteUrl}</p>
+            {dmsAgenteUrl ? (
+              <>
+                <a
+                  href={dmsAgenteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1.5 inline-block font-semibold text-mtps-navy underline underline-offset-2"
+                >
+                  Abrir planta telefónica
+                </a>
+                <p className="mt-1 break-all font-mono text-[10px] text-amber-900/70">{dmsAgenteUrl}</p>
+              </>
+            ) : (
+              <AvisoFaltaSiacOperativo className="mt-1.5" />
+            )}
             <p className="mt-1.5 text-amber-900/90">
               Con la planta embebida o en otra pestaña del mismo Chrome, el número puede cargarse
               solo (extensión de telefonía).

@@ -6,6 +6,7 @@ import {
   saveSiacOperativo,
 } from '../api/siacOperativo'
 import { correosDeEstadoCierre } from '@/modules/callcenter/lib/correosPorEstadoCierreCc'
+import { fechaLegible } from '@/core/fechaLegible'
 import { pbxAgenteUrl, pbxOrigen, TEXTO_HOST_PLANTA_LOCAL } from '@/core/pbxEnv'
 
 type Props = {
@@ -400,7 +401,7 @@ export function SiacOperativoPanel({
 
       {cfg.updatedAt ? (
         <p className="text-[11px] text-slate-500">
-          Última actualización: {cfg.updatedAt}
+          Última actualización: {fechaLegible(cfg.updatedAt) || cfg.updatedAt}
           {cfg.updatedBy ? ` · ${cfg.updatedBy}` : ''}
         </p>
       ) : null}

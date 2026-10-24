@@ -1,9 +1,16 @@
 {
-  "comentario": "Lista blanca explícita. Estas rutas nombran el host LAN porque el puente de planta o el CSP no funcionan sin él. Cualquier otra ruta versionada con una IP privada es hallazgo. No agregue documentos ni el bundle del front.",
+  "comentario": "Lista blanca explícita. Estas rutas nombran el host LAN porque el puente de planta o el respaldo del CSP no funcionan sin él. firebase.json no está entero: solo la línea de la cabecera CSP que trae frame-src y connect-src, porque el iframe de la planta PBX lo requiere cuando aplicarCspPbx.mjs escribe el respaldo. Cualquier otra ruta o línea con una IP privada es hallazgo. No agregue documentos ni el bundle del front.",
   "rutas": [
     "export/MTPS-Chrome-Bridge/background.js",
     "export/MTPS-Chrome-Bridge/manifest.json",
     "scripts/aplicarCspPbx.mjs",
     "tests/pbxEnv.test.mjs"
+  ],
+  "cabeceras": [
+    {
+      "ruta": "firebase.json",
+      "contieneTodas": ["frame-src", "connect-src"],
+      "justificacion": "El iframe de la planta PBX lo requiere. aplicarCspPbx.mjs sustituye el marcador de esa cabecera CSP. El resto de firebase.json sigue siendo hallazgo si aparece una IP privada."
+    }
   ]
 }
