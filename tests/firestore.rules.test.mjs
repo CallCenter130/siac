@@ -56,9 +56,19 @@ import {
 
 const PROJECT_ID = 'siac-rules-test'
 
-const RULES_FILE = process.env.RULES_FILE || 'firestore.rules'
+/**
+ * Sin RULES_FILE corre contra los dos archivos: firestore.rules (E4) y firestore.rules.e2 (E2, la
+ * etapa que rige en PROD). Con RULES_FILE corre solo contra ese.
+ */
+const ARCHIVOS_REGLAS = process.env.RULES_FILE
+  ? [process.env.RULES_FILE]
+  : ['firestore.rules', 'firestore.rules.e2']
 
-const RULES = readFileSync(resolve(process.cwd(), RULES_FILE), 'utf8')
+let RULES_FILE = ARCHIVOS_REGLAS[0]
+
+let RULES = ''
+
+let ES_E2 = false
 
 
 
@@ -152,6 +162,8 @@ async function before() {
     firestore: { rules: RULES },
 
   })
+
+  await testEnv.clearFirestore()
 
 }
 
@@ -1501,11 +1513,14 @@ async function testGestionAdminSedePuroTransaccion() {
     })
   )
   await assertSucceeds(getDoc(doc(db(sede), 'gestiones/G_PROPIA')))
-  await assertFails(getDoc(doc(db(sede), 'gestiones/G_AJENA')))
-  await assertFails(getDocs(collection(db(sede), 'gestiones')))
-  await assertFails(
-    getDocs(query(collection(db(sede), 'gestiones'), where('sedeId', '==', 'sede-otra')))
-  )
+  // E2 no acota por sede (ADMIN_SEDE lee todo con isStaff); el alcance es propio de E4.
+  if (!ES_E2) {
+    await assertFails(getDoc(doc(db(sede), 'gestiones/G_AJENA')))
+    await assertFails(getDocs(collection(db(sede), 'gestiones')))
+    await assertFails(
+      getDocs(query(collection(db(sede), 'gestiones'), where('sedeId', '==', 'sede-otra')))
+    )
+  }
 }
 
 /** F7: la consulta del reporte Atención al Usuario respeta rol y sede. */
@@ -1536,7 +1551,7 @@ async function testF7ReporteAtencionUsuario() {
     )
   const r = await assertSucceeds(consulta(sede, 'sede-centro'))
   if (r.size !== 1) throw new Error('F7: la consulta de sede debe devolver 1 gestión')
-  await assertFails(consulta(sede, 'sede-otra'))
+  if (!ES_E2) await assertFails(consulta(sede, 'sede-otra'))
   await assertSucceeds(consulta(sup, 'sede-otra'))
   await assertSucceeds(consulta(nac, 'sede-otra'))
   await assertFails(consulta(anon, 'sede-centro'))
@@ -2053,8 +2068,17 @@ async function testRevisionPr16() {
   }))
 }
 
+// Endurecimientos de F0-SEG que E2 (instantánea previa) no lleva a propósito: alcance de ADMIN_SEDE
+// por sede, auditLog estricto, historial de turnos y reglas de alertas/fichas de nivel.
 const E4_SOLO = new Set([
-  // Se completa tras correr el archivo E2: pruebas de alcance por sede y auditoría estricta de E4.
+  'testNivelPuestoTrasFichaDenegado',
+  'testBorrarFichaCompletadaAtDenegado',
+  'testBorrarAlertaRequireAckDirectorDenegado',
+  'testRequireAckDebeSerBool',
+  'testAuditLogAppendOnly',
+  'testF0SegAlcanceYAuditoria',
+  'testRevisionPr16',
+  'testF0SegGestionHistorial',
 ])
 
 const PRUEBAS = {
@@ -2105,25 +2129,31 @@ const PRUEBAS = {
   testManualesTecnicosEnReglasE2,
 }
 
-async function run() {
+async function correrContra(archivo) {
+  RULES_FILE = archivo
+  RULES = readFileSync(resolve(process.cwd(), archivo), 'utf8')
+  ES_E2 = archivo.endsWith('.e2')
   const solo = String(process.env.SOLO || '').trim()
-  const esE2 = RULES_FILE.endsWith('.e2')
   await before()
   try {
     for (const [nombre, fn] of Object.entries(PRUEBAS)) {
       if (solo && nombre !== solo) continue
-      if (esE2 && E4_SOLO.has(nombre)) continue
+      if (ES_E2 && E4_SOLO.has(nombre)) continue
       try {
         await fn()
       } catch (err) {
-        console.error(`FALLA ${nombre} (${RULES_FILE})`)
+        console.error(`FALLA ${nombre} (${archivo})`)
         throw err
       }
     }
-    console.log(`firestore rules (${RULES_FILE}): OK`)
+    console.log(`firestore rules (${archivo}): OK`)
   } finally {
     await after()
   }
+}
+
+async function run() {
+  for (const archivo of ARCHIVOS_REGLAS) await correrContra(archivo)
 }
 
 run().catch((err) => {

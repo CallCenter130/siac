@@ -1715,7 +1715,7 @@ service cloud.firestore {
     }
 
     // Espejo KEY_ATUS: el kiosco solo ve si está registrado y un nombre corto.
-    // Documentos viejos con `nombre` siguen legibles hasta el sync diario.
+    // Documentos viejos con `nombre` siguen legibles hasta correr migrarEspejoAtus (GAS).
     // La escritura del cliente ya no puede guardar el nombre completo.
     match /atusEspejo/{keyAtus} {
       allow get: if true;
