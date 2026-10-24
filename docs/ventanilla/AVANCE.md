@@ -6,7 +6,7 @@ El orden del lunes es F0 → F1 → F3-1 → F2 → F5 → F7. F4 y F6 quedan pl
 ## Hecho
 
 - **F0** — PR #22 `cursor/ventanilla-f0-regresion-712d`, head `c38045d558fc45a9de2c1f3fa62a03c7332f0e7a`. Pruebas puras y checklist V1–V41 en el manual de Ventanilla. Sin cambio en `src/`. Sin GAS.
-- **F1** — en esta rama. R1 el formulario sigue montado mientras el comprobante está abierto. R2 `onResuelto` distingue `servicio` y `gestion` (la gestión no limpia el turno ni dice «reencolado»). R3 el nombre del turno se parte con `partirNombreCompleto`. R4 si las reglas del padrón fallan, el aviso queda visible. R5 sin correo de respaldo. R6 un candado síncrono evita el doble envío. El id determinista de la gestión es el paso F3-1.
+- **F1** — head `b451209a77584c9b3eba543abdf5d8fdd926499d`. R1 el formulario sigue montado mientras el comprobante está abierto. R2 `onResuelto` distingue `servicio` y `gestion` (la gestión no limpia el turno ni dice «reencolado»). R3 el nombre del turno se parte con `partirNombreCompleto`. R4 si las reglas del padrón fallan, el aviso queda visible. R5 sin correo de respaldo. R6 un candado síncrono evita el doble envío. El id determinista de la gestión es el paso F3-1.
 
 ## Pendiente
 
