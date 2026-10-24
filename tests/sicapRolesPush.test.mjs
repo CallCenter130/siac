@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const lib = require(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'siac', 'SicapRolesPushLib.js'))
@@ -223,4 +225,188 @@ test('ordena correos por unidades de código', () => {
     bloque.items.map((i) => i.email),
     ['a-b@', 'a.b@', 'a1@', 'a_b@', 'ab@']
   )
+  const porLinea = lib.listaCanonicaPush_([
+    fila('a@dominio'),
+    fila('a@dominio.test'),
+  ])
+  assert.deepEqual(
+    porLinea.split('\n').map((l) => l.split('|')[0]),
+    ['a@dominio.test', 'a@dominio'],
+  )
+})
+
+test('el cuadre excluye otro dominio, vacío y repetido', () => {
+  const preparado = lib.prepararUsuariosCuadre_(
+    [
+      { email: '  Otro@example.com ', roles: ['AGENTE_CC'], sedeIds: [], activo: true, version: 2 },
+      { email: '', roles: ['AGENTE_CC'], sedeIds: [], activo: true, version: 2 },
+      { email: '   ', roles: ['AUDITOR'], sedeIds: [], activo: true, version: 1 },
+      {
+        email: 'Agente.Prueba@dominio.test',
+        roles: ['AGENTE_CC'],
+        sedeIds: ['SEDE-PRUEBA'],
+        activo: true,
+        version: 1,
+      },
+      {
+        email: 'agente.prueba@dominio.test',
+        roles: ['JEFE_CC', 'AGENTE_CC'],
+        sedeIds: ['SEDE-PRUEBA'],
+        activo: true,
+        version: 4,
+      },
+      { email: 'b@dominio.test', roles: ['AUDITOR'], sedeIds: [], activo: false, version: 0 },
+    ],
+    'dominio.test',
+  )
+  assert.equal(preparado.excluidos, 3)
+  assert.equal(lib.motivoExcluidosCuadre_(preparado.excluidos), 'excluidos=3')
+  assert.equal(lib.motivoExcluidosCuadre_(preparado.excluidos).includes('@'), false)
+  assert.deepEqual(
+    preparado.usuarios.map((u) => u.email),
+    ['agente.prueba@dominio.test', 'b@dominio.test'],
+  )
+  assert.equal(preparado.usuarios[0].version, 4)
+  assert.deepEqual(preparado.usuarios[0].roles, ['AGENTE_CC', 'JEFE_CC'])
+  assert.equal(preparado.usuarios[1].version, 1)
+  assert.equal(preparado.usuarios[1].activo, false)
+  const lista = lib.listaCanonicaPush_(preparado.usuarios)
+  assert.equal(lista.split('\n')[0].startsWith('agente.prueba@dominio.test|AGENTE_CC,JEFE_CC|'), true)
+  assert.equal(JSON.stringify(preparado.usuarios).includes('example.com'), false)
+})
+
+test('ERROR_INTERNO reintenta el cuadre y hash_ok falso reenvía discrepancias', () => {
+  const interno = lib.decidirReintentoCuadre_({ jsonOk: true, codigo: 'ERROR_INTERNO', hash_ok: false }, 0, 0.5)
+  assert.equal(interno.reenviar, true)
+  assert.equal(interno.alertar, false)
+  assert.equal(interno.esperaMin, 2)
+  assert.equal(interno.esperaMs, 120000)
+  const red = lib.decidirReintentoCuadre_({ jsonOk: false, codigo: 'ERROR_INTERNO' }, 1, 0.5)
+  assert.equal(red.reenviar, true)
+  assert.equal(red.codigo, 'ERROR_INTERNO')
+  const agotado = lib.decidirReintentoCuadre_({ jsonOk: false }, 2, 0.5)
+  assert.equal(agotado.reenviar, false)
+  assert.equal(agotado.alertar, true)
+  for (const codigo of ['FIRMA_INVALIDA', 'SOLICITUD_INVALIDA', 'RECEPTOR_DESACTIVADO']) {
+    const corte = lib.decidirReintentoCuadre_({ jsonOk: true, codigo, hash_ok: false }, 0, 0.5)
+    assert.equal(corte.reenviar, false, codigo)
+    assert.equal(corte.alertar, true, codigo)
+  }
+  const hash = lib.decidirReintentoCuadre_(
+    { jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: ['agente.prueba@dominio.test'] },
+    0,
+    0.5,
+  )
+  assert.equal(hash.reenviar, true)
+  assert.equal(hash.reenviarDiscrepancias, false)
+  const hashFinal = lib.decidirReintentoCuadre_(
+    { jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: ['agente.prueba@dominio.test'] },
+    2,
+    0.5,
+  )
+  assert.equal(hashFinal.reenviar, false)
+  assert.equal(hashFinal.reenviarDiscrepancias, true)
+  assert.equal(hashFinal.alertar, true)
+  const ok = lib.decidirReintentoCuadre_({ jsonOk: true, codigo: 'OK', hash_ok: true }, 0, 0.5)
+  assert.equal(ok.reenviar, false)
+  assert.equal(ok.alertar, false)
+  assert.equal(ok.reenviarDiscrepancias, true)
+})
+
+test('la discrepancia conserva la versión y lleva el contenido actual', () => {
+  assert.equal(lib.versionParaCuadre_(undefined, undefined), 1)
+  assert.equal(lib.versionParaCuadre_(0, 0), 1)
+  assert.equal(lib.versionSiguienteCambio_(lib.versionParaCuadre_(0, 0)), 2)
+  assert.equal(lib.versionParaCuadre_(0, 4), 4)
+  assert.equal(lib.versionSiguienteCambio_(4), 5)
+  const sinVersion = lib.versionesAPersistir_(0, 0)
+  assert.equal(sinVersion.version, 1)
+  assert.equal(sinVersion.escribirUsuario, true)
+  assert.equal(sinVersion.escribirRegistro, true)
+  const ya = lib.versionesAPersistir_(3, 3)
+  assert.equal(ya.escribirUsuario, false)
+  assert.equal(ya.escribirRegistro, false)
+  const base = {
+    email: 'agente.prueba@dominio.test',
+    roles: ['AGENTE_CC'],
+    sedeIds: ['SEDE-PRUEBA'],
+    activo: true,
+    version: 1,
+  }
+  const actual = { ...base, roles: ['JEFE_CC'], activo: false, version: 1 }
+  const plan = lib.planReenvioDiscrepancia_(actual, 'EVT-MISMA-VERSION')
+  assert.equal(plan.version, 1)
+  assert.equal(plan.incrementaVersion, false)
+  const cuerpo = JSON.parse(plan.cuerpo)
+  assert.equal(cuerpo.version, 1)
+  assert.equal(cuerpo.activo, false)
+  assert.deepEqual(cuerpo.roles, ['JEFE_CC'])
+  assert.notEqual(plan.cuerpo, lib.cuerpoRolesPush_(base))
+})
+
+function cargarOutboxRoles(props, email) {
+  const raiz = dirname(fileURLToPath(import.meta.url))
+  const store = { ...(props || {}) }
+  const context = {
+    PropertiesService: {
+      getScriptProperties() {
+        return {
+          getProperty(key) {
+            return store[key] !== undefined ? store[key] : null
+          },
+          setProperty(key, value) {
+            store[key] = value
+          },
+        }
+      },
+      _store: store,
+    },
+    Session: {
+      getEffectiveUser() {
+        return {
+          getEmail() {
+            return email || ''
+          },
+        }
+      },
+    },
+    console,
+  }
+  vm.createContext(context)
+  vm.runInContext(readFileSync(join(raiz, '..', 'gas', 'siac', 'SicapRolesPushLib.js'), 'utf8'), context)
+  vm.runInContext(readFileSync(join(raiz, '..', 'gas', 'siac', 'SicapOutbox.js'), 'utf8'), context)
+  context._store = store
+  return context
+}
+
+test('rechaza la clave de push igual al token de servicio', () => {
+  const servicio = 's'.repeat(40)
+  const ctx = cargarOutboxRoles({ SICAP_SERVICE_TOKEN: servicio }, '')
+  const igual = ctx.configurarSiacRolesPushToken(servicio)
+  assert.equal(igual.success, false)
+  assert.equal(ctx._store.SIAC_ROLES_PUSH_TOKEN, undefined)
+  assert.equal(String(igual.message).includes(servicio), false)
+  const corta = ctx.configurarSiacRolesPushToken('corta')
+  assert.equal(corta.success, false)
+  assert.equal(ctx._store.SIAC_ROLES_PUSH_TOKEN, undefined)
+  const distinta = 'p'.repeat(40)
+  const ok = ctx.configurarSiacRolesPushToken(distinta)
+  assert.equal(ok.success, true)
+  assert.equal(ctx._store.SIAC_ROLES_PUSH_TOKEN, distinta)
+  assert.equal(lib.tokenPushAceptable_(servicio, servicio), false)
+  assert.equal(lib.tokenPushAceptable_(distinta, servicio), true)
+})
+
+test('la carga inicial rechaza una cuenta distinta de la esperada', () => {
+  const ctx = cargarOutboxRoles(
+    { SIAC_ROLES_CUENTA_ESPERADA: 'editor@dominio.test' },
+    'otra@dominio.test',
+  )
+  const r = ctx.cargaInicialRolesSicap('SIAC-2026-10-0001', true)
+  assert.equal(r.ok, false)
+  assert.equal(r.codigo, 'NO_AUTORIZADO')
+  const vacia = cargarOutboxRoles({}, 'editor@dominio.test')
+  const sinCuenta = vacia.cargaInicialRolesSicap('SIAC-2026-10-0001', true)
+  assert.equal(sinCuenta.ok, false)
+  assert.equal(sinCuenta.codigo, 'NO_AUTORIZADO')
 })

@@ -6,7 +6,7 @@ Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves: vive
 
 - URL: Script Property `SICAP_ROLES_PUSH_URL` (el web app de SICAP del ambiente).
 - Clave: Script Property `SIAC_ROLES_PUSH_TOKEN`, de al menos 32 caracteres y distinta de `SICAP_SERVICE_TOKEN`. SIAC firma siempre con la vigente. `SIAC_ROLES_PUSH_TOKEN_ANTERIOR` queda guardada para el receptor; SIAC no firma con ella.
-- El editor las carga con `configurarSicapRolesPushUrl(url)` y `configurarSiacRolesPushToken(token)`. Esas funciones no devuelven el valor.
+- El editor las carga con `configurarSicapRolesPushUrl(url)` y `configurarSiacRolesPushToken(token)`. Esas funciones no devuelven el valor. `configurarSiacRolesPushToken` no guarda una clave de menos de 32 caracteres ni una igual a `SICAP_SERVICE_TOKEN`.
 - Envío: `POST` `text/plain`, cuerpo JSON del sobre, cabecera `Authorization` con el token OAuth de la cuenta que instaló el trigger (`ScriptApp.getOAuthToken()`). El web app de SICAP es de acceso DOMAIN. La cuenta tiene que ser la de `SIAC_ROLES_CUENTA_ESPERADA`.
 - El resultado está en el campo `codigo` del JSON. Una respuesta que no es JSON cuenta como `ERROR_INTERNO`. No se decide por el código HTTP.
 - `gas/appsscript.json` incluye `https://www.googleapis.com/auth/drive.readonly` además de los alcances que ya tenía. Tras `clasp push` hay que volver a autorizar el proyecto en el editor, con la cuenta del dominio. Los triggers que ya existían siguen después de esa reautorización.
@@ -34,7 +34,7 @@ Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves: vive
 | roles | Intersección con `AGENTE_CC`, `AUDITOR`, `CORREO_CC`, `JEFE_CC`, `SUPERVISOR_CC`, ordenada y sin repetidos. Nunca salen `ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR` ni `VENTANILLA`. |
 | sedeIds | Identificadores de sede de SIAC, ordenados y sin repetidos |
 | activo | `false` es una baja. Un usuario desactivado, borrado o sin roles de la lista blanca se envía así, o con `roles` vacío. |
-| version | `rolesVersion`, entero ≥ 1, creciente por usuario. Lo sube GAS en el mismo commit. Al reclamar la invitación se hereda. Una discrepancia del cuadre se reencola con la versión actual, sin subirla. |
+| version | `rolesVersion`, entero ≥ 1, creciente por usuario. Lo sube GAS en el mismo commit. Al reclamar la invitación se hereda. Una discrepancia del cuadre se reencola con la versión y el contenido actuales, sin subir la versión. El receptor acepta una versión igual si el contenido es distinto, y aplica siempre `activo: false`. |
 | ticket | Opcional, `SIAC-AAAA-MM-NNNN`, con mes `01`–`12`. |
 
 Se encola solo si cambian los roles ya filtrados, las sedes o `activo`, y al menos un lado tiene roles de la lista blanca. Un cambio que solo toca roles ajenos a esa lista no sale hacia SICAP.
@@ -44,7 +44,7 @@ Se encola solo si cambian los roles ya filtrados, las sedes o `activo`, y al men
 | codigo | Estado en la cola |
 | --- | --- |
 | OK, DUPLICADO | ENVIADO, sin reintento |
-| VERSION_ANTIGUA | SUPERADO, sin reintento |
+| VERSION_ANTIGUA | SUPERADO, sin reintento. El receptor la emite si la versión es menor, o si es igual y la línea canónica no cambió. Con la misma versión y contenido distinto, aplica el cambio. `activo: false` con versión mayor o igual se aplica siempre |
 | FIRMA_INVALIDA | Hasta 3 intentos; luego FALLIDO y alerta |
 | TS_FUERA_DE_VENTANA | Reintenta con `ts` nuevo. Alerta si se repite 3 veces seguidas |
 | ROL_NO_PERMITIDO, SOLICITUD_INVALIDA | FALLIDO y alerta, sin reintento |
@@ -65,15 +65,19 @@ Los ENVIADO y SUPERADO de más de 35 días los anota el fin de día en Drive si 
 
 `cuadreRolesSicapDiario` a las 02:00 America/El_Salvador. Lee `users` con `array-contains-any` de la lista blanca, de 300 en 300, también los inactivos (`activo: false`).
 
-Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`, líneas ordenadas por unidades de código (`x < y ? -1 : x > y ? 1 : 0`, no `localeCompare`) y unidas con salto de línea, sin salto final. Los ítems de cada bloque usan el mismo orden. La versión que sale es al menos 1. El hash es SHA-256 de esa lista completa.
+Se excluyen los correos vacíos y los de un dominio distinto de `ALLOWED_DOMAIN` (Script Property; el código no trae un dominio fijo). El correo queda en minúsculas. Un correo repetido se queda una sola vez, con la versión mayor. El conteo de excluidos se anota en `auditLog` como `excluidos=N`, sin correos. Si `ALLOWED_DOMAIN` no está, el cuadre no se envía.
 
-Bloques de 500. El último bloque trae `discrepancias`. Por cada correo, SIAC reencola un `rolesCambioSiac` con la versión actual y un `eventId` nuevo. Si `hash_ok` es falso o el código es `ERROR_INTERNO`, reenvía el cuadre completo con otro `cuadreId`, como máximo dos veces, y alerta.
+Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`. Las líneas se ordenan por la línea completa, con unidades de código (`x < y ? -1 : x > y ? 1 : 0`, no `localeCompare`), y se unen con salto de línea, sin salto final. Los ítems de cada bloque usan ese mismo orden: la lista se ordena una vez y después se parte de 500 en 500. La versión que sale es un entero ≥ 1. Si el usuario no tiene `rolesVersion` ni registro en `rolesVersiones`, el cuadre publica 1 y la deja escrita, para que el cambio real siguiente sea mayor. El hash es SHA-256 de esa lista completa.
+
+Bloques de 500. El último bloque trae `discrepancias`. Por cada correo de esa lista, SIAC reencola un `rolesCambioSiac` con el contenido y la versión actuales, sin subirla, y con un `eventId` nuevo. Si el hash no coincide, el receptor responde `codigo` `OK` y `hash_ok: false`; no usa un código de error. En ese caso SIAC reenvía el cuadre completo como máximo dos veces y, al terminar, reenvía las discrepancias con el contenido actual y alerta. Ante `ERROR_INTERNO` o un fallo de red (respuesta que no es JSON o timeout), reenvía el cuadre completo con otro `cuadreId`, con la espera creciente del push y como máximo dos reenvíos, y alerta al agotarlos. No reintenta `FIRMA_INVALIDA`, `SOLICITUD_INVALIDA` ni `RECEPTOR_DESACTIVADO`: alerta en ese momento. La alerta no exige un tercer fallo y no lleva correos, cuerpo ni clave.
+
+El receptor, ante una versión igual a la guardada y contenido distinto, aplica el cambio. `activo: false` se aplica siempre que la versión sea mayor o igual a la guardada.
 
 SICAP revoca sola a quien no aparezca o aparezca con `activo: false`. El cuadre nunca otorga roles.
 
 ## Carga inicial
 
-`cargaInicialRolesSicap(ticket, dryRun)` la ejecuta el editor, no este cambio. `dryRun` nace en `true`. Valida el ticket y respeta el interruptor. El cuerpo es el del cuadre más `dryRun` y `ticket`. No evalúa `hash_ok` y no reenvía. El cuadre diario sí corta el bloque si `codigo` no es `OK`. Primero el ensayo (SICAP responde conteos) y, después de revisarlo, `dryRun: false`. SICAP solo acepta la carga real si su propietario abrió la ventana. Cada ejecución queda en `auditLog` con `accion: carga_inicial`.
+`cargaInicialRolesSicap(ticket, dryRun)` la ejecuta el editor, no un trigger. Comprueba que la cuenta efectiva sea `SIAC_ROLES_CUENTA_ESPERADA`; si no coincide, no envía nada. `dryRun` nace en `true`. Valida el ticket y respeta el interruptor. El cuerpo es el del cuadre más `dryRun` y `ticket`. No evalúa `hash_ok` y no reenvía. Primero el ensayo (SICAP responde conteos) y, después de revisarlo, `dryRun: false`. SICAP solo acepta la carga real si su propietario abrió la ventana. Cada ejecución queda en `auditLog` con `accion: carga_inicial`.
 
 ## Instalación
 

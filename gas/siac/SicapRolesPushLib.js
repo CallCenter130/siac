@@ -42,6 +42,74 @@ function emailPushDominioOk_(email) {
   return limpio.length > sufijo.length && limpio.indexOf(sufijo) === limpio.length - sufijo.length;
 }
 
+/** Dominio leído de la configuración. Vacío o con espacios: no pasa nadie. */
+function emailEnDominioConfigurado_(email, dominio) {
+  var base = String(dominio == null ? '' : dominio)
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '');
+  if (!base || base.indexOf(' ') !== -1 || base.indexOf('@') !== -1) return false;
+  var limpio = String(email || '').trim().toLowerCase();
+  var sufijo = '@' + base;
+  if (!limpio || limpio.indexOf(' ') !== -1) return false;
+  return limpio.length > sufijo.length && limpio.indexOf(sufijo) === limpio.length - sufijo.length;
+}
+
+/** Entero ≥ 1. Sin versión guardada, el cuadre publica 1. */
+function versionParaCuadre_(rolesVersion, versionRegistrada) {
+  var a = Number(rolesVersion);
+  var b = Number(versionRegistrada);
+  if (!isFinite(a) || a < 0) a = 0;
+  if (!isFinite(b) || b < 0) b = 0;
+  var max = a > b ? a : b;
+  var publicada = Math.floor(max);
+  if (publicada < 1) return 1;
+  return publicada;
+}
+
+/** El cambio real siguiente es estrictamente mayor que la versión ya publicada. */
+function versionSiguienteCambio_(base) {
+  var n = Number(base);
+  if (!isFinite(n) || n < 0) n = 0;
+  var siguiente = Math.floor(n) + 1;
+  if (siguiente < 1) return 1;
+  return siguiente;
+}
+
+/**
+ * Escribe la versión publicada solo si sube la guardada.
+ * registroConocido false: no se pudo leer rolesVersiones, no se escribe.
+ */
+function versionesAPersistir_(rolesVersion, versionRegistrada, registroConocido) {
+  var conocida = registroConocido !== false;
+  var user = Number(rolesVersion);
+  var reg = Number(versionRegistrada);
+  if (!isFinite(user) || user < 0) user = 0;
+  if (!isFinite(reg) || reg < 0) reg = 0;
+  var publicada = versionParaCuadre_(user, conocida ? reg : user);
+  return {
+    version: publicada,
+    escribirUsuario: conocida && user < publicada,
+    escribirRegistro: conocida && reg < publicada,
+  };
+}
+
+/** Solo el conteo. No incluye correos. */
+function motivoExcluidosCuadre_(cantidad) {
+  var n = Number(cantidad || 0);
+  if (!isFinite(n) || n < 0) n = 0;
+  return 'excluidos=' + String(Math.floor(n));
+}
+
+/** Rechaza menos de 32 caracteres y la clave igual a SICAP_SERVICE_TOKEN. */
+function tokenPushAceptable_(token, tokenServicio) {
+  var v = String(token || '').trim();
+  if (v.length < 32) return false;
+  var servicio = String(tokenServicio || '').trim();
+  if (servicio && v === servicio) return false;
+  return true;
+}
+
 /** Claves en orden fijo: email, roles, sedeIds, activo, version y, si viene, ticket. */
 function cuerpoRolesPush_(payload) {
   var p = payload || {};
@@ -205,20 +273,75 @@ function compararCodigo_(a, b) {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/** Líneas ordenadas por correo, unidas con salto, sin salto final. */
-function listaCanonicaPush_(usuarios) {
-  var filas = (usuarios || []).slice().sort(function (a, b) {
-    return compararCodigo_(a.email, b.email);
+/** Orden de la línea completa, no solo del correo. */
+function ordenarPorLineaCanonica_(usuarios) {
+  return (usuarios || []).slice().sort(function (a, b) {
+    return compararCodigo_(lineaCanonicaPush_(a), lineaCanonicaPush_(b));
   });
+}
+
+/** Líneas ordenadas por la línea completa, unidas con salto, sin salto final. */
+function listaCanonicaPush_(usuarios) {
+  var filas = ordenarPorLineaCanonica_(usuarios);
   var lineas = [];
   var i;
   for (i = 0; i < filas.length; i++) lineas.push(lineaCanonicaPush_(filas[i]));
   return lineas.join('\n');
 }
 
-/** Bloques de 500. La carga inicial añade dryRun y ticket antes de items. */
+/**
+ * Quita vacíos y otros dominios, deja un correo (versión mayor) y ordena por la línea.
+ * excluidos es un conteo: vacíos y dominio distinto. No devuelve esos correos.
+ */
+function prepararUsuariosCuadre_(usuarios, dominio) {
+  var lista = usuarios || [];
+  var porCorreo = {};
+  var excluidos = 0;
+  var i;
+  for (i = 0; i < lista.length; i++) {
+    var u = lista[i] || {};
+    var email = String(u.email || '').trim().toLowerCase();
+    if (!emailEnDominioConfigurado_(email, dominio)) {
+      excluidos++;
+      continue;
+    }
+    var guardada = Number(u.rolesVersionGuardada != null ? u.rolesVersionGuardada : u.version);
+    var registrada = Number(u.versionRegistrada != null ? u.versionRegistrada : guardada);
+    if (!isFinite(guardada) || guardada < 0) guardada = 0;
+    if (!isFinite(registrada) || registrada < 0) registrada = 0;
+    var conocida = u.registroConocido !== false;
+    var item = {
+      email: email,
+      roles: rolesPushNormalizar_(u.roles),
+      sedeIds: sedesPushNormalizar_(u.sedeIds),
+      activo: u.activo !== false && u.activo !== 'false',
+      version: versionParaCuadre_(guardada, conocida ? registrada : guardada),
+      rolesVersionGuardada: guardada,
+      versionRegistrada: registrada,
+      registroConocido: conocida,
+      registroExiste: u.registroExiste !== false,
+      docId: String(u.docId || ''),
+      docName: String(u.docName || ''),
+    };
+    var previo = porCorreo[email];
+    if (!previo || item.version > previo.version) {
+      porCorreo[email] = item;
+      continue;
+    }
+    if (item.version === previo.version && compararCodigo_(lineaCanonicaPush_(item), lineaCanonicaPush_(previo)) > 0) {
+      porCorreo[email] = item;
+    }
+  }
+  var filas = [];
+  for (var correo in porCorreo) {
+    if (Object.prototype.hasOwnProperty.call(porCorreo, correo)) filas.push(porCorreo[correo]);
+  }
+  return { usuarios: ordenarPorLineaCanonica_(filas), excluidos: excluidos };
+}
+
+/** Bloques de 500. La lista se ordena una vez, por la línea completa, y después se corta. */
 function bloquesDeCuadre_(items, meta) {
-  var lista = items || [];
+  var lista = ordenarPorLineaCanonica_(items);
   var info = meta || {};
   var tam = 500;
   var total = lista.length;
@@ -226,9 +349,7 @@ function bloquesDeCuadre_(items, meta) {
   var out = [];
   var i;
   for (i = 0; i < n; i++) {
-    var slice = lista.slice(i * tam, i * tam + tam).sort(function (a, b) {
-      return compararCodigo_(a.email, b.email);
-    });
+    var slice = lista.slice(i * tam, i * tam + tam);
     var cuerpo = {
       fecha: String(info.fecha || ''),
       cuadreId: String(info.cuadreId || ''),
@@ -259,7 +380,7 @@ function bloquesDeCuadre_(items, meta) {
   return out;
 }
 
-/** Reencola la versión actual. No la incrementa. */
+/** Reencola la versión y el contenido actuales. No incrementa la versión. */
 function planReenvioDiscrepancia_(usuario, eventId) {
   var u = usuario || {};
   return {
@@ -271,13 +392,44 @@ function planReenvioDiscrepancia_(usuario, eventId) {
   };
 }
 
-/** hash_ok falso o ERROR_INTERNO: como máximo 2 reenvíos del cuadre completo. */
+var CODIGOS_CUADRE_SIN_REINTENTO_ = {
+  FIRMA_INVALIDA: true,
+  SOLICITUD_INVALIDA: true,
+  RECEPTOR_DESACTIVADO: true,
+};
+
+/**
+ * ERROR_INTERNO y fallo de red: reenvía el cuadre, como máximo dos veces, con espera creciente.
+ * hash_ok falso: también reenvía el cuadre; al terminar, reenvía las discrepancias y alerta.
+ * FIRMA_INVALIDA, SOLICITUD_INVALIDA y RECEPTOR_DESACTIVADO no se reintentan: alertan al momento.
+ * La alerta no exige intento >= 2.
+ */
+function decidirReintentoCuadre_(respuesta, intento, aleatorio) {
+  var reintentos = Number(intento || 0);
+  if (!isFinite(reintentos) || reintentos < 0) reintentos = 0;
+  var r = respuesta || {};
+  var sinJson = !respuesta || r.jsonOk === false;
+  var codigo = sinJson ? 'ERROR_INTERNO' : String(r.codigo || 'ERROR_INTERNO');
+  var hashOk = r.hash_ok === true;
+  var sinReintento = CODIGOS_CUADRE_SIN_REINTENTO_[codigo] === true;
+  var errorReintentable = sinJson || codigo === 'ERROR_INTERNO';
+  var hashFallo = !sinReintento && !errorReintentable && r.hash_ok === false && codigo === 'OK';
+  var reenviar = !sinReintento && reintentos < 2 && (errorReintentable || hashFallo);
+  var esperaMin = reenviar ? esperaCrecienteMin_(reintentos + 1, aleatorio == null ? 0.5 : aleatorio) : 0;
+  var exito = !sinJson && codigo === 'OK' && hashOk;
+  return {
+    reenviar: reenviar,
+    alertar: !reenviar && !exito,
+    reenviarDiscrepancias: !reenviar && !sinJson && codigo === 'OK' && (hashOk || r.hash_ok === false),
+    esperaMin: esperaMin,
+    esperaMs: Math.round(esperaMin * 60 * 1000),
+    codigo: codigo,
+  };
+}
+
+/** hash_ok falso, ERROR_INTERNO o red: como máximo 2 reenvíos del cuadre completo. */
 function debeReenviarCuadre_(respuesta, reintentos) {
-  if (Number(reintentos || 0) >= 2) return false;
-  if (!respuesta || respuesta.jsonOk === false) return true;
-  if (respuesta.codigo === 'ERROR_INTERNO') return true;
-  if (respuesta.hash_ok === false) return true;
-  return false;
+  return decidirReintentoCuadre_(respuesta, reintentos, 0.5).reenviar;
 }
 
 function textoAlertaPush_(eventId, codigo) {
@@ -290,6 +442,12 @@ var SicapRolesPushLib = {
   rolesPushNormalizar_: rolesPushNormalizar_,
   sedesPushNormalizar_: sedesPushNormalizar_,
   emailPushDominioOk_: emailPushDominioOk_,
+  emailEnDominioConfigurado_: emailEnDominioConfigurado_,
+  versionParaCuadre_: versionParaCuadre_,
+  versionSiguienteCambio_: versionSiguienteCambio_,
+  versionesAPersistir_: versionesAPersistir_,
+  motivoExcluidosCuadre_: motivoExcluidosCuadre_,
+  tokenPushAceptable_: tokenPushAceptable_,
   cuerpoRolesPush_: cuerpoRolesPush_,
   canonicaPush_: canonicaPush_,
   hmacHexDesdeBytes_: hmacHexDesdeBytes_,
@@ -299,9 +457,12 @@ var SicapRolesPushLib = {
   coalescerPorVersion_: coalescerPorVersion_,
   bajaPendienteVencida_: bajaPendienteVencida_,
   compararCodigo_: compararCodigo_,
+  ordenarPorLineaCanonica_: ordenarPorLineaCanonica_,
   listaCanonicaPush_: listaCanonicaPush_,
+  prepararUsuariosCuadre_: prepararUsuariosCuadre_,
   bloquesDeCuadre_: bloquesDeCuadre_,
   planReenvioDiscrepancia_: planReenvioDiscrepancia_,
+  decidirReintentoCuadre_: decidirReintentoCuadre_,
   debeReenviarCuadre_: debeReenviarCuadre_,
   textoAlertaPush_: textoAlertaPush_,
 };

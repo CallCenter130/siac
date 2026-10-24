@@ -15,8 +15,16 @@ function configurarSicapRolesPushUrl(url) {
 
 function configurarSiacRolesPushToken(token) {
   var v = String(token || '').trim();
-  if (v.length < 32) return { success: false, message: 'Token demasiado corto.' };
   var props = PropertiesService.getScriptProperties();
+  var servicio = '';
+  try {
+    servicio = props.getProperty('SICAP_SERVICE_TOKEN') || '';
+  } catch (eServicio) {
+    return { success: false, message: 'Token de push no aceptado.' };
+  }
+  if (!tokenPushAceptable_(v, servicio)) {
+    return { success: false, message: v.length < 32 ? 'Token demasiado corto.' : 'Token de push no aceptado.' };
+  }
   var anterior = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
   if (anterior) props.setProperty('SIAC_ROLES_PUSH_TOKEN_ANTERIOR', anterior);
   props.setProperty('SIAC_ROLES_PUSH_TOKEN', v);
@@ -432,6 +440,9 @@ function cuadreRolesSicapDiario() {
 }
 
 function cargaInicialRolesSicap(ticket, dryRun) {
+  if (!siacCuentaPushAutorizada_()) {
+    return { ok: false, codigo: 'NO_AUTORIZADO' };
+  }
   var t = String(ticket || '').trim();
   if (!ticketSiacValido_(t)) return { ok: false, codigo: 'DATOS' };
   var esDry = dryRun === false ? false : true;
@@ -443,24 +454,99 @@ function cargaInicialRolesSicap(ticket, dryRun) {
 
 function siacEjecutarCuadre_(accion, ticket, dryRun) {
   var usuarios = siacUsuariosCuadre_();
+  if (!usuarios) return { ok: false, codigo: 'CONFIG_INCOMPLETA' };
   if (accion === 'rolesCargaInicialSiac') {
     return siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
   }
   var intento = 0;
-  var ultimo = { ok: false, codigo: 'ERROR_INTERNO' };
+  var ultimo = { ok: false, codigo: 'ERROR_INTERNO', jsonOk: false, hash_ok: false, discrepancias: [] };
   while (intento < 3) {
     ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
-    if (ultimo && ultimo.codigo !== 'OK') break;
-    if (!debeReenviarCuadre_(ultimo, intento)) break;
+    var decision = decidirReintentoCuadre_(ultimo, intento, Math.random());
+    if (!decision.reenviar) {
+      if (decision.reenviarDiscrepancias) {
+        siacReencolarDiscrepancias_(ultimo.discrepancias || [], usuarios, ticket);
+      }
+      if (decision.alertar) siacAlertar_('cuadre', decision.codigo || ultimo.codigo || 'ERROR_INTERNO');
+      break;
+    }
+    if (decision.esperaMs > 0) {
+      try {
+        Utilities.sleep(decision.esperaMs);
+      } catch (ignoreSleep) {}
+    }
     intento++;
-  }
-  if (ultimo && (ultimo.hash_ok === false || ultimo.codigo === 'ERROR_INTERNO') && intento >= 2) {
-    siacAlertar_('cuadre', ultimo.codigo || 'ERROR_INTERNO');
   }
   return ultimo;
 }
 
+function siacDominioPermitido_() {
+  var crudo = '';
+  try {
+    if (typeof getProp === 'function') crudo = getProp('ALLOWED_DOMAIN') || '';
+  } catch (eProp) {
+    crudo = '';
+  }
+  if (!crudo) {
+    try {
+      crudo = PropertiesService.getScriptProperties().getProperty('ALLOWED_DOMAIN') || '';
+    } catch (ePs) {
+      crudo = '';
+    }
+  }
+  return String(crudo)
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '');
+}
+
+function siacVersionRegistrada_(email) {
+  try {
+    var doc = siacFsGetDocument('rolesVersiones', email);
+    if (!doc || doc.success === false) return null;
+    if (!doc.data) return { version: 0, existe: false };
+    var n = Number(doc.data.version || 0);
+    if (!isFinite(n) || n < 0) n = 0;
+    return { version: n, existe: true };
+  } catch (eVer) {
+    return null;
+  }
+}
+
+function siacPersistirVersionesCuadre_(usuarios) {
+  var writes = [];
+  var i;
+  for (i = 0; i < (usuarios || []).length; i++) {
+    var u = usuarios[i];
+    var plan = versionesAPersistir_(u.rolesVersionGuardada, u.versionRegistrada, u.registroConocido);
+    if (plan.escribirUsuario && u.docName) {
+      writes.push({
+        name: u.docName,
+        fields: { rolesVersion: plan.version },
+        updateMask: ['rolesVersion'],
+      });
+    }
+    if (plan.escribirRegistro && u.email) {
+      var writeReg = {
+        name: _siacFsDocName_('rolesVersiones', u.email),
+        fields: { email: u.email, version: plan.version },
+        updateMask: ['email', 'version'],
+      };
+      if (u.registroExiste === false) writeReg.currentDocument = { exists: false };
+      writes.push(writeReg);
+    }
+  }
+  var paso = 400;
+  for (i = 0; i < writes.length; i += paso) siacFsCommit_(writes.slice(i, i + paso));
+}
+
 function siacUsuariosCuadre_() {
+  var dominio = siacDominioPermitido_();
+  if (!dominio) {
+    siacAuditAccion_('cuadre', 'config', 'dominio ausente', '');
+    siacAlertar_('cuadre', 'CONFIG_INCOMPLETA');
+    return null;
+  }
   var roles = ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR'];
   var cursor = '';
   var usuarios = [];
@@ -491,19 +577,49 @@ function siacUsuariosCuadre_() {
     var i;
     for (i = 0; i < docs.length; i++) {
       var data = docs[i];
+      var email = String(data.email || '').trim().toLowerCase();
+      var guardada = Number(data.rolesVersion || 0);
+      if (!isFinite(guardada) || guardada < 0) guardada = 0;
+      var registrada = guardada;
+      var registroConocido = true;
+      var registroExiste = true;
+      if (emailEnDominioConfigurado_(email, dominio) && !(guardada >= 1)) {
+        var leida = siacVersionRegistrada_(email);
+        if (leida == null) registroConocido = false;
+        else {
+          registrada = leida.version;
+          registroExiste = leida.existe === true;
+        }
+      }
+      var partes = String(data._name || '').split('/');
       usuarios.push({
-        email: String(data.email || '').trim().toLowerCase(),
-        roles: rolesPushNormalizar_(data.roles),
-        sedeIds: sedesPushNormalizar_(data.sedeIds),
+        email: email,
+        roles: data.roles,
+        sedeIds: data.sedeIds,
         activo: data.activo !== false,
-        version: Math.max(1, Number(data.rolesVersion || 0)),
+        version: guardada,
+        rolesVersionGuardada: guardada,
+        versionRegistrada: registrada,
+        registroConocido: registroConocido,
+        registroExiste: registroExiste,
+        docId: partes[partes.length - 1] || '',
+        docName: data._name || '',
       });
     }
     if (docs.length < 300) break;
     cursor = docs[docs.length - 1]._name || '';
     if (!cursor) break;
   }
-  return usuarios;
+  var preparado = prepararUsuariosCuadre_(usuarios, dominio);
+  if (preparado.excluidos > 0) {
+    siacAuditAccion_('cuadre', 'excluidos', motivoExcluidosCuadre_(preparado.excluidos), '');
+  }
+  if (!preparado.usuarios.length && preparado.excluidos > 0) {
+    siacAlertar_('cuadre', 'CONFIG_INCOMPLETA');
+    return null;
+  }
+  siacPersistirVersionesCuadre_(preparado.usuarios);
+  return preparado.usuarios;
 }
 
 function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
@@ -550,9 +666,6 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
   }
   var hashOk = cuerpo.hash_ok === true;
   var discrepancias = Array.isArray(cuerpo.discrepancias) ? cuerpo.discrepancias : [];
-  if (accion === 'rolesCuadreSiac' && hashOk) {
-    siacReencolarDiscrepancias_(discrepancias, usuarios, ticket);
-  }
   var motivo =
     'total=' +
     usuarios.length +
@@ -568,6 +681,7 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
     codigo: ultimo.codigo,
     jsonOk: ultimo.jsonOk,
     hash_ok: hashOk,
+    discrepancias: discrepancias,
     cuadreId: cuadreId,
     total: usuarios.length,
   };

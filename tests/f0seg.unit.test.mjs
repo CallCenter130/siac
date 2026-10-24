@@ -214,7 +214,10 @@ test('el outbox no retiene el ScriptLock durante UrlFetch', () => {
   assert.match(src, /creadoAt/)
   const cuadre = cuerpoFuncion(src, 'siacEjecutarCuadre_')
   assert.match(cuadre, /rolesCargaInicialSiac/)
-  assert.match(cuadre, /codigo !== 'OK'/)
+  assert.match(cuadre, /decidirReintentoCuadre_/)
+  assert.doesNotMatch(cuadre, /codigo !== 'OK'/)
+  const carga = cuerpoFuncion(src, 'cargaInicialRolesSicap')
+  assert.match(carga, /siacCuentaPushAutorizada_/)
 })
 
 test('los motivos de acceso coinciden con GAS', async () => {

@@ -122,8 +122,7 @@ function siacLeerVersion_(email, tx, candidatos) {
     var n = Number(lista[i] || 0);
     if (n > max) max = n;
   }
-  var version = max + 1;
-  if (version < 1) version = 1;
+  var version = versionSiguienteCambio_(max);
   if (!id) return { version: version, write: null };
   return {
     version: version,
