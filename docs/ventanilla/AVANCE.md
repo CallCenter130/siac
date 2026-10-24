@@ -62,6 +62,10 @@ Tres huecos obligatorios y tres recomendados, un commit por punto en la misma ra
 - **R2.** En una actualización, si cambia `tipoDoc` o `docNorm` se exige `claveFichaCoherente` (solo cuando cambian; no se revalida si no cambian). Efecto: con ticket y rol tampoco se puede dejar la clave incoherente; corregir el número de documento de una ficha implica una ficha nueva (el cliente ya lo hace así: la clave sale de tipo + número). Sí se puede reparar con ticket una ficha heredada con `docNorm` vacío al valor que dicta su clave. Documentado en el runbook, sección 6.
 - **R3.** El motivo de la hidratación dice «difieren» cuando discrepan los dos campos.
 
+## Corrección urgente del workflow de reglas e índices
+
+`.github/workflows/firebase-deploy-firestore.yml` (pasos «Dry-run Firestore» y «Deploy Firestore (DB siac)»): `ONLY` pasa de `firestore:rules` / `firestore:indexes` a `firestore:siac,firestore:rules` / `firestore:siac,firestore:indexes`. Motivo: con firebase-tools 13.29.1 y `firebase.json` declarando la base como lista, `firestore:rules` y `firestore:indexes` se leen como nombres de base; las reglas no se publicaban y aun así salía «Deploy complete» (ejecuciones #9, #10 y #11 no publicaron nada), y los índices fallaban con un TypeError mostrado como «unexpected error». No se usa `--only firestore` a secas, porque con el objetivo `indices` subiría la E4. El paso Deploy corre con `--debug` (log en `$RUNNER_TEMP`, con `pipefail`) y un paso nuevo, «Comprobar que Firebase publicó de verdad», falla si el log no contiene «released rules» (reglas-e2 y reglas-e4) o «deployed indexes» (indices). No se cambió la versión del CLI ni se ejecutó el workflow. Las ejecuciones #9, #10 y #11 deben repetirse con el workflow corregido. Aviso: el log `--debug` queda en la salida del job; no pegarlo fuera del repositorio sin revisarlo.
+
 ## Pendiente
 
 - **Decisión del propietario:** E3/E4 (alcance por sede, `auditLog` estricto, historial). PROD sigue en E2; este corte no los publica.
