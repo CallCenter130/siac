@@ -48,7 +48,19 @@ La captura CC quedó bien; tres ajustes más, un commit por punto en la misma ra
 
 Opcionales: SUPERVISOR_CC agregado a `testCapturaCcAuditadaTodosLosRoles`. No se cambiaron los correos sintéticos a `dominio.test`: `isMtps()` exige el dominio institucional, así que con otro dominio las pruebas de reglas no pueden simular personal.
 
-Pendiente de decidir: en una actualización la clave no se revalida contra `tipoDoc`/`docNorm` (una corrección de identidad con ticket puede cambiarlos y hay fichas heredadas inconsistentes); la coherencia se exige al crear.
+Nota (superada por R2 de la cuarta revisión): en una actualización la clave solo se revalida cuando cambian `tipoDoc` o `docNorm`.
+
+## Cuarta revisión del #28 (head 06fafaa)
+
+Tres huecos obligatorios y tres recomendados, un commit por punto en la misma rama. Nada fusionado.
+
+- **A. Clave atada para todo `tipoDoc`** (E4 y E2). `claveFichaCoherente` ya no tiene la rama `: true`: con `TEL-`/`MAIL-` la clave empieza con el prefijo; para cualquier otro `tipoDoc` debe ser `tipoDoc + docNorm`. Pruebas: `DUI-…` con `tipoDoc` `XX-` falla, con `DUI` sin guion falla, y `NIT-123` con `tipoDoc` `NIT-` y `docNorm` `123` pasa (lista abierta, pero siempre coherente). La hidratación de CC sigue pasando (`testCapturaCcAuditadaTodosLosRoles`; su clave sale de `identidadDeClave`, así que siempre es `tipoDoc + docNorm`).
+- **B1. `auditFichaIdOk` en E2: baja.** Con `accion == 'eliminar'` ya no hay exención: exige `exists(ficha) && !existsAfter(ficha) && rev == _rev + 1`, como E4. Cualquier otra acción exige la ficha en el mismo lote con `_auditId` igual al id.
+- **B2. `auditFichaIdOk` en E2: exención por id.** Se reconoce una entrada de ficha por `entryId.matches('^ciudadanos__.+')` o por `coleccion == 'ciudadanos'`; en ambos casos exige `coleccion == 'ciudadanos'`, `docId` string, `rev` int, id canónico y la atadura de B1. Una entrada con ese id y `coleccion` `gestiones` o sin `coleccion` ya no se crea.
+- Pruebas en `testAuditLogFichaIdCanonico` (E2 y E4), con ficha sembrada en rev 1: crear `ciudadanos__DUI-X__2` con `eliminar` sin borrar la ficha falla; actualizar la ficha sola con ese `_auditId` falla; el mismo id con `coleccion` `gestiones` o sin `coleccion` falla; después el lote legítimo de la revisión 2 pasa; ROOT borrando la ficha más su entrada `eliminar` con `rev = _rev + 1` pasa; con `rev` equivocado falla. Comprobado: con la regla anterior de E2 la prueba falla, y también si solo se quita la exención por id.
+- **R1.** `testCambioIdentidadFichaSinTicketFalla`: cambiar `docNorm` o `tipoDoc` sin ticket falla con VENTANILLA, AGENTE_CC y AGENTE_CC+SUPERVISOR, en clave `DUI-` y en `TEL-`.
+- **R2.** En una actualización, si cambia `tipoDoc` o `docNorm` se exige `claveFichaCoherente` (solo cuando cambian; no se revalida si no cambian). Efecto: con ticket y rol tampoco se puede dejar la clave incoherente; corregir el número de documento de una ficha implica una ficha nueva (el cliente ya lo hace así: la clave sale de tipo + número). Sí se puede reparar con ticket una ficha heredada con `docNorm` vacío al valor que dicta su clave. Documentado en el runbook, sección 6.
+- **R3.** El motivo de la hidratación dice «difieren» cuando discrepan los dos campos.
 
 ## Pendiente
 
