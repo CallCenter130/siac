@@ -432,18 +432,98 @@ service cloud.firestore {
       allow delete: if adminNacional() && bajaAuditada('catalogMeta', docId);
     }
 
+    function fichaCiudadanoCamposOk(keyAtus) {
+      let d = request.resource.data;
+      return d.keyAtus == keyAtus
+        && d.tipoDoc is string
+        && d.tipoDoc.size() > 0
+        && d.tipoDoc.size() <= 8
+        && d.docNorm is string
+        && d.nombres is string
+        && d.nombres.size() > 0
+        && d.nombres.size() <= 60
+        && d.apellidos is string
+        && d.apellidos.size() > 0
+        && d.apellidos.size() <= 60
+        && !d.apellidos.matches('^[A-Z]\\.?$')
+        && (
+          (
+            d.tipoDoc in ['DUI-', 'RES-', 'DCA-', 'PAS-']
+            && d.docNorm.size() >= 5
+            && d.docNorm.size() <= 20
+          )
+          || (
+            !(d.tipoDoc in ['DUI-', 'RES-', 'DCA-', 'PAS-'])
+            && d.docNorm.size() >= 1
+            && d.docNorm.size() <= 48
+          )
+        )
+        && (!('sexo' in d) || d.sexo in ['H', 'M'])
+        && (!('telefono' in d) || (d.telefono is string && d.telefono.size() <= 20))
+        && (!('correo' in d) || (d.correo is string && d.correo.size() <= 120))
+        && (!('paisId' in d) || (d.paisId is string && d.paisId.size() <= 8))
+        && (!('caracteristica' in d) || d.caracteristica in [
+          'NINGUNA', 'DISC', 'MEMB', 'MLACT', 'AMAY', 'ECRON', 'SINDI', 'ADOLE', 'LGBTQI', 'ANONIMO'
+        ]);
+    }
+
+    // Ciudadanos no trae sedeId: ADMIN_SEDE no se puede acotar a su sede en esta ficha.
+    function puedeModificarIdentidadFicha() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR']);
+    }
+
+    function identidadFichaIgual() {
+      return request.resource.data.nombres == resource.data.nombres
+        && request.resource.data.apellidos == resource.data.apellidos
+        && request.resource.data.docNorm == resource.data.docNorm
+        && request.resource.data.tipoDoc == resource.data.tipoDoc;
+    }
+
+    function auditCiudadanoPath() {
+      return /databases/$(database)/documents/auditLog/$(request.resource.data._auditId);
+    }
+
+    // La ficha escrita por ventanilla/supervisión no se guarda sin su entrada en auditLog,
+    // en el mismo lote, con revisión consecutiva y el mismo id.
+    function fichaAuditadaOk(keyAtus, revEsperada) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'keyAtus', 'tipoDoc', 'docNorm', 'nombres', 'apellidos', 'nombreCompleto',
+          'sexo', 'telefono', 'correo', 'caracteristica', 'paisId', 'origen', 'activo',
+          'creadoEn', 'actualizadoEn', 'creadoPor', 'actualizadoPor', '_rev', '_auditId'
+        ])
+        && d._rev is int
+        && d._rev == revEsperada
+        && d._auditId is string
+        && d._auditId == 'ciudadanos__' + keyAtus + '__' + string(d._rev)
+        && existsAfter(auditCiudadanoPath())
+        && getAfter(auditCiudadanoPath()).data.coleccion == 'ciudadanos'
+        && getAfter(auditCiudadanoPath()).data.docId == keyAtus;
+    }
+
     // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
-    // El kiosco anónimo NO lee aquí: usa atusEspejo (proyección 6 campos).
+    // El kiosco anónimo NO lee aquí: usa atusEspejo (solo registrado + nombre corto).
+    // Captura del Call Center (sin rol de ventanilla): se mantiene como en main, sin auditLog.
     match /ciudadanos/{keyAtus} {
       allow read: if isStaff();
-      allow create, update: if (canOperar() || canOperarCC())
-        && request.resource.data.keyAtus == keyAtus
-        && request.resource.data.tipoDoc is string
-        && request.resource.data.docNorm is string
-        && request.resource.data.nombres is string
-        && request.resource.data.apellidos is string
-        && (!('sexo' in request.resource.data)
-            || request.resource.data.sexo in ['H', 'M']);
+      allow create: if (canOperar() && fichaCiudadanoCamposOk(keyAtus) && fichaAuditadaOk(keyAtus, 1))
+        || (canOperarCC() && !canOperar() && fichaCiudadanoCamposOk(keyAtus));
+      allow update: if (
+          canOperar()
+          && fichaCiudadanoCamposOk(keyAtus)
+          && fichaAuditadaOk(keyAtus, resource.data.get('_rev', 0) + 1)
+          && (
+            identidadFichaIgual()
+            || (
+              puedeModificarIdentidadFicha()
+              && ticketSiacOk(getAfter(auditCiudadanoPath()).data.get('ticket', ''))
+            )
+          )
+        )
+        || (canOperarCC() && !canOperar() && fichaCiudadanoCamposOk(keyAtus));
       allow delete: if isMtps() && isRoot();
 
       match /versiones/{versionId} {
@@ -981,9 +1061,31 @@ service cloud.firestore {
         ])
         && d.keys().hasAll([
           'ts', 'actorUid', 'actorEmail', 'coleccion', 'docId', 'rev',
-          'accion', 'antes', 'despues', 'origen', 'ticket'
+          'accion', 'antes', 'despues', 'origen'
         ])
-        && ticketSiacOk(d.ticket)
+        && (
+          (d.keys().hasAll(['ticket']) && ticketSiacOk(d.ticket))
+          || (
+            !d.keys().hasAny(['ticket'])
+            && d.accion == 'crear'
+            && d.coleccion in ['ciudadanos', 'gestiones']
+            && d.motivo is string
+            && d.motivo.size() > 0
+            && d.motivo.size() <= 180
+          )
+          || (
+            !d.keys().hasAny(['ticket'])
+            && d.accion == 'actualizar'
+            && d.coleccion == 'ciudadanos'
+            && d.motivo is string
+            && d.motivo.size() > 0
+            && d.motivo.size() <= 180
+            && d.antes.nombres == d.despues.nombres
+            && d.antes.apellidos == d.despues.apellidos
+            && d.antes.docNorm == d.despues.docNorm
+            && d.antes.tipoDoc == d.despues.tipoDoc
+          )
+        )
         && (!d.keys().hasAny(['ticketRelacionado']) || ticketRefOk(d.ticketRelacionado))
         && d.ts == request.time
         && d.actorUid == request.auth.uid
@@ -1526,21 +1628,25 @@ service cloud.firestore {
         && (isAdmin() || hasRole('SUPERVISOR'));
     }
 
-    // Espejo KEY_ATUS (doc 29 §16): kiosco identifica sin abrir ATUS/BQ.
-    // Lectura pública (kiosco). Escritura: roles operativos desde el formulario ATUS-SIAC.
+    // Espejo KEY_ATUS: el kiosco solo ve si está registrado y un nombre corto.
+    // Documentos viejos con `nombre` siguen legibles hasta el sync diario.
+    // La escritura del cliente ya no puede guardar el nombre completo.
     match /atusEspejo/{keyAtus} {
       allow get: if true;
       allow list: if false;
       allow create, update: if (canOperar() || canOperarCC())
         && request.resource.data.keys().hasOnly([
-          'keyAtus', 'tipoDoc', 'docNorm', 'nombre', 'actualizadoEn', 'fuente'
+          'keyAtus', 'registrado', 'nombreCorto', 'actualizadoEn', 'fuente'
         ])
         && request.resource.data.keyAtus == keyAtus
-        && request.resource.data.keyAtus is string
-        && request.resource.data.tipoDoc is string
-        && request.resource.data.docNorm is string
-        && request.resource.data.nombre is string
-        && request.resource.data.fuente is string;
+        && request.resource.data.registrado == true
+        && request.resource.data.nombreCorto is string
+        && request.resource.data.nombreCorto.size() > 0
+        && request.resource.data.nombreCorto.size() <= 40
+        && request.resource.data.actualizadoEn is string
+        && request.resource.data.actualizadoEn.size() <= 40
+        && request.resource.data.fuente is string
+        && request.resource.data.fuente.size() <= 40;
       allow delete: if isMtps() && isRoot();
     }
 

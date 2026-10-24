@@ -1,4 +1,4 @@
-import { canWriteAtusEspejo, useAuth } from '@/core'
+import { canModificarFichaAtus, canWriteAtusEspejo, useAuth } from '@/core'
 import { FormularioAtusSiac } from '../components/FormularioAtusSiac'
 import { AtusPanel } from '../components/AtusPanel'
 
@@ -15,6 +15,7 @@ export function AtusPage() {
         currentEmail={auth.user?.email || undefined}
         currentUid={auth.user?.uid || undefined}
         canWrite={canWriteAtusEspejo(roles)}
+        puedeModificarFicha={canModificarFichaAtus(roles)}
       />
 
       {/* Ops / espejo puntual — colapsable operativo para admin */}

@@ -27,7 +27,7 @@ describe('F1 padrón no disponible', () => {
   it('el formulario distingue servicio y gestión y no usa correo de respaldo', () => {
     const form = readFileSync('src/modules/atus/components/FormularioAtusSiac.tsx', 'utf8')
     const page = readFileSync('src/modules/presencial/pages/VentanillaPage.tsx', 'utf8')
-    assert.match(form, /partirNombreCompleto\(turno\.ciudadanoNombre\)/)
+    assert.match(form, /partirNombreParaFormulario\(turno\.ciudadanoNombre\)/)
     assert.match(form, /tipo: 'servicio'/)
     assert.match(form, /tipo: 'gestion'/)
     assert.match(form, /onComprobanteVisible\?\.\(true\)/)
