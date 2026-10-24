@@ -395,14 +395,13 @@ service cloud.firestore {
     }
 
     // La clave del documento queda atada a tipoDoc y docNorm: no se puede crear la ficha
-    // DUI-... declarándola TEL- (la rama sin ticket del cambio de nombre) ni al revés.
+    // DUI-... declarándola TEL- (la rama sin ticket del cambio de nombre) ni al revés. Para
+    // cualquier otro tipoDoc (NIT-, XX-, sin guion...) la clave también debe ser tipoDoc + docNorm.
     function claveFichaCoherente(keyAtus) {
       let d = request.resource.data;
-      return d.tipoDoc in ['DUI-', 'RES-', 'DCA-', 'PAS-']
-        ? keyAtus == d.tipoDoc + d.docNorm
-        : (d.tipoDoc in ['TEL-', 'MAIL-']
-            ? keyAtus.matches('^' + d.tipoDoc + '.+')
-            : true);
+      return d.tipoDoc in ['TEL-', 'MAIL-']
+        ? keyAtus.matches('^' + d.tipoDoc + '.+')
+        : keyAtus == d.tipoDoc + d.docNorm;
     }
 
     function fichaAuditadaCrearOk(keyAtus) {

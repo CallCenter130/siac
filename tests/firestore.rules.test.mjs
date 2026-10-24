@@ -1321,6 +1321,17 @@ async function testClaveFichaAtadaATipoDoc() {
     await assertFails(
       loteFicha(db(ctx), actor, `TEL-7${70000000 + casos.indexOf(c)}`, null, { ...FICHA_TEL, tipoDoc: 'MAIL-' }, { motivo: 'alta' }).commit()
     )
+    // Ningún tipoDoc fuera de la lista esquiva la atadura.
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(51000000 + casos.indexOf(c))}`, null, { tipoDoc: 'XX-' }, { motivo: 'alta' }).commit()
+    )
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(52000000 + casos.indexOf(c))}`, null, { tipoDoc: 'DUI' }, { motivo: 'alta' }).commit()
+    )
+    // Un prefijo fuera de la lista pero coherente (clave = tipoDoc + docNorm) sí se crea.
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `NIT-12${casos.indexOf(c)}`, null, { tipoDoc: 'NIT-', docNorm: `12${casos.indexOf(c)}` }, { motivo: 'alta' }).commit()
+    )
     // Clave TEL- sin cuerpo tras el prefijo.
     await assertFails(
       loteFicha(db(ctx), actor, 'TEL-', null, { ...FICHA_TEL, docNorm: 'x' }, { motivo: 'alta' }).commit()
