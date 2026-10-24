@@ -1352,6 +1352,46 @@ async function testClaveFichaAtadaATipoDoc() {
   }
 }
 
+/** Cambiar tipoDoc o docNorm de una ficha existente: sin ticket nunca; con ticket solo si la clave sigue coherente. */
+async function testCambioIdentidadFichaSinTicketFalla() {
+  const casos = [
+    { uid: 'idn-vent', roles: ['VENTANILLA'], email: 'agente35@mtps.gob.sv' },
+    { uid: 'idn-cc', roles: ['AGENTE_CC'], email: 'agente36@mtps.gob.sv' },
+    { uid: 'idn-cc-sup', roles: ['AGENTE_CC', 'SUPERVISOR'], email: 'agente37@mtps.gob.sv' },
+  ]
+  let n = 0
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    n += 1
+    const dui = `DUI-0${String(41000000 + n)}`
+    const fDui = await sembrarFicha(dui, { _rev: 1, _auditId: `ciudadanos__${dui}__1` })
+    await assertFails(loteFicha(db(ctx), actor, dui, fDui, { docNorm: '099999999' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, dui, fDui, { tipoDoc: 'TEL-' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, dui, fDui, { tipoDoc: 'RES-' }, { motivo: 'x' }).commit())
+    const tel = `TEL-7${42000000 + n}`
+    const fTel = await sembrarFichaTel(tel)
+    await assertFails(loteFicha(db(ctx), actor, tel, fTel, { docNorm: '70000099' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, tel, fTel, { tipoDoc: 'MAIL-' }, { motivo: 'x' }).commit())
+    await assertFails(loteFicha(db(ctx), actor, tel, fTel, { tipoDoc: 'DUI-', docNorm: tel.slice(4) }, { motivo: 'x' }).commit())
+  }
+
+  // Con ticket y rol, un cambio que dejaría la clave incoherente tampoco pasa: corregir el
+  // documento de una ficha documental implica una ficha nueva.
+  await seedStaff('idn-admin', ['ADMIN'], 'agente38@mtps.gob.sv')
+  const admin = ctxStaff('idn-admin', 'agente38@mtps.gob.sv')
+  const aAdmin = { uid: 'idn-admin', email: 'agente38@mtps.gob.sv' }
+  const dui = 'DUI-043000001'
+  const f = await sembrarFicha(dui, { _rev: 1, _auditId: `ciudadanos__${dui}__1` })
+  await assertFails(loteFicha(db(admin), aAdmin, dui, f, { docNorm: '099999999' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+  await assertFails(loteFicha(db(admin), aAdmin, dui, f, { tipoDoc: 'TEL-' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+  // Reparar una ficha heredada con docNorm vacío al valor que dicta su clave sí pasa, con ticket.
+  const rota = 'DUI-043000002'
+  const fRota = await sembrarFicha(rota, { docNorm: '', _rev: 1, _auditId: `ciudadanos__${rota}__1` })
+  await assertSucceeds(loteFicha(db(admin), aAdmin, rota, fRota, { docNorm: '043000002' }, { ticket: TICKET_PRUEBA, motivo: 'corrección' }).commit())
+}
+
 /** Una entrada de auditLog de ficha usa el id canónico y viaja con su ficha: no se reserva por adelantado. */
 async function testAuditLogFichaIdCanonico() {
   await seedStaff('aud-vent', ['VENTANILLA'], 'agente33@mtps.gob.sv')
@@ -2265,6 +2305,7 @@ const PRUEBAS = {
   testCapturaCcAuditadaTodosLosRoles,
   testClaveFichaAtadaATipoDoc,
   testAuditLogFichaIdCanonico,
+  testCambioIdentidadFichaSinTicketFalla,
   testFichasHeredadasInvalidasAceptanTelefono,
   testImportRunsSoloLecturaStaff,
   testGestionesAtadasAlAgente,
