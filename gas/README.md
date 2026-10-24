@@ -1,6 +1,6 @@
 # GAS — SIAC + puente ATUS
 
-`clasp` usa `"rootDir": "gas"` (ver `.clasp.json` en la raíz de TomaTurno).  
+`clasp` usa `"rootDir": "gas"` (ver `.clasp.json` local; la plantilla vacía es `.clasp.json.example`).  
 `appsscript.json` queda en esta carpeta; el código vive en subcarpetas.  
 Ese manifiesto debe conservar `webapp.executeAs` = `USER_DEPLOYING` y `webapp.access` = `ANYONE_ANONYMOUS`. Sin ese bloque, `clasp push` borra la configuración del Web App que está en vivo.
 
@@ -8,7 +8,7 @@ La captura automática de llamada en pausa o calificando está en `siac/EVIDENCI
 
 ```text
 gas/
-  appsscript.json          ← scopes del proyecto SIAC (scriptId 16xTf…)
+  appsscript.json          ← scopes del proyecto SIAC (scriptId solo en .clasp.json local)
   siac/                    ← núcleo SIAC (Drive, listas, citas, turnos BQ)
   atus/                    ← puente Sheet ATUS → Firestore espejo (mismo deploy SIAC)
   README.md

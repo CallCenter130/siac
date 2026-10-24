@@ -1,6 +1,6 @@
 # Planta telefónica en el CSP
 
-`172.16.0.1` y `172.16.8.1` son el servidor interno de telefonía (softphone `agente.php`, extensiones físicas y tableros de cola). SIAC los embebe:
+La planta interna de telefonía (softphone `agente.php`, extensiones físicas y tableros de cola) vive en la LAN. IP LAN de planta, ver configuración local. SIAC la embebe:
 
 - Escritorio Call Center: iframe «Planta» (`EscritorioSplitPlantaCc`).
 - Tablero híbrido: iframes de desempeño y de agentes (`PanelTableroHibridoCc`).
@@ -12,13 +12,30 @@ Por eso siguen en `frame-src`. Quitarlos deja el iframe en blanco en la LAN. La 
 | Variable | Uso |
 | --- | --- |
 | `VITE_PBX_AGENTE_URL` | iframe y enlace de `agente.php` |
-| `VITE_PBX_ORIGEN` | origen de la planta (hoy `http://172.16.0.1`) |
-| `VITE_PBX_ORIGEN_ALT` | segundo host LAN (`http://172.16.8.1`) |
+| `VITE_PBX_ORIGEN` | origen de la planta (IP LAN de planta, ver configuración local) |
+| `VITE_PBX_ORIGEN_ALT` | segundo host LAN (ver configuración local) |
 | `VITE_PBX_DESEMPENO_URL` | iframe de desempeño |
 | `VITE_PBX_AGENTES_URL` | iframe de agentes / cola |
 | `SIAC_PBX_FRAME_ORIGINS` | orígenes de `frame-src`, separados por espacio |
 
-Si una variable viene vacía, el front usa el host LAN (`src/core/pbxEnv.ts`) para no romper el softphone. El workflow de Hosting aplica el CSP con `node scripts/aplicarCspPbx.mjs` antes de `firebase deploy`. Hay que correr ese script también en un deploy manual.
+Si una variable de build viene vacía, el front no incrusta una dirección (`src/core/pbxEnv.ts`). La pantalla muestra «Falta configurar en Mantenimiento → SIAC operativo» en el botón de planta y en los tableros, en lugar de un enlace vacío.
+
+## Antes de fusionar
+
+En Mantenimiento → SIAC operativo, confirmar o guardar estos cuatro campos del documento `configOperativo`. Si en producción están vacíos, el botón de planta y los tableros del CC quedan con el aviso y no abren:
+
+- URL planta telefónica (`dmsAgenteUrl`)
+- URL planta certificada (`plantaUrlCertificada`)
+- Tablero de desempeño (`tableroDesempenoUrl`)
+- Tablero de agentes (`tableroAgentesUrl`)
+
+Una URL pública de tablero que no sea una IP privada puede seguir como respaldo en código. Estas cuatro, en la LAN, no van en el repositorio.
+
+## CSP
+
+El workflow de Hosting aplica el CSP con `node scripts/aplicarCspPbx.mjs` antes de `firebase deploy`. Hay que correr ese script también en un deploy manual y en el workflow que publica solo Hosting (`sync-identity-json.yml`), para que no salga el marcador `__SIAC_PBX_FRAME_SRC__`.
+
+`SIAC_PBX_FRAME_ORIGINS` es la variable del repositorio (en Actions, `vars.SIAC_PBX_FRAME_ORIGINS`). Si viene vacía, `scripts/aplicarCspPbx.mjs` escribe el respaldo LAN en la cabecera CSP (`frame-src` y `connect-src`). Ese es el comportamiento actual: el iframe de la planta no se queda sin origen. El log del script no imprime orígenes: solo `origenes=<n> sha=<8 hex>`. Si la variable trae valor, el script emite `::add-mask::` antes de escribir `firebase.json`. El escáner permite esa IP solo en esa línea de `firebase.json` (`scripts/checks/ips-permitidas.json`, clave `cabeceras`). El resto del archivo sigue siendo hallazgo.
 
 ## Lo que debe hacer IT
 
@@ -33,4 +50,4 @@ Hasta entonces el navegador en `https://siac-mtps.web.app` no puede embeber `htt
 
 ## Riesgo que queda
 
-Las direcciones `172.16.0.0/12` no son alcanzables desde internet. Dejarlas en el CSP o en el JS solo revela que existe un softphone en la LAN. No abre la planta hacia afuera.
+Una dirección de red privada no se alcanza desde internet. Ponerla en el JavaScript publicado solo revela que existe un softphone en la LAN. Por eso el bundle no la trae. El puente de la extensión y el respaldo del CSP sí la nombran, y esas rutas están en `scripts/checks/ips-permitidas.json`.

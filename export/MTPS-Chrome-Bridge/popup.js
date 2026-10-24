@@ -54,7 +54,7 @@ saveBtn.addEventListener('click', () => {
       const proto = preferHttpsEl.checked ? 'HTTPS' : 'HTTP';
       statusEl.textContent = `Guardado · planta ${proto}`;
       setTimeout(() => {
-        statusEl.textContent = 'Monitoreando DMS en 172.16.0.1';
+        statusEl.textContent = 'Monitoreando DMS. IP LAN de planta, ver configuración local.';
       }, 2200);
     }
   );

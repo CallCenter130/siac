@@ -28,10 +28,12 @@ export function leerTicketMotivo(): { ticket: string; motivo: string } {
 }
 
 /** Ticket SIAC-AAAA-MM-NNNN y motivo, ambos obligatorios, tomados de la pantalla. */
-export function exigirTicketMotivo(): { ticket: string; motivo: string } {
+export function exigirTicketMotivo(
+  motivos: readonly string[] = MOTIVOS_ACCESO,
+): { ticket: string; motivo: string } {
   const t = ticket.trim()
   const m = motivo.trim()
-  if (!ticketSiacValido(t) || !motivoAccesoValido(m)) {
+  if (!ticketSiacValido(t) || !motivos.includes(m)) {
     throw new Error('Ticket y motivo son obligatorios. El ticket es SIAC-AAAA-MM-NNNN y el motivo sale de la lista.')
   }
   return { ticket: t, motivo: m }

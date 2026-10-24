@@ -6,6 +6,8 @@ import {
 } from '../lib/siacPaneLayout'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { resolvePlantaUrls } from '../lib/plantaCc'
+import { AvisoFaltaSiacOperativo } from './AvisoFaltaSiacOperativo'
+import { AVISO_FALTA_SIAC_OPERATIVO } from '@/core/pbxEnv'
 
 /** Panel embebido SIAC: siempre inicia oculto. */
 const LS_OPEN = 'siac.cc.dmsPanel.open.v3'
@@ -184,6 +186,10 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
   }, [arrastrando, onPointerMove])
 
   function abrirPlantaTelefonica() {
+    if (!urlPlanta) {
+      setHint(AVISO_FALTA_SIAC_OPERATIVO)
+      return
+    }
     const hasBridge =
       typeof document !== 'undefined' &&
       document.documentElement.getAttribute('data-mtps-bridge') === '1'
@@ -211,7 +217,7 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
     if (frame) frame.src = urlPlanta
   }
 
-  const mostrarPanelDerecho = abierto && !soloHttpsBloqueaIframe
+  const mostrarPanelDerecho = Boolean(urlPlanta) && abierto && !soloHttpsBloqueaIframe
 
   return (
     <div className="flex flex-col gap-1">
@@ -267,6 +273,7 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center justify-start gap-1 sm:justify-end">
+          {urlPlanta ? (
           <button
             type="button"
             className="rounded bg-mtps-navy px-2 py-0.5 font-semibold text-white hover:bg-mtps-navy-mid"
@@ -275,7 +282,10 @@ function EscritorioSplitPlantaCcInner({ children, dmsUrl }: Props) {
           >
             Abrir planta telefónica
           </button>
-          {!soloHttpsBloqueaIframe ? (
+          ) : (
+            <AvisoFaltaSiacOperativo />
+          )}
+          {urlPlanta && !soloHttpsBloqueaIframe ? (
             <button
               type="button"
               className="rounded border border-mtps-navy/30 bg-white px-2 py-0.5 font-semibold text-mtps-navy hover:bg-mtps-mist/60"

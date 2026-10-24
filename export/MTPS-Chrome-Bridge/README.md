@@ -8,7 +8,7 @@ Parte de la **1.4.0** (la que está instalada en las PCs) y suma la lectura de p
 
 - SIAC pide `MTPS_REQUEST_DESEMPENO`.
 - `content-crm.js` lo convierte en `FETCH_DESEMPENO`.
-- `background.js` lee `http://172.16.0.1/awapp/cmstat_in/vistadashdesempeno_optimize.php` (`parseDesempenoHtml`: 9 métricas + «Datos desde»).
+- `background.js` lee el tablero de desempeño de la planta (`parseDesempenoHtml`: 9 métricas + «Datos desde»). IP LAN de planta, ver configuración local.
 - El resultado vuelve como `MTPS_DESEMPENO_RESULT` (`window.postMessage` y `window.top.postMessage`).
 
 ### Pausa (nuevo en 1.4.1)

@@ -467,6 +467,67 @@ async function testSubirAlertaARequireAckDenegado() {
   await assertFails(updateDoc(doc(db(dir), 'alertasSiac/normal-1'), { requireAck: true }))
 }
 
+async function testRequireAckDebeSerBool() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/dir-ack-tipo'), {
+      uid: 'dir-ack-tipo',
+      email: 'info@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Director',
+    })
+    await setDoc(doc(db(ctx), 'users/admin-ack-tipo'), {
+      uid: 'admin-ack-tipo',
+      email: 'alcaldia@mtps.gob.sv',
+      activo: true,
+      roles: ['ADMIN'],
+      sedeIds: [],
+      unidadIds: [],
+    })
+    await setDoc(doc(db(ctx), 'alertasSiac/ack-bool-base'), {
+      titulo: 'Aviso general',
+      activa: true,
+      requireAck: false,
+    })
+    await setDoc(doc(db(ctx), 'alertasSiac/ack-string-viejo'), {
+      titulo: 'Viejo',
+      activa: true,
+      requireAck: 'si',
+    })
+  })
+  const dir = ctxStaff('dir-ack-tipo', 'info@mtps.gob.sv')
+  const admin = ctxStaff('admin-ack-tipo', 'alcaldia@mtps.gob.sv')
+  await assertFails(setDoc(doc(db(dir), 'alertasSiac/ack-string'), {
+    titulo: 'Aviso',
+    activa: true,
+    requireAck: 'si',
+  }))
+  await assertSucceeds(setDoc(doc(db(dir), 'alertasSiac/ack-false'), {
+    titulo: 'Aviso',
+    activa: true,
+    requireAck: false,
+  }))
+  await assertSucceeds(setDoc(doc(db(dir), 'alertasSiac/ack-ausente'), {
+    titulo: 'Aviso',
+    activa: true,
+  }))
+  await assertFails(updateDoc(doc(db(dir), 'alertasSiac/ack-bool-base'), { requireAck: 'si' }))
+  await assertFails(deleteDoc(doc(db(dir), 'alertasSiac/ack-string-viejo')))
+  await assertSucceeds(setDoc(doc(db(admin), 'alertasSiac/ack-true'), {
+    titulo: 'Aviso',
+    activa: true,
+    requireAck: true,
+  }))
+  await assertFails(setDoc(doc(db(admin), 'alertasSiac/ack-true-string'), {
+    titulo: 'Aviso',
+    activa: true,
+    requireAck: 'true',
+  }))
+  await assertSucceeds(deleteDoc(doc(db(admin), 'alertasSiac/ack-string-viejo')))
+}
+
 
 
 async function testColaStateEmisionDiaNuevo() {
@@ -1668,6 +1729,8 @@ async function run() {
     await testBorrarAlertaRequireAckDirectorDenegado()
 
     await testSubirAlertaARequireAckDenegado()
+
+    await testRequireAckDebeSerBool()
 
     await testColaStateEmisionDiaNuevo()
 

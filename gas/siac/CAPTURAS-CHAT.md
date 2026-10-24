@@ -79,7 +79,7 @@ No hardcodear secretos. No pedir ni copiar el valor del webhook al repositorio n
 
 | Propiedad | Estado |
 |---|---|
-| `CHAT_CAPTURAS_WEBHOOK_URL` | **Ya está definida** en el proyecto GAS de SIAC, con el webhook del espacio `spaces/AAQAWPE0C0M`. El código solo la lee. |
+| `CHAT_CAPTURAS_WEBHOOK_URL` | Vive solo en Propiedades del script. El código la lee. No se copia el espacio ni la URL al repositorio. |
 | `CAPTURAS_DRIVE_FOLDER_ID` | **No hace falta crearla a mano.** La primera captura (o `crearCarpetaCapturasSiac` en el editor) crea la carpeta `09_CAPTURAS_PANTALLA` bajo `ID_FOLDER_ROOT` —o en Mi unidad de la cuenta del script si esa raíz no está— y guarda aquí el id. |
 | `FIREBASE_WEB_API_KEY` | Ya usada por las marcas SICAP. Sin ella el ID token no se puede verificar. |
 
@@ -91,7 +91,7 @@ Si más adelante hay que rotar el webhook, péguelo de nuevo solo en **Propiedad
 
 ### Cómo se creó el webhook (referencia)
 
-En el espacio de Chat (`spaces/AAQAWPE0C0M`): nombre del espacio → **Apps y integraciones** → **Webhooks** → **Añadir webhook**. El nombre puede ser «Capturas SIAC». La URL resultante (`https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…`) es el secreto que ya está en `CHAT_CAPTURAS_WEBHOOK_URL`.
+En el espacio de Chat de capturas: nombre del espacio → **Apps y integraciones** → **Webhooks** → **Añadir webhook**. El nombre puede ser «Capturas SIAC». La URL resultante se pega solo en `CHAT_CAPTURAS_WEBHOOK_URL`. No se versiona.
 
 ## Por qué Drive y no la imagen dentro de Chat
 

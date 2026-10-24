@@ -1,0 +1,89 @@
+name: E0 — quitar ADMIN_SEDE sin sede
+
+# Solo workflow_dispatch. No corre al fusionar.
+# No asigna sede. dryRun no escribe. aplicar deja auditLog con origen workflow-e0.
+# PROD usa el environment production-e0: el dueño tiene que exigir aprobación
+# antes del primer despacho. Ver docs/seguridad/F0-SEG-despliegue.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: Entorno. dev no puede ser el proyecto de producción.
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - prod
+      ticket:
+        description: Ticket SIAC-AAAA-MM-NNNN
+        required: true
+        type: string
+      modo:
+        description: dryRun solo cuenta. Con SIAC_E0_HASH_KEY también lista hashes HMAC de users. aplicar escribe.
+        required: true
+        type: choice
+        default: dryRun
+        options:
+          - dryRun
+          - aplicar
+      correccion:
+        description: Única corrección admitida. Quita ADMIN_SEDE si no hay sede.
+        required: true
+        type: choice
+        default: quitar-admin-sede
+        options:
+          - quitar-admin-sede
+
+concurrency:
+  group: siac-e0-admin-sede
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  corregir:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.entorno == 'prod' && 'production-e0' || 'siac-dev' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Validar entradas
+        run: node scripts/e0-admin-sede-sin-sede.mjs --validar
+        env:
+          SIAC_E0_ENTORNO: ${{ inputs.entorno }}
+          SIAC_E0_TICKET: ${{ inputs.ticket }}
+          SIAC_E0_MODO: ${{ inputs.modo }}
+          SIAC_E0_CORRECCION: ${{ inputs.correccion }}
+          SIAC_E0_ACTOR: ${{ github.actor }}
+          GCLOUD_PROJECT: ${{ inputs.entorno == 'prod' && secrets.VITE_FIREBASE_PROJECT_ID || vars.SIAC_GCLOUD_PROJECT_DEV }}
+
+      - name: Autenticar
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ inputs.entorno == 'prod' && secrets.FIREBASE_SERVICE_ACCOUNT_SIAC || secrets.FIREBASE_SERVICE_ACCOUNT_SIAC_DEV }}
+
+      - name: Ejecutar corrección
+        run: node scripts/e0-admin-sede-sin-sede.mjs
+        env:
+          SIAC_E0_ENTORNO: ${{ inputs.entorno }}
+          SIAC_E0_TICKET: ${{ inputs.ticket }}
+          SIAC_E0_MODO: ${{ inputs.modo }}
+          SIAC_E0_CORRECCION: ${{ inputs.correccion }}
+          SIAC_E0_ACTOR: ${{ github.actor }}
+          SIAC_E0_HASH_KEY: ${{ secrets.SIAC_E0_HASH_KEY }}
+          GCLOUD_PROJECT: ${{ inputs.entorno == 'prod' && secrets.VITE_FIREBASE_PROJECT_ID || vars.SIAC_GCLOUD_PROJECT_DEV }}

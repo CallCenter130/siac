@@ -23,6 +23,7 @@ import {
   resolvePlantaUrls,
   type PlantaUrlsResueltas,
 } from '../lib/plantaCc'
+import { AvisoFaltaSiacOperativo } from './AvisoFaltaSiacOperativo'
 
 const ZOOM_AGENTES = [
   { label: '65%', value: 0.65 },
@@ -82,6 +83,13 @@ function PanelPlantaExterna({
   alturaClass: string
   children?: ReactNode
 }) {
+  if (!url.trim()) {
+    return (
+      <div className={`flex items-center bg-amber-50 px-4 ${alturaClass}`}>
+        <AvisoFaltaSiacOperativo />
+      </div>
+    )
+  }
   if (!puedeEmbeber) {
     return (
       <div
@@ -263,6 +271,7 @@ export function PanelTableroHibridoCc() {
           >
             {snapBusy ? 'Capturando…' : 'Capturar desempeño'}
           </button>
+          {planta.desempeno || planta.agentes ? (
           <button
             type="button"
             className="rounded border border-white/40 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
@@ -273,6 +282,9 @@ export function PanelTableroHibridoCc() {
           >
             Abrir planta (pestañas)
           </button>
+          ) : (
+            <AvisoFaltaSiacOperativo />
+          )}
           {planta.puedeEmbeberDesempeno && planta.puedeEmbeberAgentes ? (
             <button
               type="button"

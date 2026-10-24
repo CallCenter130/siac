@@ -39,6 +39,11 @@
     .deploy-gas.local.json (en la copia principal, no versionado). Si no está en ningún lado,
     el script aborta: nunca asume ni crea un deploymentId.
 
+.PARAMETER ScriptId
+    Id del proyecto de Apps Script. Si .clasp.json no está (git pull lo quita: ya no se
+    versiona), el script lo regenera con este valor o con scriptId de .deploy-gas.local.json.
+    Si el scriptId queda vacío, aborta y no llama a clasp.
+
 .PARAMETER Si
     Salta la confirmación S/N antes de clasp push / clasp deploy.
 
@@ -54,6 +59,9 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\deploy-gas.ps1 -Ref origin/cursor/mi-rama-bc47 -Si
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\deploy-gas.ps1 -ScriptId <id-del-proyecto-apps-script>
 #>
 
 #Requires -Version 5.1
@@ -61,6 +69,7 @@
 param(
     [string]$Ref,
     [string]$DeploymentId,
+    [string]$ScriptId,
     [switch]$Si,
     [switch]$SoloVerificar
 )
@@ -88,6 +97,72 @@ function Mostrar-RecordatorioLogin {
     Escribir-Error '  1. Corre: clasp.cmd login'
     Escribir-Error '  2. Vuelve a correr este script.'
     Escribir-Error 'Este script nunca lee ni modifica .clasprc.json, cookies ni credenciales.'
+}
+
+function ScriptId-Vacio {
+    param($Valor)
+    return [string]::IsNullOrWhiteSpace([string]$Valor)
+}
+
+function Leer-DeployLocal {
+    param([Parameter(Mandatory)][string]$Ruta)
+    if (-not (Test-Path -LiteralPath $Ruta)) { return $null }
+    try {
+        return Get-Content -LiteralPath $Ruta -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        Escribir-Error "No se pudo leer ${Ruta}: $($_.Exception.Message)"
+        exit 1
+    }
+}
+
+function Asegurar-ClaspJson {
+    param(
+        [Parameter(Mandatory)][string]$Repo,
+        [string]$ScriptIdParam,
+        [string]$RutaDeployLocal
+    )
+    $rutaClasp = Join-Path $Repo '.clasp.json'
+    if (Test-Path -LiteralPath $rutaClasp) {
+        try {
+            $existente = Get-Content -LiteralPath $rutaClasp -Raw -Encoding UTF8 | ConvertFrom-Json
+        } catch {
+            Escribir-Error "No se pudo leer ${rutaClasp}: $($_.Exception.Message)"
+            exit 1
+        }
+        if (-not (ScriptId-Vacio $existente.scriptId)) { return }
+    }
+
+    $id = [string]$ScriptIdParam
+    if (ScriptId-Vacio $id) {
+        $local = Leer-DeployLocal -Ruta $RutaDeployLocal
+        if ($local -and -not (ScriptId-Vacio $local.scriptId)) { $id = [string]$local.scriptId }
+    }
+    if (ScriptId-Vacio $id) {
+        Escribir-Error 'Falta el scriptId. git pull ya no trae .clasp.json (no se versiona).'
+        Escribir-Error 'Agrega "scriptId" en .deploy-gas.local.json o pasa -ScriptId.'
+        Escribir-Error 'El scriptId no puede estar vacio. No se llama a clasp.'
+        exit 1
+    }
+    $id = $id.Trim()
+    if ($id -notmatch '^[A-Za-z0-9_-]+$') {
+        Escribir-Error 'El scriptId no es valido. No se llama a clasp.'
+        exit 1
+    }
+
+    $json = @"
+{
+  "scriptId": "$id",
+  "rootDir": "gas",
+  "scriptExtensions": [".js", ".gs"],
+  "htmlExtensions": [".html"],
+  "jsonExtensions": [".json"],
+  "filePushOrder": [],
+  "skipSubdirectories": false
+}
+
+"@
+    [System.IO.File]::WriteAllText($rutaClasp, $json)
+    Escribir-Paso "Se regenero .clasp.json en la copia principal. No se versiona."
 }
 
 $RepoPrincipal = Split-Path -Parent $PSScriptRoot
@@ -157,7 +232,10 @@ try {
         Pop-Location
     }
 
-    # Paso 3: copiar .clasp.json / .claspignore desde la copia principal si faltan o difieren.
+    # Paso 3: si git pull borró .clasp.json, regenerarlo y copiarlo al worktree.
+    Asegurar-ClaspJson -Repo $RepoPrincipal -ScriptIdParam $ScriptId -RutaDeployLocal $ArchivoDeployLocal
+
+    # Paso 3b: copiar .clasp.json / .claspignore desde la copia principal si faltan o difieren.
     foreach ($nombreArchivo in @('.clasp.json', '.claspignore')) {
         $origenArchivo = Join-Path $RepoPrincipal $nombreArchivo
         $destinoArchivo = Join-Path $WorktreeDir $nombreArchivo

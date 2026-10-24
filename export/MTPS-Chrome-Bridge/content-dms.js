@@ -1,5 +1,6 @@
 /**
- * Content script — corre en agente.php / index.php del DMS (172.16.0.1)
+ * Content script — corre en agente.php / index.php del DMS.
+ * IP LAN de planta, ver configuración local.
  * Lee ANI + Call ID + extensión del DOM y notifica al background
  * (sin tocar código del servidor DMS)
  *

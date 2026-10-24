@@ -19,6 +19,7 @@ function _siacAccesoOrigin_() {
 function notifyAccesoSiac(emailCsv) {
   var raw = String(emailCsv || '').trim();
   if (!raw) return { success: false, message: 'Falta email', sent: 0 };
+  if (raw.length > 2000) return { success: false, message: 'Lista de correos demasiado larga', sent: 0 };
   var parts = raw.split(/[,;\s]+/).map(function (s) {
     return String(s || '').trim().toLowerCase();
   }).filter(Boolean);
@@ -31,6 +32,12 @@ function notifyAccesoSiac(emailCsv) {
     }
   });
   if (!uniq.length) return { success: false, message: 'Falta email', sent: 0 };
+  if (uniq.length > 20) return { success: false, message: 'Demasiados correos en una sola solicitud', sent: 0 };
+  for (var j = 0; j < uniq.length; j++) {
+    if (uniq[j].length > 120 || uniq[j].indexOf('@') < 1) {
+      return { success: false, message: 'Correo inválido en la lista', sent: 0 };
+    }
+  }
 
   var sent = 0;
   var failed = [];

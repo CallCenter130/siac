@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -13,7 +12,12 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore'
-import { getSiacFirestore, ROLES_AUDIENCE_MENSAJE_CC } from '@/core'
+import { escrituraAuditada, getSiacFirestore, ROLES_AUDIENCE_MENSAJE_CC, upsertAuditado } from '@/core'
+import { fechaIso } from '@/core/fechaLegible'
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
+import { datosAlertaParaBitacora } from '../lib/bitacoraAlerta'
+import { MOTIVOS_ALERTA } from '../lib/motivosAlerta'
+import { validarAlertaEntrada } from '../lib/validarAlerta'
 import { clavesAcuseLectura } from '../lib/cintilloAlertas'
 import type { SiacUserProfile } from '@/types/siac'
 import {
@@ -82,7 +86,7 @@ function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
     jefaturaIds: asStrArr(data.jefaturaIds),
     prioridad: typeof data.prioridad === 'number' ? data.prioridad : 100,
     createdAt: data.createdAt ? String(data.createdAt) : undefined,
-    updatedAt: data.updatedAt ? String(data.updatedAt) : undefined,
+    updatedAt: fechaIso(data.updatedAt) || undefined,
     createdBy: data.createdBy ? String(data.createdBy) : undefined,
     createdByUid: data.createdByUid ? String(data.createdByUid) : undefined,
     requireAck: data.requireAck === true,
@@ -93,6 +97,8 @@ function mapDoc(id: string, data: Record<string, unknown>): SiacAlertaManual {
     aprobadoAt: data.aprobadoAt ? String(data.aprobadoAt) : undefined,
     rechazoMotivo: data.rechazoMotivo ? String(data.rechazoMotivo) : undefined,
     audienceSnapshot: mapAudienceSnapshot(data.audienceSnapshot),
+    audienceSnapshotCount:
+      typeof data.audienceSnapshotCount === 'number' ? data.audienceSnapshotCount : undefined,
   }
 }
 
@@ -179,6 +185,8 @@ export async function upsertAlertaManual(
   input: UpsertAlertaInput,
   actorEmail?: string
 ): Promise<string> {
+  validarAlertaEntrada(input)
+  const { ticket, motivo } = exigirTicketMotivo(MOTIVOS_ALERTA)
   const id =
     input.alertaId?.trim() ||
     `alerta_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
@@ -221,13 +229,29 @@ export async function upsertAlertaManual(
     payload.audienceSnapshot = input.audienceSnapshot
   }
 
-  await setDoc(ref, payload, { merge: true })
+  const preparado = datosAlertaParaBitacora(payload)
+  await upsertAuditado({
+    ref,
+    data: preparado.data,
+    motivo,
+    ticket,
+    quitarClaves: preparado.quitarClaves,
+  })
   return id
 }
 
-export async function deleteAlertaManual(alertaId: string, actorEmail?: string): Promise<void> {
-  void actorEmail
-  await deleteDoc(doc(db(), 'alertasSiac', alertaId))
+export async function deleteAlertaManual(alertaId: string): Promise<void> {
+  const id = alertaId.trim()
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error('Identificador de alerta inválido.')
+  const { ticket, motivo } = exigirTicketMotivo(MOTIVOS_ALERTA)
+  await escrituraAuditada({
+    ref: doc(db(), 'alertasSiac', id),
+    data: null,
+    accion: 'eliminar',
+    motivo,
+    ticket,
+    quitarClaves: ['audienceSnapshot'],
+  })
 }
 
 function mapEvento(id: string, data: Record<string, unknown>): SiacAlertaEvento {

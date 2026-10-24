@@ -12,7 +12,7 @@
 |-------|---------|-----------|
 | Frontend SIAC (CallCenter nativo, F1 ops, DMS UI) | Hosting `siac-mtps` | Push `main` → Action Deploy Hosting · https://siac-mtps.web.app |
 | Rules + indexes | Firestore DB **`siac`** · proyecto **`mtpssv`** | `firebase.cmd deploy --only firestore --project mtpssv` (2026-08-07) |
-| Apps Script SIAC | scriptId `16xTf…` | `clasp.cmd push --force` · 12 archivos (incl. `HistoricoPersistente.js`) · 2026-08-07 ~19:40 |
+| Apps Script SIAC | scriptId en `.clasp.json` local | `clasp.cmd push --force` · 12 archivos (incl. `HistoricoPersistente.js`) · 2026-08-07 ~19:40 |
 
 **No se versionó:** `InformacionAgente.md` (export de chat local).
 

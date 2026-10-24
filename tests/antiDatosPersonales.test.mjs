@@ -5,11 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import {
+  cargarCabecerasIp,
+  cargarIpsPermitidas,
   cargarPermitidos,
   revisarDirectorio,
   revisarTexto,
   revisarVersionados,
 } from '../scripts/checks/anti-datos-personales.mjs'
+import { conCandadoArbol } from './candadoArbol.mjs'
 
 const permitidos = cargarPermitidos()
 
@@ -96,13 +99,64 @@ describe('escáner anti-datos', () => {
     assert.deepEqual(revisarTexto('CITA-EJEMPLO-0001', 'fijo.txt', permitidos), [])
   })
 
-  it('marca una IP interna en un manual de usuario y no en el código de la planta', () => {
-    const ip = ['10', '1', '2', '3'].join('.')
-    const enManual = revisarTexto(`planta ${ip}`, 'docs/manuales/usuarios/nota.md', permitidos)
-    assert.equal(enManual.length, 1)
-    assert.equal(enManual[0].tipo, 'ip')
-    assert.equal(JSON.stringify(enManual).includes(ip), false)
-    assert.deepEqual(revisarTexto(`planta ${ip}`, 'src/core/pbxEnv.ts', permitidos), [])
+  it('marca una IP privada en todo el árbol salvo la lista blanca explícita', () => {
+    const ip = ['172', '16', '0', '1'].join('.')
+    const lista = new Set(['export/MTPS-Chrome-Bridge/background.js'])
+    const enDoc = revisarTexto(`planta ${ip}`, 'docs/TRACKING-F0.md', permitidos, {
+      ipsPermitidas: lista,
+    })
+    assert.equal(enDoc.length, 1)
+    assert.equal(enDoc[0].tipo, 'ip')
+    assert.equal(enDoc[0].ruta, 'docs/TRACKING-F0.md')
+    assert.equal(JSON.stringify(enDoc).includes(ip), false)
+    const enCodigo = revisarTexto(`planta ${ip}`, 'src/core/pbxEnv.ts', permitidos, {
+      ipsPermitidas: lista,
+    })
+    assert.equal(enCodigo.length, 1)
+    assert.equal(enCodigo[0].tipo, 'ip')
+    assert.deepEqual(
+      revisarTexto(`planta ${ip}`, 'export/MTPS-Chrome-Bridge/background.js', permitidos, {
+        ipsPermitidas: lista,
+      }),
+      [],
+    )
+  })
+
+  it('la lista blanca de IP nombra archivos técnicos y no documentos', () => {
+    const rutas = cargarIpsPermitidas()
+    assert.equal(rutas.has('export/MTPS-Chrome-Bridge/background.js'), true)
+    assert.equal(rutas.has('scripts/aplicarCspPbx.mjs'), true)
+    assert.equal(rutas.has('docs/TRACKING-F0.md'), false)
+    assert.equal(rutas.has('src/core/pbxEnv.ts'), false)
+    assert.equal(rutas.has('docs/pbx-telefonia-csp.md'), false)
+    assert.equal(rutas.has('firebase.json'), false)
+    const cabeceras = cargarCabecerasIp()
+    const csp = cabeceras.find((c) => c.ruta === 'firebase.json')
+    assert.ok(csp)
+    assert.deepEqual(csp.contieneTodas, ['frame-src', 'connect-src'])
+  })
+
+  it('en firebase.json la IP solo pasa en la cabecera CSP', () => {
+    const ip = ['172', '16', '0', '1'].join('.')
+    const cabeceras = cargarCabecerasIp()
+    const enCsp = revisarTexto(
+      `connect-src 'self'; frame-src 'self' http://${ip}`,
+      'firebase.json',
+      permitidos,
+      { cabecerasIp: cabeceras, ipsPermitidas: new Set() },
+    )
+    assert.deepEqual(enCsp, [])
+    const fuera = revisarTexto(`"host": "${ip}"`, 'firebase.json', permitidos, {
+      cabecerasIp: cabeceras,
+      ipsPermitidas: new Set(),
+    })
+    assert.equal(fuera.length, 1)
+    assert.equal(fuera[0].tipo, 'ip')
+    const soloUna = revisarTexto(`frame-src http://${ip}`, 'firebase.json', permitidos, {
+      cabecerasIp: cabeceras,
+      ipsPermitidas: new Set(),
+    })
+    assert.equal(soloUna.length, 1)
   })
 
   it('no pasa si el directorio no existe', () => {
@@ -148,7 +202,7 @@ describe('escáner anti-datos', () => {
   })
 
   it('el árbol versionado no tiene hallazgos', () => {
-    const hallazgos = revisarVersionados()
+    const hallazgos = conCandadoArbol(() => revisarVersionados())
     assert.deepEqual(
       hallazgos.map((h) => `${h.ruta}:${h.linea} ${h.tipo}`),
       [],

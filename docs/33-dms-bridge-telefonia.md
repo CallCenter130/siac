@@ -13,9 +13,9 @@ No es el CMS de identidad SIAC. Es el **softphone / agente web DMS** de la plant
 
 | Recurso | URL (red MTPS) |
 |---------|----------------|
-| Login | `http://172.16.0.1/CallCenterV2/index.php` |
-| Panel agente | `http://172.16.0.1/CallCenterV2/agente.php` |
-| (alt) | `http://172.16.8.1/*` (también permitido en la extensión) |
+| Login | IP LAN de planta, ver configuración local (`…/CallCenterV2/index.php`) |
+| Panel agente | IP LAN de planta, ver configuración local (`…/CallCenterV2/agente.php`) |
+| (alt) | Segundo host LAN, ver configuración local (también permitido en la extensión) |
 
 Al atender una llamada, el DOM de `agente.php` muestra:
 
