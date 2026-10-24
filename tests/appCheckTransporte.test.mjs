@@ -20,7 +20,7 @@ function cargarWebApi() {
 describe('conIdentidadSiac', () => {
   it('pone idToken y appCheckToken en el cuerpo, no en una URL', () => {
     const body = conIdentidadSiac(
-      { action: 'listCorreos', token: 'secreto-16-chars', agenteEmail: 'a@mtps.gob.sv' },
+      { action: 'listCorreos', token: 'secreto-16-chars', agenteEmail: 'agente1@dominio.test' },
       { idToken: 'id-jwt', appCheckToken: 'app-jwt' }
     )
     assert.equal(body.idToken, 'id-jwt')

@@ -1755,7 +1755,7 @@ export function FormularioCapturaCc({
               type="text"
               value={correoUsuario}
               onChange={(e) => setCorreoUsuario(e.target.value)}
-              placeholder="remitente@dominio.com / @UsuarioRedSocial"
+              placeholder="remitente@example.com / @UsuarioRedSocial"
             />
           </label>
         ) : null}
@@ -2022,7 +2022,7 @@ export function FormularioCapturaCc({
                 type="email"
                 value={citaEmail}
                 onChange={(e) => setCitaEmail(e.target.value)}
-                placeholder="ciudadano@correo.com"
+                placeholder="ciudadano@example.com"
               />
             </label>
             <label className="text-sm sm:col-span-2">

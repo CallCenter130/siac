@@ -256,7 +256,7 @@ describe('vinculoTramiteNormativa', () => {
       enlaceCentralNombre: '',
       enlaceCentralTelefono: '',
       enlaceCentralCelular: '',
-      enlaceCentralCorreo: 'kb-only@mtps.gob.sv',
+      enlaceCentralCorreo: 'contacto@dominio.test',
       enlaceCentralExtension: '',
       publicoObjetivo: '',
       canales: [],
@@ -290,7 +290,7 @@ describe('vinculoTramiteNormativa', () => {
 
     const kbFirst = vinculoDeTramite('MOT_999', motivoNombre, { fichasKb: [fichaKb] })
     assert.equal(kbFirst.servicios.length, 1)
-    assert.equal(kbFirst.servicios[0].correo, 'kb-only@mtps.gob.sv')
+    assert.equal(kbFirst.servicios[0].correo, 'contacto@dominio.test')
     assert.equal(kbFirst.fuenteKb, true)
     assert.ok(kbFirst.citasEnCorpus.some((c) => c.fuente === 'dl592'))
   })

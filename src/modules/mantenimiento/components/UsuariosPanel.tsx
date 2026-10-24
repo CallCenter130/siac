@@ -720,7 +720,7 @@ export function UsuariosPanel({
               rows={8}
               value={loteEmails}
               onChange={(e) => setLoteEmails(e.target.value)}
-              placeholder={'agente1@mtps.gob.sv\nagente2@mtps.gob.sv'}
+              placeholder={'<usuario>@mtps.gob.sv'}
             />
           </label>
           <div>
@@ -799,7 +799,7 @@ export function UsuariosPanel({
               <span className="siac-field-label">Correo institucional</span>
               <input id="usuariospanel-email" name="usuariospanel-email"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none ring-mtps-navy/30 focus:ring-2"
-                placeholder="nombre.apellido@mtps.gob.sv"
+                placeholder="<usuario>@mtps.gob.sv"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

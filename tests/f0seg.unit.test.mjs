@@ -52,9 +52,9 @@ test('backoff y jitter acotado', () => {
 
 test('coalescencia por versión', () => {
   const r = coalescerPorVersion([
-    { email: 'a@mtps.gob.sv', version: 1, eventId: 'v1' },
-    { email: 'a@mtps.gob.sv', version: 3, eventId: 'v3' },
-    { email: 'b@mtps.gob.sv', version: 2, eventId: 'b2' },
+    { email: 'a@dominio.test', version: 1, eventId: 'v1' },
+    { email: 'a@dominio.test', version: 3, eventId: 'v3' },
+    { email: 'b@dominio.test', version: 2, eventId: 'b2' },
   ])
   assert.deepEqual(r.enviar.map((e) => e.eventId).sort(), ['b2', 'v3'])
   assert.deepEqual(r.superados.map((e) => e.eventId), ['v1'])
@@ -62,20 +62,20 @@ test('coalescencia por versión', () => {
 
 test('lista canónica y hash del cuadre', () => {
   const lista = listaCanonicaRoles([
-    { email: 'b@mtps.gob.sv', roles: ['JEFE_CC', 'AGENTE_CC'], sedeIds: ['s2', 's1'], activo: true, version: 2 },
-    { email: 'a@mtps.gob.sv', roles: ['AUDITOR'], sedeIds: [], activo: false, version: 1 },
+    { email: 'b@dominio.test', roles: ['JEFE_CC', 'AGENTE_CC'], sedeIds: ['s2', 's1'], activo: true, version: 2 },
+    { email: 'a@dominio.test', roles: ['AUDITOR'], sedeIds: [], activo: false, version: 1 },
   ])
-  assert.equal(lista.split('\n')[0], 'a@mtps.gob.sv|AUDITOR||false|1')
+  assert.equal(lista.split('\n')[0], 'a@dominio.test|AUDITOR||false|1')
   assert.equal(hashLista(lista), hashLista(lista))
   assert.equal(hashLista(lista).length, 64)
 })
 
 test('consultaRolesSicap uniforme', () => {
   assert.deepEqual(consultaRolesSicap({}), { ok: false, codigo: 'NO_AUTORIZADO' })
-  const ok = consultaRolesSicap({ email: 'a@mtps.gob.sv', roles: ['AGENTE_CC', 'ROOT'], usados: 0, limite: 2 })
+  const ok = consultaRolesSicap({ email: 'a@dominio.test', roles: ['AGENTE_CC', 'ROOT'], usados: 0, limite: 2 })
   assert.equal(ok.ok, true)
   if (ok.ok) assert.deepEqual(ok.roles, ['AGENTE_CC'])
-  assert.deepEqual(consultaRolesSicap({ email: 'a@mtps.gob.sv', roles: [], usados: 2, limite: 2 }), {
+  assert.deepEqual(consultaRolesSicap({ email: 'a@dominio.test', roles: [], usados: 2, limite: 2 }), {
     ok: false,
     codigo: 'LIMITE',
   })
@@ -98,17 +98,17 @@ test('plan de auditoría y entrada de historial', () => {
   const entrada = armarEntradaHistorialTurno(
     { estado: 'ESPERA', historial: {} },
     { estado: 'LLAMADO', reencolados: 1 },
-    { uid: 'u1', email: 'Agente@mtps.gob.sv' }
+    { uid: 'u1', email: 'Agente@dominio.test' }
   )
   assert.equal(entrada.clave, '1')
   assert.deepEqual(entrada.campos, ['estado', 'reencolados'])
   assert.deepEqual(entrada.antes, { estado: 'ESPERA' })
   assert.deepEqual(entrada.despues, { estado: 'LLAMADO' })
-  assert.equal(entrada.actorEmail, 'agente@mtps.gob.sv')
+  assert.equal(entrada.actorEmail, 'agente@dominio.test')
   const ausente = armarEntradaHistorialTurno(
     { estado: 'ESPERA' },
     { estado: 'ESPERA', colaId: null },
-    { uid: 'u1', email: 'agente@mtps.gob.sv' }
+    { uid: 'u1', email: 'agente@dominio.test' }
   )
   assert.deepEqual(ausente.campos, ['colaId'])
   assert.deepEqual(ausente.antes, { colaId: null })

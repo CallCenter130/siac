@@ -13,9 +13,9 @@ const ACTION = 'rolesCambioSiac'
 const TS = 1792778400000
 const EVENT_ID = '00000000-0000-4000-8000-000000000001'
 const CUERPO =
-  '{"email":"agente.prueba@example.gob.sv","roles":["AGENTE_CC"],"sedeIds":["SEDE-PRUEBA"],"activo":true,"version":3}'
-const FIRMA = '104cad46930b4e8e79ce4401ca8d2c567a945bff896f01f6d159af37f243e10c'
-const HASH_LINEA = 'b2cb41ed6475774f6354e3da14793e8fd3443f392836420194c6a93c68385390'
+  '{"email":"agente.prueba@dominio.test","roles":["AGENTE_CC"],"sedeIds":["SEDE-PRUEBA"],"activo":true,"version":3}'
+const FIRMA = 'f3c569acd38e9b3813ca9c3ee6138828af675ac464a278e889be2589558826f1'
+const HASH_LINEA = '7dc1d9f7fa109a74dc067b6281ceda8c34fd5dd3437da76f958a5fdd36e428ef'
 
 function hmacBytes(canonica, clave) {
   const buf = createHmac('sha256', clave).update(canonica).digest()
@@ -28,12 +28,12 @@ function firmar(action, ts, eventId, cuerpo, clave) {
 
 test('vector HMAC y hash del cuadre', () => {
   assert.equal(firmar(ACTION, TS, EVENT_ID, CUERPO, CLAVE), FIRMA)
-  const linea = 'agente.prueba@example.gob.sv|AGENTE_CC|SEDE-PRUEBA|true|3'
+  const linea = 'agente.prueba@dominio.test|AGENTE_CC|SEDE-PRUEBA|true|3'
   assert.equal(createHash('sha256').update(linea).digest('hex'), HASH_LINEA)
   assert.equal(
     lib.listaCanonicaPush_([
       {
-        email: 'agente.prueba@example.gob.sv',
+        email: 'agente.prueba@dominio.test',
         roles: ['AGENTE_CC'],
         sedeIds: ['SEDE-PRUEBA'],
         activo: true,
@@ -72,13 +72,13 @@ test('lista blanca, orden y correo', () => {
     activo: true,
     sedeIds: ['SEDE-PRUEBA'],
     roles: ['AGENTE_CC'],
-    email: '  Agente.Prueba@example.gob.sv ',
+    email: '  Agente.Prueba@dominio.test ',
   })
   assert.equal(texto, CUERPO)
   assert.equal(Object.keys(JSON.parse(texto)).join(','), 'email,roles,sedeIds,activo,version')
-  assert.equal(lib.emailPushDominioOk_('agente.prueba@example.gob.sv'), false)
-  assert.equal(lib.emailPushDominioOk_('agente@mtps.gob.sv'), true)
-  assert.equal(lib.emailPushDominioOk_('agente @mtps.gob.sv'), false)
+  assert.equal(lib.emailPushDominioOk_('agente.prueba@dominio.test'), false)
+  assert.equal(lib.emailPushDominioOk_('callcenter@mtps.gob.sv'), true)
+  assert.equal(lib.emailPushDominioOk_('agente @dominio.test'), false)
 })
 
 test('tabla de reintentos', () => {
@@ -124,9 +124,9 @@ test('tabla de reintentos', () => {
 
 test('coalescencia y alerta de baja a los 15 minutos', () => {
   const r = lib.coalescerPorVersion_([
-    { email: 'a@mtps.gob.sv', version: 1, eventId: 'v1' },
-    { email: 'a@mtps.gob.sv', version: 3, eventId: 'v3' },
-    { email: 'b@mtps.gob.sv', version: 2, eventId: 'b2' },
+    { email: 'a@dominio.test', version: 1, eventId: 'v1' },
+    { email: 'a@dominio.test', version: 3, eventId: 'v3' },
+    { email: 'b@dominio.test', version: 2, eventId: 'b2' },
   ])
   assert.deepEqual(r.enviar.map((e) => e.eventId).sort(), ['b2', 'v3'])
   assert.deepEqual(r.superados.map((e) => e.eventId), ['v1'])
@@ -152,7 +152,7 @@ test('cuadre: páginas, bloques, hash y discrepancias', () => {
   const usuarios = []
   for (let i = 0; i < 650; i++) {
     usuarios.push({
-      email: `u${String(i).padStart(4, '0')}@mtps.gob.sv`,
+      email: `u${String(i).padStart(4, '0')}@dominio.test`,
       roles: i % 2 ? ['JEFE_CC', 'AGENTE_CC'] : ['AUDITOR'],
       sedeIds: ['s2', 's1'],
       activo: i % 5 !== 0,

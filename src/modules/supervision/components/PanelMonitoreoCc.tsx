@@ -362,7 +362,7 @@ export function PanelMonitoreoCc() {
                   className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
                   value={correoContacto}
                   onChange={(e) => setCorreoContacto(e.target.value)}
-                  placeholder="ciudadano@correo.com"
+                  placeholder="ciudadano@example.com"
                 />
               </label>
               <label className="text-sm">

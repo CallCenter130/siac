@@ -748,6 +748,14 @@ service cloud.firestore {
       return roles is list && roles.hasAny(['ROOT']);
     }
 
+    // Documentación técnica fuera del bundle. El cliente no escribe.
+    match /manualesTecnicos/{slug} {
+      allow read: if signedIn()
+        && request.auth.token.email_verified == true
+        && isRoot();
+      allow write: if false;
+    }
+
     match /users/{uid} {
       allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR') || hasRole('JEFE_CC') || hasRole('SUPERVISOR_CC'));
       // OWNER alta directa, ADMIN nacional (sin tocar OWNER), o el propio usuario reclamando invitación.

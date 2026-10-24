@@ -24,7 +24,7 @@ El secreto de Firebase es excepción.
 2. **Si no** (GitHub no deja volver a ver el secret):
    - [Firebase Console](https://console.firebase.google.com/) → proyecto **mtps** (`mtpssv`) → ⚙️ **Configuración del proyecto** → **Cuentas de servicio**  
    - **Generar nueva clave privada** → descarga `.json`  
-   - O GCP: IAM → Cuentas de servicio → `firebase-adminsdk-fbsvc@mtpssv.iam.gserviceaccount.com` → Claves → Agregar clave → JSON  
+   - O GCP: IAM → Cuentas de servicio → la cuenta de servicio del proyecto → Claves → Agregar clave → JSON  
 
 Guarda el archivo **fuera del repo** (no en `TomaTurno/`).
 

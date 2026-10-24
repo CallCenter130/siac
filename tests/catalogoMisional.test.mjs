@@ -127,7 +127,7 @@ describe('catalogoMisional', () => {
 
   it('requisitos y correo se normalizan', () => {
     assert.equal(requisitosDesdeTextos(['  DUI  ', '', 'Poder']).length, 2)
-    assert.equal(primerCorreo('x / ana.merino@mtps.gob.sv'), 'ana.merino@mtps.gob.sv')
+    assert.equal(primerCorreo('x / contacto@dominio.test'), 'contacto@dominio.test')
     assert.ok(keywordsDesdeNombre('Solicitud de Inspección Especial').includes('INSPECCION'))
   })
 
