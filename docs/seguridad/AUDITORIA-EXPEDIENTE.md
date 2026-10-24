@@ -124,17 +124,15 @@ Nada de esta lista se ejecutó en este PR.
 
 ## Verificación
 
-Comandos de este PR, sin deploy y sin workflows. Los códigos de salida se anotan al cerrar la corrida:
+Comandos de este PR, sin deploy y sin workflows. Corrida del 2026-10-24 en la VM (OpenJDK 21.0.12, firebase-tools 14.27.0 solo para el emulador local; no se publicó nada).
 
 | Comando | Resultado |
 | --- | --- |
-| `npm run test:unit` | pendiente de anotar |
-| `npm run test:rules` | pendiente de anotar |
-| `npm run build` | pendiente de anotar |
-| `node scripts/checks/anti-datos-personales.mjs` | pendiente de anotar |
-| `node scripts/checks/anti-datos-personales.mjs --dir dist` | pendiente de anotar |
-
-Java presente en la VM: OpenJDK 21. El emulador de reglas usa el CLI `firebase` del script `test:rules`.
+| `npm run test:unit` | exit 0. 310 pruebas, 54 suites, 0 fallos. |
+| `npm run test:rules` | exit 0. El emulador imprimió `firestore rules: OK` y el script terminó con código 0. Los `PERMISSION_DENIED` del registro son los casos que la suite espera rechazar. |
+| `npm run build` | exit 0. `tsc -b` y Vite terminaron el bundle. |
+| `node scripts/checks/anti-datos-personales.mjs` | exit 0 sobre el árbol versionado. |
+| `node scripts/checks/anti-datos-personales.mjs --dir dist` | exit 0 sobre `dist/`. |
 
 ## Confirmación
 
