@@ -187,4 +187,25 @@ describe('siacFsBatchSetEstricto', () => {
     assert.equal(r.success, true)
     assert.equal(r.count, 1)
   })
+
+  it('una escritura sin estado en la respuesta cuenta como fallo, no como éxito', () => {
+    const { ctx } = conFetch(() => ({ status: [{}] }))
+    const r = ctx.siacFsBatchSetEstricto([
+      { collection: 'c', docId: 'a', data: { x: 1 } },
+      { collection: 'c', docId: 'b', data: { x: 2 } },
+    ])
+    assert.equal(r.success, false)
+    assert.equal(r.count, 1)
+    assert.equal(r.fallidos.length, 1)
+    assert.equal(r.fallidos[0].docId, 'b')
+    assert.equal(r.fallidos[0].code, -1)
+  })
+
+  it('una respuesta sin `status` marca todas las escrituras como fallidas', () => {
+    const { ctx } = conFetch(() => ({}))
+    const r = ctx.siacFsBatchSetEstricto([{ collection: 'c', docId: 'a', data: { x: 1 } }])
+    assert.equal(r.success, false)
+    assert.equal(r.count, 0)
+    assert.equal(r.fallidos.length, 1)
+  })
 })

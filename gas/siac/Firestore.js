@@ -314,8 +314,9 @@ function siacFsBatchSetEstricto(writes) {
     );
     var estados = (resp && resp.status) || [];
     for (var j = 0; j < slice.length; j++) {
-      var st = estados[j] || {};
-      var code = Number(st.code || 0);
+      var st = estados[j];
+      // Sin estado para una escritura no es un éxito: no hay forma de saber si se aplicó.
+      var code = st ? Number(st.code || 0) : -1;
       if (code === 0) {
         ok++;
       } else {
@@ -323,7 +324,7 @@ function siacFsBatchSetEstricto(writes) {
           collection: slice[j].collection,
           docId: slice[j].docId,
           code: code,
-          message: String(st.message || ''),
+          message: st ? String(st.message || '') : 'Sin estado en la respuesta de batchWrite',
         });
       }
     }
