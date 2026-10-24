@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CiudadanoDoc, ListaMaestraDoc } from '@/types/siac'
 import type { Turno } from '@/types/turnos'
 import { fetchListasMaestras } from '@/modules/mantenimiento/api/catalog'
@@ -29,7 +29,8 @@ import {
   reencolarTurno,
   type TurnoEmitido,
 } from '@/modules/presencial/api/turnos'
-import { buscarCiudadano, upsertCiudadano } from '../api/ciudadanos'
+import { buscarCiudadano, upsertCiudadano, type ResultadoBusquedaCiudadano } from '../api/ciudadanos'
+import { partirNombreCompleto } from '../lib/fichaVisitante'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
 import { resolverTramiteParaServicio } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import { TimelineCiudadano } from '@/modules/casos'
@@ -59,8 +60,18 @@ export type FormularioAtusSiacProps = {
   canWrite?: boolean
   /** Montado dentro de Ventanilla: sede heredada y presentación compacta. */
   integradoEnVentanilla?: boolean
-  /** Tras resolver (emitir/reencolar + gestión). */
-  onResuelto?: (info: { turnoId?: string; keyAtus: string; gestionId?: string }) => void
+  /** Tras resolver un servicio o guardar una gestión. */
+  onResuelto?: (info: {
+    turnoId?: string
+    keyAtus: string
+    gestionId?: string
+    tipo: 'servicio' | 'gestion'
+  }) => void
+  /**
+   * true desde que hay comprobante hasta «Siguiente visitante».
+   * Ventanilla lo usa para no desmontar el formulario al limpiar el turno.
+   */
+  onComprobanteVisible?: (visible: boolean) => void
 }
 
 type Pestana = 'atencion' | 'visitante' | 'historial'
@@ -77,6 +88,7 @@ export function FormularioAtusSiac({
   canWrite = true,
   integradoEnVentanilla = false,
   onResuelto,
+  onComprobanteVisible,
 }: FormularioAtusSiacProps) {
   const { sedes } = useSedesActivas()
   const [sedeId, setSedeId] = useSeleccionRecordada('atus.sede', sedeIdInicial || '')
@@ -93,6 +105,7 @@ export function FormularioAtusSiac({
   const [buscado, setBuscado] = useState(false)
   /** Origen del último hit: padron | espejo | null (no encontrado) */
   const [origenBusqueda, setOrigenBusqueda] = useState<'padron' | 'espejo' | null>(null)
+  const [avisoReglas, setAvisoReglas] = useState<string | null>(null)
 
   const [pestana, setPestana] = useState<Pestana>('atencion')
   const [prioridad, setPrioridad] = useState(false)
@@ -117,6 +130,9 @@ export function FormularioAtusSiac({
   const [tipoCorr, setTipoCorr] = useState('')
 
   const [busy, setBusy] = useState(false)
+  /** Cierra la carrera del doble clic: setBusy es asíncrono. */
+  const envioRef = useRef(false)
+  const envioGen = useRef(0)
   const [msg, setMsg] = useState<string | null>(null)
   /** Tono explícito del aviso — no deducirlo del texto. */
   const [msgTono, setMsgTono] = useState<'ok' | 'warn'>('warn')
@@ -129,6 +145,43 @@ export function FormularioAtusSiac({
   function avisoWarn(texto: string) {
     setMsgTono('warn')
     setMsg(texto)
+  }
+
+  function ocuparEnvio(): boolean {
+    if (envioRef.current) return false
+    envioRef.current = true
+    envioGen.current += 1
+    setBusy(true)
+    return true
+  }
+
+  function liberarEnvio(gen?: number) {
+    if (gen !== undefined && envioGen.current !== gen) return
+    envioRef.current = false
+    setBusy(false)
+  }
+
+  function anunciarBusqueda(r: ResultadoBusquedaCiudadano, etiquetaDoc: string) {
+    if (r.avisoPadron) {
+      const extra = r.ciudadano
+        ? ` Hay datos en el espejo (${r.ciudadano.keyAtus}); verifique antes de guardar.`
+        : ' Tampoco hay ficha en el espejo. No registre al visitante como nuevo hasta que el padrón responda.'
+      avisoWarn(r.avisoPadron + extra)
+      return
+    }
+    if (r.ciudadano && r.fuente === 'espejo') {
+      avisoWarn(
+        `Encontrado en espejo ATUS · ${r.ciudadano.keyAtus}. Verifique nombres/apellidos, complete sexo y guarde.`
+      )
+      return
+    }
+    if (r.ciudadano) {
+      avisoOk(`Identificado en padrón · ${r.ciudadano.nombreCompleto}`)
+      return
+    }
+    avisoWarn(
+      `El documento ${etiquetaDoc} no existe. Complete y guarde los datos del visitante.`
+    )
   }
   const [comprobante, setComprobante] = useState<ComprobanteAtus | null>(null)
   /** Conserva el turnoId aunque se cierre el comprobante para vincular la bitácora. */
@@ -165,13 +218,9 @@ export function FormularioAtusSiac({
     setNumero(docNorm)
 
     if (turno.ciudadanoNombre) {
-      const parts = turno.ciudadanoNombre.trim().split(/\s+/)
-      if (parts.length >= 2) {
-        setNombres(parts.slice(0, Math.ceil(parts.length / 2)).join(' '))
-        setApellidos(parts.slice(Math.ceil(parts.length / 2)).join(' '))
-      } else {
-        setNombres(turno.ciudadanoNombre)
-      }
+      const partes = partirNombreCompleto(turno.ciudadanoNombre)
+      setNombres(partes.nombres)
+      setApellidos(partes.apellidos)
     }
 
     if (!turno.ciudadanoKeyAtus && !docNorm) {
@@ -182,6 +231,8 @@ export function FormularioAtusSiac({
       return
     }
 
+    const gen = ++envioGen.current
+    envioRef.current = true
     setBusy(true)
     avisoWarn('Consultando documento del turno…')
     void buscarCiudadano(
@@ -192,21 +243,15 @@ export function FormularioAtusSiac({
       .then((r) => {
         if (cancelled) return
         setBuscado(true)
+        setAvisoReglas(r.avisoPadron || null)
         if (r.ciudadano) {
           aplicarCiudadano(r.ciudadano)
           setOrigenBusqueda(r.fuente === 'espejo' ? 'espejo' : 'padron')
-          if (r.fuente === 'espejo') {
-            avisoWarn('Documento encontrado en espejo ATUS. Verifique los datos y guarde el visitante.')
-          } else {
-            avisoOk(`Visitante identificado: ${r.ciudadano.nombreCompleto}`)
-          }
         } else {
           setCiudadano(null)
           setOrigenBusqueda(null)
-          avisoWarn(
-            `El documento ${docNorm || turno.ciudadanoKeyAtus} no existe. Complete y guarde los datos del visitante.`
-          )
         }
+        anunciarBusqueda(r, docNorm || turno.ciudadanoKeyAtus || '')
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -216,11 +261,15 @@ export function FormularioAtusSiac({
         avisoWarn(err instanceof Error ? err.message : 'No se pudo consultar el documento del turno')
       })
       .finally(() => {
-        if (!cancelled) setBusy(false)
+        if (!cancelled) liberarEnvio(gen)
       })
 
     return () => {
       cancelled = true
+      if (envioGen.current === gen) {
+        envioRef.current = false
+        setBusy(false)
+      }
     }
     // Solo al cambiar de turno: incluir `turno` re-consultaría en cada refresco del snapshot.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -284,6 +333,7 @@ export function FormularioAtusSiac({
     setCiudadano(null)
     setBuscado(false)
     setOrigenBusqueda(null)
+    setAvisoReglas(null)
     setNumero('')
     setNombres('')
     setApellidos('')
@@ -295,6 +345,7 @@ export function FormularioAtusSiac({
   }
 
   function siguienteVisitante() {
+    onComprobanteVisible?.(false)
     setComprobante(null)
     setUltimoTurnoId(undefined)
     limpiarVisitante()
@@ -330,7 +381,7 @@ export function FormularioAtusSiac({
   }
 
   async function buscar() {
-    setBusy(true)
+    if (!ocuparEnvio()) return
     setMsg(null)
     setBuscado(false)
     setOrigenBusqueda(null)
@@ -347,17 +398,11 @@ export function FormularioAtusSiac({
 
       const result = await buscarCiudadano({ tipoDoc, numero })
       setBuscado(true)
+      setAvisoReglas(result.avisoPadron || null)
       if (result.ciudadano) {
         aplicarCiudadano(result.ciudadano)
         setOrigenBusqueda(result.fuente === 'espejo' ? 'espejo' : 'padron')
-        if (result.fuente === 'espejo') {
-          avisoWarn(
-            `Encontrado en espejo ATUS · ${result.ciudadano.keyAtus}. Verifique nombres/apellidos, complete sexo y guarde.`
-          )
-        } else {
-          avisoOk(`Identificado en padrón · ${result.ciudadano.nombreCompleto}`)
-        }
-      } else {
+      } else if (!result.avisoPadron) {
         setCiudadano(null)
         setNombres('')
         setApellidos('')
@@ -366,7 +411,14 @@ export function FormularioAtusSiac({
         setCorreo('')
         setCaracteristica('NINGUNA')
         setOrigenBusqueda(null)
+      } else {
+        setCiudadano(null)
+        setOrigenBusqueda(null)
+      }
+      if (!result.ciudadano && !result.avisoPadron) {
         avisoWarn('No existe en el padrón ni en el espejo. Complete los datos para registrarlo.')
+      } else {
+        anunciarBusqueda(result, docNorm)
       }
     } catch (err: unknown) {
       setBuscado(true)
@@ -374,7 +426,7 @@ export function FormularioAtusSiac({
       setOrigenBusqueda(null)
       avisoWarn(err instanceof Error ? err.message : 'Error al buscar')
     } finally {
-      setBusy(false)
+      liberarEnvio()
     }
   }
 
@@ -504,16 +556,18 @@ export function FormularioAtusSiac({
 
   /** Guarda únicamente la ficha personal (`ciudadanos` + versión + espejo). */
   async function guardarDatosVisitante() {
-    setBusy(true)
     setMsg(null)
+    if (!datosVisitanteMinimos) {
+      avisoWarn('Complete documento, nombres, apellidos y sexo')
+      return
+    }
+    const docNormPrev = normalizarNumeroDocumento(tipoDoc, numero)
+    if (!numeroDocumentoValido(tipoDoc, docNormPrev)) {
+      avisoWarn('Número de documento inválido para el tipo seleccionado')
+      return
+    }
+    if (!ocuparEnvio()) return
     try {
-      if (!datosVisitanteMinimos) {
-        throw new Error('Complete documento, nombres, apellidos y sexo')
-      }
-      const docNorm = normalizarNumeroDocumento(tipoDoc, numero)
-      if (!numeroDocumentoValido(tipoDoc, docNorm)) {
-        throw new Error('Número de documento inválido para el tipo seleccionado')
-      }
       // Si aún no buscaron, marcamos buscado para no bloquear el alta manual.
       setBuscado(true)
       const civ = await asegurarCiudadano()
@@ -532,7 +586,7 @@ export function FormularioAtusSiac({
     } catch (err: unknown) {
       avisoWarn(mensajeErrorFirestore(err))
     } finally {
-      setBusy(false)
+      liberarEnvio()
     }
   }
 
@@ -656,7 +710,7 @@ export function FormularioAtusSiac({
       return
     }
 
-    setBusy(true)
+    if (!ocuparEnvio()) return
     setMsg(null)
     try {
       const civ = await asegurarCiudadano()
@@ -664,6 +718,7 @@ export function FormularioAtusSiac({
       const comp = await resolverTurno(civ, servicio)
       setComprobante(comp)
       setUltimoTurnoId(comp.turnoId)
+      onComprobanteVisible?.(true)
       const puente = resolverTramiteParaServicio(servicio, listas)
       if (puente) {
         setTramiteCod(puente.tramiteCod)
@@ -673,11 +728,11 @@ export function FormularioAtusSiac({
           ? `Reencolado ${comp.codigo} → ${comp.colaNombre}. Informe este número al visitante.`
           : `Turno ${comp.codigo} emitido. Informe este número al visitante.`
       )
-      onResuelto?.({ turnoId: comp.turnoId, keyAtus: comp.keyAtus })
+      onResuelto?.({ turnoId: comp.turnoId, keyAtus: comp.keyAtus, tipo: 'servicio' })
     } catch (err: unknown) {
       avisoWarn(mensajeErrorFirestore(err))
     } finally {
-      setBusy(false)
+      liberarEnvio()
     }
   }
 
@@ -691,8 +746,12 @@ export function FormularioAtusSiac({
       avisoWarn('Guarde primero los datos del visitante')
       return
     }
+    if (!currentEmail?.trim()) {
+      avisoWarn('No hay sesión de agente. Vuelva a entrar antes de guardar la gestión.')
+      return
+    }
+    if (!ocuparEnvio()) return
 
-    setBusy(true)
     setMsg(null)
     try {
       const civ = ciudadano
@@ -724,7 +783,7 @@ export function FormularioAtusSiac({
         turnoId: ultimoTurnoId || turno?.turnoId,
         casoId: turno?.casoId,
         sedeId,
-        agenteEmail: currentEmail || 'callcenter@mtps.gob.sv',
+        agenteEmail: currentEmail.trim(),
       })
 
       avisoOk(`Gestión registrada · ${gestion.gestionId}`)
@@ -732,11 +791,12 @@ export function FormularioAtusSiac({
         turnoId: ultimoTurnoId || turno?.turnoId,
         keyAtus: civ.keyAtus,
         gestionId: gestion.gestionId,
+        tipo: 'gestion',
       })
     } catch (err: unknown) {
       avisoWarn(mensajeErrorFirestore(err))
     } finally {
-      setBusy(false)
+      liberarEnvio()
     }
   }
 
@@ -1021,6 +1081,11 @@ export function FormularioAtusSiac({
         {buscado && ciudadano && origenBusqueda === 'espejo' ? (
           <p className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950" role="status">
             Existe en espejo ATUS · {ciudadano.nombreCompleto} ({ciudadano.keyAtus}). Verifique nombres/apellidos, complete sexo y guarde.
+          </p>
+        ) : null}
+        {avisoReglas ? (
+          <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950" role="alert">
+            {avisoReglas}
           </p>
         ) : null}
       </section>
