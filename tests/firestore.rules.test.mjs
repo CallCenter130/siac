@@ -38,7 +38,15 @@ import {
 
   updateDoc,
 
+  deleteDoc,
+
+  deleteField,
+
   where,
+
+  serverTimestamp,
+
+  writeBatch,
 
 } from 'firebase/firestore'
 
@@ -184,6 +192,35 @@ function ctxStaff(uid, email = 'callcenter@mtps.gob.sv') {
 
 }
 
+function parcheTurnoConHistorial(prev, cambios, uid, email) {
+  const vigilados = ['estado', 'colaId', 'puestoId', 'agenteEmail', 'prioridad', 'servicioId']
+  const campos = Object.keys(cambios).filter((k) => {
+    if (k === 'historial') return false
+    if (!(k in prev)) return true
+    return JSON.stringify(prev[k]) !== JSON.stringify(cambios[k])
+  })
+  const antes = {}
+  const despues = {}
+  for (const k of vigilados) {
+    if (!campos.includes(k)) continue
+    antes[k] = k in prev ? prev[k] : null
+    despues[k] = cambios[k]
+  }
+  return {
+    ...cambios,
+    historial: {
+      '1': {
+        ts: serverTimestamp(),
+        actorUid: uid,
+        actorEmail: email,
+        campos,
+        antes,
+        despues,
+      },
+    },
+  }
+}
+
 
 
 async function testAtusEspejoGetAllowed() {
@@ -325,10 +362,109 @@ async function testTurnoUpdateStaffReencolado() {
 
   await assertSucceeds(
 
-    updateDoc(doc(db(staff), 'turnos/T-001'), { estado: 'ESPERA', reencolados: 1 })
+    updateDoc(doc(db(staff), 'turnos/T-001'), parcheTurnoConHistorial(TURNO_BASE, { estado: 'ESPERA', reencolados: 1 }, 'staff-1', 'callcenter@mtps.gob.sv'))
 
   )
 
+}
+
+/** Reencolar con los null de reencolarTurno sobre un turno que no trae esos campos. */
+async function testReencolarSinDestinoPermitido() {
+  await seedStaff('staff-reenc', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
+  const prev = { ...TURNO_BASE, turnoId: 'T-REENC' }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'turnos/T-REENC'), prev)
+  })
+  const staff = ctxStaff('staff-reenc', 'callcenter@mtps.gob.sv')
+  const parche = parcheTurnoConHistorial(
+    prev,
+    {
+      reencolados: 1,
+      colaDestinoId: null,
+      servicioDestinoId: null,
+      agentePreferidoUid: null,
+      agentePreferidoEmail: null,
+    },
+    'staff-reenc',
+    'callcenter@mtps.gob.sv'
+  )
+  await assertSucceeds(updateDoc(doc(db(staff), 'turnos/T-REENC'), parche))
+}
+
+async function testNivelPuestoTrasFichaDenegado() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/agente-ficha'), {
+      uid: 'agente-ficha',
+      email: 'callcenter@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Analista',
+      fichaCompletadaAt: '2026-08-01T00:00:00.000Z',
+    })
+  })
+  const yo = ctxStaff('agente-ficha', 'callcenter@mtps.gob.sv')
+  await assertFails(updateDoc(doc(db(yo), 'users/agente-ficha'), { nivelPuesto: 'Director' }))
+}
+
+async function testBorrarFichaCompletadaAtDenegado() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/agente-cierre'), {
+      uid: 'agente-cierre',
+      email: 'callcenter@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Analista',
+      fichaCompletadaAt: '2026-08-01T00:00:00.000Z',
+    })
+  })
+  const yo = ctxStaff('agente-cierre', 'callcenter@mtps.gob.sv')
+  await assertFails(updateDoc(doc(db(yo), 'users/agente-cierre'), { fichaCompletadaAt: deleteField() }))
+}
+
+async function testBorrarAlertaRequireAckDirectorDenegado() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/dir-alerta'), {
+      uid: 'dir-alerta',
+      email: 'info@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Director',
+    })
+    await setDoc(doc(db(ctx), 'alertasSiac/ack-1'), {
+      requireAck: true,
+      activa: true,
+      titulo: 'Aviso',
+    })
+  })
+  const dir = ctxStaff('dir-alerta', 'info@mtps.gob.sv')
+  await assertFails(deleteDoc(doc(db(dir), 'alertasSiac/ack-1')))
+}
+
+async function testSubirAlertaARequireAckDenegado() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/dir-sube'), {
+      uid: 'dir-sube',
+      email: 'info@mtps.gob.sv',
+      activo: true,
+      roles: ['VENTANILLA'],
+      sedeIds: ['sede-centro'],
+      unidadIds: [],
+      nivelPuesto: 'Director',
+    })
+    await setDoc(doc(db(ctx), 'alertasSiac/normal-1'), {
+      requireAck: false,
+      activa: true,
+      titulo: 'Aviso general',
+    })
+  })
+  const dir = ctxStaff('dir-sube', 'info@mtps.gob.sv')
+  await assertFails(updateDoc(doc(db(dir), 'alertasSiac/normal-1'), { requireAck: true }))
 }
 
 
@@ -509,10 +645,12 @@ async function testFinalizarVentanillaPermitidoEnTresColecciones() {
   })
 
   await assertSucceeds(
-    updateDoc(doc(db(staff), 'turnos/T-FIN'), {
-      estado: 'ATENDIDO',
-      finAtencionAt: '2026-07-29T10:15:00.000Z',
-    })
+    updateDoc(doc(db(staff), 'turnos/T-FIN'), parcheTurnoConHistorial(
+      { ...TURNO_BASE, turnoId: 'T-FIN', estado: 'ATENDIENDO' },
+      { estado: 'ATENDIDO', finAtencionAt: '2026-07-29T10:15:00.000Z' },
+      'ventanilla-finaliza',
+      'callcenter@mtps.gob.sv'
+    ))
   )
 
   await assertSucceeds(
@@ -631,10 +769,12 @@ async function testTodosLosRolesOperativosPuedenActualizar() {
     })
 
     await assertSucceeds(
-      updateDoc(doc(db(staff), `turnos/${turnoId}`), {
-        estado: 'LLAMADO',
-        llamadoAt: '2026-07-29T11:00:00.000Z',
-      })
+      updateDoc(doc(db(staff), `turnos/${turnoId}`), parcheTurnoConHistorial(
+        { ...TURNO_BASE, turnoId, colaId: `cola-rol-${i}` },
+        { estado: 'LLAMADO', llamadoAt: '2026-07-29T11:00:00.000Z' },
+        uid,
+        'callcenter@mtps.gob.sv'
+      ))
     )
 
     await assertSucceeds(
@@ -919,7 +1059,7 @@ async function testAuditLogAppendOnly() {
   await seedStaff('audit-actor', ['ADMIN'], 'callcenter@mtps.gob.sv')
   const actor = ctxStaff('audit-actor', 'callcenter@mtps.gob.sv')
 
-  await assertSucceeds(
+  await assertFails(
     addDoc(collection(db(actor), 'auditLog'), {
       ts: '2026-07-29T12:00:00.000Z',
       actorEmail: 'callcenter@mtps.gob.sv',
@@ -941,6 +1081,122 @@ async function testAuditLogAppendOnly() {
       detalle: 'suplantacion',
     })
   )
+}
+
+async function testF0SegAlcanceYAuditoria() {
+  await seedStaff('sede-admin', ['ADMIN_SEDE'], 'centrorecreacion@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('nacional', ['ADMIN'], 'info@mtps.gob.sv')
+  const sedeAdmin = ctxStaff('sede-admin', 'centrorecreacion@mtps.gob.sv')
+  const nacional = ctxStaff('nacional', 'info@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'turnos/T-SEDE'), { ...TURNO_BASE, turnoId: 'T-SEDE', sedeId: 'sede-centro' })
+    await setDoc(doc(db(ctx), 'turnos/T-OTRA'), { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra' })
+  })
+  await assertSucceeds(getDoc(doc(db(sedeAdmin), 'turnos/T-SEDE')))
+  await assertFails(getDoc(doc(db(sedeAdmin), 'turnos/T-OTRA')))
+  await assertFails(getDocs(collection(db(sedeAdmin), 'turnos')))
+  await assertSucceeds(getDoc(doc(db(nacional), 'turnos/T-OTRA')))
+  await assertFails(
+    loteCrearAuditado(db(sedeAdmin), 'listasMaestras', 'X', { nombre: 'no' }, 'sede-admin', 'centrorecreacion@mtps.gob.sv')
+  )
+  await assertSucceeds(
+    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-centro', { sedeId: 'sede-centro', nombre: 'Centro' }, 'sede-admin', 'centrorecreacion@mtps.gob.sv')
+  )
+  await assertFails(
+    loteCrearAuditado(db(sedeAdmin), 'sedes', 'sede-otra', { sedeId: 'sede-otra', nombre: 'Otra' }, 'sede-admin', 'centrorecreacion@mtps.gob.sv')
+  )
+  await assertSucceeds(
+    loteCrearAuditado(
+      db(nacional),
+      'orgUnidades',
+      'unidad-ticket-ok',
+      { nombre: 'Nacional', tipo: 'DIRECCION' },
+      'nacional',
+      'info@mtps.gob.sv',
+    ),
+  )
+  await assertFails(
+    loteCrearAuditado(
+      db(nacional),
+      'orgUnidades',
+      'unidad-ticket-malo',
+      { nombre: 'Mala', tipo: 'DIRECCION' },
+      'nacional',
+      'info@mtps.gob.sv',
+      'SIAC-2026-13-0001',
+    ),
+  )
+  await assertFails(setDoc(doc(db(nacional), 'users/nacional'), { roles: ['ROOT'] }, { merge: true }))
+  await assertFails(setDoc(doc(db(nacional), 'userInvites/n.laboral@mtps.gob.sv'), { email: 'n.laboral@mtps.gob.sv', roles: ['VENTANILLA'] }))
+  await assertFails(setDoc(doc(db(nacional), 'sicapOutbox/e1'), { eventId: 'e1' }))
+  await assertFails(
+    updateDoc(doc(db(sedeAdmin), 'turnos/T-SEDE'), { estado: 'LLAMADO' })
+  )
+}
+
+function loteCrearAuditado(firestore, coleccion, id, datos, uid, email, ticket = 'SIAC-2026-10-0001') {
+  const auditId = `${coleccion}__${id}__1`
+  const cuerpo = {
+    ...datos,
+    _rev: 1,
+    _auditId: auditId,
+    updatedBy: email.toLowerCase(),
+    updatedAt: serverTimestamp(),
+  }
+  const batch = writeBatch(firestore)
+  batch.set(doc(firestore, coleccion, id), cuerpo)
+  batch.set(doc(firestore, 'auditLog', auditId), {
+    ts: serverTimestamp(),
+    actorUid: uid,
+    actorEmail: email.toLowerCase(),
+    coleccion,
+    docId: id,
+    rev: 1,
+    accion: 'crear',
+    antes: null,
+    despues: { ...cuerpo, updatedAt: serverTimestamp() },
+    motivo: 'prueba',
+    ticket,
+    origen: 'web',
+  })
+  return batch.commit()
+}
+
+async function testF0SegGestionHistorial() {
+  await seedStaff('agente-cc', ['AGENTE_CC'], 'callcenter@mtps.gob.sv')
+  const cc = ctxStaff('agente-cc', 'callcenter@mtps.gob.sv')
+  const antes = {
+    gestionId: 'G-1',
+    origen: 'CALLCENTER',
+    agenteEmail: 'callcenter@mtps.gob.sv',
+    estado: 'ABIERTA',
+    keyAtus: 'DUI-1',
+  }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'gestiones/G-1'), antes)
+  })
+  const patch = {
+    estado: 'CERRADA',
+    actualizadoEn: '2026-10-23T12:00:00.000Z',
+    actualizadoPor: 'callcenter@mtps.gob.sv',
+    _rev: 1,
+    _histId: 'gestiones__G-1__1',
+  }
+  const despues = { ...antes, ...patch }
+  const batch = writeBatch(db(cc))
+  batch.update(doc(db(cc), 'gestiones/G-1'), patch)
+  batch.set(doc(db(cc), 'gestiones/G-1/historial/1'), {
+    rev: 1,
+    ts: serverTimestamp(),
+    actorUid: 'agente-cc',
+    actorEmail: 'callcenter@mtps.gob.sv',
+    accion: 'actualizar',
+    antes,
+    despues,
+  })
+  await assertSucceeds(batch.commit())
+  await assertFails(updateDoc(doc(db(cc), 'gestiones/G-1'), { comentarioUsuario: 'fuera', _rev: 2, _histId: 'gestiones__G-1__2' }))
+  await assertFails(updateDoc(doc(db(cc), 'gestiones/G-1/historial/1'), { rev: 9 }))
 }
 
 function kbFichaBase(servicioId, direccionId, extra = {}) {
@@ -1225,6 +1481,164 @@ async function testManualesTecnicosRootSinCorreoVerificado() {
   await assertFails(getDoc(doc(db(sinClaim), 'manualesTecnicos/demo-noverif')))
 }
 
+/** La variante E2 que se publica como rollback conserva el acceso de ROOT a los manuales. */
+async function testManualesTecnicosEnReglasE2() {
+  const rulesE2 = readFileSync(resolve(process.cwd(), 'firestore.rules.e2'), 'utf8')
+  const env = await initializeTestEnvironment({
+    projectId: 'siac-rules-e2',
+    firestore: { rules: rulesE2 },
+  })
+  try {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const base = { activo: true, sedeIds: ['sede-centro'], unidadIds: [] }
+      await setDoc(doc(ctx.firestore(), 'users/root-e2'), {
+        ...base,
+        uid: 'root-e2',
+        email: 'callcenter@mtps.gob.sv',
+        roles: ['ROOT'],
+      })
+      await setDoc(doc(ctx.firestore(), 'users/agente-e2'), {
+        ...base,
+        uid: 'agente-e2',
+        email: 'asesorialaboral@mtps.gob.sv',
+        roles: ['AGENTE_CC'],
+      })
+      await setDoc(doc(ctx.firestore(), 'manualesTecnicos/demo-e2'), {
+        slug: 'demo-e2',
+        titulo: 'Demo',
+        ruta: 'demo.md',
+        cuerpo: 'texto',
+      })
+    })
+    const root = env.authenticatedContext('root-e2', {
+      email: 'callcenter@mtps.gob.sv',
+      email_verified: true,
+    })
+    const agente = env.authenticatedContext('agente-e2', {
+      email: 'asesorialaboral@mtps.gob.sv',
+      email_verified: true,
+    })
+    const sinVerificar = env.authenticatedContext('root-e2', {
+      email: 'callcenter@mtps.gob.sv',
+      email_verified: false,
+    })
+    await assertSucceeds(getDoc(doc(root.firestore(), 'manualesTecnicos/demo-e2')))
+    await assertFails(getDoc(doc(agente.firestore(), 'manualesTecnicos/demo-e2')))
+    await assertFails(getDoc(doc(sinVerificar.firestore(), 'manualesTecnicos/demo-e2')))
+    await assertFails(setDoc(doc(root.firestore(), 'manualesTecnicos/demo-e2'), { cuerpo: 'x' }))
+  } finally {
+    await env.cleanup()
+  }
+}
+
+async function testRevisionPr16() {
+  await seedStaff('admin-pr16', ['ADMIN'], 'info@mtps.gob.sv')
+  await seedStaff('root-pr16', ['ROOT'], 'callcenter@mtps.gob.sv')
+  await seedStaff('sede-pr16', ['ADMIN_SEDE'], 'centrorecreacion@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('editor-pr16', ['EDITOR_DG'], 'rncam@mtps.gob.sv', { unidadIds: ['dir-pr16'] })
+  const admin = ctxStaff('admin-pr16', 'info@mtps.gob.sv')
+  const root = ctxStaff('root-pr16', 'callcenter@mtps.gob.sv')
+  const sede = ctxStaff('sede-pr16', 'centrorecreacion@mtps.gob.sv')
+  const editor = ctxStaff('editor-pr16', 'rncam@mtps.gob.sv')
+
+  await assertFails(setDoc(doc(db(admin), 'auditLog/sedes__sede-sola__1'), {
+    ts: serverTimestamp(),
+    actorUid: 'admin-pr16',
+    actorEmail: 'info@mtps.gob.sv',
+    coleccion: 'sedes',
+    docId: 'sede-sola',
+    rev: 1,
+    accion: 'crear',
+    antes: null,
+    despues: { nombre: 'Sola', _rev: 1, _auditId: 'sedes__sede-sola__1' },
+    motivo: 'prueba',
+    ticket: 'SIAC-2026-10-0001',
+    origen: 'web',
+  }))
+
+  const futuro = { nombre: 'Futuro', _rev: 1, _auditId: 'sedes__sede-futuro__5', updatedBy: 'info@mtps.gob.sv' }
+  const loteFuturo = writeBatch(db(admin))
+  loteFuturo.set(doc(db(admin), 'sedes/sede-futuro'), futuro)
+  loteFuturo.set(doc(db(admin), 'auditLog/sedes__sede-futuro__5'), {
+    ts: serverTimestamp(),
+    actorUid: 'admin-pr16',
+    actorEmail: 'info@mtps.gob.sv',
+    coleccion: 'sedes',
+    docId: 'sede-futuro',
+    rev: 5,
+    accion: 'crear',
+    antes: null,
+    despues: futuro,
+    motivo: 'prueba',
+    ticket: 'SIAC-2026-10-0001',
+    origen: 'web',
+  })
+  await assertFails(loteFuturo.commit())
+
+  await assertFails(updateDoc(doc(db(root), 'users/root-pr16'), { roles: ['ADMIN'] }))
+
+  const antes = { nombre: 'Borrar', _rev: 1 }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'sedes/sede-borrar'), antes)
+    await setDoc(doc(db(ctx), 'orgUnidades/dir-pr16'), { tipo: 'DIRECCION', nombre: 'Direccion', activo: true })
+    await setDoc(doc(db(ctx), 'colaState/sede-otra_cola-a'), {
+      sedeId: 'sede-otra',
+      colaId: 'cola-a',
+      fecha: '2026-10-23',
+      secuencia: 1,
+      version: 1,
+      espera: [],
+      atendidosRecientes: [],
+      llamando: null,
+    })
+    await setDoc(doc(db(ctx), 'turnos/T-OTRA'), { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra', historial: {} })
+    await setDoc(doc(db(ctx), 'turnos/T-PROPIA'), { ...TURNO_BASE, turnoId: 'T-PROPIA', sedeId: 'sede-centro', historial: {} })
+  })
+  const baja = writeBatch(db(admin))
+  baja.delete(doc(db(admin), 'sedes/sede-borrar'))
+  baja.set(doc(db(admin), 'auditLog/sedes__sede-borrar__2'), {
+    ts: serverTimestamp(),
+    actorUid: 'admin-pr16',
+    actorEmail: 'info@mtps.gob.sv',
+    coleccion: 'sedes',
+    docId: 'sede-borrar',
+    rev: 2,
+    accion: 'eliminar',
+    antes,
+    despues: null,
+    motivo: 'prueba',
+    ticket: 'SIAC-2026-10-0001',
+    origen: 'web',
+  })
+  await assertSucceeds(baja.commit())
+
+  await assertFails(updateDoc(doc(db(sede), 'colaState/sede-otra_cola-a'), { secuencia: 2 }))
+  const prevTurno = { ...TURNO_BASE, turnoId: 'T-OTRA', sedeId: 'sede-otra', historial: {} }
+  await assertFails(updateDoc(
+    doc(db(sede), 'turnos/T-OTRA'),
+    parcheTurnoConHistorial(prevTurno, { estado: 'LLAMADO' }, 'sede-pr16', 'centrorecreacion@mtps.gob.sv')
+  ))
+  const prevPropia = { ...TURNO_BASE, turnoId: 'T-PROPIA', sedeId: 'sede-centro', historial: {} }
+  await assertFails(updateDoc(
+    doc(db(sede), 'turnos/T-PROPIA'),
+    parcheTurnoConHistorial(prevPropia, { estado: 'LLAMADO' }, 'sede-pr16', 'alcaldia@mtps.gob.sv')
+  ))
+
+  await assertSucceeds(setDoc(doc(db(editor), 'orgUnidades/jef-pr16'), {
+    tipo: 'JEFATURA',
+    parentId: 'dir-pr16',
+    nombre: 'Jefatura',
+    activo: true,
+  }))
+  await assertFails(setDoc(doc(db(editor), 'orgUnidades/jef-rev'), {
+    tipo: 'JEFATURA',
+    parentId: 'dir-pr16',
+    nombre: 'Jefatura',
+    activo: true,
+    _rev: 1,
+  }))
+}
+
 async function run() {
 
   await before()
@@ -1244,6 +1658,16 @@ async function run() {
     await testTurnoUpdateRequiereStaff()
 
     await testTurnoUpdateStaffReencolado()
+
+    await testReencolarSinDestinoPermitido()
+
+    await testNivelPuestoTrasFichaDenegado()
+
+    await testBorrarFichaCompletadaAtDenegado()
+
+    await testBorrarAlertaRequireAckDirectorDenegado()
+
+    await testSubirAlertaARequireAckDenegado()
 
     await testColaStateEmisionDiaNuevo()
 
@@ -1283,13 +1707,20 @@ async function run() {
 
     await testAuditLogAppendOnly()
 
+    await testF0SegAlcanceYAuditoria()
+    await testRevisionPr16()
+
+    await testF0SegGestionHistorial()
+
     await testKbFichasAlcanceDireccion()
 
     await testManualesTecnicosSoloRoot()
 
     await testManualesTecnicosRootSinCorreoVerificado()
 
-    console.log('firestore rules: OK (28 pruebas)')
+    await testManualesTecnicosEnReglasE2()
+
+    console.log('firestore rules: OK')
 
   } finally {
 

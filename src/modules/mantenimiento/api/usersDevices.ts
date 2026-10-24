@@ -1,3 +1,4 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 import {
   collection,
   deleteDoc,
@@ -9,29 +10,23 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import type { SiacDevice, SiacDirectoryUser, SiacUserInvite, SiacUserProfile } from '@/types/siac'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore, upsertAuditado, escrituraAuditada } from '@/core'
+import { accesoGasActivo, mensajeSiBanderaApagada } from '@/core/accesoGas'
+import { gestionarAccesoUsuario } from '@/core/siacGasClient'
 import { normalizarMacInventario } from '@/modules/mantenimiento/lib/macInventario'
 
 function db(): Firestore {
   return getSiacFirestore()
 }
 
-function audit(
-  actorEmail: string | undefined,
-  accion: 'crear' | 'actualizar' | 'eliminar',
-  entidad: string,
-  entidadId: string,
-  detalle?: string
-): void {
-  if (!actorEmail) return
-  void logAdminAction({
-    actorEmail,
-    modulo: entidad === 'usuario' || entidad === 'userInvite' ? 'usuarios' : 'dispositivos',
-    accion,
-    entidad,
-    entidadId,
-    detalle,
-  })
+async function escribirDirecto<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op()
+  } catch (err) {
+    const claro = mensajeSiBanderaApagada(err)
+    if (claro) throw claro
+    throw err
+  }
 }
 
 function normalizeEmail(email: string): string {
@@ -44,8 +39,16 @@ function assertMtpsEmail(email: string): void {
   }
 }
 
-export async function fetchUsers(): Promise<SiacUserProfile[]> {
-  const snap = await getDocs(collection(db(), 'users'))
+function recorteSedes(sedeIds?: string[]): string[] {
+  return (sedeIds || []).map((s) => s.trim()).filter(Boolean).slice(0, 30)
+}
+
+export async function fetchUsers(sedeIds?: string[]): Promise<SiacUserProfile[]> {
+  const ids = recorteSedes(sedeIds)
+  const base = collection(db(), 'users')
+  const snap = await getDocs(
+    ids.length ? query(base, where('sedeIds', 'array-contains-any', ids)) : base
+  )
   return snap.docs.map((d) => {
     const data = d.data()
     const str = (v: unknown) => {
@@ -75,8 +78,12 @@ export async function fetchUsers(): Promise<SiacUserProfile[]> {
   })
 }
 
-export async function fetchPendingInvites(): Promise<SiacUserInvite[]> {
-  const snap = await getDocs(collection(db(), 'userInvites'))
+export async function fetchPendingInvites(sedeIds?: string[]): Promise<SiacUserInvite[]> {
+  const ids = recorteSedes(sedeIds)
+  const base = collection(db(), 'userInvites')
+  const snap = await getDocs(
+    ids.length ? query(base, where('sedeIds', 'array-contains-any', ids)) : base
+  )
   return snap.docs
     .map((d) => {
       const data = d.data()
@@ -99,8 +106,8 @@ export async function fetchPendingInvites(): Promise<SiacUserInvite[]> {
 }
 
 /** Perfiles vinculados + invitaciones pendientes (sin UID aún). */
-export async function fetchDirectoryUsers(): Promise<SiacDirectoryUser[]> {
-  const [linked, invites] = await Promise.all([fetchUsers(), fetchPendingInvites()])
+export async function fetchDirectoryUsers(sedeIds?: string[]): Promise<SiacDirectoryUser[]> {
+  const [linked, invites] = await Promise.all([fetchUsers(sedeIds), fetchPendingInvites(sedeIds)])
   const emailsLinked = new Set(linked.map((u) => u.email.toLowerCase()))
   const rows: SiacDirectoryUser[] = linked.map((u) => ({ ...u, kind: 'linked' as const }))
   for (const inv of invites) {
@@ -120,27 +127,47 @@ export async function fetchDirectoryUsers(): Promise<SiacDirectoryUser[]> {
   return rows
 }
 
-export async function upsertUser(profile: SiacUserProfile, actorEmail?: string): Promise<void> {
+export async function upsertUser(
+  profile: SiacUserProfile,
+  _actorEmail?: string,
+  meta?: { ticket: string; motivo: string }
+): Promise<void> {
   const email = normalizeEmail(profile.email)
   assertMtpsEmail(email)
   if (!profile.uid.trim()) {
     throw new Error('uid de Firebase Auth requerido para editar un perfil vinculado')
   }
-  await setDoc(
-    doc(db(), 'users', profile.uid),
-    {
-      uid: profile.uid,
-      email,
-      roles: profile.roles,
-      sedeIds: profile.sedeIds || [],
-      unidadIds: profile.unidadIds || [],
-      colaIds: profile.colaIds || [],
-      activo: profile.activo !== false,
-      updatedAt: new Date().toISOString(),
-    },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'usuario', profile.uid, `${email} · ${profile.roles.join(',')}`)
+  if (!accesoGasActivo()) {
+    await escribirDirecto(() =>
+      setDoc(
+        doc(db(), 'users', profile.uid),
+        {
+          uid: profile.uid,
+          email,
+          roles: profile.roles,
+          sedeIds: profile.sedeIds || [],
+          unidadIds: profile.unidadIds || [],
+          colaIds: profile.colaIds || [],
+          activo: profile.activo !== false,
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      )
+    )
+    return
+  }
+  await gestionarAccesoUsuario({
+    operacion: 'actualizarAcceso',
+    email,
+    uid: profile.uid,
+    roles: profile.roles,
+    sedeIds: profile.sedeIds || [],
+    unidadIds: profile.unidadIds || [],
+    colaIds: profile.colaIds || [],
+    activo: profile.activo !== false,
+    ticket: meta?.ticket || '',
+    motivo: meta?.motivo || '',
+  })
 }
 
 /**
@@ -155,48 +182,90 @@ export async function upsertUserInvite(
     colaIds?: string[]
     activo?: boolean
   },
-  actorEmail?: string
+  _actorEmail?: string,
+  meta?: { ticket: string; motivo: string }
 ): Promise<void> {
   const email = normalizeEmail(input.email)
   assertMtpsEmail(email)
   if (!input.roles.length) {
     throw new Error('Asigná al menos un rol')
   }
-  const now = new Date().toISOString()
-  await setDoc(doc(db(), 'userInvites', email), {
+  if (!accesoGasActivo()) {
+    const now = new Date().toISOString()
+    await escribirDirecto(() =>
+      setDoc(doc(db(), 'userInvites', email), {
+        email,
+        roles: input.roles,
+        sedeIds: input.sedeIds || [],
+        unidadIds: input.unidadIds || [],
+        colaIds: input.colaIds || [],
+        activo: input.activo !== false,
+        status: 'pending',
+        linkedUid: null,
+        linkedAt: null,
+        updatedAt: now,
+        createdAt: now,
+        createdBy: _actorEmail || '',
+      })
+    )
+    return
+  }
+  await gestionarAccesoUsuario({
+    operacion: 'invitar',
     email,
     roles: input.roles,
     sedeIds: input.sedeIds || [],
     unidadIds: input.unidadIds || [],
     colaIds: input.colaIds || [],
     activo: input.activo !== false,
-    status: 'pending',
-    linkedUid: null,
-    linkedAt: null,
-    updatedAt: now,
-    createdAt: now,
-    createdBy: actorEmail || '',
+    ticket: meta?.ticket || '',
+    motivo: meta?.motivo || '',
   })
-  audit(actorEmail, 'crear', 'userInvite', email, `${email} · ${input.roles.join(',')}`)
 }
 
 /** Solo ROOT (rules). Borra el perfil FS; no elimina la cuenta de Firebase Auth. */
-export async function deleteUserProfile(uid: string, actorEmail?: string): Promise<void> {
+export async function deleteUserProfile(
+  uid: string,
+  _actorEmail?: string,
+  meta?: { ticket: string; motivo: string }
+): Promise<void> {
   const id = uid.trim()
   if (!id) throw new Error('uid requerido')
-  await deleteDoc(doc(db(), 'users', id))
-  audit(actorEmail, 'eliminar', 'usuario', id)
+  if (!accesoGasActivo()) {
+    await escribirDirecto(() => deleteDoc(doc(db(), 'users', id)))
+    return
+  }
+  await gestionarAccesoUsuario({
+    operacion: 'eliminarUsuario',
+    uid: id,
+    ticket: meta?.ticket || '',
+    motivo: meta?.motivo || '',
+  })
 }
 
-export async function deleteUserInvite(email: string, actorEmail?: string): Promise<void> {
+export async function deleteUserInvite(
+  email: string,
+  _actorEmail?: string,
+  meta?: { ticket: string; motivo: string }
+): Promise<void> {
   const id = normalizeEmail(email)
   if (!id) throw new Error('correo requerido')
-  await deleteDoc(doc(db(), 'userInvites', id))
-  audit(actorEmail, 'eliminar', 'userInvite', id)
+  if (!accesoGasActivo()) {
+    await escribirDirecto(() => deleteDoc(doc(db(), 'userInvites', id)))
+    return
+  }
+  await gestionarAccesoUsuario({
+    operacion: 'eliminarInvitacion',
+    email: id,
+    ticket: meta?.ticket || '',
+    motivo: meta?.motivo || '',
+  })
 }
 
-export async function fetchDevices(): Promise<SiacDevice[]> {
-  const snap = await getDocs(collection(db(), 'devices'))
+export async function fetchDevices(sedeIds?: string[]): Promise<SiacDevice[]> {
+  const ids = recorteSedes(sedeIds)
+  const base = collection(db(), 'devices')
+  const snap = await getDocs(ids.length ? query(base, where('sedeId', 'in', ids)) : base)
   return snap.docs.map((d) => mapDevice(d.id, d.data()))
 }
 
@@ -240,9 +309,9 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
           : []
       : []
   const colaId = colaIds[0] || ''
-  await setDoc(
-    doc(db(), 'devices', id),
-    {
+  await upsertAuditado({
+    ref: doc(db(), 'devices', id),
+    data: {
       deviceId: id,
       deviceCode: code,
       tipo: device.tipo,
@@ -257,18 +326,24 @@ export async function upsertDevice(device: SiacDevice, actorEmail?: string): Pro
       zonaLabel: device.zonaLabel?.trim() || '',
       alcanceKiosco: device.tipo === 'KIOSCO' ? device.alcanceKiosco || 'SEDE' : '',
       alcanceTv: device.tipo === 'TV' ? device.alcanceTv || 'ZONA' : '',
-      updatedAt: new Date().toISOString(),
     },
-    { merge: true }
-  )
-  audit(actorEmail, 'actualizar', 'dispositivo', id, device.etiqueta)
+    motivo: device.etiqueta.trim() || 'dispositivo',
+    ticket: exigirTicketMotivo().ticket,
+  })
+  void actorEmail
 }
 
 export async function deleteDevice(deviceId: string, actorEmail?: string): Promise<void> {
   const id = deviceId.trim()
   if (!id) throw new Error('deviceId requerido')
-  await deleteDoc(doc(db(), 'devices', id))
-  audit(actorEmail, 'eliminar', 'dispositivo', id)
+  await escrituraAuditada({
+    ref: doc(db(), 'devices', id),
+    data: null,
+    accion: 'eliminar',
+    motivo: 'baja de dispositivo',
+    ticket: exigirTicketMotivo().ticket,
+  })
+  void actorEmail
 }
 
 /** Colas efectivas de un kiosco (colaIds o legacy colaId). */

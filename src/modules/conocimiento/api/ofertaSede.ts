@@ -10,7 +10,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore } from '@/core'
 import {
   KB_SEDE_CASA_DEFAULT,
   ofertaSedeDocId,
@@ -85,14 +85,7 @@ export async function upsertOfertaSede(input: {
     { merge: true }
   )
   if (email) {
-    void logAdminAction({
-      actorEmail: email,
-      modulo: 'catalogo',
-      accion: 'actualizar',
-      entidad: 'ofertaSede',
-      entidadId: id,
-      detalle: input.activo ? 'activa' : 'inactiva',
-    })
+    void 0
   }
 }
 

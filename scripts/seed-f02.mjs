@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
+import { escribirAuditado } from './lib/auditado.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '..')
@@ -69,38 +70,28 @@ async function main() {
   const meta = loadJson('infra/firestore-seed/meta.json')
   const now = new Date().toISOString()
 
-  const batch = db.batch()
   let n = 0
 
   for (const sede of sedes) {
-    const ref = db.collection('sedes').doc(sede.sedeId)
-    batch.set(
-      ref,
-      {
-        ...sede,
-        seededAt: now,
-        seedVersion: 'F0.2',
-      },
-      { merge: true }
-    )
+    await escribirAuditado(db, 'sedes', sede.sedeId, {
+      ...sede,
+      seededAt: now,
+      seedVersion: 'F0.2',
+    }, { motivo: 'semilla sede', ticket: 'SIAC-2026-10-0001' })
     n++
   }
 
-  batch.set(
-    db.collection('listasMeta').doc('config'),
-    { ...meta.listasMeta.config, seededAt: now },
-    { merge: true }
-  )
+  await escribirAuditado(db, 'listasMeta', 'config', { ...meta.listasMeta.config, seededAt: now }, {
+    motivo: 'semilla listasMeta',
+    ticket: 'SIAC-2026-10-0001',
+  })
   n++
 
-  batch.set(
-    db.collection('identity').doc('current'),
-    { ...meta.identity.current, updatedAt: now, seededAt: now },
-    { merge: true }
-  )
+  await escribirAuditado(db, 'identity', 'current', { ...meta.identity.current, updatedAt: now, seededAt: now }, {
+    motivo: 'semilla identidad',
+    ticket: 'SIAC-2026-10-0001',
+  })
   n++
-
-  await batch.commit()
   console.log(`OK — seed F0.2 en DB "${DB_ID}" (${n} docs: ${sedes.length} sedes + meta).`)
 }
 

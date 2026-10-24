@@ -83,6 +83,9 @@ function exigirIdentidadSiac_(e, action) {
   var idToken = String(params.idToken || '').trim();
   var appCheck = String(params.appCheckToken || params.appCheck || '').trim();
   var act = String(action || '');
+  function exigirRolDespues_() {
+    if (typeof exigirRolSiac_ === 'function') exigirRolSiac_(e, act);
+  }
 
   if (!idToken) {
     anotarAuthAusente_('idToken', act);
@@ -98,6 +101,7 @@ function exigirIdentidadSiac_(e, action) {
   if (!appCheck) {
     anotarAuthAusente_('appCheck', act);
     if (mode === 'strict') throw new Error('No autorizado');
+    exigirRolDespues_();
     return;
   }
   var ver = { ok: false, limite: true, motivo: 'verifier' };
@@ -108,9 +112,13 @@ function exigirIdentidadSiac_(e, action) {
   } catch (appErr) {
     ver = { ok: false, limite: true, motivo: 'verifier' };
   }
-  if (ver.ok) return;
+  if (ver.ok) {
+    exigirRolDespues_();
+    return;
+  }
   anotarAuthAusente_('appCheck:' + String(ver.motivo || 'rechazo'), act);
   if (mode === 'strict') throw new Error('No autorizado');
+  exigirRolDespues_();
 }
 
 /** Editor GAS. modo: legacy | dual | strict. */

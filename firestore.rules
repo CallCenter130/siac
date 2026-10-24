@@ -53,6 +53,89 @@ service cloud.firestore {
         && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'ADMIN_SEDE']);
     }
 
+    // SIAC-2026-10-0001 — alcance de sede. ADMIN_SEDE lee catálogos nacionales y solo escribe su sede.
+    function esNacional() {
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN']);
+    }
+
+    function adminNacional() {
+      return isMtps() && esNacional();
+    }
+
+    function esAdminSede() {
+      return hasRole('ADMIN_SEDE') && !esNacional();
+    }
+
+    function misSedes() {
+      return userDoc().get('sedeIds', []);
+    }
+
+    function enMiSede(sedeId) {
+      return sedeId is string
+        && misSedes() is list
+        && misSedes().size() > 0
+        && sedeId in misSedes();
+    }
+
+    function adminDeSede(sedeId) {
+      return adminNacional() || (isMtps() && esAdminSede() && enMiSede(sedeId));
+    }
+
+    // Único permiso de lectura por ADMIN_SEDE: sin rol operativo adicional.
+    function esAdminSedePuro() {
+      return esAdminSede()
+        && !userDoc().roles.hasAny([
+          'SUPERVISOR', 'VENTANILLA', 'AUDITOR', 'ADMIN_COMUNICACION',
+          'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC',
+          'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
+        ]);
+    }
+
+    function idAuditoria(coleccion, docId, rev) {
+      return coleccion + '__' + docId + '__' + string(rev);
+    }
+
+    function auditoriaExiste(coleccion, docId, rev) {
+      let auditId = idAuditoria(coleccion, docId, rev);
+      return existsAfter(/databases/$(database)/documents/auditLog/$(auditId));
+    }
+
+    // SIAC-2026-10-0001 — create: _rev == 1 y entrada auditLog en el mismo lote.
+    function docAuditadoCrear(coleccion, docId) {
+      let d = request.resource.data;
+      return d._rev == 1
+        && d._auditId == idAuditoria(coleccion, docId, 1)
+        && d.updatedAt == request.time
+        && d.updatedBy == email().lower()
+        && auditoriaExiste(coleccion, docId, 1);
+    }
+
+    // SIAC-2026-10-0001 — update: _rev + 1 y entrada auditLog.
+    function docAuditadoActualizar(coleccion, docId) {
+      let d = request.resource.data;
+      let rev = resource.data.get('_rev', 0) + 1;
+      return d._rev == rev
+        && d._auditId == idAuditoria(coleccion, docId, rev)
+        && d.updatedAt == request.time
+        && d.updatedBy == email().lower()
+        && auditoriaExiste(coleccion, docId, rev);
+    }
+
+    // SIAC-2026-10-0001 — delete solo con entrada de baja.
+    function bajaAuditada(coleccion, docId) {
+      let rev = resource.data.get('_rev', 0) + 1;
+      return auditoriaExiste(coleccion, docId, rev);
+    }
+
+    function escribeNacionalAuditado(coleccion, docId) {
+      return adminNacional() && (
+        (resource == null && docAuditadoCrear(coleccion, docId))
+        || (resource != null && docAuditadoActualizar(coleccion, docId))
+      );
+    }
+
     // Personal operativo: Auth @mtps + ficha users/{uid} ACTIVA con rol de módulo.
     // Existir el doc con roles vacíos NO basta (evita escalada tras solo Google login).
     function hasStaffRole() {
@@ -99,7 +182,33 @@ service cloud.firestore {
     // ── Catálogo sedes / org / servicios / colas ───────────────
     match /sedes/{sedeId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001 — ADMIN_SEDE no mueve la sede ni escribe otra.
+      allow create: if (adminNacional()
+          || (isMtps() && esAdminSede() && enMiSede(sedeId)
+              && request.resource.data.sedeId == sedeId))
+        && docAuditadoCrear('sedes', sedeId);
+      allow update: if (adminNacional()
+          || (isMtps() && esAdminSede() && enMiSede(sedeId)
+              && resource.data.sedeId == sedeId
+              && request.resource.data.sedeId == sedeId))
+        && docAuditadoActualizar('sedes', sedeId);
+      allow delete: if (adminNacional()
+          || (isMtps() && esAdminSede() && enMiSede(resource.data.get('sedeId', sedeId))))
+        && bajaAuditada('sedes', sedeId);
+    }
+
+    function unidadBajoDireccionEditor(unidadId) {
+      let path = /databases/$(database)/documents/orgUnidades/$(unidadId);
+      return exists(path)
+        && (
+          unidadId in userDoc().unidadIds
+          || get(path).data.parentId in userDoc().unidadIds
+          || (
+            get(path).data.parentId is string
+            && exists(/databases/$(database)/documents/orgUnidades/$(get(path).data.parentId))
+            && get(/databases/$(database)/documents/orgUnidades/$(get(path).data.parentId)).data.parentId in userDoc().unidadIds
+          )
+        );
     }
 
     function editorDgCreaArea() {
@@ -141,9 +250,14 @@ service cloud.firestore {
 
     match /orgUnidades/{unidadId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
-      // Alta de JEFATURA desde ficha personal (bajo DIRECCION o DEPARTAMENTO).
+      // SIAC-2026-10-0001 — catálogo nacional: solo ROOT/ADMIN, con auditoría.
+      // Pendiente de decisión: EDITOR_DG conserva el alta de área (F8), más abajo.
+      allow create: if adminNacional() && docAuditadoCrear('orgUnidades', unidadId);
+      allow update: if adminNacional() && docAuditadoActualizar('orgUnidades', unidadId);
+      allow delete: if adminNacional() && bajaAuditada('orgUnidades', unidadId);
+      // Alta de JEFATURA desde ficha personal. Sin _rev: no es la rama auditada.
       allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['tipo', 'parentId', 'nombre', 'activo'])
         && request.resource.data.tipo == 'JEFATURA'
         && request.resource.data.parentId is string
         && request.resource.data.nombre is string
@@ -151,14 +265,22 @@ service cloud.firestore {
         && request.resource.data.nombre.size() <= 120
         && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId))
         && get(/databases/$(database)/documents/orgUnidades/$(request.resource.data.parentId)).data.tipo in ['DIRECCION', 'DEPARTAMENTO'];
-      // F8: el enlace de la DG da de alta depto / jefatura / oficina bajo su Dirección.
-      allow create, update: if editorDgCreaArea();
+      // F8: el enlace de la DG, sin tocar la auditoría, o con el patrón auditado.
+      allow create: if editorDgCreaArea() && docAuditadoCrear('orgUnidades', unidadId);
+      allow update: if editorDgCreaArea() && docAuditadoActualizar('orgUnidades', unidadId);
+      allow create, update: if editorDgCreaArea()
+        && (resource == null
+          ? !request.resource.data.keys().hasAny(['_rev', '_auditId'])
+          : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['_rev', '_auditId']));
     }
 
     match /servicios/{servicioId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
-      // Stub STT al publicar identidad de ficha (mismo servicioId).
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('servicios', servicioId);
+      allow update: if adminNacional() && docAuditadoActualizar('servicios', servicioId);
+      allow delete: if adminNacional() && bajaAuditada('servicios', servicioId);
+      // Stub STT al publicar identidad de ficha, solo dentro de la Dirección del editor.
       allow create, update: if isMtps()
         && hasUserDoc()
         && userDoc().activo != false
@@ -166,33 +288,71 @@ service cloud.firestore {
         && request.resource.data.nombre is string
         && request.resource.data.nombre.size() > 0
         && request.resource.data.unidadId is string
-        && exists(/databases/$(database)/documents/orgUnidades/$(request.resource.data.unidadId));
+        && unidadBajoDireccionEditor(request.resource.data.unidadId)
+        && (resource == null
+          ? !request.resource.data.keys().hasAny(['_rev', '_auditId'])
+          : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['_rev', '_auditId']));
+    }
+
+    // SIAC-2026-10-0001 — escritura de sede: el sedeId anterior y el nuevo deben ser del actor.
+    function creaEnSuSede(coleccion, docId) {
+      return (adminNacional()
+          || (isMtps() && esAdminSede() && enMiSede(request.resource.data.sedeId)))
+        && docAuditadoCrear(coleccion, docId);
+    }
+
+    function actualizaEnSuSede(coleccion, docId) {
+      return (adminNacional()
+          || (isMtps() && esAdminSede()
+              && enMiSede(resource.data.sedeId)
+              && enMiSede(request.resource.data.sedeId)))
+        && docAuditadoActualizar(coleccion, docId);
+    }
+
+    function borraEnSuSede(coleccion, docId) {
+      return (adminNacional()
+          || (isMtps() && esAdminSede() && enMiSede(resource.data.sedeId)))
+        && bajaAuditada(coleccion, docId);
     }
 
     match /sedeUnidades/{id} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      allow create: if creaEnSuSede('sedeUnidades', id);
+      allow update: if actualizaEnSuSede('sedeUnidades', id);
+      allow delete: if borraEnSuSede('sedeUnidades', id);
     }
 
     match /sedeServicios/{id} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      allow create: if creaEnSuSede('sedeServicios', id);
+      allow update: if actualizaEnSuSede('sedeServicios', id);
+      allow delete: if borraEnSuSede('sedeServicios', id);
     }
 
     match /colas/{colaId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      allow create: if creaEnSuSede('colas', colaId);
+      allow update: if actualizaEnSuSede('colas', colaId);
+      allow delete: if borraEnSuSede('colas', colaId);
     }
 
     match /puestos/{puestoId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      allow create: if creaEnSuSede('puestos', puestoId);
+      allow update: if actualizaEnSuSede('puestos', puestoId);
+      allow delete: if borraEnSuSede('puestos', puestoId);
     }
 
     // ── CMS ───────────────────────────────────────────────────
     match /identity/{docId} {
       allow read: if true;
-      allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+      // SIAC-2026-10-0001
+      allow create: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'))
+        && docAuditadoCrear('identity', docId);
+      allow update: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'))
+        && docAuditadoActualizar('identity', docId);
+      allow delete: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'))
+        && bajaAuditada('identity', docId);
 
       // Historial inmutable de publicaciones (identity/current/versions/{n})
       match /versions/{versionId} {
@@ -203,46 +363,73 @@ service cloud.firestore {
 
     match /uiCopy/{clave} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('uiCopy', clave);
+      allow update: if adminNacional() && docAuditadoActualizar('uiCopy', clave);
+      allow delete: if adminNacional() && bajaAuditada('uiCopy', clave);
     }
 
     // Plantilla de ticket térmico (F0.8) — layout/contenido; impresión ESC/POS real es F0.6/F06.
     match /ticket/{docId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('ticket', docId);
+      allow update: if adminNacional() && docAuditadoActualizar('ticket', docId);
+      allow delete: if adminNacional() && bajaAuditada('ticket', docId);
     }
 
     // Plantillas PDF institucionales (Identidad → Documento).
     match /documento/{docId} {
       allow read: if true;
-      allow write: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'));
+      // SIAC-2026-10-0001
+      allow create: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'))
+        && docAuditadoCrear('documento', docId);
+      allow update: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'))
+        && docAuditadoActualizar('documento', docId);
+      allow delete: if isMtps() && (isRoot() || hasRole('ADMIN_COMUNICACION'))
+        && bajaAuditada('documento', docId);
     }
 
     match /listasMaestras/{id} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('listasMaestras', id);
+      allow update: if adminNacional() && docAuditadoActualizar('listasMaestras', id);
+      allow delete: if adminNacional() && bajaAuditada('listasMaestras', id);
     }
 
     match /listasMeta/{docId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('listasMeta', docId);
+      allow update: if adminNacional() && docAuditadoActualizar('listasMeta', docId);
+      allow delete: if adminNacional() && bajaAuditada('listasMeta', docId);
     }
 
     // Geografía SV (depto / municipio / distrito + lat/lng Looker). GAS SA bypass.
     match /geografia/{id} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('geografia', id);
+      allow update: if adminNacional() && docAuditadoActualizar('geografia', id);
+      allow delete: if adminNacional() && bajaAuditada('geografia', id);
     }
 
     match /geografiaMeta/{docId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('geografiaMeta', docId);
+      allow update: if adminNacional() && docAuditadoActualizar('geografiaMeta', docId);
+      allow delete: if adminNacional() && bajaAuditada('geografiaMeta', docId);
     }
 
     // Meta de publicación del catálogo servicios (F1.2 · GAS publicarServicios).
     match /catalogMeta/{docId} {
       allow read: if true;
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001
+      allow create: if adminNacional() && docAuditadoCrear('catalogMeta', docId);
+      allow update: if adminNacional() && docAuditadoActualizar('catalogMeta', docId);
+      allow delete: if adminNacional() && bajaAuditada('catalogMeta', docId);
     }
 
     // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
@@ -273,8 +460,45 @@ service cloud.firestore {
     }
 
     // Bitácora de visita / gestión ATUS-SIAC + gestiones CallCenter (F2.2).
+    // SIAC-2026-10-0001 — subcolección historial/{rev} con antes/después completos.
+    function historialNegocioOk(coleccion, docId, revId) {
+      let padre = /databases/$(database)/documents/$(coleccion)/$(docId);
+      let d = request.resource.data;
+      let rev = getAfter(padre).data._rev;
+      return revId == string(rev)
+        && d.rev == rev
+        && d.ts == request.time
+        && d.actorUid == request.auth.uid
+        && d.actorEmail == email().lower()
+        && d.antes == get(padre).data
+        && d.despues == getAfter(padre).data
+        && d.keys().hasOnly(['rev', 'ts', 'actorUid', 'actorEmail', 'antes', 'despues', 'accion']);
+    }
+
+    // SIAC-2026-10-0001 — lista blanca de update de gestiones (inventario F0-SEG).
+    function clavesGestionOk() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'estado', 'prioridad', 'actualizadoEn', 'actualizadoPor',
+        'presentadoAt', 'citaEstado', 'cierreMotivo', 'citaUrlSeguimiento',
+        'notificadoRemitenteTrasladoAt', 'notificadoRemitenteTrasladoA',
+        'notificadoTrasladoAreaAt', 'notificadoTrasladoAreaA',
+        'notificadoOficinaAt', 'notificadoOficinaA',
+        '_rev', '_histId'
+      ]);
+    }
+
+    function gestionRevOk(gestionId) {
+      let rev = resource.data.get('_rev', 0) + 1;
+      return request.resource.data._rev == rev
+        && request.resource.data._histId == 'gestiones__' + gestionId + '__' + string(rev)
+        && existsAfter(/databases/$(database)/documents/gestiones/$(gestionId)/historial/$(string(rev)));
+    }
+
     match /gestiones/{gestionId} {
-      allow read: if isStaff();
+      allow read: if isStaff() && !esAdminSedePuro();
+      allow read: if isStaff() && esAdminSedePuro()
+        && resource.data.sedeId is string
+        && enMiSede(resource.data.sedeId);
       allow create: if
         (
           canOperar()
@@ -298,7 +522,7 @@ service cloud.firestore {
           && request.resource.data.agenteEmail is string
           && request.resource.data.agenteEmail.lower() == email().lower()
         );
-      allow update: if
+      allow update: if clavesGestionOk() && gestionRevOk(gestionId) && (
         (canOperar() && (
           !('origen' in resource.data)
           || resource.data.origen == null
@@ -308,8 +532,18 @@ service cloud.firestore {
           canOperarCC()
           && resource.data.origen == 'CALLCENTER'
           && request.resource.data.origen == 'CALLCENTER'
-        );
-      allow delete: if isMtps() && isRoot();
+        )
+      );
+      allow delete: if false;
+
+      // SIAC-2026-10-0001
+      match /historial/{revId} {
+        allow read: if isMtps() && hasUserDoc() && userDoc().roles.hasAny([
+          'SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR', 'ADMIN', 'ROOT'
+        ]);
+        allow create: if historialNegocioOk('gestiones', gestionId, revId);
+        allow update, delete: if false;
+      }
     }
 
     // Espejo público de cita CC (sin PII): lectura anónima get-only.
@@ -662,13 +896,19 @@ service cloud.firestore {
     // Modo mantenimiento: lectura pública (Kiosco/TV/Login sin sesión lo consultan).
     match /config/{docId} {
       allow read: if true;
-      allow write: if isMtps() && isRoot();
+      // SIAC-2026-10-0001
+      allow create: if isMtps() && isRoot() && docAuditadoCrear('config', docId);
+      allow update: if isMtps() && isRoot() && docAuditadoActualizar('config', docId);
+      allow delete: if isMtps() && isRoot() && bajaAuditada('config', docId);
     }
 
     // Config operativa Call Center / SLAs (sin secretos). Staff lee; ROOT/ADMIN escribe (DTIC).
     match /configOperativo/{docId} {
       allow read: if isStaff();
-      allow write: if isMtps() && isAdmin();
+      // SIAC-2026-10-0001 — solo nacional.
+      allow create: if adminNacional() && docAuditadoCrear('configOperativo', docId);
+      allow update: if adminNacional() && docAuditadoActualizar('configOperativo', docId);
+      allow delete: if adminNacional() && bajaAuditada('configOperativo', docId);
     }
 
     // Intentos de acceso TV/Kiosco/Ventanilla con verificación GPS (append-only; detalle solo para ROOT/AUDITOR).
@@ -708,41 +948,93 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
+    // SIAC-2026-10-0001 — ticket SIAC-AAAA-MM-NNNN con mes 01–12. Referencia cruzada opcional.
+    function ticketSiacOk(t) {
+      return t is string
+        && t.matches('^SIAC-[0-9]{4}-[0-9]{2}-[0-9]{4}$')
+        && t.matches('^SIAC-[0-9]{4}-(0[1-9]|1[0-2])-[0-9]{4}$');
+    }
+
+    function ticketRefOk(t) {
+      return t is string
+        && t.matches('^(SIAC|SICAP)-[0-9]{4}-[0-9]{2}-[0-9]{4}$')
+        && t.matches('^(SIAC|SICAP)-[0-9]{4}-(0[1-9]|1[0-2])-[0-9]{4}$');
+    }
+
+    // SIAC-2026-10-0001 — auditLog no falsificable. update y delete cerrados.
+    function entradaAuditOk(entryId) {
+      let d = request.resource.data;
+      let col = d.coleccion;
+      let idDoc = d.docId;
+      let objetivo = /databases/$(database)/documents/$(col)/$(idDoc);
+      return d.keys().hasOnly([
+          'ts', 'actorUid', 'actorEmail', 'coleccion', 'docId', 'rev',
+          'accion', 'antes', 'despues', 'motivo', 'ticket', 'ticketRelacionado', 'origen'
+        ])
+        && d.keys().hasAll([
+          'ts', 'actorUid', 'actorEmail', 'coleccion', 'docId', 'rev',
+          'accion', 'antes', 'despues', 'origen', 'ticket'
+        ])
+        && ticketSiacOk(d.ticket)
+        && (!d.keys().hasAny(['ticketRelacionado']) || ticketRefOk(d.ticketRelacionado))
+        && d.ts == request.time
+        && d.actorUid == request.auth.uid
+        && d.actorEmail == email().lower()
+        && d.rev is int
+        && d.accion in ['crear', 'actualizar', 'eliminar']
+        && d.origen == 'web'
+        && d.coleccion is string
+        && d.docId is string
+        && entryId == d.coleccion + '__' + d.docId + '__' + string(d.rev)
+        && (d.accion == 'crear' ? d.antes == null : d.antes == get(objetivo).data)
+        && (d.accion == 'eliminar' ? d.despues == null : d.despues == getAfter(objetivo).data)
+        && (d.accion == 'eliminar'
+          ? (!existsAfter(objetivo) && d.rev == get(objetivo).data.get('_rev', 0) + 1)
+          : (getAfter(objetivo).data._auditId == entryId && getAfter(objetivo).data._rev == d.rev));
+    }
+
     match /auditLog/{entryId} {
       allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
-      allow create: if isStaff()
-        && request.resource.data.actorEmail is string
-        && request.resource.data.actorEmail.lower() == email().lower();
+      allow create: if isMtps() && entradaAuditOk(entryId);
       allow update, delete: if false;
     }
 
-    // ── Usuarios / dispositivos ────────────────────────────────
-    // Self: ficha personal o campos no privilegiados. Completar ficha puede fijar sedeIds/unidadIds una vez.
+    // SIAC-2026-10-0001 — el cliente no escribe roles. Solo el auto-claim copia la invitación.
+    function claimValido(uid) {
+      let invPath = /databases/$(database)/documents/userInvites/$(email().lower());
+      let d = request.resource.data;
+      return exists(invPath)
+        && request.auth.uid == uid
+        && d.uid == request.auth.uid
+        && d.email == email().lower()
+        && d.activo == true
+        && get(invPath).data.activo != false
+        && get(invPath).data.status != 'linked'
+        && d.roles == get(invPath).data.roles
+        && d.sedeIds == get(invPath).data.sedeIds
+        && d.get('unidadIds', []) == get(invPath).data.get('unidadIds', [])
+        && d.get('colaIds', []) == get(invPath).data.get('colaIds', [])
+        && d.get('rolesVersion', 0) == get(invPath).data.get('rolesVersion', 0)
+        && d.keys().hasOnly([
+          'uid', 'email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo',
+          'rolesVersion', 'updatedAt', 'linkedFromInvite', 'nivelPuesto'
+        ]);
+    }
+
+    function fichaYaCerrada() {
+      return 'fichaCompletadaAt' in resource.data
+        && resource.data.fichaCompletadaAt != null;
+    }
+
     function selfUserUpdateOk() {
       let diff = request.resource.data.diff(resource.data).affectedKeys();
-      return completingFichaPersonal(diff)
-        || !diff.hasAny(['roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'email', 'uid']);
-    }
-
-    function completingFichaPersonal(diff) {
       return request.auth.uid == request.resource.data.uid
-        && (!('fichaCompletadaAt' in resource.data)
-            || resource.data.fichaCompletadaAt == null
-            || resource.data.fichaCompletadaAt == '')
-        && request.resource.data.fichaCompletadaAt is string
-        && request.resource.data.fichaCompletadaAt.size() >= 10
-        && !diff.hasAny(['roles', 'colaIds', 'activo', 'email', 'uid']);
-    }
-
-    function isNacionalAdmin() {
-      return hasUserDoc()
-        && userDoc().roles is list
-        && userDoc().roles.hasAny(['ADMIN']);
-    }
-
-    function listaTieneRoot(roles) {
-      return roles is list && roles.hasAny(['ROOT']);
+        && !diff.hasAny([
+          'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'email', 'uid',
+          'rolesVersion', '_rev', '_auditId', 'linkedFromInvite'
+        ])
+        // nivelPuesto y el cierre de la ficha solo mientras no esté cerrada. Después lo escribe GAS.
+        && !(fichaYaCerrada() && diff.hasAny(['nivelPuesto', 'fichaCompletadaAt']));
     }
 
     // Documentación técnica fuera del bundle. El cliente no escribe.
@@ -754,53 +1046,50 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if isMtps() && (request.auth.uid == uid || isAdmin() || hasRole('SUPERVISOR') || hasRole('JEFE_CC') || hasRole('SUPERVISOR_CC'));
-      // OWNER alta directa, ADMIN nacional (sin tocar OWNER), o el propio usuario reclamando invitación.
-      allow create: if isMtps() && (
-        isRoot()
-        || (
-          isNacionalAdmin()
-          && !listaTieneRoot(request.resource.data.roles)
-        )
-        || (
-          request.auth.uid == uid
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.email == email().lower()
-          && exists(/databases/$(database)/documents/userInvites/$(email().lower()))
-          && get(/databases/$(database)/documents/userInvites/$(email().lower())).data.activo != false
-          && get(/databases/$(database)/documents/userInvites/$(email().lower())).data.status != 'linked'
-          && request.resource.data.roles == get(/databases/$(database)/documents/userInvites/$(email().lower())).data.roles
-          && request.resource.data.sedeIds == get(/databases/$(database)/documents/userInvites/$(email().lower())).data.sedeIds
-        )
+      allow get: if isMtps() && (
+        request.auth.uid == uid
+        || esNacional()
+        || hasRole('SUPERVISOR')
+        || hasRole('JEFE_CC')
+        || hasRole('SUPERVISOR_CC')
       );
-      allow update: if isMtps() && (
-        isRoot()
-        || (request.auth.uid == uid && selfUserUpdateOk())
-        || (
-          isNacionalAdmin()
-          && !listaTieneRoot(resource.data.roles)
-          && !listaTieneRoot(request.resource.data.roles)
-        )
+      // SIAC-2026-10-0001 — ADMIN_SEDE solo ve usuarios de sus sedes.
+      allow get: if isMtps() && esAdminSede()
+        && resource.data.sedeIds is list
+        && resource.data.sedeIds.hasAny(misSedes());
+      allow list: if isMtps() && (
+        esNacional()
+        || hasRole('SUPERVISOR')
+        || hasRole('JEFE_CC')
+        || hasRole('SUPERVISOR_CC')
       );
-      allow delete: if isMtps() && isRoot();
+      allow list: if isMtps() && esAdminSede()
+        && resource.data.sedeIds is list
+        && resource.data.sedeIds.hasAny(misSedes());
+      allow create: if isMtps() && claimValido(uid);
+      allow update: if isMtps() && request.auth.uid == uid && selfUserUpdateOk();
+      allow delete: if false;
     }
 
-    // Altas por correo antes del primer login (doc id = email minúsculas).
+    // SIAC-2026-10-0001 — userInvites: el cliente no crea ni borra. El invitado solo marca linked.
     match /userInvites/{emailId} {
-      allow read: if isMtps() && (isAdmin() || email().lower() == emailId);
-      allow create, update: if isMtps() && isAdmin()
-        && request.resource.data.email == emailId
-        && emailId.matches('(?i).*@mtps\\.gob\\.sv$')
-        && (isRoot() || !(request.resource.data.roles is list && request.resource.data.roles.hasAny(['ROOT'])));
-      // El invitado solo puede marcar linked + linkedUid al reclamar.
+      allow get: if isMtps() && (
+        esNacional()
+        || email().lower() == emailId
+        || (esAdminSede() && resource.data.sedeIds is list && resource.data.sedeIds.hasAny(misSedes()))
+      );
+      allow list: if isMtps() && (
+        esNacional()
+        || (esAdminSede() && resource.data.sedeIds is list && resource.data.sedeIds.hasAny(misSedes()))
+      );
+      allow create, delete: if false;
       allow update: if isMtps()
         && email().lower() == emailId
         && resource.data.status != 'linked'
         && request.resource.data.status == 'linked'
         && request.resource.data.linkedUid == request.auth.uid
         && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo']);
-      allow delete: if isMtps() && isRoot();
+            .hasAny(['email', 'roles', 'sedeIds', 'unidadIds', 'colaIds', 'activo', 'rolesVersion']);
     }
 
     // Alertas SIAC (manuales). Staff lee.
@@ -815,9 +1104,7 @@ service cloud.firestore {
     }
 
     function canWriteAlertasGeneral() {
-      return isMtps()
-        && hasUserDoc()
-        && userDoc().activo != false
+      return isStaff()
         && (
           hasRole('SUPERVISOR')
           || (
@@ -846,11 +1133,15 @@ service cloud.firestore {
 
     match /alertasSiac/{alertaId} {
       allow read: if isStaff();
-      allow create, update: if canPublishAlertas()
+      allow create: if canPublishAlertas()
         || (canWriteAlertasGeneral() && request.resource.data.requireAck != true)
         || (canDraftAlertasCc() && isDraftOrPendingAlerta());
+      allow update: if canPublishAlertas()
+        || (canWriteAlertasGeneral() && resource.data.requireAck != true
+            && request.resource.data.requireAck != true)
+        || (canDraftAlertasCc() && isDraftOrPendingAlerta());
       allow delete: if canPublishAlertas()
-        || canWriteAlertasGeneral()
+        || (canWriteAlertasGeneral() && resource.data.requireAck != true)
         || (canDraftAlertasCc() && resource.data.activa != true);
     }
 
@@ -868,10 +1159,14 @@ service cloud.firestore {
     }
 
     match /devices/{deviceId} {
-      // Lectura pública de activos: gate TV/Kiosco (?d=) sin Auth
-      allow read: if resource.data.activo == true
-        || (isMtps() && isAdmin());
-      allow write: if isMtps() && isAdmin();
+      // Lectura pública de activos: gate TV/Kiosco (?d=) sin Auth.
+      allow read: if resource.data.activo == true;
+      allow read: if isMtps() && (esNacional() || hasRole('SUPERVISOR') || hasRole('VENTANILLA'));
+      // SIAC-2026-10-0001
+      allow read: if isMtps() && esAdminSede() && enMiSede(resource.data.sedeId);
+      allow create: if creaEnSuSede('devices', deviceId);
+      allow update: if actualizaEnSuSede('devices', deviceId);
+      allow delete: if borraEnSuSede('devices', deviceId);
     }
 
     // ── Operación viva (F05.1 / F05.2) ─────────────────────────
@@ -890,7 +1185,9 @@ service cloud.firestore {
         'vecesLlamado', 'reencolados', 'origenDeviceCode', 'colaEmisionId', 'casoId',
         // Preferencia suave (corrección) y lote atención colectiva
         'agentePreferidoUid', 'agentePreferidoEmail', 'motivoReencolado',
-        'grupoId', 'grupoEtiqueta', 'grupoEsRepresentante'
+        'grupoId', 'grupoEtiqueta', 'grupoEsRepresentante',
+        // SIAC-2026-10-0001 — mapa rev→entrada (serverTimestamp no cabe en arreglos).
+        'historial'
       ]);
     }
 
@@ -927,15 +1224,55 @@ service cloud.firestore {
         && (!('grupoEsRepresentante' in d) || d.grupoEsRepresentante is bool)
         && (!('agentePreferidoUid' in d) || (d.agentePreferidoUid is string && d.agentePreferidoUid.size() <= 128))
         && (!('agentePreferidoEmail' in d) || (d.agentePreferidoEmail is string && d.agentePreferidoEmail.size() <= 120))
-        && (!('motivoReencolado' in d) || d.motivoReencolado in ['CORRECCION', 'OTRO_TRAMITE', 'GRUPO']);
+        && (!('motivoReencolado' in d) || d.motivoReencolado in ['CORRECCION', 'OTRO_TRAMITE', 'GRUPO'])
+        && !('historial' in d);
+    }
+
+    // SIAC-2026-10-0001 — historial de turno en mapa (el SDK rechaza serverTimestamp dentro de arreglos).
+    function historialCampoTurno(e, k) {
+      return !(k in e.campos)
+        || (
+          e.antes[k] == resource.data.get(k, null)
+          && e.despues[k] == request.resource.data.get(k, null)
+        );
+    }
+
+    function historialTurnoOk() {
+      let prev = resource.data.get('historial', {});
+      let next = request.resource.data.historial;
+      let n = prev.size() + 1;
+      let clave = string(n);
+      let e = next[clave];
+      let claves = request.resource.data.diff(resource.data).affectedKeys().difference(['historial'].toSet());
+      return prev is map
+        && next is map
+        && next.size() == n
+        && next.diff(prev).affectedKeys().hasOnly([clave])
+        && e.keys().hasOnly(['ts', 'actorUid', 'actorEmail', 'campos', 'antes', 'despues'])
+        && e.ts == request.time
+        && e.actorUid == request.auth.uid
+        && e.actorEmail == email().lower()
+        && e.campos is list
+        && e.antes is map
+        && e.despues is map
+        && claves.hasAll(e.campos)
+        && claves.hasOnly(e.campos)
+        && historialCampoTurno(e, 'estado')
+        && historialCampoTurno(e, 'colaId')
+        && historialCampoTurno(e, 'puestoId')
+        && historialCampoTurno(e, 'agenteEmail')
+        && historialCampoTurno(e, 'prioridad')
+        && historialCampoTurno(e, 'servicioId');
     }
 
     match /turnos/{turnoId} {
-      // Lectura solo personal: el turno lleva PII (nombre/DUI). Kiosco y TV no lo necesitan
-      // — el kiosco imprime lo que acaba de crear y la TV se guía por colaState.
-      allow read: if isStaff();
-      allow create: if turnoNuevoValido(turnoId);
-      allow update: if canOperar();
+      allow read: if isStaff() && !esAdminSedePuro();
+      // SIAC-2026-10-0001 — ADMIN_SEDE puro solo lee su sede.
+      allow read: if isStaff() && esAdminSedePuro() && enMiSede(resource.data.sedeId);
+      allow create: if turnoNuevoValido(turnoId)
+        && (!esAdminSedePuro() || enMiSede(request.resource.data.sedeId));
+      allow update: if canOperar() && historialTurnoOk()
+        && (!esAdminSedePuro() || (enMiSede(resource.data.sedeId) && enMiSede(request.resource.data.sedeId)));
       allow delete: if false;
     }
 
@@ -961,10 +1298,28 @@ service cloud.firestore {
     }
 
     match /casos/{casoId} {
-      allow read: if isStaff();
+      allow read: if isStaff() && !esAdminSedePuro();
+      allow read: if isStaff() && esAdminSedePuro()
+        && resource.data.sedeId is string
+        && enMiSede(resource.data.sedeId);
       allow create: if casoNuevoValido(casoId) || ((canOperar() || canOperarCC()) && casoNuevoValido(casoId));
-      allow update: if canOperar() || canOperarCC();
+      // SIAC-2026-10-0001 — historial solo en update. El alta del kiosco no cambia.
+      allow update: if (canOperar() || canOperarCC())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'estado', 'cerradoAt', 'updatedAt', 'turnoIds', 'gestionIds', 'flagNc', '_rev', '_histId'
+        ])
+        && request.resource.data._rev == resource.data.get('_rev', 0) + 1
+        && request.resource.data._histId == 'casos__' + casoId + '__' + string(request.resource.data._rev)
+        && existsAfter(/databases/$(database)/documents/casos/$(casoId)/historial/$(string(request.resource.data._rev)));
       allow delete: if false;
+
+      match /historial/{revId} {
+        allow read: if isMtps() && hasUserDoc() && userDoc().roles.hasAny([
+          'SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR', 'ADMIN', 'ROOT'
+        ]);
+        allow create: if historialNegocioOk('casos', casoId, revId);
+        allow update, delete: if false;
+      }
     }
 
     // Proyección pública del turno (fila virtual en móvil). Whitelist estricta: si algún día
@@ -1045,16 +1400,18 @@ service cloud.firestore {
       allow read: if true;
       // Los operadores conservan la compatibilidad histórica de documentos colaState antiguos.
       // La validación estricta se aplica a la emisión anónima del kiosco.
-      allow create: if canOperar()
-        || (colaStateValido(stateId)
-            && request.resource.data.secuencia == 1
-            && request.resource.data.version == 1
-            && request.resource.data.llamando == null);
-      allow update: if canOperar()
-        || (colaStateValido(stateId)
-            && request.resource.data.version == resource.data.version + 1
-            && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo()));
-      allow delete: if isMtps() && isAdmin();
+      allow create: if (!esAdminSedePuro() || enMiSede(request.resource.data.sedeId))
+        && (canOperar()
+            || (colaStateValido(stateId)
+                && request.resource.data.secuencia == 1
+                && request.resource.data.version == 1
+                && request.resource.data.llamando == null));
+      allow update: if (!esAdminSedePuro() || (enMiSede(resource.data.sedeId) && enMiSede(request.resource.data.sedeId)))
+        && (canOperar()
+            || (colaStateValido(stateId)
+                && request.resource.data.version == resource.data.version + 1
+                && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo())));
+      allow delete: if adminNacional() || (isMtps() && esAdminSede() && enMiSede(resource.data.sedeId));
     }
 
     // Agregado diario por sede. Escrito en la misma txn que mueve turnos (canOperar).
@@ -1071,9 +1428,13 @@ service cloud.firestore {
     }
 
     match /metricsDaily/{id} {
-      allow read: if isStaff();
-      allow create, update: if canOperar() && metricsDailyValido();
-      allow delete: if isMtps() && isAdmin();
+      allow read: if isStaff() && !esAdminSedePuro();
+      allow read: if isStaff() && esAdminSedePuro() && enMiSede(resource.data.sedeId);
+      allow create, update: if canOperar() && metricsDailyValido()
+        && (!esAdminSedePuro()
+          || (enMiSede(request.resource.data.sedeId)
+              && (resource == null || enMiSede(resource.data.sedeId))));
+      allow delete: if adminNacional() || (isMtps() && esAdminSede() && enMiSede(resource.data.sedeId));
     }
 
     // Presencia de agentes (Ventanilla abierta). Cada quien solo escribe su propio latido.
@@ -1408,10 +1769,21 @@ service cloud.firestore {
       allow delete: if canWriteOfertaLocalData(resource.data);
     }
 
-    // Propuestas de rol (catálogo UI). No otorgan acceso: el contrato sigue en roles.ts + rules.
+    // SIAC-2026-10-0001 — la cola de salida a SICAP no es legible ni escribible desde el cliente.
+    match /sicapOutbox/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /rolesVersiones/{emailId} {
+      allow read, write: if false;
+    }
+
+    // Propuestas de rol (catálogo UI). No otorgan acceso: el contrato sigue en GAS.
     match /roleProposals/{propId} {
-      allow read: if isStaff() && (isAdmin() || hasRole('AUDITOR') || hasRole('SUPERVISOR'));
-      allow create, update: if isAdmin()
+      allow read: if isStaff() && (esNacional() || hasRole('AUDITOR') || hasRole('SUPERVISOR'));
+      // SIAC-2026-10-0001
+      allow create: if adminNacional()
+        && docAuditadoCrear('roleProposals', propId)
         && request.resource.data.keys().hasAll(['codigo', 'etiqueta', 'estado', 'creadoEn'])
         && request.resource.data.codigo is string
         && request.resource.data.codigo.size() > 1
@@ -1419,7 +1791,10 @@ service cloud.firestore {
         && request.resource.data.etiqueta is string
         && request.resource.data.etiqueta.size() <= 80
         && request.resource.data.estado in ['PROPUESTA', 'DESCARTADA'];
-      allow delete: if isRoot();
+      allow update: if adminNacional()
+        && docAuditadoActualizar('roleProposals', propId)
+        && request.resource.data.estado in ['PROPUESTA', 'DESCARTADA'];
+      allow delete: if isRoot() && bajaAuditada('roleProposals', propId);
     }
 
     // Deny-by-default for anything else

@@ -27,12 +27,15 @@ import {
   orderBy,
   query,
   runTransaction,
+  serverTimestamp,
   setDoc,
   where,
+  type DocumentReference,
   type Firestore,
   type Transaction,
 } from 'firebase/firestore'
-import { getSiacFirestore } from '@/core'
+import { getFirebaseAuth, getSiacFirestore } from '@/core'
+import { armarEntradaHistorialTurno } from '@/core/seguridad/historialTurno'
 import type {
   AgenteAtencion,
   ColaState,
@@ -319,6 +322,48 @@ function colaStateRef(sedeId: string, colaId: string) {
 
 function turnoRef(turnoId: string) {
   return doc(db(), 'turnos', turnoId)
+}
+
+/**
+ * Añade una entrada al mapa `historial` y escribe el turno en la transacción.
+ * El SDK no admite serverTimestamp dentro de un arreglo; la rev es la clave del mapa.
+ * 
+ */
+export function conHistorial(
+  tx: Transaction,
+  ref: DocumentReference,
+  antes: Record<string, unknown>,
+  cambios: Record<string, unknown>
+): void {
+  const user = getFirebaseAuth().currentUser
+  if (!user?.uid) {
+    throw new Error('No hay sesión para registrar el historial del turno.')
+  }
+  const entrada = armarEntradaHistorialTurno(antes, cambios, {
+    uid: user.uid,
+    email: user.email || '',
+  })
+  const previo =
+    antes.historial && typeof antes.historial === 'object' && !Array.isArray(antes.historial)
+      ? (antes.historial as Record<string, unknown>)
+      : {}
+  const historial = {
+    ...previo,
+    [entrada.clave]: {
+      ts: serverTimestamp(),
+      actorUid: entrada.actorUid,
+      actorEmail: entrada.actorEmail,
+      campos: entrada.campos,
+      antes: entrada.antes,
+      despues: entrada.despues,
+    },
+  }
+  const payload: Record<string, unknown> = { historial }
+  for (const [k, v] of Object.entries(cambios)) {
+    if (k === 'historial') continue
+    payload[k] = v
+  }
+  tx.set(ref, payload, { merge: true })
 }
 
 function turnoPublicoRef(turnoId: string) {
@@ -727,7 +772,8 @@ async function transicionTurno(
   const actualizado = await runTransaction(db(), async (tx) => {
     const turnoSnap = await tx.get(turnoRef(id))
     if (!turnoSnap.exists()) throw new Error(`El turno ${id} ya no existe`)
-    const turno = mapTurno(turnoSnap.id, turnoSnap.data() as Record<string, unknown>)
+    const crudo = turnoSnap.data() as Record<string, unknown>
+    const turno = mapTurno(turnoSnap.id, crudo)
 
     const prev = await leerColaState(tx, turno.sedeId, turno.colaId)
     const base = estadoVigente(prev, turno.sedeId, turno.colaId, turno.prefijo, turno.fecha)
@@ -738,7 +784,7 @@ async function transicionTurno(
     const metricsPrev = metricsDelta ? await leerMetricsDaily(tx, turno.sedeId, turno.fecha) : null
     const actualizado = { ...turno, ...turnoPatch }
 
-    tx.set(turnoRef(id), sinUndefined({ ...turnoPatch }), { merge: true })
+    conHistorial(tx, turnoRef(id), crudo, sinUndefined({ ...turnoPatch }) as Record<string, unknown>)
     if (!colaStateOperativoIgual(base, estado)) {
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(sellar(estado)))
     }
@@ -788,6 +834,7 @@ export async function llamarSiguiente(
       ...base.espera.filter((e) => !e.prioridad),
     ]
     const huerfanos = new Set<string>()
+    const crudos = new Map<string, Record<string, unknown>>()
     let turno: Turno | null = null
     let turnoSticky: Turno | null = null
     const agenteUid = (agente.uid || '').trim()
@@ -797,7 +844,9 @@ export async function llamarSiguiente(
         huerfanos.add(candidato.turnoId)
         continue
       }
-      const encontrado = mapTurno(snap.id, snap.data() as Record<string, unknown>)
+      const crudoCandidato = snap.data() as Record<string, unknown>
+      crudos.set(snap.id, crudoCandidato)
+      const encontrado = mapTurno(snap.id, crudoCandidato)
       if (encontrado.estado !== 'ESPERA') {
         huerfanos.add(candidato.turnoId)
         continue
@@ -872,7 +921,7 @@ export async function llamarSiguiente(
       llamados: 1,
     })
 
-    tx.set(ref, sinUndefined({ ...patch }), { merge: true })
+    conHistorial(tx, ref, crudos.get(turno.turnoId) || {}, sinUndefined({ ...patch }) as Record<string, unknown>)
     tx.set(colaStateRef(sedeId, colaId), serializarColaState(nuevoEstado))
     tx.set(metricsDailyRef(sedeId, fecha), serializarMetricsDaily(metrics))
 
@@ -1190,7 +1239,8 @@ export async function reencolarTurno(
   const actualizado = await runTransaction(db(), async (tx) => {
     const turnoSnap = await tx.get(turnoRef(id))
     if (!turnoSnap.exists()) throw new Error(`El turno ${id} ya no existe`)
-    const turno = mapTurno(turnoSnap.id, turnoSnap.data() as Record<string, unknown>)
+    const crudo = turnoSnap.data() as Record<string, unknown>
+    const turno = mapTurno(turnoSnap.id, crudo)
     exigirEstado(turno, 'reencolar', ['ESPERA', 'LLAMADO', 'ATENDIENDO'])
     const ahora = new Date().toISOString()
     const mismaCola = !destinoId || destinoId === turno.colaId
@@ -1251,18 +1301,12 @@ export async function reencolarTurno(
         reencolados: 1,
         reencoladoA: turno.colaId,
       })
-      tx.set(
-        turnoRef(id),
-        {
-          ...sinUndefined({ ...patch }),
-          colaDestinoId: null,
-          servicioDestinoId: null,
-          ...(esCorreccion
-            ? {}
-            : { agentePreferidoUid: null, agentePreferidoEmail: null }),
-        },
-        { merge: true }
-      )
+      conHistorial(tx, turnoRef(id), crudo, {
+        ...sinUndefined({ ...patch }),
+        colaDestinoId: null,
+        servicioDestinoId: null,
+        ...(esCorreccion ? {} : { agentePreferidoUid: null, agentePreferidoEmail: null }),
+      })
       tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(nuevoOrigen))
       tx.set(metricsDailyRef(turno.sedeId, turno.fecha), serializarMetricsDaily(metrics))
       return {
@@ -1337,18 +1381,12 @@ export async function reencolarTurno(
       reencoladoA: destinoId,
     })
 
-    tx.set(
-      turnoRef(id),
-      {
-        ...sinUndefined({ ...patch }),
-        colaDestinoId: null,
-        servicioDestinoId: null,
-        ...(esCorreccion
-          ? {}
-          : { agentePreferidoUid: null, agentePreferidoEmail: null }),
-      },
-      { merge: true }
-    )
+    conHistorial(tx, turnoRef(id), crudo, {
+      ...sinUndefined({ ...patch }),
+      colaDestinoId: null,
+      servicioDestinoId: null,
+      ...(esCorreccion ? {} : { agentePreferidoUid: null, agentePreferidoEmail: null }),
+    })
     tx.set(colaStateRef(turno.sedeId, turno.colaId), serializarColaState(nuevoOrigen))
     tx.set(colaStateRef(turno.sedeId, destinoId), serializarColaState(nuevoDestino))
     tx.set(metricsDailyRef(turno.sedeId, turno.fecha), serializarMetricsDaily(metrics))

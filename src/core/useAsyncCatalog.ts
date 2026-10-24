@@ -18,7 +18,8 @@ export type AsyncCatalogState<T> = {
 export function useAsyncCatalog<T>(
   loader: () => Promise<T>,
   initial: T,
-  enabled = true
+  enabled = true,
+  clave = ''
 ): AsyncCatalogState<T> {
   const [data, setData] = useState<T>(initial)
   const [loading, setLoading] = useState(enabled)
@@ -50,7 +51,7 @@ export function useAsyncCatalog<T>(
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loader estable a nivel de módulo
-  }, [tick, enabled])
+  }, [tick, enabled, clave])
 
   return {
     data,

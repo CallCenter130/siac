@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initializeApp, cert, applicationDefault, getApps } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
+import { escribirAuditado } from './lib/auditado.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '..')
@@ -85,13 +86,14 @@ function initAdmin() {
 }
 
 async function commitInChunks(db, writes) {
-  const CHUNK = 400
-  for (let i = 0; i < writes.length; i += CHUNK) {
-    const batch = db.batch()
-    for (const w of writes.slice(i, i + CHUNK)) {
-      batch.set(w.ref, w.data, { merge: true })
-    }
-    await batch.commit()
+  for (const w of writes) {
+    const parts = w.ref.path.split('/')
+    const docId = parts.pop()
+    const coleccion = parts[0]
+    await escribirAuditado(db, coleccion, docId, w.data, {
+      motivo: 'semilla atus',
+      ticket: 'SIAC-2026-10-0001',
+    })
   }
 }
 
@@ -140,13 +142,12 @@ async function main() {
   const metaRef = db.collection('listasMeta').doc('config')
   const metaSnap = await metaRef.get()
   const prev = metaSnap.exists ? Number(metaSnap.data()?.version || 0) : 0
-  await metaRef.set(
-    {
+  await escribirAuditado(db, 'listasMeta', 'config', {
       version: prev + 1,
       publishedAt: now,
       publishedBy: 'seed:atus-listas',
     },
-    { merge: true }
+    { motivo: 'semilla listasMeta', ticket: 'SIAC-2026-10-0001' }
   )
 
   console.log(

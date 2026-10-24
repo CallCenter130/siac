@@ -20,6 +20,7 @@ import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignme
 import { usePresenceHeartbeat } from '@/modules/supervision/hooks/usePresenceHeartbeat'
 import { subscribeMetricsDaily } from '@/modules/supervision/api/metrics'
 import { MaintenanceGate } from '@/modules/shared-ui'
+import { HistorialLectura } from '@/modules/shared-ui/HistorialLectura'
 import { GeoSedeBloqueo } from '../components/GeoSedeBloqueo'
 import { useVerificacionGeoSede } from '../hooks/useVerificacionGeoSede'
 import {
@@ -919,6 +920,9 @@ export function VentanillaPage() {
                 >
                   PDF ticket
                 </button>
+                {turno ? (
+                  <HistorialLectura coleccion="turnos" docId={turno.turnoId} roles={auth.profile?.roles || []} />
+                ) : null}
                 <button
                   type="button"
                   disabled={busy || !sedeId || !colaIdUnica || mixto}

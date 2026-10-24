@@ -1,14 +1,15 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Admin CRUD — plantillas PDF (`documento/current`).
  */
-import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore'
+import { doc, getDoc, type Firestore } from 'firebase/firestore'
 import type { DocumentoCmsDoc } from '@/types/documento'
 import {
   DEFAULT_DOCUMENTO_CMS,
   getSiacFirestore,
   invalidateDocumentoCache,
-  logAdminAction,
   mergeDocumentoWithDefaults,
+  upsertAuditado,
 } from '@/core'
 
 function db(): Firestore {
@@ -28,14 +29,11 @@ export async function saveDocumentoCms(input: DocumentoCmsDoc, actorEmail: strin
     updatedAt: new Date().toISOString(),
     updatedBy: actorEmail,
   }
-  await setDoc(doc(db(), 'documento', 'current'), payload)
-  invalidateDocumentoCache()
-  void logAdminAction({
-    actorEmail,
-    modulo: 'identidad',
-    accion: 'actualizar',
-    entidad: 'documento',
-    entidadId: 'current',
-    detalle: `v${payload.version} · ${payload.plantillas.length} plantillas`,
+  await upsertAuditado({
+    ref: doc(db(), 'documento', 'current'),
+    data: { ...payload },
+    motivo: `v${payload.version} · ${payload.plantillas.length} plantillas`,
+    ticket: exigirTicketMotivo().ticket,
   })
+  invalidateDocumentoCache()
 }

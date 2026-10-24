@@ -13,7 +13,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction, ROLES_AUDIENCE_MENSAJE_CC } from '@/core'
+import { getSiacFirestore, ROLES_AUDIENCE_MENSAJE_CC } from '@/core'
 import { clavesAcuseLectura } from '../lib/cintilloAlertas'
 import type { SiacUserProfile } from '@/types/siac'
 import {
@@ -222,30 +222,12 @@ export async function upsertAlertaManual(
   }
 
   await setDoc(ref, payload, { merge: true })
-  if (actorEmail) {
-    void logAdminAction({
-      actorEmail,
-      modulo: 'alertas',
-      accion: existing.exists() ? 'actualizar' : 'crear',
-      entidad: 'alertaSiac',
-      entidadId: id,
-      detalle: input.titulo,
-    })
-  }
   return id
 }
 
 export async function deleteAlertaManual(alertaId: string, actorEmail?: string): Promise<void> {
+  void actorEmail
   await deleteDoc(doc(db(), 'alertasSiac', alertaId))
-  if (actorEmail) {
-    void logAdminAction({
-      actorEmail,
-      modulo: 'alertas',
-      accion: 'eliminar',
-      entidad: 'alertaSiac',
-      entidadId: alertaId,
-    })
-  }
 }
 
 function mapEvento(id: string, data: Record<string, unknown>): SiacAlertaEvento {

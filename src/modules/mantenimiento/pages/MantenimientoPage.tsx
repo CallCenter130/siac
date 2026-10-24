@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, useAuth } from '@/core'
+import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, esAdminSedePuro, useAuth } from '@/core'
+import { TicketMotivoCampos } from '@/modules/shared-ui/TicketMotivoCampos'
 import { AuditLogPanel } from '../components/AuditLogPanel'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { CopyPanel } from '../components/CopyPanel'
@@ -66,18 +67,26 @@ export function MantenimientoPage() {
   const [tab, setTab] = useState<TabId>('sedes')
   const [identidadSubTab, setIdentidadSubTab] = useState<IdentidadSubTabId>('marca')
   const auth = useAuth()
+  const adminSedePuro = esAdminSedePuro(auth.profile?.roles)
+  const sedeClave = adminSedePuro ? (auth.profile?.sedeIds || []).slice(0, 30).join(',') : ''
+  const tabsVisibles = TABS.filter((t) => {
+    if (t.id === 'auditoria') return auth.hasRole('ROOT') || auth.hasRole('AUDITOR')
+    if (!adminSedePuro) return true
+    return t.id === 'sedes' || t.id === 'dispositivos' || t.id === 'usuarios' || t.id === 'alertas' || t.id === 'roadmap' || t.id === 'manuales'
+  })
+  const tabActiva = tabsVisibles.some((t) => t.id === tab) ? tab : 'sedes'
 
   const sedes = useSedes(true)
-  const meta = useListasMeta(tab === 'listas')
-  const listas = useListasMaestras(tab === 'listas')
-  const users = useUsers(tab === 'usuarios')
-  const devices = useDevices(tab === 'org' || tab === 'dispositivos')
-  const identity = useIdentityAdmin(tab === 'identidad')
-  const identityVersions = useIdentityVersions(tab === 'identidad' && identidadSubTab === 'marca')
-  const uiCopy = useUiCopyAdmin(tab === 'identidad' && identidadSubTab === 'textos')
-  const documento = useDocumentoCmsAdmin(tab === 'identidad' && identidadSubTab === 'documento')
-  const ticket = useTicketTemplateAdmin(tab === 'ticket')
-  const auditLog = useAuditLog(tab === 'auditoria')
+  const meta = useListasMeta(tabActiva === 'listas')
+  const listas = useListasMaestras(tabActiva === 'listas')
+  const users = useUsers(tabActiva === 'usuarios', sedeClave)
+  const devices = useDevices(tabActiva === 'org' || tabActiva === 'dispositivos', sedeClave)
+  const identity = useIdentityAdmin(tabActiva === 'identidad')
+  const identityVersions = useIdentityVersions(tabActiva === 'identidad' && identidadSubTab === 'marca')
+  const uiCopy = useUiCopyAdmin(tabActiva === 'identidad' && identidadSubTab === 'textos')
+  const documento = useDocumentoCmsAdmin(tabActiva === 'identidad' && identidadSubTab === 'documento')
+  const ticket = useTicketTemplateAdmin(tabActiva === 'ticket')
+  const auditLog = useAuditLog(tabActiva === 'auditoria')
   const currentEmail = auth.user?.email || undefined
   const canEditDocumento = auth.hasRole('ROOT') || auth.hasRole('ADMIN_COMUNICACION')
 
@@ -96,6 +105,8 @@ export function MantenimientoPage() {
           </p>
         </div>
       </header>
+
+      {auth.canWrite ? <TicketMotivoCampos /> : null}
 
       {showNoProfile ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
@@ -118,13 +129,13 @@ export function MantenimientoPage() {
       ) : null}
 
       <nav className="siac-sticky-subnav flex flex-wrap gap-1">
-        {TABS.map((t) => (
+        {tabsVisibles.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
             className={`px-3 py-2 text-sm ${
-              tab === t.id
+              tabActiva === t.id
                 ? 'border-b-2 border-mtps-navy font-bold text-mtps-navy'
                 : 'text-slate-600 hover:text-mtps-navy'
             }`}
@@ -135,7 +146,7 @@ export function MantenimientoPage() {
       </nav>
 
       <section>
-        {tab === 'sedes' ? (
+        {tabActiva === 'sedes' ? (
           <SedesPanel
             sedes={sedes.data}
             loading={sedes.loading}
@@ -145,7 +156,7 @@ export function MantenimientoPage() {
             onReload={sedes.reload}
           />
         ) : null}
-        {tab === 'listas' ? (
+        {tabActiva === 'listas' ? (
           <ListasPanel
             meta={meta.data}
             listas={listas.data}
@@ -161,7 +172,7 @@ export function MantenimientoPage() {
             }}
           />
         ) : null}
-        {tab === 'org' ? (
+        {tabActiva === 'org' ? (
           <OrgColasPanel
             sedes={sedes.data}
             devices={devices.data}
@@ -169,22 +180,24 @@ export function MantenimientoPage() {
             currentEmail={currentEmail}
           />
         ) : null}
-        {tab === 'usuarios' ? (
+        {tabActiva === 'usuarios' ? (
           <UsuariosPanel
             sedes={sedes.data}
             users={users.data}
             loading={users.loading}
             error={users.error}
-            canWrite={(auth.hasRole('ROOT') || auth.hasRole('ADMIN')) && auth.canWrite}
+            canWrite={(auth.hasRole('ROOT') || auth.hasRole('ADMIN') || auth.hasRole('ADMIN_SEDE')) && auth.canWrite}
             canDelete={auth.hasRole('ROOT')}
-            canWriteRoles={auth.canWrite}
+            canWriteRoles={auth.canWrite && !adminSedePuro}
             actorIsRoot={auth.hasRole('ROOT')}
+            actorRoles={auth.profile?.roles || []}
+            actorSedeIds={auth.profile?.sedeIds || []}
             currentUid={auth.user?.uid}
             currentEmail={currentEmail}
             onReload={users.reload}
           />
         ) : null}
-        {tab === 'dispositivos' ? (
+        {tabActiva === 'dispositivos' ? (
           <DispositivosPanel
             sedes={sedes.data}
             devices={devices.data}
@@ -195,7 +208,7 @@ export function MantenimientoPage() {
             onReload={devices.reload}
           />
         ) : null}
-        {tab === 'ticket' ? (
+        {tabActiva === 'ticket' ? (
           <TicketPanel
             ticket={ticket.data}
             loading={ticket.loading}
@@ -205,7 +218,7 @@ export function MantenimientoPage() {
             onReload={ticket.reload}
           />
         ) : null}
-        {tab === 'identidad' ? (
+        {tabActiva === 'identidad' ? (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-1 border-b border-mtps-line">
               {IDENTIDAD_SUBTABS.map((s) => (
@@ -259,7 +272,7 @@ export function MantenimientoPage() {
             )}
           </div>
         ) : null}
-        {tab === 'auditoria' ? (
+        {tabActiva === 'auditoria' ? (
           <AuditLogPanel
             canView={auth.hasRole('ROOT') || auth.hasRole('AUDITOR')}
             entries={auditLog.data}
@@ -268,7 +281,7 @@ export function MantenimientoPage() {
             onReload={auditLog.reload}
           />
         ) : null}
-        {tab === 'alertas' ? (
+        {tabActiva === 'alertas' ? (
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
               Publicación manual con alcance por sede, dirección y jefatura, más mensajes Call
@@ -285,7 +298,7 @@ export function MantenimientoPage() {
             />
           </div>
         ) : null}
-        {tab === 'config' ? (
+        {tabActiva === 'config' ? (
           <ConfigPanel
             canRoot={auth.hasRole('ROOT')}
             currentUid={auth.user?.uid || undefined}
@@ -293,8 +306,8 @@ export function MantenimientoPage() {
             currentEmail={currentEmail}
           />
         ) : null}
-        {tab === 'roadmap' ? <RoadmapPanel /> : null}
-        {tab === 'manuales' ? <ManualesPanel /> : null}
+        {tabActiva === 'roadmap' ? <RoadmapPanel /> : null}
+        {tabActiva === 'manuales' ? <ManualesPanel /> : null}
       </section>
     </div>
   )

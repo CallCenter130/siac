@@ -5,7 +5,6 @@
 
 import { doc, getDoc, setDoc, collection, addDoc } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
-import { logAdminAction } from '@/core'
 import type {
   CaracteristicaCiudadano,
   CiudadanoDoc,
@@ -240,14 +239,7 @@ export async function upsertCiudadano(
   )
 
   if (actorEmail) {
-    void logAdminAction({
-      actorEmail,
-      modulo: 'atus',
-      accion: prev ? 'actualizar' : 'crear',
-      entidad: 'ciudadanos',
-      entidadId: keyAtus,
-      detalle: nombreCompleto,
-    })
+    void 0
   }
 
   return payload

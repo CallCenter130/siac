@@ -72,6 +72,12 @@ function archivarHistoricoFinDeDia(fechaYmd, opts) {
     var turnos = _archivarTurnosFinDeDiaCore_(fecha, o);
     var gestiones = archivarGestionesFinDeDia(fecha, o);
     var casos = archivarCasosFinDeDia(fecha, o);
+    var outbox = { ok: true, filas: 0, exportado: false };
+    try {
+      outbox = exportarSicapOutboxAntiguo_();
+    } catch (eOut) {
+      outbox = { ok: false, filas: 0, exportado: false };
+    }
     var ok = turnos.ok && gestiones.ok && casos.ok;
     var msg =
       'Histórico ' +
@@ -82,6 +88,8 @@ function archivarHistoricoFinDeDia(fechaYmd, opts) {
       (gestiones.rows || 0) +
       ' casos=' +
       (casos.rows || 0) +
+      ' outbox=' +
+      (outbox.filas || 0) +
       (ok ? '' : ' · CON ERRORES');
     logAction(ok ? 'INFO' : 'ERROR', 'archivarHistoricoFinDeDia', msg);
     if (o.ui) {

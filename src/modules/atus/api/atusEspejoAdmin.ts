@@ -3,7 +3,7 @@
  * Colección `atusEspejo/{KEY_ATUS}` — misma fuente que el kiosco.
  */
 import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore } from '@/core'
 import { ESPEJO_ATUS_COLLECTION } from '@/modules/presencial/api/atusEspejo'
 import {
   construirKeyAtus,
@@ -21,21 +21,8 @@ export type EspejoAtusFicha = {
   fuente?: string
 }
 
-function audit(
-  actorEmail: string | undefined,
-  accion: 'crear' | 'actualizar' | 'eliminar',
-  entidadId: string,
-  detalle?: string
-): void {
-  if (!actorEmail) return
-  void logAdminAction({
-    actorEmail,
-    modulo: 'atus',
-    accion,
-    entidad: 'atusEspejo',
-    entidadId,
-    detalle,
-  })
+function audit(..._detalle: unknown[]): void {
+  void _detalle
 }
 
 export async function getEspejoByKey(keyAtus: string): Promise<EspejoAtusFicha | null> {

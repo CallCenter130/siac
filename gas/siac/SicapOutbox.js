@@ -1,0 +1,658 @@
+/**
+ * Cola de roles hacia SICAP, cuadre y carga inicial.
+ * Los triggers y la carga inicial se lanzan desde el editor; este archivo no los ejecuta.
+ * // SIAC-2026-10-0001
+ */
+
+function configurarSicapRolesPushUrl(url) {
+  var v = String(url || '').trim();
+  if (v.indexOf('https://') !== 0 || v.length < 12 || v.length > 300 || v.indexOf(' ') !== -1) {
+    return { success: false, message: 'URL https requerida.' };
+  }
+  PropertiesService.getScriptProperties().setProperty('SICAP_ROLES_PUSH_URL', v);
+  return { success: true, message: 'URL de push guardada.' };
+}
+
+function configurarSiacRolesPushToken(token) {
+  var v = String(token || '').trim();
+  if (v.length < 32) return { success: false, message: 'Token demasiado corto.' };
+  var props = PropertiesService.getScriptProperties();
+  var anterior = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
+  if (anterior) props.setProperty('SIAC_ROLES_PUSH_TOKEN_ANTERIOR', anterior);
+  props.setProperty('SIAC_ROLES_PUSH_TOKEN', v);
+  return { success: true, message: 'Token de push guardado.' };
+}
+
+function configurarSicapRolesPushActivo(activo) {
+  PropertiesService.getScriptProperties().setProperty('SIAC_ROLES_PUSH_ACTIVO', activo ? 'true' : 'false');
+  return { success: true, message: 'Interruptor de push actualizado.' };
+}
+
+function siacCuentaPushAutorizada_() {
+  var esperada = String(PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_CUENTA_ESPERADA') || '')
+    .trim()
+    .toLowerCase();
+  var actual = '';
+  try {
+    actual = String(Session.getEffectiveUser().getEmail() || '').trim().toLowerCase();
+  } catch (e) {
+    actual = '';
+  }
+  return Boolean(esperada) && actual === esperada;
+}
+
+function instalarTriggerSicapOutbox() {
+  if (!siacCuentaPushAutorizada_()) {
+    return { success: false, message: 'La cuenta no está autorizada para instalar el trigger.' };
+  }
+  return siacInstalarReloj_('procesarSicapOutbox', 5);
+}
+
+function instalarTriggerCuadreRolesSicap() {
+  if (!siacCuentaPushAutorizada_()) {
+    return { success: false, message: 'La cuenta no está autorizada para instalar el trigger.' };
+  }
+  var existentes = ScriptApp.getProjectTriggers();
+  var i;
+  for (i = 0; i < existentes.length; i++) {
+    if (existentes[i].getHandlerFunction() === 'cuadreRolesSicapDiario') ScriptApp.deleteTrigger(existentes[i]);
+  }
+  ScriptApp.newTrigger('cuadreRolesSicapDiario')
+    .timeBased()
+    .atHour(2)
+    .everyDays(1)
+    .inTimezone('America/El_Salvador')
+    .create();
+  return { success: true, message: 'Trigger de cuadre instalado.' };
+}
+
+function siacInstalarReloj_(handler, minutos) {
+  var existentes = ScriptApp.getProjectTriggers();
+  var i;
+  for (i = 0; i < existentes.length; i++) {
+    if (existentes[i].getHandlerFunction() === handler) ScriptApp.deleteTrigger(existentes[i]);
+  }
+  ScriptApp.newTrigger(handler).timeBased().everyMinutes(minutos).create();
+  return { success: true, message: 'Trigger instalado.' };
+}
+
+function siacHmacHex_(canonica, clave) {
+  var bytes = Utilities.computeHmacSha256Signature(canonica, clave, Utilities.Charset.UTF_8);
+  return bytes
+    .map(function (b) {
+      var h = (b & 0xff).toString(16);
+      return h.length === 1 ? '0' + h : h;
+    })
+    .join('');
+}
+
+function siacSha256Hex_(texto) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8);
+  return hmacHexDesdeBytes_(bytes);
+}
+
+function siacErrorCorto_(texto) {
+  return String(texto || '')
+    .replace(/https?:\/\/\S+/g, '[url]')
+    .slice(0, 200);
+}
+
+function siacReclamarLease_() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(0)) return false;
+  try {
+    var cache = CacheService.getScriptCache();
+    if (cache.get('siacOutboxLease')) return false;
+    cache.put('siacOutboxLease', '1', 330);
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function siacSoltarLease_() {
+  try {
+    CacheService.getScriptCache().remove('siacOutboxLease');
+  } catch (ignoreLease) {}
+}
+
+function procesarSicapOutbox() {
+  if (!siacReclamarLease_()) return { ok: true, tomados: 0 };
+  var inicio = Date.now();
+  try {
+    try {
+      siacAlertarBajas15_();
+    } catch (ignoreAlerta) {}
+    var props = PropertiesService.getScriptProperties();
+    if (!pushActivo_(props.getProperty('SIAC_ROLES_PUSH_ACTIVO'))) {
+      var pendientes = siacContarPendientes_();
+      siacResumenPushApagado_(pendientes);
+      return { ok: true, enviados: 0, pendientes: pendientes };
+    }
+    var eventos = siacPendientesOutbox_();
+    var grupos = coalescerPorVersion_(eventos);
+    var i;
+    for (i = 0; i < grupos.superados.length; i++) {
+      siacMarcarSuperado_(grupos.superados[i]);
+    }
+    var enviados = 0;
+    for (i = 0; i < grupos.enviar.length; i++) {
+      if (Date.now() - inicio > 4.5 * 60 * 1000) break;
+      siacEnviarEventoRoles_(grupos.enviar[i]);
+      enviados++;
+    }
+    return { ok: true, tomados: eventos.length, enviados: enviados };
+  } finally {
+    siacSoltarLease_();
+  }
+}
+
+function siacAlertarBajas15_() {
+  var limite = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  var consulta = siacFsRunQuery_({
+    from: [{ collectionId: 'sicapOutbox' }],
+    where: {
+      compositeFilter: {
+        op: 'AND',
+        filters: [
+          {
+            fieldFilter: {
+              field: { fieldPath: 'esBaja' },
+              op: 'EQUAL',
+              value: { booleanValue: true },
+            },
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: 'estado' },
+              op: 'EQUAL',
+              value: { stringValue: 'PENDIENTE' },
+            },
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: 'creadoAt' },
+              op: 'LESS_THAN_OR_EQUAL',
+              value: { stringValue: limite },
+            },
+          },
+        ],
+      },
+    },
+    orderBy: [{ field: { fieldPath: 'creadoAt' }, direction: 'ASCENDING' }],
+    limit: 20,
+  });
+  var filas = siacFilasQuery_(consulta);
+  var i;
+  for (i = 0; i < filas.length; i++) {
+    var ev = filas[i];
+    if (!ev || ev.nota === 'ALERTA_15' || !ev.eventId) continue;
+    siacAlertar_(ev.eventId, 'ALERTA_BAJA');
+    siacFsPatchDocument('sicapOutbox', ev.eventId, { nota: 'ALERTA_15' });
+  }
+}
+
+function siacPendientesOutbox_() {
+  var ahora = new Date().toISOString();
+  var consulta = siacFsRunQuery_({
+    from: [{ collectionId: 'sicapOutbox' }],
+    where: {
+      compositeFilter: {
+        op: 'AND',
+        filters: [
+          {
+            fieldFilter: {
+              field: { fieldPath: 'estado' },
+              op: 'EQUAL',
+              value: { stringValue: 'PENDIENTE' },
+            },
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: 'proximoIntentoAt' },
+              op: 'LESS_THAN_OR_EQUAL',
+              value: { stringValue: ahora },
+            },
+          },
+        ],
+      },
+    },
+    orderBy: [{ field: { fieldPath: 'proximoIntentoAt' }, direction: 'ASCENDING' }],
+    limit: 50,
+  });
+  return siacFilasQuery_(consulta);
+}
+
+function siacContarPendientes_() {
+  var consulta = siacFsRunQuery_({
+    from: [{ collectionId: 'sicapOutbox' }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: 'estado' },
+        op: 'EQUAL',
+        value: { stringValue: 'PENDIENTE' },
+      },
+    },
+    limit: 500,
+  });
+  return siacFilasQuery_(consulta).length;
+}
+
+function siacResumenPushApagado_(pendientes) {
+  var props = PropertiesService.getScriptProperties();
+  var hoy = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
+  if (props.getProperty('SIAC_ROLES_PUSH_RESUMEN') === hoy) return;
+  props.setProperty('SIAC_ROLES_PUSH_RESUMEN', hoy);
+  siacAuditAccion_('push_roles', 'resumen-' + hoy, 'push apagado: ' + pendientes + ' pendientes', '');
+}
+
+function siacEnviarEventoRoles_(ev) {
+  var props = PropertiesService.getScriptProperties();
+  var clave = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
+  var url = props.getProperty('SICAP_ROLES_PUSH_URL') || '';
+  if (!url || clave.length < 32) {
+    siacAuditAccion_('push_roles', ev.eventId, 'CONFIG_INCOMPLETA', '');
+    siacAplicarEsperaConfig_(ev);
+    return;
+  }
+  if (bajaPendienteVencida_(ev, Date.now()) && ev.nota !== 'ALERTA_15') {
+    siacAlertar_(ev.eventId, 'ALERTA_BAJA');
+    ev.nota = 'ALERTA_15';
+  }
+  var sobre = {
+    action: String(ev.action || 'rolesCambioSiac'),
+    eventId: String(ev.eventId || '').toLowerCase(),
+    ts: Date.now(),
+    cuerpo: String(ev.cuerpo || ''),
+    firma: '',
+  };
+  var resp = siacEnviarSobre_(sobre);
+  var decision = decidirResultadoPush_({
+    jsonOk: resp.jsonOk,
+    codigo: resp.codigo,
+    intentos: ev.intentos,
+    intentosFirma: ev.intentosFirma,
+    aleatorio: Math.random(),
+    tsSeguidos: ev.ultimoCodigo === 'TS_FUERA_DE_VENTANA' ? Number(ev.tsRacha || 0) : 0,
+  });
+  if (ev.nota === 'ALERTA_15' && !decision.nota) decision.nota = 'ALERTA_15';
+  siacAplicarDecision_(ev, decision);
+  if (decision.alerta) siacAlertar_(ev.eventId, decision.codigo);
+}
+
+function siacEnviarSobre_(sobre) {
+  var props = PropertiesService.getScriptProperties();
+  var url = props.getProperty('SICAP_ROLES_PUSH_URL') || '';
+  var clave = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
+  if (!url || clave.length < 32) return { jsonOk: false, codigo: 'CONFIG_INCOMPLETA' };
+  var canonica = canonicaPush_(sobre.action, sobre.ts, sobre.eventId, sobre.cuerpo);
+  sobre.firma = siacHmacHex_(canonica, clave);
+  try {
+    var resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'text/plain',
+      payload: JSON.stringify(sobre),
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+      followRedirects: true,
+      muteHttpExceptions: true,
+    });
+    var texto = '';
+    try {
+      texto = resp.getContentText() || '';
+    } catch (eTexto) {
+      texto = '';
+    }
+    var json;
+    try {
+      json = JSON.parse(texto);
+    } catch (eJson) {
+      return { jsonOk: false, codigo: 'ERROR_INTERNO' };
+    }
+    if (!json || typeof json.codigo !== 'string') return { jsonOk: false, codigo: 'ERROR_INTERNO' };
+    return { jsonOk: true, codigo: json.codigo, cuerpo: json };
+  } catch (err) {
+    return { jsonOk: false, codigo: 'ERROR_INTERNO' };
+  }
+}
+
+function siacAplicarEsperaConfig_(ev) {
+  var cuando = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  siacFsCommit_([
+    {
+      name: _siacFsDocName_('sicapOutbox', ev.eventId),
+      fields: {
+        estado: 'PENDIENTE',
+        proximoIntentoAt: cuando,
+        ultimoCodigo: 'CONFIG_INCOMPLETA',
+        ultimoError: 'CONFIG_INCOMPLETA',
+      },
+      updateMask: ['estado', 'proximoIntentoAt', 'ultimoCodigo', 'ultimoError'],
+    },
+  ]);
+}
+
+function siacAplicarDecision_(ev, decision) {
+  var campos = {
+    estado: decision.reintentar ? 'PENDIENTE' : decision.estado,
+    intentos: decision.intentos,
+    intentosFirma: decision.intentosFirma,
+    ultimoCodigo: String(decision.codigo || '').slice(0, 80),
+    ultimoError: siacErrorCorto_(decision.codigo || ''),
+    nota: decision.nota || '',
+    tsRacha: Number(decision.tsRacha || 0),
+  };
+  if (decision.reintentar) {
+    campos.proximoIntentoAt = new Date(Date.now() + decision.esperaMin * 60 * 1000).toISOString();
+  }
+  if (campos.estado === 'ENVIADO' || campos.estado === 'SUPERADO') {
+    campos.enviadoAt = new Date().toISOString();
+  }
+  siacFsCommit_([
+    {
+      name: _siacFsDocName_('sicapOutbox', ev.eventId),
+      fields: campos,
+      updateMask: Object.keys(campos),
+    },
+  ]);
+  siacAuditAccion_('push_roles', ev.eventId, decision.codigo, ev.ticket || '');
+}
+
+function siacMarcarSuperado_(ev) {
+  siacFsCommit_([
+    {
+      name: _siacFsDocName_('sicapOutbox', ev.eventId),
+      fields: {
+        estado: 'SUPERADO',
+        ultimoCodigo: 'SUPERADO',
+        enviadoAt: new Date().toISOString(),
+      },
+      updateMask: ['estado', 'ultimoCodigo', 'enviadoAt'],
+    },
+  ]);
+  siacAuditAccion_('push_roles', ev.eventId, 'SUPERADO', ev.ticket || '');
+}
+
+function siacAlertar_(eventId, codigo) {
+  var destino = PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_ALERTA_EMAIL') || '';
+  var texto = textoAlertaPush_(eventId, codigo);
+  try {
+    if (destino) MailApp.sendEmail(destino, 'SIAC push de roles', texto);
+  } catch (eMail) {}
+  siacAuditAccion_('push_roles', eventId, String(codigo || ''), '');
+}
+
+function siacAuditAccion_(accion, docId, motivo, ticket) {
+  var limpio = String(docId || 'x').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  var id = 'sicapOutbox__' + limpio + '__' + String(Date.now());
+  siacFsCommit_([
+    {
+      name: _siacFsDocName_('auditLog', id),
+      fields: {
+        actorUid: 'gas',
+        actorEmail: 'system@siac',
+        coleccion: 'sicapOutbox',
+        docId: String(docId || ''),
+        rev: 1,
+        accion: String(accion || 'push_roles'),
+        antes: null,
+        despues: null,
+        motivo: String(motivo || '').slice(0, 200),
+        ticket: String(ticket || ''),
+        origen: 'gas',
+        codigo: String(motivo || '').slice(0, 80),
+      },
+      transforms: ['ts'],
+    },
+  ]);
+}
+
+function siacFilasQuery_(respuesta) {
+  var filas = Array.isArray(respuesta) ? respuesta : [];
+  var out = [];
+  var i;
+  for (i = 0; i < filas.length; i++) {
+    var doc = filas[i] && filas[i].document;
+    if (!doc || !doc.fields) continue;
+    var data = _siacFsFromFields_(doc.fields);
+    data._name = doc.name || '';
+    if (!data.eventId && doc.name) {
+      var partes = String(doc.name).split('/');
+      data.eventId = partes[partes.length - 1];
+    }
+    out.push(data);
+  }
+  return out;
+}
+
+function cuadreRolesSicapDiario() {
+  if (!pushActivo_(PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_PUSH_ACTIVO'))) {
+    return { ok: true, enviado: false };
+  }
+  return siacEjecutarCuadre_('rolesCuadreSiac', '', false);
+}
+
+function cargaInicialRolesSicap(ticket, dryRun) {
+  var t = String(ticket || '').trim();
+  if (!ticketSiacValido_(t)) return { ok: false, codigo: 'DATOS' };
+  var esDry = dryRun === false ? false : true;
+  if (!pushActivo_(PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_PUSH_ACTIVO'))) {
+    return { ok: false, codigo: 'APAGADO' };
+  }
+  return siacEjecutarCuadre_('rolesCargaInicialSiac', t, esDry);
+}
+
+function siacEjecutarCuadre_(accion, ticket, dryRun) {
+  var usuarios = siacUsuariosCuadre_();
+  if (accion === 'rolesCargaInicialSiac') {
+    return siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
+  }
+  var intento = 0;
+  var ultimo = { ok: false, codigo: 'ERROR_INTERNO' };
+  while (intento < 3) {
+    ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
+    if (ultimo && ultimo.codigo !== 'OK') break;
+    if (!debeReenviarCuadre_(ultimo, intento)) break;
+    intento++;
+  }
+  if (ultimo && (ultimo.hash_ok === false || ultimo.codigo === 'ERROR_INTERNO') && intento >= 2) {
+    siacAlertar_('cuadre', ultimo.codigo || 'ERROR_INTERNO');
+  }
+  return ultimo;
+}
+
+function siacUsuariosCuadre_() {
+  var roles = ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR'];
+  var cursor = '';
+  var usuarios = [];
+  var guard = 0;
+  while (guard < 40) {
+    guard++;
+    var consulta = {
+      from: [{ collectionId: 'users' }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'roles' },
+          op: 'ARRAY_CONTAINS_ANY',
+          value: {
+            arrayValue: {
+              values: roles.map(function (r) {
+                return { stringValue: r };
+              }),
+            },
+          },
+        },
+      },
+      orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+      limit: 300,
+    };
+    if (cursor) consulta.startAt = { values: [{ referenceValue: cursor }], before: false };
+    var docs = siacFilasQuery_(siacFsRunQuery_(consulta));
+    if (!docs.length) break;
+    var i;
+    for (i = 0; i < docs.length; i++) {
+      var data = docs[i];
+      usuarios.push({
+        email: String(data.email || '').trim().toLowerCase(),
+        roles: rolesPushNormalizar_(data.roles),
+        sedeIds: sedesPushNormalizar_(data.sedeIds),
+        activo: data.activo !== false,
+        version: Math.max(1, Number(data.rolesVersion || 0)),
+      });
+    }
+    if (docs.length < 300) break;
+    cursor = docs[docs.length - 1]._name || '';
+    if (!cursor) break;
+  }
+  return usuarios;
+}
+
+function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
+  var fecha = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
+  var cuadreId = Utilities.getUuid().toLowerCase();
+  var lista = listaCanonicaPush_(usuarios);
+  var hash = siacSha256Hex_(lista);
+  var cuerpos = bloquesDeCuadre_(usuarios, {
+    fecha: fecha,
+    cuadreId: cuadreId,
+    hash: hash,
+    accion: accion,
+    ticket: ticket,
+    dryRun: dryRun,
+  });
+  var i;
+  var ultimo = { jsonOk: false, codigo: 'ERROR_INTERNO', hash_ok: false };
+  for (i = 0; i < cuerpos.length; i++) {
+    var sobre = {
+      action: accion,
+      eventId: Utilities.getUuid().toLowerCase(),
+      ts: Date.now(),
+      cuerpo: cuerpos[i],
+      firma: '',
+    };
+    ultimo = siacEnviarSobre_(sobre);
+    if (!ultimo.jsonOk || ultimo.codigo !== 'OK') break;
+  }
+  var cuerpo = ultimo && ultimo.cuerpo ? ultimo.cuerpo : {};
+  if (accion === 'rolesCargaInicialSiac') {
+    siacAuditAccion_(
+      'carga_inicial',
+      cuadreId,
+      'dryRun=' + (dryRun ? 'true' : 'false') + ' total=' + usuarios.length + ' bloques=' + cuerpos.length,
+      ticket
+    );
+    return {
+      ok: ultimo.jsonOk === true && ultimo.codigo === 'OK',
+      codigo: ultimo.codigo,
+      jsonOk: ultimo.jsonOk,
+      cuadreId: cuadreId,
+      total: usuarios.length,
+    };
+  }
+  var hashOk = cuerpo.hash_ok === true;
+  var discrepancias = Array.isArray(cuerpo.discrepancias) ? cuerpo.discrepancias : [];
+  if (accion === 'rolesCuadreSiac' && hashOk) {
+    siacReencolarDiscrepancias_(discrepancias, usuarios, ticket);
+  }
+  var motivo =
+    'total=' +
+    usuarios.length +
+    ' bloques=' +
+    cuerpos.length +
+    ' hash_ok=' +
+    (hashOk ? 'true' : 'false') +
+    ' discrepancias=' +
+    discrepancias.length;
+  siacAuditAccion_('cuadre', cuadreId, motivo, '');
+  return {
+    ok: ultimo.jsonOk === true && ultimo.codigo === 'OK',
+    codigo: ultimo.codigo,
+    jsonOk: ultimo.jsonOk,
+    hash_ok: hashOk,
+    cuadreId: cuadreId,
+    total: usuarios.length,
+  };
+}
+
+function siacReencolarDiscrepancias_(emails, usuarios, ticket) {
+  var porCorreo = {};
+  var i;
+  for (i = 0; i < usuarios.length; i++) porCorreo[usuarios[i].email] = usuarios[i];
+  for (i = 0; i < emails.length; i++) {
+    var usuario = porCorreo[String(emails[i] || '').trim().toLowerCase()];
+    if (!usuario) continue;
+    var plan = planReenvioDiscrepancia_(usuario, Utilities.getUuid());
+    if (ticket && ticketSiacValido_(ticket)) {
+      usuario = {
+        email: usuario.email,
+        roles: usuario.roles,
+        sedeIds: usuario.sedeIds,
+        activo: usuario.activo,
+        version: usuario.version,
+        ticket: ticket,
+      };
+      plan = planReenvioDiscrepancia_(usuario, plan.eventId);
+    }
+    siacFsCommit_([
+      {
+        name: _siacFsDocName_('sicapOutbox', plan.eventId),
+        fields: {
+          eventId: plan.eventId,
+          action: 'rolesCambioSiac',
+          email: usuario.email,
+          version: plan.version,
+          cuerpo: plan.cuerpo,
+          ticket: ticket || '',
+          estado: 'PENDIENTE',
+          intentos: 0,
+          intentosFirma: 0,
+          proximoIntentoAt: new Date().toISOString(),
+          ultimoCodigo: '',
+          ultimoError: '',
+          nota: 'discrepancia',
+          creadoAt: new Date().toISOString(),
+          enviadoAt: '',
+          esBaja: usuario.activo === false || !(usuario.roles || []).length,
+          tsRacha: 0,
+        },
+      },
+    ]);
+  }
+}
+
+/** ENVIADO y SUPERADO de más de 35 días. No borra. // SIAC-2026-10-0001 */
+function exportarSicapOutboxAntiguo_() {
+  var corte = Date.now() - 35 * 24 * 60 * 60 * 1000;
+  var filas = siacFilasQuery_(
+    siacFsRunQuery_({
+      from: [{ collectionId: 'sicapOutbox' }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: 'estado' },
+          op: 'IN',
+          value: { arrayValue: { values: [{ stringValue: 'ENVIADO' }, { stringValue: 'SUPERADO' }] } },
+        },
+      },
+      limit: 200,
+    })
+  );
+  var viejos = [];
+  var i;
+  for (i = 0; i < filas.length; i++) {
+    var marca = Date.parse(filas[i].enviadoAt || filas[i].creadoAt || '');
+    if (marca && marca < corte) viejos.push(filas[i]);
+  }
+  var fileId = '';
+  try {
+    fileId = String(getProp('ID_FILE_HIST_OUTBOX') || '').trim();
+  } catch (eProp) {
+    fileId = '';
+  }
+  if (!fileId || !viejos.length) return { ok: true, filas: viejos.length, exportado: false };
+  var libro = SpreadsheetApp.openById(fileId);
+  var hoja = libro.getSheets()[0];
+  var valores = viejos.map(function (f) {
+    return [f.eventId || '', f.email || '', f.version || '', f.estado || '', f.creadoAt || '', f.enviadoAt || '', f.ultimoCodigo || ''];
+  });
+  if (valores.length) hoja.getRange(hoja.getLastRow() + 1, 1, valores.length, 7).setValues(valores);
+  return { ok: true, filas: viejos.length, exportado: true };
+}

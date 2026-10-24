@@ -7,7 +7,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore'
-import { getSiacFirestore, logAdminAction } from '@/core'
+import { getSiacFirestore } from '@/core'
 import { invalidateCatalogCache } from '@/core/catalogCache'
 import { fetchOrgUnidades, fetchServicios, upsertOrgUnidad } from '@/modules/mantenimiento/api/catalog'
 import { nextServicioId, nextUnidadId } from '@/modules/mantenimiento/lib/ids'
@@ -300,6 +300,7 @@ export async function upsertKbFichaIdentidad(
   actorEmail?: string,
   esAlta = false
 ): Promise<void> {
+  void esAlta
   const now = new Date().toISOString()
   const email = (actorEmail || '').trim().toLowerCase()
   const docData: KbFicha = {
@@ -313,16 +314,6 @@ export async function upsertKbFichaIdentidad(
     version: ficha.version || 1,
   }
   await setDoc(doc(db(), 'kbFichas', docData.servicioId), payloadIdentidad(docData))
-  if (email) {
-    void logAdminAction({
-      actorEmail: email,
-      modulo: 'conocimiento',
-      accion: esAlta ? 'crear' : 'actualizar',
-      entidad: 'kbFicha',
-      entidadId: docData.servicioId,
-      detalle: docData.nombre,
-    })
-  }
 }
 
 export function emptyKbFicha(defaults?: Partial<KbFicha>): KbFicha {

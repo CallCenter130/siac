@@ -1,9 +1,10 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Operación admin — auditoría (solo lectura) + modo mantenimiento (F0.11) +
  * resembrado de catálogo mínimo (F0.10).
  * @see docs/07-roadmap-fases.md
  */
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, setDoc, type Firestore } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, type Firestore } from 'firebase/firestore'
 import type { AuditLogEntry, FichaPersonalConfigDoc, SystemStatusDoc } from '@/types/ops'
 import {
   DEFAULT_FICHA_PERSONAL_CONFIG,
@@ -12,7 +13,7 @@ import {
   getSiacFirestore,
   invalidateFichaPersonalConfigCache,
   invalidateSystemStatusCache,
-  logAdminAction,
+  upsertAuditado,
 } from '@/core'
 import { SEED_LISTAS_META, SEED_SEDES } from '@/core/seed/seedMinimo'
 
@@ -31,11 +32,11 @@ export async function fetchAuditLog(max = 200): Promise<AuditLogEntry[]> {
       ts: String(data.ts || ''),
       actorEmail: String(data.actorEmail || ''),
       actorUid: data.actorUid ? String(data.actorUid) : undefined,
-      modulo: String(data.modulo || ''),
+      modulo: String(data.coleccion || data.modulo || ''),
       accion: data.accion,
-      entidad: String(data.entidad || ''),
-      entidadId: String(data.entidadId || ''),
-      detalle: data.detalle ? String(data.detalle) : undefined,
+      entidad: String(data.coleccion || data.entidad || ''),
+      entidadId: String(data.docId || data.entidadId || ''),
+      detalle: data.motivo ? String(data.motivo) : data.detalle ? String(data.detalle) : undefined,
     } satisfies AuditLogEntry
   })
 }
@@ -60,56 +61,64 @@ export async function resembrarSeedMinimo(actorEmail: string): Promise<Resembrar
   const creados: string[] = []
 
   for (const sede of SEED_SEDES) {
-    await setDoc(doc(db(), 'sedes', sede.sedeId), { ...sede, updatedAt: now }, { merge: true })
+    await upsertAuditado({
+      ref: doc(db(), 'sedes', sede.sedeId),
+      data: { ...sede, updatedAt: now },
+      motivo: 'resembrar sede',
+      ticket: exigirTicketMotivo().ticket,
+    })
   }
 
   const listasMetaRef = doc(db(), 'listasMeta', 'config')
   if (!(await getDoc(listasMetaRef)).exists()) {
-    await setDoc(listasMetaRef, { ...SEED_LISTAS_META, publishedAt: null, publishedBy: null })
+    await upsertAuditado({
+      ref: listasMetaRef,
+      data: { ...SEED_LISTAS_META, publishedAt: null, publishedBy: null },
+      motivo: 'resembrar listasMeta',
+      ticket: exigirTicketMotivo().ticket,
+    })
     creados.push('listasMeta/config')
   }
 
   const identityRef = doc(db(), 'identity', 'current')
   if (!(await getDoc(identityRef)).exists()) {
-    await setDoc(identityRef, { ...DEFAULT_IDENTITY, publishedAt: now, publishedBy: actorEmail })
+    await upsertAuditado({
+      ref: identityRef,
+      data: { ...DEFAULT_IDENTITY, publishedAt: now, publishedBy: actorEmail },
+      motivo: 'resembrar identidad',
+      ticket: exigirTicketMotivo().ticket,
+    })
     creados.push('identity/current')
   }
 
   const statusRef = doc(db(), 'config', 'systemStatus')
   if (!(await getDoc(statusRef)).exists()) {
-    await setDoc(statusRef, { ...DEFAULT_SYSTEM_STATUS, updatedAt: now, updatedBy: actorEmail })
+    await upsertAuditado({
+      ref: statusRef,
+      data: { ...DEFAULT_SYSTEM_STATUS, updatedAt: now, updatedBy: actorEmail },
+      motivo: 'resembrar systemStatus',
+      ticket: exigirTicketMotivo().ticket,
+    })
     creados.push('config/systemStatus')
   }
-
-  void logAdminAction({
-    actorEmail,
-    modulo: 'config',
-    accion: 'importar',
-    entidad: 'seedMinimo',
-    entidadId: 'seedMinimo',
-    detalle: `${SEED_SEDES.length} sedes reaplicadas · creados: ${creados.join(', ') || 'ninguno'}`,
-  })
 
   return { sedesUpserted: SEED_SEDES.length, creados }
 }
 
 /** Activa/desactiva el modo mantenimiento. Solo ROOT (rules). */
 export async function setSystemStatus(input: SystemStatusDoc, actorEmail: string): Promise<void> {
-  await setDoc(doc(db(), 'config', 'systemStatus'), {
-    enabled: input.enabled,
-    mensaje: input.mensaje.trim(),
-    updatedAt: new Date().toISOString(),
-    updatedBy: actorEmail,
+  await upsertAuditado({
+    ref: doc(db(), 'config', 'systemStatus'),
+    data: {
+      enabled: input.enabled,
+      mensaje: input.mensaje.trim(),
+      updatedAt: new Date().toISOString(),
+      updatedBy: actorEmail,
+    },
+    motivo: input.enabled ? `Activado: ${input.mensaje.trim()}` : 'Desactivado',
+    ticket: exigirTicketMotivo().ticket,
   })
   invalidateSystemStatusCache()
-  void logAdminAction({
-    actorEmail,
-    modulo: 'config',
-    accion: 'actualizar',
-    entidad: 'systemStatus',
-    entidadId: 'systemStatus',
-    detalle: input.enabled ? `Activado: ${input.mensaje.trim()}` : 'Desactivado',
-  })
 }
 
 /**
@@ -122,22 +131,19 @@ export async function setFichaPersonalConfig(
   input: FichaPersonalConfigDoc,
   actorEmail: string
 ): Promise<void> {
-  await setDoc(doc(db(), 'config', 'fichaPersonal'), {
-    enabled: input.enabled,
-    updatedAt: new Date().toISOString(),
-    updatedBy: actorEmail,
-  })
-  invalidateFichaPersonalConfigCache()
-  void logAdminAction({
-    actorEmail,
-    modulo: 'usuarios',
-    accion: 'actualizar',
-    entidad: 'fichaPersonalConfig',
-    entidadId: 'fichaPersonal',
-    detalle: input.enabled
+  await upsertAuditado({
+    ref: doc(db(), 'config', 'fichaPersonal'),
+    data: {
+      enabled: input.enabled,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actorEmail,
+    },
+    motivo: input.enabled
       ? 'Exigencia de ficha personal ACTIVADA'
       : 'Exigencia de ficha personal DESACTIVADA',
+    ticket: exigirTicketMotivo().ticket,
   })
+  invalidateFichaPersonalConfigCache()
 }
 
 /** Lectura puntual del switch de ficha personal (admin). */

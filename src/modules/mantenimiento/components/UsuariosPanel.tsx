@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   assignableRoles,
   canManageUserProfile,
+  esAdminSedePuro,
   etiquetaAlcanceAgente,
   isReservedRole,
   modoAlcanceAgente,
@@ -13,6 +14,7 @@ import {
   type AlcanceAgenteModo,
 } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 import type { Cola, OrgUnidad, Sede, SiacDirectoryUser } from '@/types/siac'
 import { direccionesUnicas } from '@/modules/conocimiento/lib/orgKb'
 import { fetchColasBySede, fetchOrgUnidades } from '../api/catalog'
@@ -39,6 +41,8 @@ type UsuariosPanelProps = {
   canWriteRoles?: boolean
   /** Solo OWNER ve/edita/asigna perfiles OWNER. */
   actorIsRoot: boolean
+  actorRoles?: readonly string[]
+  actorSedeIds?: readonly string[]
   currentUid?: string
   currentEmail?: string
   onReload: () => void
@@ -58,6 +62,8 @@ export function UsuariosPanel({
   canDelete,
   canWriteRoles = false,
   actorIsRoot,
+  actorRoles = [],
+  actorSedeIds = [],
   currentUid,
   currentEmail,
   onReload,
@@ -151,7 +157,18 @@ export function UsuariosPanel({
     [users, actorIsRoot]
   )
 
-  const roleOptions = useMemo(() => assignableRoles(actorIsRoot), [actorIsRoot])
+  const roleOptions = useMemo(
+    () => assignableRoles(actorIsRoot, actorRoles.length ? actorRoles : undefined),
+    [actorIsRoot, actorRoles]
+  )
+
+  function metaAcceso(): { ticket: string; motivo: string } {
+    const { ticket, motivo } = exigirTicketMotivo()
+    if (esAdminSedePuro([...actorRoles]) && sedeIds.some((id) => !actorSedeIds.includes(id))) {
+      throw new Error('Solo puede asignar sus sedes.')
+    }
+    return { ticket, motivo }
+  }
 
   const sorted = useMemo(
     () =>
@@ -362,7 +379,8 @@ export function UsuariosPanel({
             colaIds: nextColaIds,
             activo: prev.activo !== false,
           },
-          currentEmail
+          currentEmail,
+          metaAcceso()
         )
         setMsg('Perfil actualizado')
       } else {
@@ -381,7 +399,8 @@ export function UsuariosPanel({
             colaIds: nextColaIds,
             activo: true,
           },
-          currentEmail
+          currentEmail,
+          metaAcceso()
         )
         const mail = await notificarAccesoSiac([normalized])
         const mailNote = mail.success
@@ -436,7 +455,8 @@ export function UsuariosPanel({
             colaIds: [],
             activo: true,
           },
-          currentEmail
+          currentEmail,
+          metaAcceso()
         )
         ok++
       }
@@ -457,7 +477,7 @@ export function UsuariosPanel({
       return
     }
     await run(async () => {
-      await upsertUser({ ...u, activo }, currentEmail)
+      await upsertUser({ ...u, activo }, currentEmail, metaAcceso())
     })
   }
 
@@ -496,7 +516,7 @@ export function UsuariosPanel({
       )
       if (!ok) return
       await run(async () => {
-        await deleteUserInvite(u.email, currentEmail)
+        await deleteUserInvite(u.email, currentEmail, metaAcceso())
         if (target?.mode === 'edit-pending' && target.email === u.email) resetForm()
         setMsg(`Invitación eliminada: ${u.email}`)
       })
@@ -508,7 +528,7 @@ export function UsuariosPanel({
     )
     if (!ok) return
     await run(async () => {
-      await deleteUserProfile(u.uid, currentEmail)
+      await deleteUserProfile(u.uid, currentEmail, metaAcceso())
       if (target?.mode === 'edit-linked' && target.uid === u.uid) resetForm()
       setMsg(`Eliminado: ${u.email}`)
     })
@@ -548,6 +568,7 @@ export function UsuariosPanel({
         >
           Usuarios
         </button>
+        {esAdminSedePuro([...actorRoles]) ? null : (
         <button
           type="button"
           className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
@@ -557,8 +578,8 @@ export function UsuariosPanel({
         >
           Roles
         </button>
+        )}
       </nav>
-
       {seccion === 'roles' ? (
         <RolesPanel
           users={visibleUsers}

@@ -6,8 +6,8 @@ import {
   doc,
   getDoc,
   type Transaction,
-  updateDoc,
 } from 'firebase/firestore'
+import { actualizarConHistorial } from '@/core/historialNegocio'
 import { getSiacFirestore } from '@/core'
 import type { AbrirCasoInput, Caso, CasoCanal, CasoEstado } from '@/types/casos'
 
@@ -131,7 +131,7 @@ export async function vincularGestionACaso(casoId: string, gestionId: string): P
   if (!prev) return
   if (prev.gestionIds.includes(gid)) return
   const ahora = new Date().toISOString()
-  await updateDoc(casoRef(id), {
+  await actualizarConHistorial(casoRef(id), 'casos', {
     gestionIds: [...prev.gestionIds, gid],
     updatedAt: ahora,
   })
@@ -141,7 +141,7 @@ export async function cerrarCaso(casoId: string): Promise<void> {
   const id = casoId.trim()
   if (!id) throw new Error('casoId requerido')
   const ahora = new Date().toISOString()
-  await updateDoc(casoRef(id), {
+  await actualizarConHistorial(casoRef(id), 'casos', {
     estado: 'CERRADO',
     cerradoAt: ahora,
     updatedAt: ahora,

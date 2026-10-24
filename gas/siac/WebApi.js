@@ -405,7 +405,21 @@ function doPost(e) {
       return sicapResponderPost_(handleConsultaFoliosMqSicapPost_, body);
     }
     var resultado;
-    if (action === 'enviarCapturaPantalla') {
+    if (action === 'gestionarAccesoUsuario') {
+      if (typeof exigirIdentidadSiac_ === 'function') {
+        exigirIdentidadSiac_(
+          {
+            parameter: {
+              idToken: body.idToken,
+              appCheckToken: body.appCheckToken || body.appCheck || ''
+            }
+          },
+          action
+        );
+      }
+      resultado = gestionarAccesoUsuarioSiac_(body);
+      return siacWebJson_(respuestaAccesoUsuarioSiac_(resultado));
+    } else if (action === 'enviarCapturaPantalla') {
       resultado = handleEnviarCapturaPantallaPost_(body);
     } else if (action === 'enviarCapturaPantallaAutomatica') {
       resultado = handleEnviarCapturaPantallaAutomaticaPost_(body);
@@ -414,6 +428,9 @@ function doPost(e) {
     }
     return responderPostCaptura_(traza, resultado);
   } catch (err) {
+    if (action === 'gestionarAccesoUsuario') {
+      return siacWebJson_(respuestaAccesoUsuarioSiac_({ ok: false, codigo: 'NO_AUTORIZADO' }));
+    }
     try {
       if (typeof anotarTrazaCaptura_ === 'function') anotarTrazaCaptura_(traza, 'error', err);
     } catch (ignoreErr) {}

@@ -1,13 +1,14 @@
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
 /**
  * Config operativa SIAC (nativa) — Firestore DB `siac`.
  * No secretos aquí: NUM_LOOKUP_API_KEY vive solo en Script Properties del GAS SIAC.
  *
  * Incluye administración de «Estado al cerrar captura» (no va en Listas).
  */
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { doc, getDoc } from 'firebase/firestore'
+import { upsertAuditado } from '@/core/audit'
 import { getSiacFirestore } from '@/core/firebase'
 import { pbxAgentesUrl, pbxAgenteUrl, pbxDesempenoUrl, pbxOrigen } from '@/core/pbxEnv'
-import { logAdminAction } from '@/core/audit'
 
 export const SIAC_OPERATIVO_DOC = 'current'
 
@@ -280,6 +281,7 @@ export async function saveSiacOperativo(
   actorEmail: string,
   actorUid?: string
 ): Promise<void> {
+  void actorUid
   const est = normalizeEstadosCierre(cfg.estadosCierreCaptura, cfg.estadoCierreDefault)
   const payload = {
     alertaPresencialHoras: cfg.alertaPresencialHoras.trim(),
@@ -310,14 +312,10 @@ export async function saveSiacOperativo(
     updatedAt: new Date().toISOString(),
     updatedBy: actorEmail.trim().toLowerCase(),
   }
-  await setDoc(doc(getSiacFirestore(), 'configOperativo', SIAC_OPERATIVO_DOC), payload, { merge: true })
-  await logAdminAction({
-    actorEmail,
-    actorUid,
-    modulo: 'MANTENIMIENTO',
-    accion: 'actualizar',
-    entidad: 'configOperativo',
-    entidadId: SIAC_OPERATIVO_DOC,
-    detalle: 'Config operativa SIAC (SLAs/correos/estados cierre)',
+  await upsertAuditado({
+    ref: doc(getSiacFirestore(), 'configOperativo', SIAC_OPERATIVO_DOC),
+    data: payload,
+    motivo: 'Config operativa SIAC (SLAs/correos/estados cierre)',
+    ticket: exigirTicketMotivo().ticket,
   })
 }

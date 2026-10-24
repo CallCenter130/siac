@@ -9,6 +9,8 @@
  * el token compartido VITE_SIAC_BUZONES_TOKEN.
  */
 
+import { ticketSiacValido } from './tickets'
+
 export function siacGasUrl(): string {
   return String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
 }
@@ -263,4 +265,30 @@ export async function siacApiPost<T = unknown>(
   } finally {
     window.clearTimeout(timer)
   }
+}
+
+export type RespuestaAccesoSiac = {
+  ok: boolean
+  rev?: number
+  rolesVersion?: number
+  codigo?: string
+}
+
+/** Asignación de roles y fichas.  */
+export async function gestionarAccesoUsuario(
+  body: Record<string, unknown>
+): Promise<RespuestaAccesoSiac> {
+  const ticket = String(body.ticket || '').trim()
+  const motivo = String(body.motivo || '').trim()
+  if (!ticketSiacValido(ticket) || !motivo) {
+    throw new Error('Ticket y motivo son obligatorios. El ticket es SIAC-AAAA-MM-NNNN.')
+  }
+  const res = await siacGasPost<RespuestaAccesoSiac>({
+    action: 'gestionarAccesoUsuario',
+    ...body,
+    ticket,
+    motivo,
+  })
+  if (!res || res.ok !== true) throw new Error('No se pudo actualizar el acceso.')
+  return res
 }

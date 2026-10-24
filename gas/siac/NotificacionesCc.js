@@ -115,7 +115,7 @@ function enviarCorreoTrasladoRemitente(gestionId) {
   MailApp.sendEmail({ to: to, subject: asunto, body: cuerpo });
 
   var ahora = new Date().toISOString();
-  siacFsPatchDocument('gestiones', gestionId, {
+  siacFsParcheGestionConHistorial_( gestionId, {
     notificadoRemitenteTrasladoAt: ahora,
     notificadoRemitenteTrasladoA: to,
     actualizadoEn: ahora,
@@ -197,7 +197,7 @@ function enviarCorreoTrasladoArea(gestionId) {
   });
 
   var ahora2 = new Date().toISOString();
-  siacFsPatchDocument('gestiones', gestionId, {
+  siacFsParcheGestionConHistorial_( gestionId, {
     notificadoTrasladoAreaAt: ahora2,
     notificadoTrasladoAreaA: tos.join(','),
     actualizadoEn: ahora2,
@@ -274,7 +274,7 @@ function enviarCorreoOficinaGestion(gestionId) {
   });
 
   var ahora = new Date().toISOString();
-  siacFsPatchDocument('gestiones', gestionId, {
+  siacFsParcheGestionConHistorial_( gestionId, {
     notificadoOficinaAt: ahora,
     notificadoOficinaA: to,
     actualizadoEn: ahora,
@@ -363,7 +363,7 @@ function cerrarDerivadasNoPresentadas() {
         actualizadoEn: nowIso,
         actualizadoPor: 'system:citas-cc',
       };
-      siacFsPatchDocument('gestiones', id, patch);
+      siacFsParcheGestionConHistorial_( id, patch);
       var token = String(d.citaToken || '').trim();
       if (token) {
         try {

@@ -19,6 +19,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { escribirAuditado } from './lib/auditado.mjs'
 
 const DB_ID = 'siac'
 const PROJECT = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'mtpssv'
@@ -118,9 +119,7 @@ async function main() {
 
   const db = getFirestore(undefined, DB_ID)
   const now = new Date().toISOString()
-  const ref = db.collection('users').doc(uid)
-  await ref.set(
-    {
+  await escribirAuditado(db, 'users', uid, {
       uid,
       email,
       roles: ['ROOT'],
@@ -130,9 +129,7 @@ async function main() {
       seededAt: now,
       seedVersion: 'F0.5c',
       updatedAt: now,
-    },
-    { merge: true }
-  )
+    }, { motivo: 'semilla ROOT', ticket: 'SIAC-2026-10-0001' })
 
   console.log(`OK — users/${uid} ROOT (${email}) en DB "${DB_ID}" [vía ${via}].`)
   console.log('Recarga Mantenimiento e inicia sesión; deberías ver escritura habilitada.')
