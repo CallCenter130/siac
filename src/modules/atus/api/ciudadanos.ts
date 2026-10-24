@@ -18,6 +18,7 @@ import {
 } from '@/modules/presencial/lib/documentoIdentidad'
 import { getEspejoByKey, upsertEspejoAtus } from './atusEspejoAdmin'
 import { assertSexo, partirNombreCompleto } from '../lib/fichaVisitante'
+import { AVISO_PADRON_NO_DISPONIBLE, esFalloReglasPadron } from '../lib/busquedaPadron'
 
 export { assertSexo, mapSexoLegacy, partirNombreCompleto } from '../lib/fichaVisitante'
 
@@ -97,6 +98,8 @@ export async function getCiudadanoByKey(keyAtus: string): Promise<CiudadanoDoc |
 export type ResultadoBusquedaCiudadano = {
   ciudadano: CiudadanoDoc | null
   fuente: 'padron' | 'espejo' | 'ninguno'
+  /** Presente si las reglas de `ciudadanos` rechazaron la lectura. */
+  avisoPadron?: string
 }
 
 export async function buscarCiudadano(input: {
@@ -116,16 +119,17 @@ export async function buscarCiudadano(input: {
     key = construirKeyAtus(input.tipoDoc, docNorm)
   }
 
+  let avisoPadron: string | undefined
   try {
     const enPadron = await getCiudadanoByKey(key)
     if (enPadron) return { ciudadano: enPadron, fuente: 'padron' }
-  } catch {
-    // Rules de ciudadanos no desplegadas aún, o error de red → seguir con espejo
+  } catch (err: unknown) {
+    if (esFalloReglasPadron(err)) avisoPadron = AVISO_PADRON_NO_DISPONIBLE
   }
 
   const espejo = await getEspejoByKey(key)
-  if (!espejo) return { ciudadano: null, fuente: 'ninguno' }
-  return { ciudadano: ciudadanoDesdeEspejo(espejo), fuente: 'espejo' }
+  if (!espejo) return { ciudadano: null, fuente: 'ninguno', avisoPadron }
+  return { ciudadano: ciudadanoDesdeEspejo(espejo), fuente: 'espejo', avisoPadron }
 }
 
 export type UpsertCiudadanoInput = {
