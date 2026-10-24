@@ -256,7 +256,7 @@ export async function hidratarCandidatoCc(
   const tel = telefono ? normalizarTelefonoCc(telefono) : undefined
   const { tipoDoc, docNorm, discrepancias } = identidadDeClave(key, candidato)
   const motivoAlta = discrepancias.length
-    ? `alta desde candidato (captura Call Center); ${discrepancias.join(' y ')} del candidato difiere de la clave: gana la clave`
+    ? `alta desde candidato (captura Call Center); ${discrepancias.join(' y ')} del candidato ${discrepancias.length > 1 ? 'difieren' : 'difiere'} de la clave: gana la clave`
     : 'alta desde candidato (captura Call Center)'
   const payload: CiudadanoDoc = {
     keyAtus: key,

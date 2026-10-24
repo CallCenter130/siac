@@ -130,6 +130,7 @@ describe('identidad de la hidratación: gana la clave', () => {
     assert.match(src, /identidadDeClave\(key, candidato\)/)
     assert.doesNotMatch(src, /candidato\.docNorm/)
     assert.match(src, /gana la clave/)
+    assert.match(src, /'difieren' : 'difiere'/)
     assert.match(src, /escribirFichaCc\(key, \{ \.\.\.payload \}, motivoAlta, email\)/)
   })
 })
