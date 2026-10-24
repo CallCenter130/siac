@@ -38,6 +38,8 @@ test('no hay URL /exec ni token en gas ni src', () => {
     /Bearer\s+[A-Za-z0-9_\-]{20,}/,
     /clave-de-prueba-NO-USAR/,
     /104cad46930b4e8e79ce4401ca8d2c567a945bff896f01f6d159af37f243e10c/,
+    /GAS_DEPLOYMENT_ID',\s*'[A-Za-z0-9_-]{8,}'/,
+    /scriptId["']?\s*[:=]\s*["'][A-Za-z0-9_-]{20,}["']/,
   ]
   const hallados = []
   for (const raiz of raices) {
@@ -57,6 +59,12 @@ test('appsscript.json tiene exactamente los alcances del push', () => {
   assert.equal(manifiesto.webapp.access, 'ANYONE_ANONYMOUS')
   assert.equal(manifiesto.webapp.executeAs, 'USER_DEPLOYING')
   assert.equal(manifiesto.executionApi.access, 'MYSELF')
+})
+
+test('la plantilla clasp no trae scriptId', () => {
+  const plantilla = JSON.parse(readFileSync('.clasp.json.example', 'utf8'))
+  assert.equal(plantilla.scriptId, '')
+  assert.equal(plantilla.rootDir, 'gas')
 })
 
 test('sicapOutbox queda cerrado en las reglas', () => {

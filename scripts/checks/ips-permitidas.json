@@ -1,0 +1,9 @@
+{
+  "comentario": "Lista blanca explícita. Estas rutas nombran el host LAN porque el puente de planta o el CSP no funcionan sin él. Cualquier otra ruta versionada con una IP privada es hallazgo. No agregue documentos ni el bundle del front.",
+  "rutas": [
+    "export/MTPS-Chrome-Bridge/background.js",
+    "export/MTPS-Chrome-Bridge/manifest.json",
+    "scripts/aplicarCspPbx.mjs",
+    "tests/pbxEnv.test.mjs"
+  ]
+}

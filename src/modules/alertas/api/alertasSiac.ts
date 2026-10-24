@@ -1,6 +1,5 @@
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -13,7 +12,9 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore'
-import { getSiacFirestore, ROLES_AUDIENCE_MENSAJE_CC } from '@/core'
+import { escrituraAuditada, getSiacFirestore, ROLES_AUDIENCE_MENSAJE_CC, upsertAuditado } from '@/core'
+import { exigirTicketMotivo } from '@/core/ticketMotivo'
+import { validarAlertaEntrada } from '../lib/validarAlerta'
 import { clavesAcuseLectura } from '../lib/cintilloAlertas'
 import type { SiacUserProfile } from '@/types/siac'
 import {
@@ -179,6 +180,8 @@ export async function upsertAlertaManual(
   input: UpsertAlertaInput,
   actorEmail?: string
 ): Promise<string> {
+  validarAlertaEntrada(input)
+  const { ticket, motivo } = exigirTicketMotivo()
   const id =
     input.alertaId?.trim() ||
     `alerta_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
@@ -221,13 +224,28 @@ export async function upsertAlertaManual(
     payload.audienceSnapshot = input.audienceSnapshot
   }
 
-  await setDoc(ref, payload, { merge: true })
+  await upsertAuditado({
+    ref,
+    data: payload,
+    motivo,
+    ticket,
+  })
+  void actorEmail
   return id
 }
 
 export async function deleteAlertaManual(alertaId: string, actorEmail?: string): Promise<void> {
+  const id = alertaId.trim()
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error('Identificador de alerta inválido.')
+  const { ticket, motivo } = exigirTicketMotivo()
+  await escrituraAuditada({
+    ref: doc(db(), 'alertasSiac', id),
+    data: null,
+    accion: 'eliminar',
+    motivo,
+    ticket,
+  })
   void actorEmail
-  await deleteDoc(doc(db(), 'alertasSiac', alertaId))
 }
 
 function mapEvento(id: string, data: Record<string, unknown>): SiacAlertaEvento {

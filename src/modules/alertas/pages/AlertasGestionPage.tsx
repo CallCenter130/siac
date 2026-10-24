@@ -1,5 +1,6 @@
 import { canGestionarAlertas, canProponerMensajeCc, canPublicarAlertas, useAuth } from '@/core'
 import { AlertasPanel } from '@/modules/mantenimiento/components/AlertasPanel'
+import { TicketMotivoCampos } from '@/modules/shared-ui/TicketMotivoCampos'
 
 /** Gestión de alertas y mensajes Call Center con acuse. */
 export function AlertasGestionPage() {
@@ -16,10 +17,11 @@ export function AlertasGestionPage() {
         </h1>
         <p className="mt-1 text-sm text-slate-600">
           Alertas por sede/dirección/jefatura y mensajes Call Center con confirmación de lectura.
-          OWNER, ADMIN y JEFE CC publican; SUPERVISOR CC propone para aprobación. El historial queda
-          en Firestore.
+          ROOT, ADMIN y JEFE CC publican; SUPERVISOR CC propone para aprobación. Cada alta,
+          cambio o baja queda en la bitácora y pide ticket.
         </p>
       </header>
+      {canWrite || canPublicar || soloProponerCc ? <TicketMotivoCampos /> : null}
       <AlertasPanel
         canWrite={canWrite}
         canPublicar={canPublicar}

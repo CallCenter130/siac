@@ -1202,7 +1202,10 @@ function textoMotivoChat_(s, max) {
 }
 
 function motivoHtmlChat_(s, max) {
-  return textoMotivoChat_(s, max || 800).replace(/\n/g, '<br>');
+  return textoMotivoChat_(s, max || 800)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/\n/g, '<br>');
 }
 
 function textoPlanoChat_(s, max) {

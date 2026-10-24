@@ -1,6 +1,6 @@
 /**
  * SIAC — Config híbrida Script Properties ↔ Sheet (patrón SIGEP)
- * Proyecto GAS: 16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou
+ * Proyecto GAS: scriptId en .clasp.json local (no versionado).
  * Repo: gas/siac/Config.js
  *
  * Bootstrap recomendado (integridad):

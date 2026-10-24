@@ -63,15 +63,19 @@ export function rewriteManualHref(fromId: string, href: string): string {
   return manualsHref(id, hash)
 }
 
+import { hrefSeguro } from './hrefSeguro'
+
 function renderInline(text: string, fromId: string): string {
   let t = escapeHtml(text)
   t = t.replace(/`([^`]+)`/g, '<code>$1</code>')
   t = t.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_full, alt: string, href: string) => {
-    const src = rewriteManualHref(fromId, href.replace(/&amp;/g, '&'))
+    const src = hrefSeguro(rewriteManualHref(fromId, href.replace(/&amp;/g, '&')))
+    if (!src || /^(javascript|data|vbscript):/i.test(src)) return escapeHtml(alt)
     return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`
   })
   t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_full, label: string, href: string) => {
-    const dest = rewriteManualHref(fromId, href.replace(/&amp;/g, '&'))
+    const dest = hrefSeguro(rewriteManualHref(fromId, href.replace(/&amp;/g, '&')))
+    if (!dest) return label
     return `<a href="${escapeAttr(dest)}">${label}</a>`
   })
   t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')

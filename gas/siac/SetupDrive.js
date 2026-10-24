@@ -288,7 +288,7 @@ function _siacSeedConfigSheet(ss, ids) {
     ['FIREBASE_PROJECT_ID', 'mtpssv', 'Project ID Firebase SIAC'],
     ['FIRESTORE_DB_ID', 'siac', 'Named database Firestore'],
     ['HOSTING_URL', 'https://siac-mtps.web.app', 'URL Hosting'],
-    ['GAS_DEPLOYMENT_ID', '16xTfHICAw0EcK5zzZanFsg4IIuHG3lXTI6TK2rIoZfaqXBfESM05W4Ou', 'ID implementación GAS'],
+    ['GAS_DEPLOYMENT_ID', (typeof getProp === 'function' && getProp('GAS_DEPLOYMENT_ID')) || '', 'ID implementación GAS (Script Properties; vacío en el código)'],
     ['GAS_WEBAPP_URL', '', 'URL /exec tras deploy'],
     ['CITAS_LOOKUP_ENABLED', 'N', 'S=buscar cita en SIAC_CITAS_DIA; N=siempre espontáneo'],
     ['CITAS_FUERA_VENTANA_POLITICA', 'ESPONTANEO', 'ESPONTANEO|CITA si DUI tiene cita fuera ±10 min'],

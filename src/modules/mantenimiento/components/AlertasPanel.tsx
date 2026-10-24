@@ -656,6 +656,7 @@ export function AlertasPanel({
               <input id="alertaspanel-titulo" name="alertaspanel-titulo"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 value={form.titulo}
+                maxLength={140}
                 onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
               />
             </label>
@@ -664,6 +665,7 @@ export function AlertasPanel({
               <textarea id="alertaspanel-mensaje" name="alertaspanel-mensaje"
                 className="mt-1 w-full border border-mtps-line px-3 py-2 text-sm"
                 rows={3}
+                maxLength={4000}
                 value={form.mensaje}
                 onChange={(e) => setForm((f) => ({ ...f, mensaje: e.target.value }))}
               />

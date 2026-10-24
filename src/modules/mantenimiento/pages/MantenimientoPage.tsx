@@ -106,7 +106,12 @@ export function MantenimientoPage() {
         </div>
       </header>
 
-      {auth.canWrite ? <TicketMotivoCampos /> : null}
+      {auth.canWrite ||
+      canGestionarAlertas(auth.profile) ||
+      canPublicarAlertas(auth.profile) ||
+      canProponerMensajeCc(auth.profile) ? (
+        <TicketMotivoCampos />
+      ) : null}
 
       {showNoProfile ? (
         <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">

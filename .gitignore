@@ -4,10 +4,10 @@ node_modules/
 # Build
 dist/
 
-# Environment (secrets)
+# Environment (secrets). .env.example sí se versiona: trae valores vacíos.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Logs
 *.log
@@ -25,12 +25,21 @@ Thumbs.db
 .firebase/
 .firebaserc.local
 
-# Clasp token
+# Clasp: token y scriptId local. La plantilla vacía es .clasp.json.example.
 .clasprc.json
+.clasp.json
 
 # Deploy GAS local (deploymentId de la implementación /exec existente, no es secreto
 # pero es específico de cada copia de trabajo)
 .deploy-gas.local.json
+
+# Credenciales y cuentas de servicio (nunca versionar)
+*credentials*.json
+*serviceAccount*.json
+*service-account*.json
+*-firebase-adminsdk-*.json
+*.pem
+*.p12
 
 # TypeScript
 *.tsbuildinfo

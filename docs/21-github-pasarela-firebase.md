@@ -28,7 +28,7 @@ Firebase
 | `firebase.json` / Hosting config | Contenido Drive evidencias |
 | Variables de build `VITE_*` (vía Secrets) | Service account JSON en el repo (solo Secret) |
 
-**GAS** sigue con `clasp push` al script `16xTf…` (no sustituye el pipeline Hosting). Opcional: workflow aparte de clasp más adelante.
+**GAS** sigue con `clasp push` al script local (`.clasp.json`, no versionado). No sustituye el pipeline Hosting. Opcional: workflow aparte de clasp más adelante.
 
 ---
 

@@ -20,7 +20,17 @@ function siacProductividadHist_(p) {
   var tipoDoc = String(p.tipoDoc || '').trim();
   var documento = String(p.documento || '').trim();
 
-  if (!sedeId) return { success: false, message: 'Falta sedeId' };
+  if (!sedeId || sedeId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(sedeId)) {
+    return { success: false, message: 'sedeId inválido' };
+  }
+  if (colaId && (colaId.length > 64 || !/^[A-Za-z0-9_-]+$/.test(colaId))) {
+    return { success: false, message: 'colaId inválido' };
+  }
+  if (agente.length > 120) return { success: false, message: 'agente inválido' };
+  if (tipoDoc.length > 20 || (tipoDoc && !/^[A-Za-z0-9_-]+$/.test(tipoDoc))) {
+    return { success: false, message: 'tipoDoc inválido' };
+  }
+  if (documento.length > 32) return { success: false, message: 'documento inválido' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) {
     return { success: false, message: 'Fechas inválidas (YYYY-MM-DD)' };
   }

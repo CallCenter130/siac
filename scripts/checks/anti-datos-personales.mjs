@@ -1,6 +1,8 @@
 /**
- * F0-SEG2 — escáner de DUI y correos.
- * Informa ruta y línea. Nunca imprime el valor encontrado.
+ * F0-SEG2 — escáner de DUI, correos, citas e IP privadas.
+ * La IP se busca en todo el árbol versionado. Solo se omite la lista
+ * `ips-permitidas.json` (puente de planta). Informa ruta y línea.
+ * Nunca imprime el valor encontrado.
  */
 import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -10,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 const AQUI = dirname(fileURLToPath(import.meta.url))
 const RAIZ = join(AQUI, '..', '..')
 const PERMITIDOS_PATH = join(AQUI, 'correos-permitidos.json')
+const IPS_PERMITIDAS_PATH = join(AQUI, 'ips-permitidas.json')
 
 const BINARIOS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.woff', '.woff2',
@@ -25,13 +28,16 @@ const MARCA_LICENCIA = /copyright|@author|@license|all rights reserved/i
 const DOMINIOS_LIBRES = new Set(['dominio.test', 'example.com'])
 const DUI_PERMITIDO = '00000000-0'
 
-function rutaConIpProhibida(ruta) {
+/** Rutas versionadas donde una IP privada es el ancla del puente de planta. El resto del árbol es hallazgo. */
+export function cargarIpsPermitidas(ruta = IPS_PERMITIDAS_PATH) {
+  const data = JSON.parse(readFileSync(ruta, 'utf8'))
+  const lista = Array.isArray(data.rutas) ? data.rutas : []
+  return new Set(lista.map((r) => String(r).replace(/\\/g, '/').replace(/^\.\//, '')))
+}
+
+function rutaIpPermitida(ruta, permitidas) {
   const norm = String(ruta).replace(/\\/g, '/')
-  return norm.includes('/manuales/usuarios/')
-    || norm.startsWith('manuales/usuarios/')
-    || norm.endsWith('/00-enlaces-sistema.md')
-    || norm === 'docs/00-enlaces-sistema.md'
-    || norm === '00-enlaces-sistema.md'
+  return permitidas.has(norm)
 }
 
 /** Cabecera corta de licencia. Una línea minificada no cuenta, aunque diga copyright. */
@@ -62,6 +68,7 @@ export function cargarPermitidos(ruta = PERMITIDOS_PATH) {
 
 export function revisarTexto(texto, ruta, permitidos, opciones = {}) {
   const hallazgos = []
+  const ipsPermitidas = opciones.ipsPermitidas || cargarIpsPermitidas()
   const lineas = String(texto).split(/\n/)
   lineas.forEach((linea, i) => {
     const n = i + 1
@@ -71,7 +78,7 @@ export function revisarTexto(texto, ruta, permitidos, opciones = {}) {
     for (const coincidencia of linea.matchAll(CITA_EXTERNA)) {
       if (coincidencia[0]) hallazgos.push({ ruta, linea: n, tipo: 'cita' })
     }
-    if (rutaConIpProhibida(ruta)) {
+    if (!rutaIpPermitida(ruta, ipsPermitidas)) {
       for (const coincidencia of linea.matchAll(IP_INTERNA)) {
         if (coincidencia[0]) hallazgos.push({ ruta, linea: n, tipo: 'ip' })
       }

@@ -1,6 +1,6 @@
 # GAS / siac — núcleo SIAC
 
-Código del proyecto Apps Script SIAC (scriptId en `.clasp.json`).  
+Código del proyecto Apps Script SIAC (scriptId en `.clasp.json` local, no versionado).  
 Menú, CONFIG, Drive, Firestore, listas, citas DTIC, export turnos, **WebApi**, **NotificacionesCc**, **BuzonesSiac** (Gmail asesorialaboral@).
 
 El puente Sheet ATUS → espejo está en [`../atus/`](../atus/).
