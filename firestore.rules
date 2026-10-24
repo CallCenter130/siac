@@ -445,6 +445,7 @@ service cloud.firestore {
         && d.apellidos is string
         && d.apellidos.size() > 0
         && d.apellidos.size() <= 60
+        && !d.apellidos.matches('^[A-Z]\\.?$')
         && (
           (
             d.tipoDoc in ['DUI-', 'RES-', 'DCA-', 'PAS-']
@@ -481,14 +482,48 @@ service cloud.firestore {
         && request.resource.data.tipoDoc == resource.data.tipoDoc;
     }
 
+    function auditCiudadanoPath() {
+      return /databases/$(database)/documents/auditLog/$(request.resource.data._auditId);
+    }
+
+    // La ficha escrita por ventanilla/supervisión no se guarda sin su entrada en auditLog,
+    // en el mismo lote, con revisión consecutiva y el mismo id.
+    function fichaAuditadaOk(keyAtus, revEsperada) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'keyAtus', 'tipoDoc', 'docNorm', 'nombres', 'apellidos', 'nombreCompleto',
+          'sexo', 'telefono', 'correo', 'caracteristica', 'paisId', 'origen', 'activo',
+          'creadoEn', 'actualizadoEn', 'creadoPor', 'actualizadoPor', '_rev', '_auditId'
+        ])
+        && d._rev is int
+        && d._rev == revEsperada
+        && d._auditId is string
+        && d._auditId == 'ciudadanos__' + keyAtus + '__' + string(d._rev)
+        && existsAfter(auditCiudadanoPath())
+        && getAfter(auditCiudadanoPath()).data.coleccion == 'ciudadanos'
+        && getAfter(auditCiudadanoPath()).data.docId == keyAtus;
+    }
+
     // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
     // El kiosco anónimo NO lee aquí: usa atusEspejo (solo registrado + nombre corto).
+    // Captura del Call Center (sin rol de ventanilla): se mantiene como en main, sin auditLog.
     match /ciudadanos/{keyAtus} {
       allow read: if isStaff();
-      allow create: if (canOperar() || canOperarCC()) && fichaCiudadanoCamposOk(keyAtus);
-      allow update: if (canOperar() || canOperarCC())
-        && fichaCiudadanoCamposOk(keyAtus)
-        && (identidadFichaIgual() || puedeModificarIdentidadFicha());
+      allow create: if (canOperar() && fichaCiudadanoCamposOk(keyAtus) && fichaAuditadaOk(keyAtus, 1))
+        || (canOperarCC() && !canOperar() && fichaCiudadanoCamposOk(keyAtus));
+      allow update: if (
+          canOperar()
+          && fichaCiudadanoCamposOk(keyAtus)
+          && fichaAuditadaOk(keyAtus, resource.data.get('_rev', 0) + 1)
+          && (
+            identidadFichaIgual()
+            || (
+              puedeModificarIdentidadFicha()
+              && ticketSiacOk(getAfter(auditCiudadanoPath()).data.get('ticket', ''))
+            )
+          )
+        )
+        || (canOperarCC() && !canOperar() && fichaCiudadanoCamposOk(keyAtus));
       allow delete: if isMtps() && isRoot();
 
       match /versiones/{versionId} {
@@ -1037,6 +1072,18 @@ service cloud.firestore {
             && d.motivo is string
             && d.motivo.size() > 0
             && d.motivo.size() <= 180
+          )
+          || (
+            !d.keys().hasAny(['ticket'])
+            && d.accion == 'actualizar'
+            && d.coleccion == 'ciudadanos'
+            && d.motivo is string
+            && d.motivo.size() > 0
+            && d.motivo.size() <= 180
+            && d.antes.nombres == d.despues.nombres
+            && d.antes.apellidos == d.despues.apellidos
+            && d.antes.docNorm == d.despues.docNorm
+            && d.antes.tipoDoc == d.despues.tipoDoc
           )
         )
         && (!d.keys().hasAny(['ticketRelacionado']) || ticketRefOk(d.ticketRelacionado))

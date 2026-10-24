@@ -273,6 +273,65 @@ function siacFsBatchSet(writes) {
 }
 
 /**
+ * batchWrite estricto: comprueba el estado de cada escritura (la API responde 200 aunque
+ * una escritura individual falle) y admite precondición por escritura.
+ * writes = [{ collection, docId, data, precondicion? }]
+ *   precondicion: { exists: false } (solo crear) | { updateTime: '...' } (solo si no cambió)
+ * Devuelve { success, count, fallidos: [{ collection, docId, code, message }] }.
+ * code 6 = ya existía (precondición exists:false). No lanza por fallos individuales.
+ */
+function siacFsBatchSetEstricto(writes) {
+  var resourceRoot =
+    'projects/' +
+    _siacFsProjectId() +
+    '/databases/' +
+    _siacFsDatabaseId() +
+    '/documents';
+  var chunkSize = 400;
+  var ok = 0;
+  var fallidos = [];
+  for (var i = 0; i < writes.length; i += chunkSize) {
+    var slice = writes.slice(i, i + chunkSize);
+    var body = {
+      writes: slice.map(function (w) {
+        var out = {
+          update: {
+            name: resourceRoot + '/' + w.collection + '/' + w.docId,
+            fields: _siacFsToFields_(w.data),
+          },
+        };
+        if (w.precondicion) out.currentDocument = w.precondicion;
+        return out;
+      }),
+    };
+    var resp = _siacFsFetch_(
+      'https://firestore.googleapis.com/v1/projects/' +
+        _siacFsProjectId() +
+        '/databases/' +
+        _siacFsDatabaseId() +
+        '/documents:batchWrite',
+      { method: 'post', payload: body }
+    );
+    var estados = (resp && resp.status) || [];
+    for (var j = 0; j < slice.length; j++) {
+      var st = estados[j] || {};
+      var code = Number(st.code || 0);
+      if (code === 0) {
+        ok++;
+      } else {
+        fallidos.push({
+          collection: slice[j].collection,
+          docId: slice[j].docId,
+          code: code,
+          message: String(st.message || ''),
+        });
+      }
+    }
+  }
+  return { success: fallidos.length === 0, count: ok, fallidos: fallidos };
+}
+
+/**
  * Actualiza solo los campos indicados (updateMask). No borra el resto del documento.
  * @param {string} collection
  * @param {string} docId

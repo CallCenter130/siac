@@ -1018,49 +1018,90 @@ const CIUDADANO_BASE = {
   actualizadoEn: '2026-07-29T12:00:00.000Z',
 }
 
-/** El agente de sala registra padrón; el auditor no, y el sexo es cerrado. */
+const TICKET_PRUEBA = 'SIAC-2026-10-0001'
+
+/** Arma el lote que escribe el cliente: ficha con _rev/_auditId + su entrada de auditLog. */
+function loteFicha(firestore, actor, id, previo, cambios, opciones = {}) {
+  const rev = opciones.rev ?? Number(previo?._rev || 0) + 1
+  const auditId = opciones.auditId ?? `ciudadanos__${id}__${rev}`
+  const cuerpo = {
+    ...(previo || { ...CIUDADANO_BASE, docNorm: id.replace(/^[A-Z]+-/, '') }),
+    keyAtus: id,
+    ...cambios,
+    _rev: rev,
+    _auditId: auditId,
+  }
+  const lote = writeBatch(firestore)
+  lote.set(doc(firestore, 'ciudadanos', id), cuerpo)
+  if (!opciones.sinAudit) {
+    lote.set(doc(firestore, 'auditLog', auditId), {
+      ts: serverTimestamp(),
+      actorUid: actor.uid,
+      actorEmail: actor.email,
+      coleccion: 'ciudadanos',
+      docId: id,
+      rev,
+      accion: previo ? 'actualizar' : 'crear',
+      antes: previo ?? null,
+      despues: cuerpo,
+      motivo: opciones.motivo ?? (previo ? 'completar ficha en ventanilla' : 'alta en ventanilla'),
+      origen: 'web',
+      ...(opciones.ticket ? { ticket: opciones.ticket } : {}),
+    })
+  }
+  return lote
+}
+
+async function sembrarFicha(id, extra = {}) {
+  const ficha = { ...CIUDADANO_BASE, keyAtus: id, docNorm: id.replace(/^[A-Z]+-/, ''), ...extra }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ciudadanos', id), ficha)
+  })
+  return ficha
+}
+
+/** El agente de sala registra padrón con auditoría; el auditor no, y el sexo es cerrado. */
 async function testCiudadanosSoloOperadores() {
   await seedStaff('civ-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
   await seedStaff('civ-audit', ['AUDITOR'], 'asesorialaboral@mtps.gob.sv')
 
   const vent = ctxStaff('civ-vent', 'callcenter@mtps.gob.sv')
   const audit = ctxStaff('civ-audit', 'asesorialaboral@mtps.gob.sv')
+  const actorVent = { uid: 'civ-vent', email: 'callcenter@mtps.gob.sv' }
 
-  await assertSucceeds(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-009998887'), CIUDADANO_BASE)
-  )
+  await assertSucceeds(loteFicha(db(vent), actorVent, 'DUI-009998887', null, {}).commit())
   await assertSucceeds(
     addDoc(collection(db(vent), 'ciudadanos/DUI-009998887/versiones'), {
       ...CIUDADANO_BASE,
       versionAt: '2026-07-29T12:00:00.000Z',
     })
   )
+  // Negativa: la ficha sola, sin auditLog, ya no se guarda.
+  await assertFails(setDoc(doc(db(vent), 'ciudadanos/DUI-009998886'), CIUDADANO_BASE))
+  await assertFails(
+    loteFicha(db(vent), actorVent, 'DUI-009998885', null, {}, { sinAudit: true }).commit()
+  )
   // Auditor es personal de lectura: ve el padrón pero no lo modifica.
   await assertSucceeds(getDoc(doc(db(audit), 'ciudadanos/DUI-009998887')))
   await assertFails(
-    setDoc(doc(db(audit), 'ciudadanos/DUI-000000001'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-000000001',
-      docNorm: '000000001',
-    })
+    loteFicha(db(audit), { uid: 'civ-audit', email: 'asesorialaboral@mtps.gob.sv' }, 'DUI-000000001', null, {}).commit()
   )
   // `sexo` fuera de H/M se rechaza para no contaminar la migración legacy.
   await assertFails(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-000000002'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-000000002',
-      docNorm: '000000002',
-      sexo: 'FEMENINO',
-    })
+    loteFicha(db(vent), actorVent, 'DUI-000000002', null, { sexo: 'FEMENINO' }).commit()
   )
 }
 
-/** Nombre corto en el espejo, identidad de la ficha y alta auditada sin ticket. */
+/** Nombre corto en el espejo, identidad de la ficha y auditoría obligatoria. */
 async function testFichaAtusIdentidadYEspejo() {
   await seedStaff('ficha-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
   await seedStaff('ficha-sup', ['SUPERVISOR'], 'asesorialaboral@mtps.gob.sv')
+  await seedStaff('ficha-cc', ['AGENTE_CC'], 'info@mtps.gob.sv')
   const vent = ctxStaff('ficha-vent', 'callcenter@mtps.gob.sv')
   const sup = ctxStaff('ficha-sup', 'asesorialaboral@mtps.gob.sv')
+  const cc = ctxStaff('ficha-cc', 'info@mtps.gob.sv')
+  const aVent = { uid: 'ficha-vent', email: 'callcenter@mtps.gob.sv' }
+  const aSup = { uid: 'ficha-sup', email: 'asesorialaboral@mtps.gob.sv' }
 
   await assertFails(
     setDoc(doc(db(vent), 'atusEspejo/DUI-000000000'), {
@@ -1084,86 +1125,59 @@ async function testFichaAtusIdentidadYEspejo() {
   const anon = testEnv.unauthenticatedContext()
   await assertSucceeds(getDoc(doc(db(anon), 'atusEspejo/DUI-000000000')))
 
-  const base = { ...CIUDADANO_BASE, keyAtus: 'DUI-000000003', docNorm: '000000003' }
-  await assertSucceeds(setDoc(doc(db(vent), 'ciudadanos/DUI-000000003'), base))
+  // Alta diaria: auditLog sin ticket.
+  await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000004', null, {}).commit())
+  // Una inicial no es un apellido.
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000006', null, { apellidos: 'P.', nombreCompleto: 'ANA P.' }).commit())
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000006', null, { apellidos: 'P', nombreCompleto: 'ANA P' }).commit())
+  // Campos fuera de la lista no entran.
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000007', null, { notaLibre: 'x' }).commit())
+
+  // Completar contacto en una ficha existente: auditLog sin ticket.
+  const f3 = await sembrarFicha('DUI-000000003', { _rev: 1, _auditId: 'ciudadanos__DUI-000000003__1' })
+  await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000003', f3, { telefono: '70000000' }).commit())
+
+  // Negativa: actualizar sin entrada de auditLog.
+  const f8 = await sembrarFicha('DUI-000000008', { _rev: 1, _auditId: 'ciudadanos__DUI-000000008__1' })
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000008', f8, { telefono: '70000001' }, { sinAudit: true }).commit())
+  // Negativa: saltar la revisión o desalinear el id de auditoría.
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000008', f8, { telefono: '70000001' }, { rev: 5 }).commit())
   await assertFails(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-000000003'), {
-      ...base,
-      apellidos: 'GARCIA',
-      nombreCompleto: 'ANA GARCIA',
-    })
-  )
-  await assertSucceeds(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-000000003'), { ...base, telefono: '70000000' })
-  )
-  await assertSucceeds(
-    setDoc(doc(db(sup), 'ciudadanos/DUI-000000003'), {
-      ...base,
-      apellidos: 'GARCIA',
-      nombreCompleto: 'ANA GARCIA',
-    })
+    loteFicha(db(vent), aVent, 'DUI-000000008', f8, { telefono: '70000001' }, { auditId: 'ciudadanos__DUI-000000008__9' }).commit()
   )
 
-  const id = 'DUI-000000004'
-  const auditId = `ciudadanos__${id}__1`
-  const cuerpo = {
-    ...CIUDADANO_BASE,
-    keyAtus: id,
-    docNorm: '000000004',
-    _rev: 1,
-    _auditId: auditId,
-    updatedAt: serverTimestamp(),
-  }
-  const alta = writeBatch(db(vent))
-  alta.set(doc(db(vent), 'ciudadanos', id), cuerpo)
-  alta.set(doc(db(vent), 'auditLog', auditId), {
-    ts: serverTimestamp(),
-    actorUid: 'ficha-vent',
-    actorEmail: 'callcenter@mtps.gob.sv',
-    coleccion: 'ciudadanos',
-    docId: id,
-    rev: 1,
-    accion: 'crear',
-    antes: null,
-    despues: { ...cuerpo, updatedAt: serverTimestamp() },
-    motivo: 'alta en ventanilla',
-    origen: 'web',
-  })
-  await assertSucceeds(alta.commit())
+  // Negativa: cambio de apellido sin ticket, ni VENTANILLA ni SUPERVISOR.
+  const cambioApellido = { apellidos: 'GARCIA', nombreCompleto: 'ANA GARCIA' }
+  await assertFails(loteFicha(db(vent), aVent, 'DUI-000000008', f8, cambioApellido).commit())
+  await assertFails(loteFicha(db(sup), aSup, 'DUI-000000008', f8, cambioApellido).commit())
+  await assertFails(
+    loteFicha(db(sup), aSup, 'DUI-000000008', f8, cambioApellido, { motivo: 'corrección en ventanilla' }).commit()
+  )
+  // Con ticket, VENTANILLA sigue sin poder cambiar identidad; SUPERVISOR sí.
+  await assertFails(
+    loteFicha(db(vent), aVent, 'DUI-000000008', f8, cambioApellido, { ticket: TICKET_PRUEBA, motivo: 'corrección en ventanilla' }).commit()
+  )
+  await assertSucceeds(
+    loteFicha(db(sup), aSup, 'DUI-000000008', f8, cambioApellido, { ticket: TICKET_PRUEBA, motivo: 'corrección en ventanilla' }).commit()
+  )
+  // Ticket con mes fuera de rango.
+  const f9 = await sembrarFicha('DUI-000000009', { _rev: 1, _auditId: 'ciudadanos__DUI-000000009__1' })
+  await assertFails(
+    loteFicha(db(sup), aSup, 'DUI-000000009', f9, cambioApellido, { ticket: 'SIAC-2026-13-0001', motivo: 'corrección en ventanilla' }).commit()
+  )
 
-  const previo = {
-    ...CIUDADANO_BASE,
-    keyAtus: 'DUI-000000005',
-    docNorm: '000000005',
-    _rev: 1,
-    _auditId: 'ciudadanos__DUI-000000005__1',
-  }
+  // Ficha importada (sin _rev): la primera edición auditada es la revisión 1.
+  const importada = await sembrarFicha('DUI-000000010')
+  delete importada._rev
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(db(ctx), 'ciudadanos/DUI-000000005'), previo)
+    await setDoc(doc(db(ctx), 'ciudadanos/DUI-000000010'), importada)
   })
-  const audit2 = 'ciudadanos__DUI-000000005__2'
-  const cuerpo2 = {
-    ...previo,
-    _rev: 2,
-    _auditId: audit2,
-    updatedAt: serverTimestamp(),
-  }
-  const correccion = writeBatch(db(vent))
-  correccion.set(doc(db(vent), 'ciudadanos/DUI-000000005'), cuerpo2)
-  correccion.set(doc(db(vent), 'auditLog', audit2), {
-    ts: serverTimestamp(),
-    actorUid: 'ficha-vent',
-    actorEmail: 'callcenter@mtps.gob.sv',
-    coleccion: 'ciudadanos',
-    docId: 'DUI-000000005',
-    rev: 2,
-    accion: 'actualizar',
-    antes: previo,
-    despues: { ...cuerpo2, updatedAt: serverTimestamp() },
-    motivo: 'corrección en ventanilla',
-    origen: 'web',
-  })
-  await assertFails(correccion.commit())
+  await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000010', importada, { correo: 'x@dominio.test' }).commit())
+
+  // Captura del Call Center: sigue como en main (sin auditLog), pero no cambia lo que ventanilla exige.
+  await assertSucceeds(
+    setDoc(doc(db(cc), 'ciudadanos/DUI-000000011'), { ...CIUDADANO_BASE, keyAtus: 'DUI-000000011', docNorm: '000000011' })
+  )
 }
 
 /** La bitácora queda atada al agente que la registra. */
@@ -1564,11 +1578,9 @@ async function testAgenteCcEsStaffSinOperar() {
   const vent = ctxStaff('cc-vent', 'asesorialaboral@mtps.gob.sv')
 
   await assertSucceeds(
-    setDoc(doc(db(vent), 'ciudadanos/DUI-CC0000001'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-CC0000001',
+    loteFicha(db(vent), { uid: 'cc-vent', email: 'asesorialaboral@mtps.gob.sv' }, 'DUI-CC0000001', null, {
       docNorm: 'CC0000001',
-    })
+    }).commit()
   )
   await assertSucceeds(getDoc(doc(db(cc), 'ciudadanos/DUI-CC0000001')))
   // Captura CC: alta/actualización de padrón permitida (canOperarCC · escritorio 130)

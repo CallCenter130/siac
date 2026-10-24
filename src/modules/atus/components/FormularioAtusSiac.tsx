@@ -30,7 +30,7 @@ import {
   type TurnoEmitido,
 } from '@/modules/presencial/api/turnos'
 import { buscarCiudadano, upsertCiudadano, type ResultadoBusquedaCiudadano } from '../api/ciudadanos'
-import { partirNombreCompleto } from '../lib/fichaVisitante'
+import { partirNombreParaFormulario } from '../lib/fichaVisitante'
 import { PAISES_CA } from '../lib/homologacionAtus'
 import { PAISES_ISO_ES } from '@/modules/mantenimiento/lib/seedPaisesIso'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
@@ -225,7 +225,7 @@ export function FormularioAtusSiac({
     setNumero(docNorm)
 
     if (turno.ciudadanoNombre) {
-      const partes = partirNombreCompleto(turno.ciudadanoNombre)
+      const partes = partirNombreParaFormulario(turno.ciudadanoNombre)
       setNombres(partes.nombres)
       setApellidos(partes.apellidos)
     }
@@ -1083,7 +1083,7 @@ export function FormularioAtusSiac({
               value={ticketCorreccion}
               onChange={(e) => setTicketCorreccion(e.target.value.toUpperCase())}
               disabled={busy || !canWrite}
-              placeholder="SIAC-2026-10-0001"
+              placeholder="SIAC-AAAA-MM-NNNN"
             />
           </label>
         ) : null}

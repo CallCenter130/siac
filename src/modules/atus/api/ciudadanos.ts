@@ -17,7 +17,13 @@ import {
   type TipoDocumentoAtus,
 } from '@/modules/presencial/lib/documentoIdentidad'
 import { getEspejoByKey } from './atusEspejoAdmin'
-import { assertSexo, partirNombreCompleto } from '../lib/fichaVisitante'
+import { ticketSiacValido } from '@/core/tickets'
+import {
+  assertSexo,
+  esApellidoIncompleto,
+  partirNombreParaFormulario,
+  planificarEscrituraFicha,
+} from '../lib/fichaVisitante'
 import { AVISO_PADRON_NO_DISPONIBLE, esFalloReglasPadron } from '../lib/busquedaPadron'
 import { mapCaracteristicaLegacy } from '../lib/homologacionAtus'
 import { nombreCortoAtus } from '../lib/nombreCortoAtus'
@@ -45,12 +51,16 @@ function ciudadanoDesdeEspejo(espejo: {
   docNorm: string
   nombre: string
 }): CiudadanoDoc {
-  const { nombres, apellidos } = partirNombreCompleto(espejo.nombre || '')
+  // El espejo nuevo trae solo un nombre corto («JUAN P.»): no se inventa un apellido de una inicial.
+  const { nombres, apellidos } = partirNombreParaFormulario(espejo.nombre || '')
+  const i = espejo.keyAtus.indexOf('-')
+  const tipoDoc = espejo.tipoDoc || (i > 0 ? `${espejo.keyAtus.slice(0, i)}-` : '')
+  const docNorm = espejo.docNorm || (i > 0 ? espejo.keyAtus.slice(i + 1) : '')
   const ahora = new Date().toISOString()
   return {
     keyAtus: espejo.keyAtus,
-    tipoDoc: espejo.tipoDoc,
-    docNorm: espejo.docNorm,
+    tipoDoc,
+    docNorm,
     nombres,
     apellidos,
     nombreCompleto: espejo.nombre.trim().toUpperCase(),
@@ -168,12 +178,15 @@ export async function upsertCiudadano(
   const nombres = input.nombres.trim().toUpperCase()
   const apellidos = input.apellidos.trim().toUpperCase()
   if (!nombres || !apellidos) throw new Error('Nombres y apellidos son requeridos')
+  if (esApellidoIncompleto(apellidos)) {
+    throw new Error('Escriba el apellido completo, no solo la inicial.')
+  }
 
   const sexo = assertSexo(input.sexo ? String(input.sexo).trim().toUpperCase() : undefined)
-  const caracteristica = input.caracteristica
+  const caracteristicaIn = input.caracteristica
     ? mapCaracteristicaLegacy(String(input.caracteristica))
     : undefined
-  if (input.caracteristica && !caracteristica) {
+  if (input.caracteristica && !caracteristicaIn) {
     throw new Error('Característica no reconocida')
   }
   const keyAtus = construirKeyAtus(tipoDoc, docNorm)
@@ -187,9 +200,20 @@ export async function upsertCiudadano(
     throw new Error('No hay sesión de agente. Vuelva a entrar antes de guardar la ficha.')
   }
   const esAlta = !prevRaw
-  if (!esAlta && !ticketSiacOk(sesion.ticket)) {
-    throw new Error('La corrección de una ficha existente requiere ticket SIAC-AAAA-MM-NNNN')
-  }
+
+  // Un campo vacío en el formulario no borra lo guardado.
+  const telefono = input.telefono?.trim() || prev?.telefono
+  const correo = input.correo?.trim().toLowerCase() || prev?.correo
+  const caracteristica = caracteristicaIn || prev?.caracteristica
+  const paisId = input.paisId?.trim().toUpperCase() || prev?.paisId
+
+  const plan = planificarEscrituraFicha(
+    prev,
+    { nombres, apellidos, tipoDoc, docNorm, sexo, telefono, correo, caracteristica, paisId },
+    ticketSiacValido(sesion.ticket || '')
+  )
+  if (plan.accion === 'ninguna' && prev) return prev
+  const identidadCambia = plan.accion === 'actualizar' && plan.identidadCambia
 
   const payload: CiudadanoDoc = {
     keyAtus,
@@ -199,10 +223,10 @@ export async function upsertCiudadano(
     apellidos,
     nombreCompleto,
     sexo,
-    telefono: input.telefono?.trim() || undefined,
-    correo: input.correo?.trim().toLowerCase() || undefined,
+    telefono,
+    correo,
     caracteristica,
-    paisId: input.paisId?.trim().toUpperCase() || undefined,
+    paisId,
     origen: prev?.origen || 'SIAC',
     activo: true,
     creadoEn: prev?.creadoEn || ahora,
@@ -228,10 +252,10 @@ export async function upsertCiudadano(
     accion: esAlta ? 'crear' : 'actualizar',
     antes: prevRaw,
     despues: cuerpo,
-    motivo: esAlta ? 'alta en ventanilla' : 'corrección en ventanilla',
+    motivo: plan.accion === 'ninguna' ? '' : plan.motivo,
     origen: 'web',
   }
-  if (!esAlta && sesion.ticket) audit.ticket = sesion.ticket
+  if (!esAlta && identidadCambia) audit.ticket = sesion.ticket
 
   const firestore = db()
   const lote = writeBatch(firestore)
@@ -252,10 +276,6 @@ export async function upsertCiudadano(
   await lote.commit()
 
   return payload
-}
-
-function ticketSiacOk(ticket: string | undefined): boolean {
-  return /^SIAC-[0-9]{4}-(0[1-9]|1[0-2])-[0-9]{4}$/.test(String(ticket || '').trim())
 }
 
 function sesionActor(actor?: string | ActorFichaAtus): { email: string; uid: string; ticket?: string } {

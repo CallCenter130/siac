@@ -41,6 +41,8 @@ function mostrarMenuSiac() {
       .addItem('Instalar trigger informe mensual CC (día 1)', 'instalarTriggerInformeCcMensualDrive')
       .addItem('Instalar trigger citas CC (no-show, cada hora)', 'instalarTriggerCitasCcUi')
       .addItem('Sincronizar espejo ATUS → Firestore', 'sincronizarEspejoAtus')
+      .addItem('Migrar espejo ATUS (simulación)', 'migrarEspejoAtusDryRun')
+      .addItem('Migrar espejo ATUS (aplicar)', 'migrarEspejoAtusAplicar')
       .addItem('Sincronizar índice tel ATUS → Firestore', 'sincronizarTelIndexAtus')
       .addItem('Instalar trigger espejo ATUS (03:00)', 'instalarTriggerEspejoAtus')
       .addItem('Instalar trigger índice tel ATUS (03:00)', 'instalarTriggerTelIndexAtus')
