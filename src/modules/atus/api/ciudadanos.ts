@@ -27,6 +27,7 @@ import {
 import { AVISO_PADRON_NO_DISPONIBLE, esFalloReglasPadron } from '../lib/busquedaPadron'
 import { mapCaracteristicaLegacy } from '../lib/homologacionAtus'
 import { nombreCortoAtus } from '../lib/nombreCortoAtus'
+import { armarEntradaFichaAuditada } from '../lib/fichaAuditoria'
 
 export { assertSexo, mapSexoLegacy, partirNombreCompleto } from '../lib/fichaVisitante'
 
@@ -34,15 +35,6 @@ const COL = 'ciudadanos'
 
 function db() {
   return getSiacFirestore()
-}
-
-/** Firestore rechaza `undefined`: los opcionales se omiten en vez de enviarse vacíos. */
-function sinUndefined<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) out[k] = v
-  }
-  return out
 }
 
 function ciudadanoDesdeEspejo(espejo: {
@@ -199,7 +191,6 @@ export async function upsertCiudadano(
   if (!sesion.uid || !sesion.email) {
     throw new Error('No hay sesión de agente. Vuelva a entrar antes de guardar la ficha.')
   }
-  const esAlta = !prevRaw
 
   // Un campo vacío en el formulario no borra lo guardado.
   const telefono = input.telefono?.trim() || prev?.telefono
@@ -235,47 +226,59 @@ export async function upsertCiudadano(
     actualizadoPor: sesion.email,
   }
 
-  const rev = Number(prevRaw?._rev || 0) + 1
-  const auditId = `ciudadanos__${keyAtus}__${rev}`
-  const cuerpo = sinUndefined({
-    ...payload,
-    _rev: rev,
-    _auditId: auditId,
-  })
-  const audit: Record<string, unknown> = {
-    ts: serverTimestamp(),
-    actorUid: sesion.uid,
-    actorEmail: sesion.email,
-    coleccion: COL,
-    docId: keyAtus,
-    rev,
-    accion: esAlta ? 'crear' : 'actualizar',
-    antes: prevRaw,
-    despues: cuerpo,
-    motivo: plan.accion === 'ninguna' ? '' : plan.motivo,
-    origen: 'web',
-  }
-  if (!esAlta && identidadCambia) audit.ticket = sesion.ticket
-
-  const firestore = db()
-  const lote = writeBatch(firestore)
-  lote.set(doc(firestore, COL, keyAtus), cuerpo)
-  lote.set(doc(collection(firestore, COL, keyAtus, 'versiones')), {
-    ...cuerpo,
-    versionAt: ahora,
-    actorEmail: sesion.email,
-  })
-  lote.set(doc(firestore, 'atusEspejo', keyAtus), {
+  const entrada = armarEntradaFichaAuditada({
     keyAtus,
-    registrado: true,
-    nombreCorto: nombreCortoAtus(nombres, apellidos),
-    actualizadoEn: ahora,
-    fuente: 'SIAC',
+    prevRaw,
+    cambios: { ...payload },
+    actor: { uid: sesion.uid, email: sesion.email },
+    motivo: plan.accion === 'ninguna' ? '' : plan.motivo,
+    ticketIdentidad: identidadCambia ? sesion.ticket : undefined,
   })
-  lote.set(doc(firestore, 'auditLog', auditId), audit)
-  await lote.commit()
+
+  await guardarFichaAuditada(entrada, {
+    versionAt: ahora,
+    espejo: {
+      keyAtus,
+      registrado: true,
+      nombreCorto: nombreCortoAtus(nombres, apellidos),
+      actualizadoEn: ahora,
+      fuente: 'SIAC',
+    },
+  })
 
   return payload
+}
+
+/** Ficha + versión + auditLog (+ espejo si se pide) en un solo lote. */
+export async function guardarFichaAuditada(
+  entrada: ReturnType<typeof armarEntradaFichaAuditada>,
+  opciones: {
+    versionAt: string
+    espejo?: Record<string, unknown>
+  }
+): Promise<void> {
+  const firestore = db()
+  const keyAtus = String(entrada.audit.docId)
+  const lote = writeBatch(firestore)
+  lote.set(doc(firestore, COL, keyAtus), entrada.cuerpo)
+  lote.set(doc(collection(firestore, COL, keyAtus, 'versiones')), {
+    ...entrada.cuerpo,
+    versionAt: opciones.versionAt,
+    actorEmail: entrada.audit.actorEmail,
+  })
+  if (opciones.espejo) lote.set(doc(firestore, 'atusEspejo', keyAtus), opciones.espejo)
+  lote.set(doc(firestore, 'auditLog', entrada.auditId), { ...entrada.audit, ts: serverTimestamp() })
+  await lote.commit()
+}
+
+/** Lee la ficha tal como está guardada (para armar `antes` y conservar lo heredado). */
+export async function leerFichaRaw(keyAtus: string): Promise<Record<string, unknown> | null> {
+  const snap = await getDoc(doc(db(), COL, keyAtus))
+  return snap.exists() ? (snap.data() as Record<string, unknown>) : null
+}
+
+export function sesionActorFicha(actor?: string | ActorFichaAtus) {
+  return sesionActor(actor)
 }
 
 function sesionActor(actor?: string | ActorFichaAtus): { email: string; uid: string; ticket?: string } {

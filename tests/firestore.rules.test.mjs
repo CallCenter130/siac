@@ -56,7 +56,9 @@ import {
 
 const PROJECT_ID = 'siac-rules-test'
 
-const RULES = readFileSync(resolve(process.cwd(), 'firestore.rules'), 'utf8')
+const RULES_FILE = process.env.RULES_FILE || 'firestore.rules'
+
+const RULES = readFileSync(resolve(process.cwd(), RULES_FILE), 'utf8')
 
 
 
@@ -1119,10 +1121,10 @@ async function testImportRunsSoloLecturaStaff() {
 async function testFichaAtusIdentidadYEspejo() {
   await seedStaff('ficha-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
   await seedStaff('ficha-sup', ['SUPERVISOR'], 'asesorialaboral@mtps.gob.sv')
-  await seedStaff('ficha-cc', ['AGENTE_CC'], 'info@mtps.gob.sv')
+  await seedStaff('ficha-cc', ['AGENTE_CC'], 'agente03@mtps.gob.sv')
   const vent = ctxStaff('ficha-vent', 'callcenter@mtps.gob.sv')
   const sup = ctxStaff('ficha-sup', 'asesorialaboral@mtps.gob.sv')
-  const cc = ctxStaff('ficha-cc', 'info@mtps.gob.sv')
+  const cc = ctxStaff('ficha-cc', 'agente03@mtps.gob.sv')
   const aVent = { uid: 'ficha-vent', email: 'callcenter@mtps.gob.sv' }
   const aSup = { uid: 'ficha-sup', email: 'asesorialaboral@mtps.gob.sv' }
 
@@ -1197,10 +1199,91 @@ async function testFichaAtusIdentidadYEspejo() {
   })
   await assertSucceeds(loteFicha(db(vent), aVent, 'DUI-000000010', importada, { correo: 'x@dominio.test' }).commit())
 
-  // Captura del Call Center: sigue como en main (sin auditLog), pero no cambia lo que ventanilla exige.
-  await assertSucceeds(
-    setDoc(doc(db(cc), 'ciudadanos/DUI-000000011'), { ...CIUDADANO_BASE, keyAtus: 'DUI-000000011', docNorm: '000000011' })
+  // Captura del Call Center: la misma regla auditada vale para los roles CC.
+  const aCc = { uid: 'ficha-cc', email: 'agente03@mtps.gob.sv' }
+  await assertSucceeds(loteFicha(db(cc), aCc, 'DUI-000000011', null, {}).commit())
+  await assertFails(
+    setDoc(doc(db(cc), 'ciudadanos/DUI-000000012'), { ...CIUDADANO_BASE, keyAtus: 'DUI-000000012', docNorm: '000000012' })
   )
+}
+
+const FICHA_TEL = {
+  tipoDoc: 'TEL-',
+  nombres: 'ANÓNIMO',
+  apellidos: 'CC',
+  nombreCompleto: 'ANÓNIMO CC',
+  caracteristica: 'ANONIMO',
+  origen: 'SIAC',
+}
+
+/** Captura CC (TEL-, anónima, agregar teléfono) con todas las combinaciones de roles. */
+async function testCapturaCcAuditadaTodosLosRoles() {
+  const casos = [
+    { uid: 'cap-root', roles: ['ROOT'], email: 'agente10@mtps.gob.sv' },
+    { uid: 'cap-admin', roles: ['ADMIN'], email: 'agente11@mtps.gob.sv' },
+    { uid: 'cap-sede', roles: ['ADMIN_SEDE'], email: 'agente12@mtps.gob.sv' },
+    { uid: 'cap-cc', roles: ['AGENTE_CC'], email: 'agente13@mtps.gob.sv' },
+    { uid: 'cap-cc-sup', roles: ['AGENTE_CC', 'SUPERVISOR'], email: 'agente14@mtps.gob.sv' },
+    { uid: 'cap-cc-vent', roles: ['AGENTE_CC', 'VENTANILLA'], email: 'agente15@mtps.gob.sv' },
+    { uid: 'cap-jefe', roles: ['JEFE_CC', 'SUPERVISOR', 'VENTANILLA'], email: 'agente16@mtps.gob.sv' },
+    { uid: 'cap-correo', roles: ['CORREO_CC'], email: 'agente17@mtps.gob.sv' },
+  ]
+  let n = 0
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    n += 1
+    const tel = `7${String(1000000 + n)}`
+    // Alta TEL- con nombre y alta anónima.
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-${tel}`, null, { tipoDoc: 'TEL-', origen: 'SIAC', nombres: 'LUIS', apellidos: 'MEJIA', nombreCompleto: 'LUIS MEJIA', telefono: tel }, { motivo: 'alta captura Call Center' }).commit()
+    )
+    const telAnon = `7${String(2000000 + n)}`
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-${telAnon}`, null, { ...FICHA_TEL, telefono: telAnon }, { motivo: 'alta captura Call Center' }).commit()
+    )
+    // Misma clave otra vez con otro nombre: seudo-identidad, auditada y sin ticket.
+    const previa = await sembrarFichaTel(`TEL-${telAnon}`)
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-${telAnon}`, previa, { nombres: 'ROSA', apellidos: 'CRUZ', nombreCompleto: 'ROSA CRUZ' }, { motivo: 'actualizar captura Call Center' }).commit()
+    )
+    // Agregar teléfono a una ficha documental ya guardada.
+    const idDui = `DUI-0${String(10000000 + n)}`
+    const f = await sembrarFicha(idDui, { _rev: 1, _auditId: `ciudadanos__${idDui}__1` })
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, idDui, f, { telefono: tel, actualizadoPor: c.email }, { motivo: 'agregar teléfono (captura Call Center)' }).commit()
+    )
+    // Alta desde candidato ATUS (hidratación).
+    const idHid = `DUI-0${String(20000000 + n)}`
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, idHid, null, { origen: 'ATUS_LEGACY', telefono: tel }, { motivo: 'alta desde candidato (captura Call Center)' }).commit()
+    )
+    // Negativas: sin auditLog no se guarda, para ningún rol.
+    await assertFails(loteFicha(db(ctx), actor, `TEL-${tel}9`, null, { ...FICHA_TEL }, { sinAudit: true }).commit())
+    await assertFails(
+      setDoc(doc(db(ctx), `ciudadanos/${idDui}`), { ...f, telefono: '79999999' })
+    )
+    // Un cambio de identidad de una ficha documental sigue exigiendo ticket y rol.
+    await assertFails(
+      loteFicha(db(ctx), actor, idDui, f, { apellidos: 'OTRO', nombreCompleto: 'ANA OTRO' }, { motivo: 'x' }).commit()
+    )
+  }
+}
+
+async function sembrarFichaTel(id) {
+  const ficha = {
+    ...CIUDADANO_BASE,
+    ...FICHA_TEL,
+    keyAtus: id,
+    docNorm: id.replace(/^TEL-/, ''),
+    _rev: 1,
+    _auditId: `ciudadanos__${id}__1`,
+  }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ciudadanos', id), ficha)
+  })
+  return ficha
 }
 
 /** La bitácora queda atada al agente que la registra. */
@@ -1643,12 +1726,17 @@ async function testAgenteCcEsStaffSinOperar() {
     }).commit()
   )
   await assertSucceeds(getDoc(doc(db(cc), 'ciudadanos/DUI-CC0000001')))
-  // Captura CC: alta/actualización de padrón permitida (canOperarCC · escritorio 130)
+  // Captura CC: alta de padrón permitida (canOperarCC · escritorio 130), con auditLog en el mismo lote.
   await assertSucceeds(
-    setDoc(doc(db(cc), 'ciudadanos/DUI-CC0000002'), {
-      ...CIUDADANO_BASE,
-      keyAtus: 'DUI-CC0000002',
+    loteFicha(db(cc), { uid: 'cc-agent', email: 'callcenter@mtps.gob.sv' }, 'DUI-CC0000002', null, {
       docNorm: 'CC0000002',
+    }).commit()
+  )
+  await assertFails(
+    setDoc(doc(db(cc), 'ciudadanos/DUI-CC0000003'), {
+      ...CIUDADANO_BASE,
+      keyAtus: 'DUI-CC0000003',
+      docNorm: 'CC0000003',
     })
   )
   // Forma ATUS: denegada a AGENTE_CC
@@ -1914,106 +2002,77 @@ async function testRevisionPr16() {
   }))
 }
 
-async function run() {
+const E4_SOLO = new Set([
+  // Se completa tras correr el archivo E2: pruebas de alcance por sede y auditoría estricta de E4.
+])
 
-  await before()
-
-  try {
-
-    await testAtusEspejoGetAllowed()
-
-    await testAtusEspejoListDenied()
-
-    await testAtusTelIndexStaffGet()
-
-    await testTurnoEmisionAnonima()
-
-    await testTurnoGrupoColectivoPermitido()
-
-    await testTurnoUpdateRequiereStaff()
-
-    await testTurnoUpdateStaffReencolado()
-
-    await testReencolarSinDestinoPermitido()
-
-    await testNivelPuestoTrasFichaDenegado()
-
-    await testBorrarFichaCompletadaAtDenegado()
-
-    await testBorrarAlertaRequireAckDirectorDenegado()
-
-    await testSubirAlertaARequireAckDenegado()
-
-    await testRequireAckDebeSerBool()
-
-    await testColaStateEmisionDiaNuevo()
-
-    await testTurnoPublicoGetAnonimo()
-
-    await testTurnoPublicoListDenegado()
-
-    await testTurnoPublicoRechazaPii()
-
-    await testFinalizarVentanillaPermitidoEnTresColecciones()
-
-    await testAuditorNoPuedeOperarTurnos()
-
-    await testVentanillaNoPuedeFiltrarPiiEnTurnoPublico()
-
-    await testTodosLosRolesOperativosPuedenActualizar()
-
-    await testMetricsDailyOperadorPuedeEscribir()
-
-    await testPresenceSoloPropioUid()
-
-    await testAssignmentSoloSupervisor()
-
-    await testPresenceListSoloSupervision()
-
-    await testAssignmentListSoloSupervision()
-
-    await testCiudadanosSoloOperadores()
-
-    await testFichaAtusIdentidadYEspejo()
-
-    await testImportRunsSoloLecturaStaff()
-
-    await testGestionesAtadasAlAgente()
-
-    await testAgenteCcEsStaffSinOperar()
-
-    await testCcBuzonDiaAperturaCongelada()
-
-    await testMetricsDailyNiegaLectores()
-
-    await testAuditLogAppendOnly()
-
-    await testF0SegAlcanceYAuditoria()
-    await testF7ReporteAtencionUsuario()
-    await testRevisionPr16()
-    await testGestionAdminSedePuroTransaccion()
-
-    await testF0SegGestionHistorial()
-
-    await testKbFichasAlcanceDireccion()
-
-    await testManualesTecnicosSoloRoot()
-
-    await testManualesTecnicosRootSinCorreoVerificado()
-
-    await testManualesTecnicosEnReglasE2()
-
-    console.log('firestore rules: OK')
-
-  } finally {
-
-    await after()
-
-  }
-
+const PRUEBAS = {
+  testAtusEspejoGetAllowed,
+  testAtusEspejoListDenied,
+  testAtusTelIndexStaffGet,
+  testTurnoEmisionAnonima,
+  testTurnoGrupoColectivoPermitido,
+  testTurnoUpdateRequiereStaff,
+  testTurnoUpdateStaffReencolado,
+  testReencolarSinDestinoPermitido,
+  testNivelPuestoTrasFichaDenegado,
+  testBorrarFichaCompletadaAtDenegado,
+  testBorrarAlertaRequireAckDirectorDenegado,
+  testSubirAlertaARequireAckDenegado,
+  testRequireAckDebeSerBool,
+  testColaStateEmisionDiaNuevo,
+  testTurnoPublicoGetAnonimo,
+  testTurnoPublicoListDenegado,
+  testTurnoPublicoRechazaPii,
+  testFinalizarVentanillaPermitidoEnTresColecciones,
+  testAuditorNoPuedeOperarTurnos,
+  testVentanillaNoPuedeFiltrarPiiEnTurnoPublico,
+  testTodosLosRolesOperativosPuedenActualizar,
+  testMetricsDailyOperadorPuedeEscribir,
+  testPresenceSoloPropioUid,
+  testAssignmentSoloSupervisor,
+  testPresenceListSoloSupervision,
+  testAssignmentListSoloSupervision,
+  testCiudadanosSoloOperadores,
+  testFichaAtusIdentidadYEspejo,
+  testCapturaCcAuditadaTodosLosRoles,
+  testImportRunsSoloLecturaStaff,
+  testGestionesAtadasAlAgente,
+  testAgenteCcEsStaffSinOperar,
+  testCcBuzonDiaAperturaCongelada,
+  testMetricsDailyNiegaLectores,
+  testAuditLogAppendOnly,
+  testF0SegAlcanceYAuditoria,
+  testF7ReporteAtencionUsuario,
+  testRevisionPr16,
+  testGestionAdminSedePuroTransaccion,
+  testF0SegGestionHistorial,
+  testKbFichasAlcanceDireccion,
+  testManualesTecnicosSoloRoot,
+  testManualesTecnicosRootSinCorreoVerificado,
+  testManualesTecnicosEnReglasE2,
 }
 
-
+async function run() {
+  const solo = String(process.env.SOLO || '').trim()
+  const esE2 = RULES_FILE.endsWith('.e2')
+  await before()
+  try {
+    for (const [nombre, fn] of Object.entries(PRUEBAS)) {
+      if (solo && nombre !== solo) continue
+      if (esE2 && E4_SOLO.has(nombre)) continue
+      try {
+        await fn()
+      } catch (err) {
+        console.error(`FALLA ${nombre} (${RULES_FILE})`)
+        throw err
+      }
+    }
+    console.log(`firestore rules (${RULES_FILE}): OK`)
+  } finally {
+    await after()
+  }
+}
 
 run().catch((err) => {
 

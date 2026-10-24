@@ -482,6 +482,14 @@ service cloud.firestore {
         && request.resource.data.tipoDoc == resource.data.tipoDoc;
     }
 
+    // Claves seudo-documentales de la captura CC (TEL-, MAIL-): el nombre se puede corregir
+    // sin ticket porque no identifica a una persona por documento. Sigue auditado.
+    function identidadSeudoFicha() {
+      return resource.data.tipoDoc in ['TEL-', 'MAIL-']
+        && request.resource.data.tipoDoc == resource.data.tipoDoc
+        && request.resource.data.docNorm == resource.data.docNorm;
+    }
+
     function auditCiudadanoPath() {
       return /databases/$(database)/documents/auditLog/$(request.resource.data._auditId);
     }
@@ -506,24 +514,24 @@ service cloud.firestore {
 
     // Padrón ciudadano SIAC (ATUS nativo). PII + característica sensible.
     // El kiosco anónimo NO lee aquí: usa atusEspejo (solo registrado + nombre corto).
-    // Captura del Call Center (sin rol de ventanilla): se mantiene como en main, sin auditLog.
+    // Toda escritura (Ventanilla, supervisión y captura del Call Center) lleva su entrada en
+    // auditLog en el mismo lote: una sola regla vale para todos los roles.
     match /ciudadanos/{keyAtus} {
       allow read: if isStaff();
-      allow create: if (canOperar() && fichaCiudadanoCamposOk(keyAtus) && fichaAuditadaOk(keyAtus, 1))
-        || (canOperarCC() && !canOperar() && fichaCiudadanoCamposOk(keyAtus));
-      allow update: if (
-          canOperar()
-          && fichaCiudadanoCamposOk(keyAtus)
-          && fichaAuditadaOk(keyAtus, resource.data.get('_rev', 0) + 1)
-          && (
-            identidadFichaIgual()
-            || (
-              puedeModificarIdentidadFicha()
-              && ticketSiacOk(getAfter(auditCiudadanoPath()).data.get('ticket', ''))
-            )
+      allow create: if (canOperar() || canOperarCC())
+        && fichaCiudadanoCamposOk(keyAtus)
+        && fichaAuditadaOk(keyAtus, 1);
+      allow update: if (canOperar() || canOperarCC())
+        && fichaCiudadanoCamposOk(keyAtus)
+        && fichaAuditadaOk(keyAtus, resource.data.get('_rev', 0) + 1)
+        && (
+          identidadFichaIgual()
+          || identidadSeudoFicha()
+          || (
+            puedeModificarIdentidadFicha()
+            && ticketSiacOk(getAfter(auditCiudadanoPath()).data.get('ticket', ''))
           )
-        )
-        || (canOperarCC() && !canOperar() && fichaCiudadanoCamposOk(keyAtus));
+        );
       allow delete: if isMtps() && isRoot();
 
       match /versiones/{versionId} {
@@ -1086,10 +1094,19 @@ service cloud.firestore {
             && d.motivo is string
             && d.motivo.size() > 0
             && d.motivo.size() <= 180
-            && d.antes.nombres == d.despues.nombres
-            && d.antes.apellidos == d.despues.apellidos
-            && d.antes.docNorm == d.despues.docNorm
-            && d.antes.tipoDoc == d.despues.tipoDoc
+            && (
+              (
+                d.antes.nombres == d.despues.nombres
+                && d.antes.apellidos == d.despues.apellidos
+                && d.antes.docNorm == d.despues.docNorm
+                && d.antes.tipoDoc == d.despues.tipoDoc
+              )
+              || (
+                d.antes.tipoDoc in ['TEL-', 'MAIL-']
+                && d.despues.tipoDoc == d.antes.tipoDoc
+                && d.despues.docNorm == d.antes.docNorm
+              )
+            )
           )
         )
         && (!d.keys().hasAny(['ticketRelacionado']) || ticketRefOk(d.ticketRelacionado))
