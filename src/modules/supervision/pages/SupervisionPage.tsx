@@ -11,6 +11,7 @@ import { PanelTableroHibridoCc } from '@/modules/callcenter'
 import { PanelAgentesActivosCc } from '../components/PanelAgentesActivosCc'
 import { PanelProductividadCc } from '../components/PanelProductividadCc'
 import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
+import { PanelAtencionUsuario } from '../components/PanelAtencionUsuario'
 import { PanelMonitoreoCc } from '../components/PanelMonitoreoCc'
 import { PanelCoachingCc } from '../components/PanelCoachingCc'
 import { PanelPisoSupervisorCc } from '../components/PanelPisoSupervisorCc'
@@ -50,7 +51,7 @@ import {
 } from '../lib/demandaAlta'
 
 type AreaId = 'toma-turno' | 'call-center'
-type TabTt = 'dashboard' | 'agentes' | 'productividad'
+type TabTt = 'dashboard' | 'agentes' | 'productividad' | 'atencion-usuario'
 type TabCc =
   | 'tablero'
   | 'agentes'
@@ -68,6 +69,7 @@ const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'agentes', label: 'Agentes activos' },
   { id: 'productividad', label: 'Productividad' },
+  { id: 'atencion-usuario', label: 'Atención al Usuario' },
 ]
 
 const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
@@ -341,6 +343,11 @@ export function SupervisionPage() {
                 .join(' ')
                 .trim() || auth.user?.email || '—'}
               emisorDireccionId={auth.profile?.direccionId || auth.profile?.unidadIds?.[0]}
+            />
+          ) : tabTt === 'atencion-usuario' ? (
+            <PanelAtencionUsuario
+              sedeId={sedeId}
+              sedeNombre={sedesVisibles.find((s) => s.sedeId === sedeId)?.nombre || sedeId}
             />
           ) : tabTt === 'productividad' ? (
             <ProductividadPanel

@@ -33,6 +33,7 @@ import {
   collection,
 
   query,
+  orderBy,
 
   setDoc,
 
@@ -1373,6 +1374,43 @@ async function testGestionAdminSedePuroTransaccion() {
   )
 }
 
+/** F7: la consulta del reporte Atención al Usuario respeta rol y sede. */
+async function testF7ReporteAtencionUsuario() {
+  await seedStaff('f7-sede', ['ADMIN_SEDE'], 'alcaldia@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('f7-sup', ['SUPERVISOR'], 'antisoborno@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('f7-nac', ['ADMIN'], 'buzon.sugerencias@mtps.gob.sv')
+  const sede = ctxStaff('f7-sede', 'alcaldia@mtps.gob.sv')
+  const sup = ctxStaff('f7-sup', 'antisoborno@mtps.gob.sv')
+  const nac = ctxStaff('f7-nac', 'buzon.sugerencias@mtps.gob.sv')
+  const anon = testEnv.unauthenticatedContext()
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const base = { keyAtus: 'DUI-000000000', tramiteCod: 'CONSULTA', agenteEmail: 'agente1@dominio.test' }
+    await setDoc(doc(db(ctx), 'gestiones/F7-A'), { ...base, sedeId: 'sede-centro', registradoEn: '2026-10-19T15:00:00.000Z' })
+    await setDoc(doc(db(ctx), 'gestiones/F7-B'), { ...base, sedeId: 'sede-otra', registradoEn: '2026-10-19T16:00:00.000Z' })
+    await setDoc(doc(db(ctx), 'metricsDaily/sede-centro_2026-10-19'), { sedeId: 'sede-centro', fecha: '2026-10-19', porCola: {} })
+    await setDoc(doc(db(ctx), 'ciudadanos/DUI-000000000'), { keyAtus: 'DUI-000000000', tipoDoc: 'DUI-' })
+  })
+  const consulta = (c, sedeId) =>
+    getDocs(
+      query(
+        collection(db(c), 'gestiones'),
+        where('sedeId', '==', sedeId),
+        where('registradoEn', '>=', '2026-10-19T06:00:00.000Z'),
+        where('registradoEn', '<', '2026-10-20T06:00:00.000Z'),
+        orderBy('registradoEn', 'asc')
+      )
+    )
+  const r = await assertSucceeds(consulta(sede, 'sede-centro'))
+  if (r.size !== 1) throw new Error('F7: la consulta de sede debe devolver 1 gestión')
+  await assertFails(consulta(sede, 'sede-otra'))
+  await assertSucceeds(consulta(sup, 'sede-otra'))
+  await assertSucceeds(consulta(nac, 'sede-otra'))
+  await assertFails(consulta(anon, 'sede-centro'))
+  await assertSucceeds(getDoc(doc(db(sede), 'metricsDaily/sede-centro_2026-10-19')))
+  await assertSucceeds(getDoc(doc(db(sede), 'ciudadanos/DUI-000000000')))
+  await assertFails(setDoc(doc(db(sede), 'gestiones/F7-X'), { keyAtus: 'DUI-000000000', sedeId: 'sede-centro' }))
+}
+
 function loteCrearAuditado(firestore, coleccion, id, datos, uid, email, ticket = 'SIAC-2026-10-0001') {
   const auditId = `${coleccion}__${id}__1`
   const cuerpo = {
@@ -1951,6 +1989,7 @@ async function run() {
     await testAuditLogAppendOnly()
 
     await testF0SegAlcanceYAuditoria()
+    await testF7ReporteAtencionUsuario()
     await testRevisionPr16()
     await testGestionAdminSedePuroTransaccion()
 
