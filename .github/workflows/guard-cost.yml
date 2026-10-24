@@ -64,7 +64,8 @@ jobs:
         run: |
           npm ci
           npm run lint
-          export VITE_SIAC_ACCESO_GAS="$(node scripts/verificar-bandera-acceso.mjs --valor)"
+          BANDERA="$(node scripts/verificar-bandera-acceso.mjs --valor)"
+          export VITE_SIAC_ACCESO_GAS="$BANDERA"
           npm run build
           node scripts/verificar-bandera-acceso.mjs --dist dist
           node scripts/checks/anti-datos-personales.mjs --dir dist

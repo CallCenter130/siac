@@ -21,7 +21,7 @@ on:
         required: true
         type: string
       modo:
-        description: dryRun solo cuenta y lista hashes. aplicar escribe.
+        description: dryRun solo cuenta. Con SIAC_E0_HASH_KEY también lista hashes HMAC de users. aplicar escribe.
         required: true
         type: choice
         default: dryRun
@@ -49,7 +49,6 @@ jobs:
     environment: ${{ inputs.entorno == 'prod' && 'production-e0' || 'siac-dev' }}
     permissions:
       contents: read
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -86,4 +85,5 @@ jobs:
           SIAC_E0_MODO: ${{ inputs.modo }}
           SIAC_E0_CORRECCION: ${{ inputs.correccion }}
           SIAC_E0_ACTOR: ${{ github.actor }}
+          SIAC_E0_HASH_KEY: ${{ secrets.SIAC_E0_HASH_KEY }}
           GCLOUD_PROJECT: ${{ inputs.entorno == 'prod' && secrets.VITE_FIREBASE_PROJECT_ID || vars.SIAC_GCLOUD_PROJECT_DEV }}

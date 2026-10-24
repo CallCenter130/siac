@@ -8,7 +8,7 @@ Ticket: SIAC-2026-10-0001. Este documento no ejecuta nada. Cada etapa la corre e
 
 | Etapa | Qué | Responsable | Verificación | Rollback |
 | --- | --- | --- | --- | --- |
-| E0 | Workflow `e0-admin-sede-sin-sede.yml`. Quita `ADMIN_SEDE` si no hay sede. No asigna sede. Orden: dryRun en DEV, dryRun en PROD, aplicar con ticket. | Usuario | Conteo y hashes, sin correo ni nombre | Otro cambio auditado, con sede, por `gestionarAccesoUsuario` cuando E3 y la bandera estén activos |
+| E0 | Workflow `e0-admin-sede-sin-sede.yml`. Quita `ADMIN_SEDE` si no hay sede. No asigna sede. Orden: dryRun en DEV, dryRun en PROD, aplicar con ticket. | Usuario | Conteo. Hashes HMAC de `users` solo si existe el secreto `SIAC_E0_HASH_KEY`. Sin correo ni nombre | Otro cambio auditado, con sede, por `gestionarAccesoUsuario` cuando E3 y la bandera estén activos |
 | E1 | Front compatible por Hosting (`firebase-deploy.yml`). Las reglas vigentes aceptan las escrituras nuevas. | Usuario | Prueba de sede, invitación y un turno | Redesplegar el front anterior |
 | E2 | Workflow `firebase-deploy-firestore.yml`, input `reglas-e2`: el runner copia `firestore.rules.e2` sobre `firestore.rules` y publica `--only firestore:rules`. Observar `permission-denied` 24–48 h. | Usuario | Emulador contra `firestore.rules.e2` | Volver al archivo previo |
 | E3 | GAS: `:commit` auditado, historial y caché `siacFsTok`. `scripts/deploy-gas.ps1 --deploymentId`. Nunca un deployment nuevo. `VITE_SIAC_ACCESO_GAS` sigue apagado. | Usuario | Cierre de cita no presentada deja historial | Redesplegar el GAS anterior al mismo deployment |
@@ -73,9 +73,13 @@ Nadie edita perfiles en la consola ni en hojas. La corrección sale del workflow
 
 El runbook no define una sede que asignar. La acción de `aplicar` es `quitar-admin-sede`: borra el rol `ADMIN_SEDE` y deja `sedeIds` como está. En `firestore.rules`, `isAdmin()` trata `ADMIN_SEDE` como administración aunque `sedeIds` esté vacío; `enMiSede()` exige una lista con al menos una sede. Quitar el rol deja el perfil sin privilegio efectivo de `ADMIN_SEDE`. Los demás roles y `activo` no se tocan. No hay un campo de «sede pendiente» que las reglas lean, así que no se inventa uno ni se inventa una sede.
 
-También se revisan `userInvites`. Al reclamar, `claimValido` copia `roles` y `sedeIds`. Una invitación con `ADMIN_SEDE` y sin sede volvería a abrir el mismo hueco.
+También se revisan `userInvites`. Al reclamar, `claimValido` copia `roles` y `sedeIds`. Una invitación con `ADMIN_SEDE` y sin sede volvería a abrir el mismo hueco. El id de `userInvites` es el correo: el log imprime solo el conteo de esa colección, nunca un hash.
 
-`dryRun` solo cuenta y lista un hash corto del identificador. El log de Actions no imprime correos ni nombres. `aplicar` escribe en transacción, una por documento. Cada documento modificado suma `auditLog/{coleccion}__{id}__{rev}` con el ticket, el actor de GitHub, el antes y el después, `ts` de servidor y `origen: workflow-e0`. La segunda pasada ya no encuentra el rol y no escribe.
+`dryRun` no escribe. El log trae conteos (`candidatos`, `candidatosUsers`, `candidatosInvites`). El hash corto de un uid de `users` es HMAC-SHA256 con el secreto `SIAC_E0_HASH_KEY` (se documenta el nombre; el valor no entra al repositorio ni al log). Si ese secreto falta, no se imprimen hashes, solo conteos. El log de Actions no imprime correos ni nombres. Si el script falla, imprime el código o el tipo del error, no el mensaje: el mensaje de Firestore puede traer una ruta con correo.
+
+`aplicar` escribe en transacción, una por documento. Cada documento modificado de `users` y de `userInvites` sube `rolesVersion` en 1 (si el campo faltaba, queda en 1) para que el push de roles a SICAP y las cachés vean el cambio. `auditLog/{coleccion}__{id}__{rev}` se crea con `tx.create()`: una segunda pasada no puede pisar la auditoría. El registro lleva el ticket, el antes y el después, `ts` de servidor y `origen: workflow-e0`. `actorUid` queda `github:` más el actor. `actorEmail` y `updatedBy` guardan el usuario de GitHub de la corrida (`github.actor`), no un buzón institucional: el nombre del campo `actorEmail` es el del modelo de auditoría. La segunda pasada ya no encuentra el rol y no escribe.
+
+La cuenta de servicio, si trae `project_id`, tiene que coincidir con el proyecto ya validado del entorno. Si no coincide, el script aborta. `initializeApp` usa ese proyecto validado (`projectId: proyecto`), no el de la cuenta.
 
 Antes del primer uso en PROD, el dueño configura el environment:
 
@@ -83,13 +87,15 @@ Antes del primer uso en PROD, el dueño configura el environment:
 2. Required reviewers: al menos el dueño. Deployment branches: solo `main`.
 3. Environment `siac-dev` para DEV.
 4. Variable de repositorio `SIAC_GCLOUD_PROJECT_DEV`: id del proyecto DEV. No puede ser `mtpssv`. El script lo rechaza.
-5. Secreto `FIREBASE_SERVICE_ACCOUNT_SIAC_DEV`: cuenta de servicio de ese proyecto. El nombre se documenta aquí; el valor no entra al repositorio. PROD sigue con el secreto que ya usan los workflows, `FIREBASE_SERVICE_ACCOUNT_SIAC`, y el proyecto de `VITE_FIREBASE_PROJECT_ID` (`mtpssv`).
+5. Secreto `FIREBASE_SERVICE_ACCOUNT_SIAC_DEV`: cuenta de servicio de ese proyecto. El nombre se documenta aquí; el valor no entra al repositorio. PROD usa el proyecto de `VITE_FIREBASE_PROJECT_ID` (`mtpssv`).
+6. Secreto `SIAC_E0_HASH_KEY`: clave HMAC-SHA256 del hash corto de los uid de `users`. Solo se documenta el nombre. Si falta, el log imprime conteos y no hashes.
+7. El secreto de repositorio `FIREBASE_SERVICE_ACCOUNT_SIAC` debería pasar a ser secreto del environment `production-e0`. Así la aprobación de ese environment es la barrera que suelta la credencial de PROD. Hoy el workflow todavía lo lee como secreto de repositorio. Este paso lo hace el dueño; este cambio no mueve el secreto.
 
 Si `production-e0` no tiene revisores, GitHub lo crea en el primer despacho sin pedir aprobación. Hay que dejar los revisores puestos antes de ese despacho.
 
 Orden:
 
-1. DEV, modo `dryRun`, ticket `SIAC-AAAA-MM-NNNN`, corrección `quitar-admin-sede`. Revisar el conteo y los hashes.
+1. DEV, modo `dryRun`, ticket `SIAC-AAAA-MM-NNNN`, corrección `quitar-admin-sede`. Revisar el conteo. Los hashes de `users` aparecen solo si `SIAC_E0_HASH_KEY` está definido.
 2. PROD, modo `dryRun`. El environment `production-e0` pide aprobación. Revisar el conteo.
 3. PROD, modo `aplicar`, con el mismo ticket.
 
@@ -115,7 +121,7 @@ SICAP revoca sola a quien no aparezca en el cuadre o aparezca con `activo: false
 
 - En `orgUnidades`, EDITOR_DG puede crear y actualizar un área con auditoría (`_rev`, `_auditId` y `auditLog`) o sin esos campos. La rama sin auditoría rechaza el documento si trae `_rev` o `_auditId`. En `servicios`, EDITOR_DG solo escribe el stub de su Dirección y esa rama también rechaza `_rev` y `_auditId`. El alta nacional de `servicios` exige auditoría. Sigue pendiente cerrar la rama sin auditoría de F8.
 - El historial del turno es un mapa, no un arreglo: el SDK rechaza `serverTimestamp()` dentro de arreglos. La hora sigue siendo `request.time`.
-- En `alertasSiac`, `requireAck` es bool donde las reglas lo leen. Un string ya no cumple `!= true`: la escritura se niega. Quien publica puede guardar `true` o `false`. La rama general solo pasa si el valor falta o es `false`.
+- En `alertasSiac`, `requireAck` es bool donde las reglas lo leen. Un string ya no cumple `!= true`: la escritura se niega. Si el campo falta, `data.get('requireAck', false)` lo trata como `false`. Quien publica puede guardar `true` o `false`. La rama general solo pasa si el valor falta o es `false`.
 - En modo `legacy`, `exigirIdentidadSiac_` termina antes de comprobar el rol y la acción sigue con el token estático. `exigirRolSiac_` rechaza `legacy` y también rechaza dual o strict si falta el `idToken`. Hasta E5 el modo de la Web App sigue en dual, y sin `idToken` esa comprobación ya no deja pasar.
 - La opción 2 de reclamar la invitación en GAS está en `RECLAMAR_INVITACION_EN_GAS` y queda apagada.
 - No hay consulta de roles en tiempo real para SICAP. Los roles llegan por el push de la parte R.

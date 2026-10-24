@@ -69,6 +69,12 @@ jobs:
       - name: Bandera de acceso en el bundle
         run: node scripts/verificar-bandera-acceso.mjs --dist dist
 
+      - name: Escáner anti-datos en archivos versionados
+        run: node scripts/checks/anti-datos-personales.mjs
+
+      - name: Escáner anti-datos en dist
+        run: node scripts/checks/anti-datos-personales.mjs --dir dist
+
       - name: Install Firebase CLI
         run: npm install -g firebase-tools@13.29.1
 

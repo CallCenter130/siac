@@ -8,12 +8,21 @@
  *   SIAC_E0_CORRECCION=quitar-admin-sede
  *   SIAC_E0_ACTOR=<usuario de GitHub>
  *   GCLOUD_PROJECT=<proyecto>
+ *   SIAC_E0_HASH_KEY=<secreto HMAC; solo el nombre se documenta>
+ *
+ * El log imprime el código o el tipo del error, nunca el mensaje.
  */
-import { createHash } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
+
+function fallo(codigo, mensaje) {
+  const err = new Error(mensaje)
+  err.code = codigo
+  return err
+}
 
 function cargarTicketSiac() {
   const ruta = join(dirname(fileURLToPath(import.meta.url)), '../gas/siac/Tickets.js')
@@ -21,7 +30,7 @@ function cargarTicketSiac() {
   sandbox.exports = sandbox.module.exports
   runInNewContext(readFileSync(ruta, 'utf8'), sandbox, { filename: ruta })
   const fn = sandbox.module.exports.ticketSiacValido_
-  if (typeof fn !== 'function') throw new Error('No se pudo cargar la validación de ticket.')
+  if (typeof fn !== 'function') throw fallo('TICKET_CARGA', 'No se pudo cargar la validación de ticket.')
   return fn
 }
 
@@ -34,8 +43,35 @@ export const MOTIVO =
   'Quitar el rol ADMIN_SEDE: no tiene sede asignada. No se asigna sede.'
 const DB_ID = 'siac'
 
-export function hashCorto(id) {
-  return createHash('sha256').update(String(id), 'utf8').digest('hex').slice(0, 10)
+function tokenPublico(valor) {
+  return typeof valor === 'string' && valor.length > 0 && valor.length <= 80 && !/[@\s\\]/.test(valor)
+}
+
+/** Código o tipo. Nunca el mensaje: puede traer una ruta con correo. */
+export function codigoPublico(err) {
+  if (!err || typeof err !== 'object') return 'Error'
+  if (tokenPublico(err.code)) return err.code
+  if (typeof err.code === 'number' && Number.isFinite(err.code)) return `code=${err.code}`
+  if (tokenPublico(err.name)) return err.name
+  return 'Error'
+}
+
+/**
+ * HMAC-SHA256 con la clave. Sin clave no hay hash.
+ * El id de userInvites es el correo: esa colección no se hashea.
+ */
+export function hashCorto(id, clave) {
+  const key = clave == null ? '' : String(clave)
+  if (!key) return null
+  return createHmac('sha256', key).update(String(id), 'utf8').digest('hex').slice(0, 10)
+}
+
+function claveHash(deps) {
+  const raw = deps && Object.prototype.hasOwnProperty.call(deps, 'hashKey')
+    ? deps.hashKey
+    : process.env.SIAC_E0_HASH_KEY
+  const clave = raw == null ? '' : String(raw)
+  return clave ? clave : null
 }
 
 export function sedeIdsEfectivas(data) {
@@ -64,41 +100,55 @@ export function validarEntrada(entrada) {
   const proyecto = String(entrada.proyecto || '').trim()
   const actor = String(entrada.actor || '').trim()
   if (!ticketSiacValido_(ticket)) {
-    throw new Error('Ticket inválido. Use SIAC-AAAA-MM-NNNN, con mes 01 a 12.')
+    throw fallo('TICKET', 'Ticket inválido. Use SIAC-AAAA-MM-NNNN, con mes 01 a 12.')
   }
   if (modo !== 'dryRun' && modo !== 'aplicar') {
-    throw new Error('Modo inválido. Use dryRun o aplicar.')
+    throw fallo('MODO', 'Modo inválido. Use dryRun o aplicar.')
   }
   if (correccion !== CORRECCION) {
-    throw new Error('Corrección no admitida. La única es quitar-admin-sede. No se asigna sede.')
+    throw fallo('CORRECCION', 'Corrección no admitida. La única es quitar-admin-sede. No se asigna sede.')
   }
   if (entorno !== 'dev' && entorno !== 'prod') {
-    throw new Error('Entorno inválido. Use dev o prod.')
+    throw fallo('ENTORNO', 'Entorno inválido. Use dev o prod.')
   }
-  if (!proyecto) throw new Error('Falta el proyecto.')
+  if (!proyecto) throw fallo('PROYECTO', 'Falta el proyecto.')
   if (entorno === 'prod' && proyecto !== PROYECTO_PROD) {
-    throw new Error('PROD solo admite el proyecto mtpssv.')
+    throw fallo('PROYECTO_PROD', 'PROD solo admite el proyecto mtpssv.')
   }
   if (entorno === 'dev' && proyecto === PROYECTO_PROD) {
-    throw new Error('DEV no puede usar el proyecto de producción.')
+    throw fallo('PROYECTO_DEV', 'DEV no puede usar el proyecto de producción.')
   }
   if (!actor || actor.length > 64 || /[@\s/\\]/.test(actor)) {
-    throw new Error('Actor inválido.')
+    throw fallo('ACTOR', 'Actor inválido.')
   }
   return { ticket, modo, correccion, entorno, proyecto, actor }
 }
 
+/**
+ * Si la cuenta trae project_id, tiene que ser el proyecto ya validado del entorno.
+ * Un project_id vacío o ausente no aborta: initializeApp usa el proyecto validado.
+ */
+export function afirmarProyectoCuenta(sa, proyecto) {
+  const projectIdSa = sa && typeof sa.project_id === 'string' ? sa.project_id.trim() : ''
+  if (projectIdSa && projectIdSa !== proyecto) {
+    throw fallo('PROYECTO_SA', 'La cuenta de servicio no corresponde al proyecto del entorno.')
+  }
+}
+
 export function resumenPublico(resumen) {
-  return {
+  const out = {
     modo: resumen.modo,
     entorno: resumen.entorno,
     correccion: resumen.correccion,
     ticket: resumen.ticket,
     candidatos: resumen.candidatos,
+    candidatosUsers: resumen.candidatosUsers,
+    candidatosInvites: resumen.candidatosInvites,
     adminSedeConSede: resumen.adminSedeConSede,
-    hashes: resumen.hashes,
     modificados: resumen.modificados,
   }
+  if (Array.isArray(resumen.hashes)) out.hashes = resumen.hashes
+  return out
 }
 
 /**
@@ -106,12 +156,17 @@ export function resumenPublico(resumen) {
  * store.transaccion(async tx => ...)
  * tx.get(coleccion, id) -> { exists, data }
  * tx.set(coleccion, id, valor, { merge })
+ * tx.create(coleccion, id, valor)
  */
 export async function ejecutar(store, entrada, deps = {}) {
   const op = validarEntrada(entrada)
   const marcaTiempo = deps.serverTimestamp || (() => ({ tipo: 'serverTimestamp' }))
+  const clave = claveHash(deps)
   const candidatos = []
+  const hashes = []
   let adminSedeConSede = 0
+  let candidatosUsers = 0
+  let candidatosInvites = 0
   for (const coleccion of COLECCIONES) {
     const docs = await store.listar(coleccion)
     for (const doc of docs) {
@@ -121,11 +176,10 @@ export async function ejecutar(store, entrada, deps = {}) {
         adminSedeConSede += 1
         continue
       }
-      candidatos.push({
-        coleccion,
-        id: doc.id,
-        hash: hashCorto(`${coleccion}:${doc.id}`),
-      })
+      if (coleccion === 'userInvites') candidatosInvites += 1
+      else candidatosUsers += 1
+      if (clave && coleccion === 'users') hashes.push(hashCorto(`users:${doc.id}`, clave))
+      candidatos.push({ coleccion, id: doc.id })
     }
   }
   const resumen = {
@@ -134,10 +188,12 @@ export async function ejecutar(store, entrada, deps = {}) {
     correccion: op.correccion,
     ticket: op.ticket,
     candidatos: candidatos.length,
+    candidatosUsers,
+    candidatosInvites,
     adminSedeConSede,
-    hashes: candidatos.map((c) => c.hash),
     modificados: 0,
   }
+  if (clave) resumen.hashes = hashes
   if (op.modo === 'dryRun') return resumen
 
   for (const candidato of candidatos) {
@@ -147,11 +203,13 @@ export async function ejecutar(store, entrada, deps = {}) {
       const antes = actual.data
       const roles = rolesSinAdminSede(antes.roles)
       const rev = Number(antes._rev || 0) + 1
+      const rolesVersion = Number(antes.rolesVersion || 0) + 1
       const auditId = `${candidato.coleccion}__${candidato.id}__${rev}`
       const marca = marcaTiempo()
       const despues = {
         ...antes,
         roles,
+        rolesVersion,
         _rev: rev,
         _auditId: auditId,
         updatedBy: op.actor,
@@ -159,12 +217,13 @@ export async function ejecutar(store, entrada, deps = {}) {
       }
       tx.set(candidato.coleccion, candidato.id, {
         roles,
+        rolesVersion,
         _rev: rev,
         _auditId: auditId,
         updatedBy: op.actor,
         updatedAt: marca,
       }, { merge: true })
-      tx.set('auditLog', auditId, {
+      tx.create('auditLog', auditId, {
         ts: marca,
         actorUid: `github:${op.actor}`,
         actorEmail: op.actor,
@@ -177,7 +236,7 @@ export async function ejecutar(store, entrada, deps = {}) {
         motivo: MOTIVO,
         ticket: op.ticket,
         origen: 'workflow-e0',
-      }, { merge: false })
+      })
       return true
     })
     if (hecho) resumen.modificados += 1
@@ -196,15 +255,15 @@ function leerEntradaDeEntorno() {
   }
 }
 
-async function abrirFirestore() {
+async function abrirFirestore(proyecto) {
   const { initializeApp, cert, applicationDefault, getApps } = await import('firebase-admin/app')
   const { getFirestore, FieldValue } = await import('firebase-admin/firestore')
   if (!getApps().length) {
     const path = process.env.GOOGLE_APPLICATION_CREDENTIALS
-    const proyecto = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT
     if (path && existsSync(path)) {
       const sa = JSON.parse(readFileSync(path, 'utf8'))
-      initializeApp({ credential: cert(sa), projectId: sa.project_id || proyecto })
+      afirmarProyectoCuenta(sa, proyecto)
+      initializeApp({ credential: cert(sa), projectId: proyecto })
     } else {
       initializeApp({ credential: applicationDefault(), projectId: proyecto })
     }
@@ -229,6 +288,9 @@ async function abrirFirestore() {
             set(coleccion, id, valor, opts) {
               tx.set(db.collection(coleccion).doc(id), valor, { merge: Boolean(opts && opts.merge) })
             },
+            create(coleccion, id, valor) {
+              tx.create(db.collection(coleccion).doc(id), valor)
+            },
           }
           return fn(adapt)
         })
@@ -250,14 +312,14 @@ async function main() {
     console.log(`entradas=ok entorno=${op.entorno} modo=${op.modo} correccion=${op.correccion}`)
     return
   }
-  const fb = await abrirFirestore()
+  const fb = await abrirFirestore(op.proyecto)
   const resumen = await ejecutar(fb.store, entrada, { serverTimestamp: fb.serverTimestamp })
   console.log(JSON.stringify(resumenPublico(resumen), null, 2))
 }
 
 if (esEjecucionDirecta()) {
   main().catch((err) => {
-    console.error(err instanceof Error ? err.message : 'e0 falló')
+    console.error(codigoPublico(err))
     process.exit(1)
   })
 }
