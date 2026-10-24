@@ -21,13 +21,28 @@ function rolesPushNormalizar_(roles) {
   return out;
 }
 
+/** 1 a 40 caracteres; letra o dígito, luego letra, dígito, guion o guion bajo. */
+function sedePushValida_(sede) {
+  var s = String(sede == null ? '' : sede).trim();
+  if (!s || s.length > 40) return false;
+  var i;
+  for (i = 0; i < s.length; i++) {
+    var n = s.charCodeAt(i);
+    var alnum = (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122);
+    if (alnum) continue;
+    if (i > 0 && (s.charAt(i) === '-' || s.charAt(i) === '_')) continue;
+    return false;
+  }
+  return true;
+}
+
 function sedesPushNormalizar_(sedeIds) {
   var vistos = {};
   var out = [];
   var i;
   for (i = 0; i < (sedeIds || []).length; i++) {
     var sede = String(sedeIds[i] || '').trim();
-    if (!sede || vistos[sede]) continue;
+    if (!sedePushValida_(sede) || vistos[sede]) continue;
     vistos[sede] = true;
     out.push(sede);
   }
@@ -192,7 +207,7 @@ function decidirResultadoPush_(entrada) {
     out.nota = 'USUARIO_NO_ENCONTRADO';
     return out;
   }
-  if (codigo === 'ROL_NO_PERMITIDO' || codigo === 'SOLICITUD_INVALIDA') {
+  if (codigo === 'ROL_NO_PERMITIDO' || codigo === 'SOLICITUD_INVALIDA' || codigo === 'SEDE_INVALIDA') {
     out.estado = 'FALLIDO';
     out.alerta = true;
     return out;
@@ -394,6 +409,7 @@ function planReenvioDiscrepancia_(usuario, eventId) {
 
 var CODIGOS_CUADRE_SIN_REINTENTO_ = {
   FIRMA_INVALIDA: true,
+  SEDE_INVALIDA: true,
   SOLICITUD_INVALIDA: true,
   RECEPTOR_DESACTIVADO: true,
 };
@@ -401,7 +417,7 @@ var CODIGOS_CUADRE_SIN_REINTENTO_ = {
 /**
  * ERROR_INTERNO y fallo de red: reenvía el cuadre, como máximo dos veces, con espera creciente.
  * hash_ok falso: también reenvía el cuadre; al terminar, reenvía las discrepancias y alerta.
- * FIRMA_INVALIDA, SOLICITUD_INVALIDA y RECEPTOR_DESACTIVADO no se reintentan: alertan al momento.
+ * FIRMA_INVALIDA, SEDE_INVALIDA, SOLICITUD_INVALIDA y RECEPTOR_DESACTIVADO no se reintentan: alertan al momento.
  * La alerta no exige intento >= 2.
  */
 function decidirReintentoCuadre_(respuesta, intento, aleatorio) {
@@ -440,6 +456,7 @@ var SicapRolesPushLib = {
   ROLES_PUSH_BLANCOS_: ROLES_PUSH_BLANCOS_,
   ROLES_PUSH_PROHIBIDOS_: ROLES_PUSH_PROHIBIDOS_,
   rolesPushNormalizar_: rolesPushNormalizar_,
+  sedePushValida_: sedePushValida_,
   sedesPushNormalizar_: sedesPushNormalizar_,
   emailPushDominioOk_: emailPushDominioOk_,
   emailEnDominioConfigurado_: emailEnDominioConfigurado_,

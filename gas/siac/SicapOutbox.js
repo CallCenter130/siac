@@ -94,6 +94,7 @@ function siacHmacHex_(canonica, clave) {
     .join('');
 }
 
+/** SHA-256 del texto recibido. El cuadre le pasa la lista canónica en claro, sin sal. */
 function siacSha256Hex_(texto) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8);
   return hmacHexDesdeBytes_(bytes);

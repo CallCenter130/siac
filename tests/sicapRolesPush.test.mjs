@@ -15,9 +15,9 @@ const ACTION = 'rolesCambioSiac'
 const TS = 1792778400000
 const EVENT_ID = '00000000-0000-4000-8000-000000000001'
 const CUERPO =
-  '{"email":"agente.prueba@dominio.test","roles":["AGENTE_CC"],"sedeIds":["SEDE-PRUEBA"],"activo":true,"version":3}'
-const FIRMA = 'f3c569acd38e9b3813ca9c3ee6138828af675ac464a278e889be2589558826f1'
-const HASH_LINEA = '7dc1d9f7fa109a74dc067b6281ceda8c34fd5dd3437da76f958a5fdd36e428ef'
+  '{"email":"agente.prueba@example.com","roles":["AGENTE_CC"],"sedeIds":["SEDE-PRUEBA"],"activo":true,"version":3}'
+const FIRMA = '027d92406981e678c96b126087ec217a350be0d05cf59135ff7ffecc85b288d2'
+const HASH_LINEA = '82e70d739406dc02ee7ab91574017087f0fc91eb4e89f234e90363832e61b5d3'
 
 function hmacBytes(canonica, clave) {
   const buf = createHmac('sha256', clave).update(canonica).digest()
@@ -30,12 +30,12 @@ function firmar(action, ts, eventId, cuerpo, clave) {
 
 test('vector HMAC y hash del cuadre', () => {
   assert.equal(firmar(ACTION, TS, EVENT_ID, CUERPO, CLAVE), FIRMA)
-  const linea = 'agente.prueba@dominio.test|AGENTE_CC|SEDE-PRUEBA|true|3'
+  const linea = 'agente.prueba@example.com|AGENTE_CC|SEDE-PRUEBA|true|3'
   assert.equal(createHash('sha256').update(linea).digest('hex'), HASH_LINEA)
   assert.equal(
     lib.listaCanonicaPush_([
       {
-        email: 'agente.prueba@dominio.test',
+        email: 'agente.prueba@example.com',
         roles: ['AGENTE_CC'],
         sedeIds: ['SEDE-PRUEBA'],
         activo: true,
@@ -74,7 +74,7 @@ test('lista blanca, orden y correo', () => {
     activo: true,
     sedeIds: ['SEDE-PRUEBA'],
     roles: ['AGENTE_CC'],
-    email: '  Agente.Prueba@dominio.test ',
+    email: '  Agente.Prueba@example.com ',
   })
   assert.equal(texto, CUERPO)
   assert.equal(Object.keys(JSON.parse(texto)).join(','), 'email,roles,sedeIds,activo,version')
@@ -395,6 +395,67 @@ test('rechaza la clave de push igual al token de servicio', () => {
   assert.equal(ctx._store.SIAC_ROLES_PUSH_TOKEN, distinta)
   assert.equal(lib.tokenPushAceptable_(servicio, servicio), false)
   assert.equal(lib.tokenPushAceptable_(distinta, servicio), true)
+})
+
+test('SEDE_INVALIDA no se reintenta y la sede inválida no se envía', () => {
+  const cambio = lib.decidirResultadoPush_({ codigo: 'SEDE_INVALIDA', aleatorio: 0.5, intentos: 0, intentosFirma: 0 })
+  assert.equal(cambio.estado, 'FALLIDO')
+  assert.equal(cambio.reintentar, false)
+  assert.equal(cambio.alerta, true)
+  const cuadre = lib.decidirReintentoCuadre_({ jsonOk: true, codigo: 'SEDE_INVALIDA', hash_ok: false }, 0, 0.5)
+  assert.equal(cuadre.reenviar, false)
+  assert.equal(cuadre.alertar, true)
+  const larga = 'S'.repeat(41)
+  assert.equal(lib.sedePushValida_(larga), false)
+  assert.equal(lib.sedePushValida_('sede mala'), false)
+  assert.equal(lib.sedePushValida_('=HOJA'), false)
+  assert.equal(lib.sedePushValida_('-guion'), false)
+  assert.equal(lib.sedePushValida_('SEDE-PRUEBA'), true)
+  assert.deepEqual(lib.sedesPushNormalizar_(['SEDE-PRUEBA', larga, 'sede mala', '=HOJA', '-guion', 's1']), ['SEDE-PRUEBA', 's1'])
+  const cuerpo = JSON.parse(
+    lib.cuerpoRolesPush_({
+      email: 'agente.prueba@example.com',
+      roles: ['AGENTE_CC'],
+      sedeIds: ['SEDE-PRUEBA', larga],
+      activo: true,
+      version: 3,
+    }),
+  )
+  assert.deepEqual(cuerpo.sedeIds, ['SEDE-PRUEBA'])
+})
+
+test('el vector publicado coincide con la implementación', () => {
+  const doc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'docs', 'API-ROLES-PUSH-SICAP.md'), 'utf8')
+  function campo(nombre) {
+    const encontrado = doc.match(new RegExp('^- ' + nombre + ': `([^`]*)`', 'm'))
+    assert.ok(encontrado, nombre)
+    return encontrado[1]
+  }
+  const clave = campo('clave')
+  const action = campo('action')
+  const ts = Number(campo('ts'))
+  const eventId = campo('eventId')
+  const cuerpo = campo('cuerpo')
+  const firma = campo('firma')
+  assert.equal(cuerpo.includes('@example.com'), true)
+  assert.equal(cuerpo.includes('dominio.test'), false)
+  assert.equal(firmar(action, ts, eventId, cuerpo, clave), firma)
+  assert.equal(clave, CLAVE)
+  assert.equal(action, ACTION)
+  assert.equal(ts, TS)
+  assert.equal(eventId, EVENT_ID)
+  assert.equal(cuerpo, CUERPO)
+  assert.equal(firma, FIRMA)
+  const outbox = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'siac', 'SicapOutbox.js'), 'utf8')
+  const libSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'siac', 'SicapRolesPushLib.js'), 'utf8')
+  assert.equal(outbox.includes('ROLES_EMAIL_HASH_SAL'), false)
+  assert.equal(libSrc.includes('ROLES_EMAIL_HASH_SAL'), false)
+  assert.match(outbox, /var hash = siacSha256Hex_\(lista\)/)
+  const envio = outbox.slice(outbox.indexOf('function siacEnviarCuadre_'), outbox.indexOf('function siacReencolarDiscrepancias_'))
+  assert.doesNotMatch(envio, /siacSha256Hex_\([^)]*\+/)
+  const linea = 'agente.prueba@example.com|AGENTE_CC|SEDE-PRUEBA|true|3'
+  assert.equal(createHash('sha256').update(linea).digest('hex'), HASH_LINEA)
+  assert.equal(lib.listaCanonicaPush_([JSON.parse(cuerpo)]), linea)
 })
 
 test('la carga inicial rechaza una cuenta distinta de la esperada', () => {

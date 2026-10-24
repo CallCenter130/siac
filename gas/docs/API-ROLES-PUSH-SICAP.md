@@ -1,6 +1,6 @@
 # Push de roles SIAC → SICAP
 
-Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves: viven en Script Properties y las carga el editor.
+Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves de ambiente: viven en Script Properties y las carga el editor. El vector de abajo usa una clave ficticia.
 
 ## Transporte
 
@@ -24,7 +24,20 @@ Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves: vive
 - `ts`: milisegundos UTC de ese envío. Cada reintento firma otra vez con un `ts` nuevo y el mismo `eventId`.
 - `cuerpo`: texto JSON. En un cambio, las claves van en este orden: `email`, `roles`, `sedeIds`, `activo`, `version` y, si viene, `ticket`.
 - Cadena canónica: `action.ts.eventId.cuerpo` (el `ts` en decimal, UTF-8).
-- `firma`: HMAC-SHA256 de esa cadena con la clave vigente, hexadecimal en minúsculas. El vector ficticio lo comprueba el test unitario.
+- `firma`: HMAC-SHA256 de esa cadena con la clave vigente, hexadecimal en minúsculas. El vector ficticio de la sección siguiente lo comprueba el test unitario.
+
+## Vector ficticio
+
+No es una clave de ambiente. El receptor puede repetirlo como segunda prueba. El correo es ficticio.
+
+- clave: `clave-de-prueba-NO-USAR-0123456789abcdef`
+- action: `rolesCambioSiac`
+- ts: `1792778400000`
+- eventId: `00000000-0000-4000-8000-000000000001`
+- cuerpo: `{"email":"agente.prueba@example.com","roles":["AGENTE_CC"],"sedeIds":["SEDE-PRUEBA"],"activo":true,"version":3}`
+- firma: `027d92406981e678c96b126087ec217a350be0d05cf59135ff7ffecc85b288d2`
+
+Cadena firmada: `action.ts.eventId.cuerpo`, con ese `cuerpo` exacto y el `ts` en decimal.
 
 ## Payload de un cambio
 
@@ -32,7 +45,7 @@ Ticket: SIAC-2026-10-0001. Este documento no contiene la URL ni las claves: vive
 | --- | --- |
 | email | Minúsculas, sin espacios, `@mtps.gob.sv` |
 | roles | Intersección con `AGENTE_CC`, `AUDITOR`, `CORREO_CC`, `JEFE_CC`, `SUPERVISOR_CC`, ordenada y sin repetidos. Nunca salen `ROOT`, `ADMIN`, `ADMIN_SEDE`, `SUPERVISOR` ni `VENTANILLA`. |
-| sedeIds | Identificadores de sede de SIAC, ordenados y sin repetidos |
+| sedeIds | Identificadores de sede de SIAC, ordenados y sin repetidos. Cada uno, ya recortado, mide de 1 a 40 caracteres, empieza por letra o dígito y sigue solo con letras, dígitos, guion o guion bajo. Una sede más larga o inválida no se envía. |
 | activo | `false` es una baja. Un usuario desactivado, borrado o sin roles de la lista blanca se envía así, o con `roles` vacío. |
 | version | `rolesVersion`, entero ≥ 1, creciente por usuario. Lo sube GAS en el mismo commit. Al reclamar la invitación se hereda. Una discrepancia del cuadre se reencola con la versión y el contenido actuales, sin subir la versión. El receptor acepta una versión igual si el contenido es distinto, y aplica siempre `activo: false`. |
 | ticket | Opcional, `SIAC-AAAA-MM-NNNN`, con mes `01`–`12`. |
@@ -46,6 +59,7 @@ Se encola solo si cambian los roles ya filtrados, las sedes o `activo`, y al men
 | OK, DUPLICADO | ENVIADO, sin reintento |
 | VERSION_ANTIGUA | SUPERADO, sin reintento. El receptor la emite si la versión es menor, o si es igual y la línea canónica no cambió. Con la misma versión y contenido distinto, aplica el cambio. `activo: false` con versión mayor o igual se aplica siempre |
 | FIRMA_INVALIDA | Hasta 3 intentos; luego FALLIDO y alerta |
+| SEDE_INVALIDA | FALLIDO y alerta, sin reintento. Sede de más de 40 caracteres o inválida. En el cuadre tampoco se reintenta: alerta en el momento, igual que `FIRMA_INVALIDA` |
 | TS_FUERA_DE_VENTANA | Reintenta con `ts` nuevo. Alerta si se repite 3 veces seguidas |
 | ROL_NO_PERMITIDO, SOLICITUD_INVALIDA | FALLIDO y alerta, sin reintento |
 | USUARIO_NO_ENCONTRADO | ENVIADO con nota. El cuadre lo vuelve a informar |
@@ -67,9 +81,9 @@ Los ENVIADO y SUPERADO de más de 35 días los anota el fin de día en Drive si 
 
 Se excluyen los correos vacíos y los de un dominio distinto de `ALLOWED_DOMAIN` (Script Property; el código no trae un dominio fijo). El correo queda en minúsculas. Un correo repetido se queda una sola vez, con la versión mayor. El conteo de excluidos se anota en `auditLog` como `excluidos=N`, sin correos. Si `ALLOWED_DOMAIN` no está, el cuadre no se envía.
 
-Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`. Las líneas se ordenan por la línea completa, con unidades de código (`x < y ? -1 : x > y ? 1 : 0`, no `localeCompare`), y se unen con salto de línea, sin salto final. Los ítems de cada bloque usan ese mismo orden: la lista se ordena una vez y después se parte de 500 en 500. La versión que sale es un entero ≥ 1. Si el usuario no tiene `rolesVersion` ni registro en `rolesVersiones`, el cuadre publica 1 y la deja escrita, para que el cambio real siguiente sea mayor. El hash es SHA-256 de esa lista completa.
+Lista canónica: `email|roles|sedeIds|activo|version`, `activo` como `true` o `false`. Las líneas se ordenan por la línea completa, con unidades de código (`x < y ? -1 : x > y ? 1 : 0`, no `localeCompare`), y se unen con salto de línea, sin salto final. Los ítems de cada bloque usan ese mismo orden: la lista se ordena una vez y después se parte de 500 en 500. La versión que sale es un entero ≥ 1. Si el usuario no tiene `rolesVersion` ni registro en `rolesVersiones`, el cuadre publica 1 y la deja escrita, para que el cambio real siguiente sea mayor. El hash es SHA-256 de esa lista completa, en claro y sin sal. `ROLES_EMAIL_HASH_SAL` y el `email_hash` con sal los usa solo SICAP para guardar el correo de forma interna; no entran en este hash ni en la firma.
 
-Bloques de 500. El último bloque trae `discrepancias`. Por cada correo de esa lista, SIAC reencola un `rolesCambioSiac` con el contenido y la versión actuales, sin subirla, y con un `eventId` nuevo. Si el hash no coincide, el receptor responde `codigo` `OK` y `hash_ok: false`; no usa un código de error. En ese caso SIAC reenvía el cuadre completo como máximo dos veces y, al terminar, reenvía las discrepancias con el contenido actual y alerta. Ante `ERROR_INTERNO` o un fallo de red (respuesta que no es JSON o timeout), reenvía el cuadre completo con otro `cuadreId`, con la espera creciente del push y como máximo dos reenvíos, y alerta al agotarlos. No reintenta `FIRMA_INVALIDA`, `SOLICITUD_INVALIDA` ni `RECEPTOR_DESACTIVADO`: alerta en ese momento. La alerta no exige un tercer fallo y no lleva correos, cuerpo ni clave.
+Bloques de 500. El último bloque trae `discrepancias`. Por cada correo de esa lista, SIAC reencola un `rolesCambioSiac` con el contenido y la versión actuales, sin subirla, y con un `eventId` nuevo. Si el hash no coincide, el receptor responde `codigo` `OK` y `hash_ok: false`; no usa un código de error. En ese caso SIAC reenvía el cuadre completo como máximo dos veces y, al terminar, reenvía las discrepancias con el contenido actual y alerta. Ante `ERROR_INTERNO` o un fallo de red (respuesta que no es JSON o timeout), reenvía el cuadre completo con otro `cuadreId`, con la espera creciente del push y como máximo dos reenvíos, y alerta al agotarlos. No reintenta `FIRMA_INVALIDA`, `SEDE_INVALIDA`, `SOLICITUD_INVALIDA` ni `RECEPTOR_DESACTIVADO`: alerta en ese momento. La alerta no exige un tercer fallo y no lleva correos, cuerpo ni clave.
 
 El receptor, ante una versión igual a la guardada y contenido distinto, aplica el cambio. `activo: false` se aplica siempre que la versión sea mayor o igual a la guardada.
 
