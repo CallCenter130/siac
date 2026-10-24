@@ -17,7 +17,7 @@ export function esColaRegistro(
   cola: Pick<Cola, 'colaId' | 'nombre' | 'codigo'> | null | undefined
 ): boolean {
   if (!cola) return false
-  const envId = String(import.meta.env.VITE_ATUS_COLA_REGISTRO || '')
+  const envId = String(import.meta.env?.VITE_ATUS_COLA_REGISTRO || '')
     .trim()
     .toUpperCase()
   const id = String(cola.colaId || '').toUpperCase()
@@ -30,7 +30,7 @@ export function resolverColaRegistro(
   colas: Cola[],
   servicios?: Pick<Servicio, 'servicioId' | 'nombre'>[]
 ): { cola: Cola; servicioId?: string } | null {
-  const envId = String(import.meta.env.VITE_ATUS_COLA_REGISTRO || '')
+  const envId = String(import.meta.env?.VITE_ATUS_COLA_REGISTRO || '')
     .trim()
     .toUpperCase()
   const esRegistro = (texto: string) => /registro\s*(de\s*)?usuario/i.test(String(texto || ''))

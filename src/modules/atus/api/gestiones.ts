@@ -13,23 +13,14 @@ import {
   vincularGestionACaso,
 } from '@/modules/casos'
 
+import { comentarioObligatorio } from '../lib/validacionGestion'
+
+export { TRAMITES_COMENTARIO_OBLIGATORIO, comentarioObligatorio } from '../lib/validacionGestion'
+
 const COL = 'gestiones'
 
 function db() {
   return getSiacFirestore()
-}
-
-/** Trámites de bitácora pura: comentario obligatorio. */
-export const TRAMITES_COMENTARIO_OBLIGATORIO = new Set([
-  'CORRESPONDENCIA',
-  'V_PERS',
-  'V_COLAB',
-  'PROVEEDORES',
-  'CFL',
-])
-
-export function comentarioObligatorio(tramiteCod: string): boolean {
-  return TRAMITES_COMENTARIO_OBLIGATORIO.has(String(tramiteCod || '').toUpperCase())
 }
 
 export type GestionAtusInput = {
