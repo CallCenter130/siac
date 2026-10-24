@@ -9,7 +9,7 @@ El orden del lunes es F0 → F1 → F3-1 → F2 → F5 → F7. F4 y F6 quedan pl
 - **F1** — PR #23, head `5de4ebf8ce711abd899691bd7634b5a32ba4dac2`. R1 el formulario sigue montado mientras el comprobante está abierto. R2 `onResuelto` distingue `servicio` y `gestion`. R3 `partirNombreCompleto`. R4 aviso si fallan las reglas del padrón. R5 sin correo de respaldo. R6 candado síncrono.
 - **F3-1** — PR #24, head `d6133fc9caaf58201818fa040eebc257e39867a1` (código `b8d8622`). Id determinista. El duplicado del mismo minuto dice «Gestión ya registrada».
 - **F2** — PR #25, head `e7402906562ea198f4337c2cdd4d2fd8a438aaf3` (código `3ec1f2d`). País condicional. Lote con `auditLog` (alta sin ticket). Espejo con nombre corto. `gas/atus/SyncEspejoAtus.js › sincronizarEspejoAtus`.
-- **F5** — en esta rama. `gas/atus/ImportPadronAtus.js › importarPadronAtus`. dryRun por defecto, LockService, cursor `ATUS_IMPORT_CURSOR`, `importRuns` solo con conteos, sin escribir la hoja. La importación de gestiones históricas queda en el plan.
+- **F5** — head `934a7c6b4f15`. `gas/atus/ImportPadronAtus.js › importarPadronAtus`. dryRun por defecto, LockService, cursor `ATUS_IMPORT_CURSOR`, `importRuns` solo con conteos, sin escribir la hoja. La importación de gestiones históricas queda en el plan.
 
 ## Pendiente
 
