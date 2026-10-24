@@ -8,7 +8,7 @@ Ticket: SIAC-2026-10-0001. Este documento no ejecuta nada. Cada etapa la corre e
 
 | Etapa | Qué | Responsable | Verificación | Rollback |
 | --- | --- | --- | --- | --- |
-| E0 | Workflow de inventario, solo lectura. Corregir a mano los ADMIN_SEDE sin `sedeIds`. | Usuario | Conteos sin PII | No escribe |
+| E0 | Workflow `e0-admin-sede-sin-sede.yml`. Quita `ADMIN_SEDE` si no hay sede. No asigna sede. Orden: dryRun en DEV, dryRun en PROD, aplicar con ticket. | Usuario | Conteo y hashes, sin correo ni nombre | Otro cambio auditado, con sede, por `gestionarAccesoUsuario` cuando E3 y la bandera estén activos |
 | E1 | Front compatible por Hosting (`firebase-deploy.yml`). Las reglas vigentes aceptan las escrituras nuevas. | Usuario | Prueba de sede, invitación y un turno | Redesplegar el front anterior |
 | E2 | Workflow `firebase-deploy-firestore.yml`, input `reglas-e2`: el runner copia `firestore.rules.e2` sobre `firestore.rules` y publica `--only firestore:rules`. Observar `permission-denied` 24–48 h. | Usuario | Emulador contra `firestore.rules.e2` | Volver al archivo previo |
 | E3 | GAS: `:commit` auditado, historial y caché `siacFsTok`. `scripts/deploy-gas.ps1 --deploymentId`. Nunca un deployment nuevo. `VITE_SIAC_ACCESO_GAS` sigue apagado. | Usuario | Cierre de cita no presentada deja historial | Redesplegar el GAS anterior al mismo deployment |
@@ -17,13 +17,28 @@ Ticket: SIAC-2026-10-0001. Este documento no ejecuta nada. Cada etapa la corre e
 | Índices | Workflow input `indices`: `--only firestore:indexes`. | Usuario | La consola muestra el índice compuesto | No borrar índices en uso |
 | E5 | Rol por acción ya está en el GAS. Pasar a strict solo si `estadoAuthSiac()` lleva N días hábiles sin ausentes y `FIREBASE_PROJECT_NUMBER` está configurado: `fijarAuthModeSiac('strict')`. | Usuario | `estadoAuthSiac()` | `fijarAuthModeSiac('dual')` |
 
-`firebase-deploy.yml` publica Hosting al fusionar en `main`. `VITE_SIAC_ACCESO_GAS` nace apagado y así es compatible con las reglas anteriores a E4. Con la bandera encendida, si la ficha tiene que fijar sede, llama primero a GAS y escribe `fichaCompletadaAt` solo cuando la respuesta es `ok: true`.
+`firebase-deploy.yml` publica Hosting al fusionar en `main`. `sync-identity-json.yml` también compila el front y publica Hosting. `ci.yml` y `guard-cost.yml` compilan el front sin publicarlo. Los cuatro leen la variable de repositorio `VITE_SIAC_ACCESO_GAS`. Si no existe, el build usa `false`. Con `false` el front sigue compatible con las reglas anteriores a E4. Con la bandera encendida, si la ficha tiene que fijar sede, llama primero a GAS y escribe `fichaCompletadaAt` solo cuando la respuesta es `ok: true`.
+
+## Bandera en el build de Hosting
+
+La bandera no va en el código. Vive en la variable de repositorio de GitHub `VITE_SIAC_ACCESO_GAS`.
+
+1. GitHub → Settings → Secrets and variables → Actions → Variables. Crear o editar `VITE_SIAC_ACCESO_GAS`. El valor es `true` o `false`. Si la variable no existe, el workflow usa `false`.
+2. Relanzar el deploy de Hosting: Actions → Deploy SIAC — Firebase Hosting → Run workflow, o un push a `main` que dispare `firebase-deploy.yml`. `sync-identity-json.yml` usa la misma variable: si se corre con `false`, el sitio queda con la bandera apagada.
+3. En el log, el paso «Bandera de acceso efectiva» imprime `bandera_acceso_efectiva=true` o `bandera_acceso_efectiva=false`. Ese es el valor que recibió `npm run build`. El paso siguiente falla si `dist` no contiene exactamente `bandera-acceso=` seguido de ese valor.
+4. En el sitio publicado, abrir los JS de `/assets/` que referencia `index.html` y buscar `bandera-acceso=`. Tiene que coincidir con el log del build que se desplegó. En la sesión, `globalThis.__SIAC_BANDERA_ACCESO` repite la misma marca.
+
+Orden obligatorio:
+
+- La bandera tiene que estar encendida y verificada en el Hosting publicado antes de `reglas-e4`.
+- Mientras E4 esté vigente, la variable sigue en `true` y no se vuelve a publicar Hosting con `false`.
+- Rollback: publicar `reglas-e2` primero (`firebase-deploy-firestore.yml`, objetivo `reglas-e2`) y, solo después, poner la variable en `false` y volver a publicar Hosting.
 
 ## Bandera y reglas E4
 
-E4 no admite la bandera apagada. Con las reglas E4, la ficha que todavía no tiene sede, `upsertUser`, las invitaciones y los borrados de usuario o invitación se deniegan si el cliente escribe directo en Firestore. Por eso `reglas-e4` solo se publica cuando `VITE_SIAC_ACCESO_GAS=true` ya está en el Hosting publicado y se comprobó en una sesión real.
+E4 no admite la bandera apagada. Con las reglas E4, la ficha que todavía no tiene sede, `upsertUser`, las invitaciones y los borrados de usuario o invitación se deniegan si el cliente escribe directo en Firestore. Por eso `reglas-e4` solo se publica cuando `VITE_SIAC_ACCESO_GAS=true` ya está en el Hosting publicado y se comprobó en el log (`bandera_acceso_efectiva=true`) y en el JS publicado (`bandera-acceso=true`).
 
-No se apaga la bandera mientras E4 esté en vigor. El rollback es publicar `reglas-e2` primero (`firebase-deploy-firestore.yml`, objetivo `reglas-e2`) y, solo después, volver a publicar Hosting con la bandera vacía.
+Mientras E4 esté vigente la bandera sigue encendida. El rollback es publicar `reglas-e2` primero (`firebase-deploy-firestore.yml`, objetivo `reglas-e2`) y, solo después, volver a publicar Hosting con la variable en `false`.
 
 Si la bandera está apagada y esa escritura recibe `permission-denied`, la pantalla muestra que hay que encenderla, publicarla y verificarla, y que el rollback de E4 es `reglas-e2`.
 
@@ -52,6 +67,36 @@ La cuota gratuita de Firestore ronda 50 000 lecturas y 20 000 escrituras al día
 | Push de la cola | 1 por evento | 1 de estado |
 | Cuadre diario | 1 por página de 300 usuarios | 1 de auditoría + 1 por discrepancia |
 
+## Etapa E0
+
+Nadie edita perfiles en la consola ni en hojas. La corrección sale del workflow, con el environment de GitHub, un ticket y una entrada en `auditLog`.
+
+El runbook no define una sede que asignar. La acción de `aplicar` es `quitar-admin-sede`: borra el rol `ADMIN_SEDE` y deja `sedeIds` como está. En `firestore.rules`, `isAdmin()` trata `ADMIN_SEDE` como administración aunque `sedeIds` esté vacío; `enMiSede()` exige una lista con al menos una sede. Quitar el rol deja el perfil sin privilegio efectivo de `ADMIN_SEDE`. Los demás roles y `activo` no se tocan. No hay un campo de «sede pendiente» que las reglas lean, así que no se inventa uno ni se inventa una sede.
+
+También se revisan `userInvites`. Al reclamar, `claimValido` copia `roles` y `sedeIds`. Una invitación con `ADMIN_SEDE` y sin sede volvería a abrir el mismo hueco.
+
+`dryRun` solo cuenta y lista un hash corto del identificador. El log de Actions no imprime correos ni nombres. `aplicar` escribe en transacción, una por documento. Cada documento modificado suma `auditLog/{coleccion}__{id}__{rev}` con el ticket, el actor de GitHub, el antes y el después, `ts` de servidor y `origen: workflow-e0`. La segunda pasada ya no encuentra el rol y no escribe.
+
+Antes del primer uso en PROD, el dueño configura el environment:
+
+1. GitHub → Settings → Environments → New environment → `production-e0`.
+2. Required reviewers: al menos el dueño. Deployment branches: solo `main`.
+3. Environment `siac-dev` para DEV.
+4. Variable de repositorio `SIAC_GCLOUD_PROJECT_DEV`: id del proyecto DEV. No puede ser `mtpssv`. El script lo rechaza.
+5. Secreto `FIREBASE_SERVICE_ACCOUNT_SIAC_DEV`: cuenta de servicio de ese proyecto. El nombre se documenta aquí; el valor no entra al repositorio. PROD sigue con el secreto que ya usan los workflows, `FIREBASE_SERVICE_ACCOUNT_SIAC`, y el proyecto de `VITE_FIREBASE_PROJECT_ID` (`mtpssv`).
+
+Si `production-e0` no tiene revisores, GitHub lo crea en el primer despacho sin pedir aprobación. Hay que dejar los revisores puestos antes de ese despacho.
+
+Orden:
+
+1. DEV, modo `dryRun`, ticket `SIAC-AAAA-MM-NNNN`, corrección `quitar-admin-sede`. Revisar el conteo y los hashes.
+2. PROD, modo `dryRun`. El environment `production-e0` pide aprobación. Revisar el conteo.
+3. PROD, modo `aplicar`, con el mismo ticket.
+
+El workflow admite un solo despacho a la vez (`siac-e0-admin-sede`) y no cancela uno que ya esté escribiendo.
+
+Cuando E3 y `VITE_SIAC_ACCESO_GAS` estén activos, la sede se asigna con `gestionarAccesoUsuario` (motivo `cambio de sede` o `cambio de rol`). Hasta entonces esta herramienta es la corrección.
+
 ## Etapa E3-ROLES
 
 No se ejecuta aquí. El contrato está en `gas/docs/API-ROLES-PUSH-SICAP.md`.
@@ -68,9 +113,10 @@ SICAP revoca sola a quien no aparezca en el cuadre o aparezca con `activo: false
 
 ## Pendiente de decisión
 
-- `EDITOR_DG` sigue pudiendo crear `orgUnidades` y `servicios` sin el patrón `_rev`, para no romper F8.
+- En `orgUnidades`, EDITOR_DG puede crear y actualizar un área con auditoría (`_rev`, `_auditId` y `auditLog`) o sin esos campos. La rama sin auditoría rechaza el documento si trae `_rev` o `_auditId`. En `servicios`, EDITOR_DG solo escribe el stub de su Dirección y esa rama también rechaza `_rev` y `_auditId`. El alta nacional de `servicios` exige auditoría. Sigue pendiente cerrar la rama sin auditoría de F8.
 - El historial del turno es un mapa, no un arreglo: el SDK rechaza `serverTimestamp()` dentro de arreglos. La hora sigue siendo `request.time`.
-- En modo `legacy` no hay `idToken`. La comprobación de rol deja pasar, igual que el modo dual sin token, hasta la etapa E5. Strict sí rechaza.
+- En `alertasSiac`, `requireAck` es bool donde las reglas lo leen. Un string ya no cumple `!= true`: la escritura se niega. Quien publica puede guardar `true` o `false`. La rama general solo pasa si el valor falta o es `false`.
+- En modo `legacy`, `exigirIdentidadSiac_` termina antes de comprobar el rol y la acción sigue con el token estático. `exigirRolSiac_` rechaza `legacy` y también rechaza dual o strict si falta el `idToken`. Hasta E5 el modo de la Web App sigue en dual, y sin `idToken` esa comprobación ya no deja pasar.
 - La opción 2 de reclamar la invitación en GAS está en `RECLAMAR_INVITACION_EN_GAS` y queda apagada.
 - No hay consulta de roles en tiempo real para SICAP. Los roles llegan por el push de la parte R.
 
