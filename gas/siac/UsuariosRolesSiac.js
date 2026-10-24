@@ -88,6 +88,12 @@ function siacGestionarAcceso_(body) {
       siacOlvidarRol_(actorUid);
       if (destino.coleccion === 'users') siacOlvidarRol_(destino.docId);
     }
+    if (destino.outbox && destino.outbox.fields && destino.outbox.fields.estado === 'BLOQUEADO') {
+      siacAlertar_(
+        destino.outbox.fields.eventId,
+        String(destino.outbox.fields.ultimoCodigo || 'SEDE_INVALIDA') + ' ' + String(destino.outbox.fields.nota || '')
+      );
+    }
     return {
       ok: true,
       rev: revInfo.rev,
@@ -122,8 +128,7 @@ function siacLeerVersion_(email, tx, candidatos) {
     var n = Number(lista[i] || 0);
     if (n > max) max = n;
   }
-  var version = max + 1;
-  if (version < 1) version = 1;
+  var version = versionSiguienteCambio_(max);
   if (!id) return { version: version, write: null };
   return {
     version: version,
@@ -358,52 +363,37 @@ function siacBajaOutbox_(antes, ticket) {
 }
 
 function siacOutboxSiCambia_(antes, despues, ticket) {
-  var previo = antes || {};
-  var nuevo = despues || {};
-  var rolesAntes = rolesPushNormalizar_(previo.roles);
-  var rolesDespues = rolesPushNormalizar_(nuevo.roles);
-  var sedesAntes = sedesPushNormalizar_(previo.sedeIds).join(',');
-  var sedesDespues = sedesPushNormalizar_(nuevo.sedeIds).join(',');
-  var activoAntes = previo.activo !== false;
-  var activoDespues = nuevo.activo !== false;
-  if (rolesAntes.join(',') === rolesDespues.join(',') && sedesAntes === sedesDespues && activoAntes === activoDespues) {
-    return null;
-  }
-  if (!rolesAntes.length && !rolesDespues.length) return null;
-  var email = String(nuevo.email || previo.email || '').trim().toLowerCase();
-  if (!emailPushDominioOk_(email)) return null;
-  var version = Number(nuevo.rolesVersion || 0);
-  if (version < 1) return null;
   var t = String(ticket || '').trim();
   if (t && !ticketSiacValido_(t)) return null;
   var eventId = String(Utilities.getUuid() || '').toLowerCase();
-  var cuerpo = cuerpoRolesPush_({
-    email: email,
-    roles: rolesDespues,
-    sedeIds: sedesPushNormalizar_(nuevo.sedeIds),
-    activo: activoDespues,
-    version: version,
-    ticket: t || undefined,
-  });
+  var plan = planCambioRolesPush_(antes, despues, t, eventId);
+  if (!plan || !plan.eventId) return null;
+  var nota = '';
+  var codigo = plan.codigo || '';
+  if (!plan.enviar) {
+    var hash = siacSha256Hex_(plan.textoHash || '');
+    nota = 'n=1 hash=' + hash;
+    codigo = 'SEDE_INVALIDA';
+  }
   return {
-    name: _siacFsDocName_('sicapOutbox', eventId),
+    name: _siacFsDocName_('sicapOutbox', plan.eventId),
     fields: {
-      eventId: eventId,
+      eventId: plan.eventId,
       action: 'rolesCambioSiac',
-      email: email,
-      version: version,
-      cuerpo: cuerpo,
-      ticket: t,
-      estado: 'PENDIENTE',
+      email: plan.email,
+      version: plan.version,
+      cuerpo: plan.cuerpo || '',
+      ticket: plan.ticket || '',
+      estado: plan.estado,
       intentos: 0,
       intentosFirma: 0,
       proximoIntentoAt: new Date().toISOString(),
-      ultimoCodigo: '',
-      ultimoError: '',
-      nota: '',
+      ultimoCodigo: codigo,
+      ultimoError: codigo ? String(codigo).slice(0, 200) : '',
+      nota: nota,
       creadoAt: new Date().toISOString(),
       enviadoAt: '',
-      esBaja: activoDespues === false || rolesDespues.length === 0,
+      esBaja: plan.esBaja === true,
       tsRacha: 0,
     },
     currentDocument: { exists: false },

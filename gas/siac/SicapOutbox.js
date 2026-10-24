@@ -15,8 +15,16 @@ function configurarSicapRolesPushUrl(url) {
 
 function configurarSiacRolesPushToken(token) {
   var v = String(token || '').trim();
-  if (v.length < 32) return { success: false, message: 'Token demasiado corto.' };
   var props = PropertiesService.getScriptProperties();
+  var servicio = '';
+  try {
+    servicio = props.getProperty('SICAP_SERVICE_TOKEN') || '';
+  } catch (eServicio) {
+    return { success: false, message: 'Token de push no aceptado.' };
+  }
+  if (!tokenPushAceptable_(v, servicio)) {
+    return { success: false, message: v.length < 32 ? 'Token demasiado corto.' : 'Token de push no aceptado.' };
+  }
   var anterior = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
   if (anterior) props.setProperty('SIAC_ROLES_PUSH_TOKEN_ANTERIOR', anterior);
   props.setProperty('SIAC_ROLES_PUSH_TOKEN', v);
@@ -86,6 +94,7 @@ function siacHmacHex_(canonica, clave) {
     .join('');
 }
 
+/** SHA-256 del texto recibido. El cuadre le pasa la lista canónica en claro, sin sal. */
 function siacSha256Hex_(texto) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, texto, Utilities.Charset.UTF_8);
   return hmacHexDesdeBytes_(bytes);
@@ -428,10 +437,14 @@ function cuadreRolesSicapDiario() {
   if (!pushActivo_(PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_PUSH_ACTIVO'))) {
     return { ok: true, enviado: false };
   }
-  return siacEjecutarCuadre_('rolesCuadreSiac', '', false);
+  siacCerrarReintentoCuadre_();
+  return siacEjecutarCuadre_('rolesCuadreSiac', '', false, 0);
 }
 
 function cargaInicialRolesSicap(ticket, dryRun) {
+  if (!siacCuentaPushAutorizada_()) {
+    return { ok: false, codigo: 'NO_AUTORIZADO' };
+  }
   var t = String(ticket || '').trim();
   if (!ticketSiacValido_(t)) return { ok: false, codigo: 'DATOS' };
   var esDry = dryRun === false ? false : true;
@@ -441,26 +454,194 @@ function cargaInicialRolesSicap(ticket, dryRun) {
   return siacEjecutarCuadre_('rolesCargaInicialSiac', t, esDry);
 }
 
-function siacEjecutarCuadre_(accion, ticket, dryRun) {
-  var usuarios = siacUsuariosCuadre_();
+function siacEjecutarCuadre_(accion, ticket, dryRun, intentoInicial) {
+  var inicio = Date.now();
+  var intento = Number(intentoInicial || 0);
+  if (!isFinite(intento) || intento < 0) intento = 0;
+  var usuarios = siacUsuariosCuadre_({ alertarSedes: intento === 0 });
+  if (!usuarios) return { ok: false, codigo: 'CONFIG_INCOMPLETA' };
   if (accion === 'rolesCargaInicialSiac') {
-    return siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
+    return siacEnviarCuadre_(accion, ticket, dryRun, usuarios, inicio);
   }
-  var intento = 0;
-  var ultimo = { ok: false, codigo: 'ERROR_INTERNO' };
-  while (intento < 3) {
-    ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios);
-    if (ultimo && ultimo.codigo !== 'OK') break;
-    if (!debeReenviarCuadre_(ultimo, intento)) break;
-    intento++;
+  var ultimo = siacEnviarCuadre_(accion, ticket, dryRun, usuarios, inicio);
+  var decision = decidirReintentoCuadre_(ultimo, intento, Math.random());
+  if (decision.reenviar) {
+    siacGuardarReintentoCuadre_({
+      accion: accion,
+      ticket: ticket || '',
+      dryRun: dryRun === true,
+      intento: intento + 1,
+      fase: 'cuadre',
+    });
+    siacProgramarReintentoCuadre_(decision.esperaMs);
+    return ultimo;
   }
-  if (ultimo && (ultimo.hash_ok === false || ultimo.codigo === 'ERROR_INTERNO') && intento >= 2) {
-    siacAlertar_('cuadre', ultimo.codigo || 'ERROR_INTERNO');
+  siacCerrarReintentoCuadre_();
+  if (decision.reenviarDiscrepancias) {
+    siacReencolarDiscrepancias_(ultimo.discrepancias || [], usuarios, ticket, inicio);
   }
+  if (decision.alertar) siacAlertar_('cuadre', decision.codigo || ultimo.codigo || 'ERROR_INTERNO');
   return ultimo;
 }
 
-function siacUsuariosCuadre_() {
+function siacGuardarReintentoCuadre_(estado) {
+  var fase = String(estado.fase || 'cuadre');
+  if (fase !== 'discrepancias') fase = 'cuadre';
+  var limpio = {
+    accion: String(estado.accion || 'rolesCuadreSiac'),
+    ticket: String(estado.ticket || ''),
+    dryRun: estado.dryRun === true,
+    intento: Number(estado.intento || 0),
+    fase: fase,
+  };
+  PropertiesService.getScriptProperties().setProperty('SIAC_ROLES_CUADRE_REINTENTO', JSON.stringify(limpio));
+}
+
+function siacLeerReintentoCuadre_() {
+  var crudo = '';
+  try {
+    crudo = PropertiesService.getScriptProperties().getProperty('SIAC_ROLES_CUADRE_REINTENTO') || '';
+  } catch (eLeer) {
+    crudo = '';
+  }
+  if (!crudo) return null;
+  try {
+    var estado = JSON.parse(crudo);
+    if (!estado || !estado.accion) return null;
+    return estado;
+  } catch (eJson) {
+    return null;
+  }
+}
+
+function siacOlvidarReintentoCuadre_() {
+  var props = PropertiesService.getScriptProperties();
+  try {
+    if (props.deleteProperty) props.deleteProperty('SIAC_ROLES_CUADRE_REINTENTO');
+    else props.setProperty('SIAC_ROLES_CUADRE_REINTENTO', '');
+  } catch (eBorrar) {
+    try {
+      props.setProperty('SIAC_ROLES_CUADRE_REINTENTO', '');
+    } catch (eVacio) {}
+  }
+}
+
+function siacBorrarTriggersHandler_(handler) {
+  var existentes = [];
+  try {
+    existentes = ScriptApp.getProjectTriggers();
+  } catch (eTrig) {
+    return;
+  }
+  var i;
+  for (i = 0; i < existentes.length; i++) {
+    if (existentes[i].getHandlerFunction() === handler) {
+      try {
+        ScriptApp.deleteTrigger(existentes[i]);
+      } catch (eDel) {}
+    }
+  }
+}
+
+function siacProgramarReintentoCuadre_(esperaMs) {
+  var plan = decisionProgramacionCuadre_({ reenviar: true, esperaMs: esperaMs });
+  siacBorrarTriggersHandler_(plan.handler);
+  ScriptApp.newTrigger(plan.handler).timeBased().after(plan.esperaMs).create();
+}
+
+function siacCerrarReintentoCuadre_() {
+  siacOlvidarReintentoCuadre_();
+  siacBorrarReanudarCuadre_();
+}
+
+/** Borra el activador público y el que apuntaba a la función privada. */
+function siacBorrarReanudarCuadre_() {
+  siacBorrarTriggersHandler_('siacReanudarCuadre');
+  siacBorrarTriggersHandler_('siacReanudarCuadre_');
+}
+
+/** Activador público. Apps Script no dispara una función que termina en guion bajo. */
+function siacReanudarCuadre() {
+  return siacReanudarCuadre_();
+}
+
+/** Activador de una sola vez. Se borra al correr y, si falta otro intento, se vuelve a crear. */
+function siacReanudarCuadre_() {
+  var estado = siacLeerReintentoCuadre_();
+  siacBorrarReanudarCuadre_();
+  if (!estado) return { ok: false, codigo: 'SIN_REINTENTO' };
+  if (estado.fase === 'discrepancias') return siacContinuarDiscrepancias_();
+  return siacEjecutarCuadre_(estado.accion, estado.ticket || '', estado.dryRun === true, estado.intento);
+}
+
+function siacDominioPermitido_() {
+  var crudo = '';
+  try {
+    if (typeof getProp === 'function') crudo = getProp('ALLOWED_DOMAIN') || '';
+  } catch (eProp) {
+    crudo = '';
+  }
+  if (!crudo) {
+    try {
+      crudo = PropertiesService.getScriptProperties().getProperty('ALLOWED_DOMAIN') || '';
+    } catch (ePs) {
+      crudo = '';
+    }
+  }
+  return String(crudo)
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, '');
+}
+
+function siacVersionRegistrada_(email) {
+  try {
+    var doc = siacFsGetDocument('rolesVersiones', email);
+    if (!doc || doc.success === false) return null;
+    if (!doc.data) return { version: 0, existe: false };
+    var n = Number(doc.data.version || 0);
+    if (!isFinite(n) || n < 0) n = 0;
+    return { version: n, existe: true };
+  } catch (eVer) {
+    return null;
+  }
+}
+
+function siacPersistirVersionesCuadre_(usuarios) {
+  var writes = [];
+  var i;
+  for (i = 0; i < (usuarios || []).length; i++) {
+    var u = usuarios[i];
+    var plan = versionesAPersistir_(u.rolesVersionGuardada, u.versionRegistrada, u.registroConocido);
+    if (plan.escribirUsuario && u.docName) {
+      writes.push({
+        name: u.docName,
+        fields: { rolesVersion: plan.version },
+        updateMask: ['rolesVersion'],
+      });
+    }
+    if (plan.escribirRegistro && u.email) {
+      var writeReg = {
+        name: _siacFsDocName_('rolesVersiones', u.email),
+        fields: { email: u.email, version: plan.version },
+        updateMask: ['email', 'version'],
+      };
+      if (u.registroExiste === false) writeReg.currentDocument = { exists: false };
+      writes.push(writeReg);
+    }
+  }
+  var paso = LOTE_COMMIT_CUADRE_;
+  for (i = 0; i < writes.length; i += paso) siacFsCommit_(writes.slice(i, i + paso));
+}
+
+function siacUsuariosCuadre_(opciones) {
+  var alertarSedes = !opciones || opciones.alertarSedes !== false;
+  var dominio = siacDominioPermitido_();
+  if (!dominio) {
+    siacAuditAccion_('cuadre', 'config', 'dominio ausente', '');
+    siacAlertar_('cuadre', 'CONFIG_INCOMPLETA');
+    return null;
+  }
   var roles = ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR'];
   var cursor = '';
   var usuarios = [];
@@ -491,22 +672,59 @@ function siacUsuariosCuadre_() {
     var i;
     for (i = 0; i < docs.length; i++) {
       var data = docs[i];
+      var email = String(data.email || '').trim().toLowerCase();
+      var guardada = Number(data.rolesVersion || 0);
+      if (!isFinite(guardada) || guardada < 0) guardada = 0;
+      var registrada = guardada;
+      var registroConocido = true;
+      var registroExiste = true;
+      if (emailEnDominioConfigurado_(email, dominio) && !(guardada >= 1)) {
+        var leida = siacVersionRegistrada_(email);
+        if (leida == null) registroConocido = false;
+        else {
+          registrada = leida.version;
+          registroExiste = leida.existe === true;
+        }
+      }
+      var partes = String(data._name || '').split('/');
       usuarios.push({
-        email: String(data.email || '').trim().toLowerCase(),
-        roles: rolesPushNormalizar_(data.roles),
-        sedeIds: sedesPushNormalizar_(data.sedeIds),
+        email: email,
+        roles: data.roles,
+        sedeIds: data.sedeIds,
         activo: data.activo !== false,
-        version: Math.max(1, Number(data.rolesVersion || 0)),
+        version: guardada,
+        rolesVersionGuardada: guardada,
+        versionRegistrada: registrada,
+        registroConocido: registroConocido,
+        registroExiste: registroExiste,
+        docId: partes[partes.length - 1] || '',
+        docName: data._name || '',
       });
     }
     if (docs.length < 300) break;
     cursor = docs[docs.length - 1]._name || '';
     if (!cursor) break;
   }
-  return usuarios;
+  var preparado = prepararUsuariosCuadre_(usuarios, dominio);
+  if (preparado.excluidos > 0) {
+    siacAuditAccion_('cuadre', 'excluidos', preparado.motivo || motivoExcluidosCuadre_(preparado.excluidos), '');
+  }
+  if (alertarSedes && preparado.sede > 0) {
+    siacAlertar_(
+      'cuadre',
+      'SEDE_INVALIDA n=' + String(preparado.sede) + ' hash=' + siacSha256Hex_(preparado.textoHashSede || '')
+    );
+  }
+  if (!preparado.usuarios.length && preparado.excluidos - preparado.sede > 0) {
+    siacAlertar_('cuadre', 'CONFIG_INCOMPLETA');
+    return null;
+  }
+  siacPersistirVersionesCuadre_(preparado.usuarios);
+  return preparado.usuarios;
 }
 
-function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
+function siacEnviarCuadre_(accion, ticket, dryRun, usuarios, inicioMs) {
+  var inicio = Number(inicioMs || Date.now());
   var fecha = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
   var cuadreId = Utilities.getUuid().toLowerCase();
   var lista = listaCanonicaPush_(usuarios);
@@ -521,7 +739,14 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
   });
   var i;
   var ultimo = { jsonOk: false, codigo: 'ERROR_INTERNO', hash_ok: false };
+  var corto = false;
   for (i = 0; i < cuerpos.length; i++) {
+    if (presupuestoCuadreAgotado_(inicio, Date.now())) {
+      siacAlertar_('cuadre', 'PRESUPUESTO n=' + String(i) + ' hash=' + hash);
+      ultimo = { jsonOk: true, codigo: 'PRESUPUESTO', hash_ok: false, cuerpo: {} };
+      corto = true;
+      break;
+    }
     var sobre = {
       action: accion,
       eventId: Utilities.getUuid().toLowerCase(),
@@ -550,9 +775,6 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
   }
   var hashOk = cuerpo.hash_ok === true;
   var discrepancias = Array.isArray(cuerpo.discrepancias) ? cuerpo.discrepancias : [];
-  if (accion === 'rolesCuadreSiac' && hashOk) {
-    siacReencolarDiscrepancias_(discrepancias, usuarios, ticket);
-  }
   var motivo =
     'total=' +
     usuarios.length +
@@ -561,28 +783,41 @@ function siacEnviarCuadre_(accion, ticket, dryRun, usuarios) {
     ' hash_ok=' +
     (hashOk ? 'true' : 'false') +
     ' discrepancias=' +
-    discrepancias.length;
+    discrepancias.length +
+    (corto ? ' presupuesto=1' : '');
   siacAuditAccion_('cuadre', cuadreId, motivo, '');
   return {
     ok: ultimo.jsonOk === true && ultimo.codigo === 'OK',
     codigo: ultimo.codigo,
     jsonOk: ultimo.jsonOk,
     hash_ok: hashOk,
+    discrepancias: discrepancias,
     cuadreId: cuadreId,
     total: usuarios.length,
   };
 }
 
-function siacReencolarDiscrepancias_(emails, usuarios, ticket) {
+function siacNombreColaDiscrepancias_() {
+  return _siacFsDocName_('sicapOutboxCola', 'discrepancias');
+}
+
+function siacWritesDiscrepancias_(emails, usuarios, ticket) {
   var porCorreo = {};
+  var writes = [];
   var i;
-  for (i = 0; i < usuarios.length; i++) porCorreo[usuarios[i].email] = usuarios[i];
-  for (i = 0; i < emails.length; i++) {
-    var usuario = porCorreo[String(emails[i] || '').trim().toLowerCase()];
+  var ahora = new Date().toISOString();
+  var listaUsuarios = usuarios || [];
+  var listaEmails = emails || [];
+  for (i = 0; i < listaUsuarios.length; i++) porCorreo[listaUsuarios[i].email] = listaUsuarios[i];
+  for (i = 0; i < listaEmails.length; i++) {
+    var usuario = porCorreo[String(listaEmails[i] || '').trim().toLowerCase()];
     if (!usuario) continue;
-    var plan = planReenvioDiscrepancia_(usuario, Utilities.getUuid());
+    var eventId = String(Utilities.getUuid() || '').toLowerCase();
+    var plan = planReenvioDiscrepancia_(usuario, eventId);
+    if (!plan.cuerpo) continue;
+    var cuerpoUsuario = usuario;
     if (ticket && ticketSiacValido_(ticket)) {
-      usuario = {
+      cuerpoUsuario = {
         email: usuario.email,
         roles: usuario.roles,
         sedeIds: usuario.sedeIds,
@@ -590,33 +825,107 @@ function siacReencolarDiscrepancias_(emails, usuarios, ticket) {
         version: usuario.version,
         ticket: ticket,
       };
-      plan = planReenvioDiscrepancia_(usuario, plan.eventId);
+      plan = planReenvioDiscrepancia_(cuerpoUsuario, plan.eventId);
+      if (!plan.cuerpo) continue;
     }
-    siacFsCommit_([
-      {
-        name: _siacFsDocName_('sicapOutbox', plan.eventId),
-        fields: {
-          eventId: plan.eventId,
-          action: 'rolesCambioSiac',
-          email: usuario.email,
-          version: plan.version,
-          cuerpo: plan.cuerpo,
-          ticket: ticket || '',
-          estado: 'PENDIENTE',
-          intentos: 0,
-          intentosFirma: 0,
-          proximoIntentoAt: new Date().toISOString(),
-          ultimoCodigo: '',
-          ultimoError: '',
-          nota: 'discrepancia',
-          creadoAt: new Date().toISOString(),
-          enviadoAt: '',
-          esBaja: usuario.activo === false || !(usuario.roles || []).length,
-          tsRacha: 0,
-        },
+    writes.push({
+      name: _siacFsDocName_('sicapOutbox', plan.eventId),
+      fields: {
+        eventId: plan.eventId,
+        action: 'rolesCambioSiac',
+        email: cuerpoUsuario.email,
+        version: plan.version,
+        cuerpo: plan.cuerpo,
+        ticket: ticket || '',
+        estado: 'PENDIENTE',
+        intentos: 0,
+        intentosFirma: 0,
+        proximoIntentoAt: ahora,
+        ultimoCodigo: '',
+        ultimoError: '',
+        nota: 'discrepancia',
+        creadoAt: ahora,
+        enviadoAt: '',
+        esBaja: cuerpoUsuario.activo === false || !(cuerpoUsuario.roles || []).length,
+        tsRacha: 0,
       },
-    ]);
+    });
   }
+  return writes;
+}
+
+/** Lotes de 400 dentro del presupuesto. Lo que no entra queda en Firestore, sin correos en properties. */
+function siacCommitirDiscrepancias_(writes, inicioMs, ticket) {
+  var lista = writes || [];
+  var inicio = Number(inicioMs);
+  if (!isFinite(inicio)) inicio = Date.now();
+  var paso = LOTE_COMMIT_CUADRE_;
+  var i = 0;
+  for (; i < lista.length; i += paso) {
+    if (presupuestoCuadreAgotado_(inicio, Date.now())) {
+      siacDejarDiscrepanciasPendientes_(lista.slice(i), ticket);
+      return { completo: false, desde: i, pendientes: lista.length - i };
+    }
+    siacFsCommit_(lista.slice(i, i + paso));
+  }
+  return { completo: true, desde: lista.length, pendientes: 0 };
+}
+
+function siacDejarDiscrepanciasPendientes_(writes, ticket) {
+  siacFsCommit_([
+    {
+      name: siacNombreColaDiscrepancias_(),
+      fields: {
+        n: writes.length,
+        pendiente: JSON.stringify(writes),
+      },
+    },
+  ]);
+  siacGuardarReintentoCuadre_({
+    accion: 'discrepancias',
+    ticket: ticket || '',
+    dryRun: false,
+    intento: 0,
+    fase: 'discrepancias',
+  });
+  siacProgramarReintentoCuadre_(60000);
+}
+
+function siacBorrarColaDiscrepancias_() {
+  try {
+    siacFsCommit_([{ delete: siacNombreColaDiscrepancias_() }]);
+  } catch (eBorrarCola) {}
+}
+
+function siacContinuarDiscrepancias_() {
+  var crudo = '';
+  try {
+    var doc = siacFsGetDocument('sicapOutboxCola', 'discrepancias');
+    if (doc && doc.data && doc.data.pendiente) crudo = String(doc.data.pendiente);
+  } catch (eLeerCola) {
+    siacProgramarReintentoCuadre_(60000);
+    return { completo: false, codigo: 'ERROR_INTERNO' };
+  }
+  var writes = [];
+  try {
+    writes = JSON.parse(crudo);
+  } catch (eJsonCola) {
+    writes = [];
+  }
+  if (!Array.isArray(writes)) writes = [];
+  var estado = siacLeerReintentoCuadre_() || {};
+  var resultado = siacCommitirDiscrepancias_(writes, Date.now(), estado.ticket || '');
+  if (resultado.completo) {
+    siacBorrarColaDiscrepancias_();
+    siacCerrarReintentoCuadre_();
+  }
+  return resultado;
+}
+
+function siacReencolarDiscrepancias_(emails, usuarios, ticket, inicioMs) {
+  var writes = siacWritesDiscrepancias_(emails, usuarios, ticket);
+  var inicio = inicioMs == null ? Date.now() : inicioMs;
+  return siacCommitirDiscrepancias_(writes, inicio, ticket);
 }
 
 /** ENVIADO y SUPERADO de más de 35 días. No borra. // SIAC-2026-10-0001 */
