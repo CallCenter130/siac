@@ -11,14 +11,19 @@ El orden del lunes es F0 → F1 → F3-1 → F2 → F5 → F7. F4 y F6 quedan pl
 - **F2** — PR #25, head `e7402906562ea198f4337c2cdd4d2fd8a438aaf3` (código `3ec1f2d`). País condicional. Lote con `auditLog` (alta sin ticket). Espejo con nombre corto. `gas/atus/SyncEspejoAtus.js › sincronizarEspejoAtus`.
 - **F5** — head `934a7c6b4f15`. `gas/atus/ImportPadronAtus.js › importarPadronAtus`. dryRun por defecto, LockService, cursor `ATUS_IMPORT_CURSOR`, `importRuns` solo con conteos, sin escribir la hoja. La importación de gestiones históricas queda en el plan.
 
+- **F7** — PR #27 `cursor/ventanilla-f7-reporte-712d`, base #26. Pestaña «Atención al Usuario» en Supervisión → Toma Turno, con el patrón de `PanelKpiSemanalCc`: rango de hasta 31 días en hora de El Salvador, tarjetas, tablas por trámite, dirección, institución, audiencia, correspondencia, tipo de documento, sexo, característica, país, agente y por día, cola Registro de Usuario desde `metricsDaily`, y CSV sin nombres, documentos ni contactos. Lee `gestiones` por sede y rango (índice `gestiones(sedeId, registradoEn)` en `firestore.indexes.json`) y las fichas solo por sus campos de clasificación, con tope de 600. El alcance por sede lo da el selector de la página y las reglas; la prueba de reglas cubre ADMIN_SEDE en su sede y fuera de ella. Archivos: `src/modules/atus/lib/reporteAtencionUsuario.ts`, `src/modules/supervision/api/reporteAtencionUsuario.ts`, `src/modules/supervision/components/PanelAtencionUsuario.tsx`. Pruebas: `tests/ventanilla.f7.test.mjs` y `testF7ReporteAtencionUsuario` en `tests/firestore.rules.test.mjs`.
+  - También en este PR: el placeholder del ticket en `FormularioAtusSiac.tsx` de F2 parecía un ticket real y rompía `tests/f0seg.unit.test.mjs`. Ahora es `SIAC-AAAA-MM-NNNN`.
+  - También: `importarPadronAtusDryRun` e `importarPadronAtusAplicar` en `gas/atus/ImportPadronAtus.js` y dos entradas de menú en `gas/siac/Menu.js`, porque el editor no pasa argumentos. El ticket de aplicar sale de la propiedad `ATUS_IMPORT_TICKET`.
+- **Runbook** — `docs/ventanilla/RUNBOOK-LUNES.md`: orden de fusión #21 → #27, qué publica cada merge, pasos del propietario con el archivo de cada función GAS.
+
 ## Pendiente
 
-- **F7** pestaña Supervisión «Atención al Usuario» con el patrón del Call Center.
+- **Decisión del propietario:** `firestore.rules.e2` no lleva los cambios de F2 y F5. Si producción está en E2, esas reglas solo salen con E4 (ver el runbook, paso 3).
 - **Después del lunes:** F4 y F6, descritos en `docs/ventanilla/PLAN-POST-LUNES.md`, junto con el corte.
 
 ## Siguiente paso
 
-F7: pestaña Supervisión «Atención al Usuario» con el patrón de `PanelKpiSemanalCc` (rango, Firestore, CSV). Sin nombres ni documentos en el informe.
+Validar en local la rama de #27 (`npm.cmd run dev`, checklist V1–V41), y entonces seguir `docs/ventanilla/RUNBOOK-LUNES.md`. Nada se fusiona ni se despliega sin esa confirmación.
 
 ## Decisiones cerradas
 
