@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
@@ -299,6 +299,7 @@ test('ERROR_INTERNO reintenta el cuadre y hash_ok falso reenvía discrepancias',
   )
   assert.equal(hash.reenviar, true)
   assert.equal(hash.reenviarDiscrepancias, false)
+  assert.equal(hash.codigo, 'OK')
   const hashFinal = lib.decidirReintentoCuadre_(
     { jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: ['agente.prueba@dominio.test'] },
     2,
@@ -307,6 +308,7 @@ test('ERROR_INTERNO reintenta el cuadre y hash_ok falso reenvía discrepancias',
   assert.equal(hashFinal.reenviar, false)
   assert.equal(hashFinal.reenviarDiscrepancias, true)
   assert.equal(hashFinal.alertar, true)
+  assert.equal(hashFinal.codigo, 'HASH_DISTINTO')
   const hashVacio = lib.decidirReintentoCuadre_(
     { jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: [] },
     0,
@@ -322,6 +324,7 @@ test('ERROR_INTERNO reintenta el cuadre y hash_ok falso reenvía discrepancias',
   assert.equal(hashVacioFinal.reenviar, false)
   assert.equal(hashVacioFinal.reenviarDiscrepancias, false)
   assert.equal(hashVacioFinal.alertar, true)
+  assert.equal(hashVacioFinal.codigo, 'HASH_DISTINTO')
   const presupuesto = lib.decidirReintentoCuadre_({ jsonOk: true, codigo: 'PRESUPUESTO', hash_ok: false }, 0, 0.5)
   assert.equal(presupuesto.reenviar, true)
   assert.equal(lib.PRESUPUESTO_CUADRE_MS_, 4 * 60 * 1000)
@@ -634,13 +637,19 @@ test('el reintento del cuadre se reprograma y no duerme', () => {
   assert.equal(primero.codigo, 'ERROR_INTERNO')
   assert.deepEqual(sleeps, [])
   assert.equal(triggers.length, 1)
-  assert.equal(triggers[0].handler, 'siacReanudarCuadre_')
+  assert.equal(triggers[0].handler, 'siacReanudarCuadre')
   assert.equal(triggers[0].afterMs, 120000)
   const guardado = JSON.parse(ctx._store.SIAC_ROLES_CUADRE_REINTENTO)
   assert.equal(guardado.intento, 1)
   assert.equal(guardado.accion, 'rolesCuadreSiac')
   assert.equal(JSON.stringify(guardado).includes('@'), false)
-  const segundo = ctx.siacReanudarCuadre_()
+  triggers.push({
+    handler: 'siacReanudarCuadre_',
+    getHandlerFunction() {
+      return 'siacReanudarCuadre_'
+    },
+  })
+  const segundo = ctx.siacReanudarCuadre()
   assert.equal(envios, 2)
   assert.equal(segundo.codigo, 'OK')
   assert.equal(triggers.length, 0)
@@ -651,5 +660,260 @@ test('el reintento del cuadre se reprograma y no duerme', () => {
   const inicio = outbox.indexOf('function siacEjecutarCuadre_')
   const fin = outbox.indexOf('function siacGuardarReintentoCuadre_')
   assert.equal(outbox.slice(inicio, fin).includes('Utilities.sleep'), false)
-  assert.equal(lib.decisionProgramacionCuadre_({ reenviar: true, esperaMs: 120000 }).handler, 'siacReanudarCuadre_')
+  assert.equal(lib.decisionProgramacionCuadre_({ reenviar: true, esperaMs: 120000 }).handler, 'siacReanudarCuadre')
+  assert.equal(outbox.includes('function siacReanudarCuadre()'), true)
+  assert.equal(outbox.includes("siacBorrarTriggersHandler_('siacReanudarCuadre')"), true)
+  assert.equal(outbox.includes("siacBorrarTriggersHandler_('siacReanudarCuadre_')"), true)
+})
+
+test('una baja con San Miguel sale y el cuadre la incluye', () => {
+  const cuerpo = lib.cuerpoRolesPush_({
+    email: 'callcenter@mtps.gob.sv',
+    roles: ['JEFE_CC'],
+    sedeIds: ['San Miguel'],
+    activo: false,
+    version: 0,
+  })
+  const parsed = JSON.parse(cuerpo)
+  assert.equal(parsed.activo, false)
+  assert.deepEqual(parsed.sedeIds, [])
+  assert.equal(cuerpo.includes('San Miguel'), false)
+  const plan = lib.planCambioRolesPush_(
+    { email: 'callcenter@mtps.gob.sv', roles: ['JEFE_CC'], sedeIds: ['SEDE-PRUEBA'], activo: true, rolesVersion: 2 },
+    { email: 'callcenter@mtps.gob.sv', roles: ['SUPERVISOR_CC'], sedeIds: ['San Miguel'], activo: false, rolesVersion: 0 },
+    '',
+    'EVT-BAJA',
+  )
+  assert.equal(plan.enviar, true)
+  assert.equal(plan.estado, 'PENDIENTE')
+  assert.equal(plan.esBaja, true)
+  assert.equal(plan.version, 0)
+  const cuerpoPlan = JSON.parse(plan.cuerpo)
+  assert.equal(cuerpoPlan.activo, false)
+  assert.deepEqual(cuerpoPlan.sedeIds, [])
+  assert.equal(plan.cuerpo.includes('San Miguel'), false)
+  const preparado = lib.prepararUsuariosCuadre_(
+    [
+      { email: 'baja@dominio.test', roles: ['JEFE_CC'], sedeIds: ['San Miguel'], activo: false, version: 2 },
+      { email: 'activo@dominio.test', roles: ['JEFE_CC'], sedeIds: ['San Miguel'], activo: true, version: 2 },
+    ],
+    'dominio.test',
+  )
+  assert.deepEqual(
+    preparado.usuarios.map((u) => u.email),
+    ['baja@dominio.test'],
+  )
+  assert.equal(preparado.usuarios[0].activo, false)
+  assert.deepEqual(preparado.usuarios[0].sedeIds, [])
+  assert.equal(preparado.sede, 1)
+  assert.match(preparado.motivo, /sede=1/)
+  const linea = lib.listaCanonicaPush_(preparado.usuarios)
+  assert.equal(linea.includes('San Miguel'), false)
+  assert.match(linea, /baja@dominio\.test\|JEFE_CC\|\|false\|2/)
+  const bloques = JSON.parse(
+    lib.bloquesDeCuadre_(preparado.usuarios, { fecha: '2026-10-24', cuadreId: 'c', hash: 'h' })[0],
+  )
+  assert.equal(bloques.items.length, 1)
+  assert.equal(bloques.items[0].email, 'baja@dominio.test')
+  assert.equal(bloques.items[0].activo, false)
+  assert.deepEqual(bloques.items[0].sedeIds, [])
+})
+
+test('SUPERVISOR_CC activo sin sedes no sale y se cuenta como sede', () => {
+  assert.deepEqual(lib.ROLES_PUSH_EXIGEN_SEDE_, ['ADMIN_SEDE', 'JEFE_CC', 'SUPERVISOR_CC'])
+  assert.equal(lib.evaluarSedesPush_(['SUPERVISOR_CC'], []).enviar, false)
+  assert.equal(
+    lib.cuerpoRolesPush_({
+      email: 'sup@dominio.test',
+      roles: ['SUPERVISOR_CC'],
+      sedeIds: [],
+      activo: true,
+      version: 1,
+    }),
+    '',
+  )
+  const conSede = lib.cuerpoRolesPush_({
+    email: 'sup@dominio.test',
+    roles: ['SUPERVISOR_CC'],
+    sedeIds: ['SEDE-PRUEBA'],
+    activo: true,
+    version: 1,
+  })
+  assert.deepEqual(JSON.parse(conSede).sedeIds, ['SEDE-PRUEBA'])
+  const preparado = lib.prepararUsuariosCuadre_(
+    [{ email: 'sup@dominio.test', roles: ['SUPERVISOR_CC'], sedeIds: [], activo: true, version: 1 }],
+    'dominio.test',
+  )
+  assert.equal(preparado.usuarios.length, 0)
+  assert.equal(preparado.sede, 1)
+  assert.match(preparado.motivo, /sede=1/)
+  const doc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'docs', 'API-ROLES-PUSH-SICAP.md'), 'utf8')
+  assert.equal(doc.includes('SUPERVISOR_CC'), true)
+  assert.match(doc, /Session\.getActiveUser\(\)/)
+  assert.match(doc, /sobre firmado/)
+  assert.match(doc, /HASH_DISTINTO/)
+})
+
+test('la alerta de sedes sale una vez por cuadre y el hash distinto no dice OK', () => {
+  const alertas = []
+  const ctx = cargarOutboxRoles({ ALLOWED_DOMAIN: 'dominio.test' }, '')
+  ctx.siacFsRunQuery_ = () => []
+  ctx.siacFilasQuery_ = () => [
+    {
+      email: 'jefe@dominio.test',
+      roles: ['JEFE_CC'],
+      sedeIds: ['San Miguel'],
+      activo: true,
+      rolesVersion: 2,
+      _name: 'projects/p/databases/siac/documents/users/u1',
+    },
+  ]
+  ctx.siacPersistirVersionesCuadre_ = () => {}
+  ctx.siacSha256Hex_ = () => 'abc'
+  ctx.siacAuditAccion_ = () => {}
+  ctx.siacAlertar_ = (_id, codigo) => {
+    alertas.push(String(codigo))
+  }
+  ctx.siacEnviarCuadre_ = () => ({ jsonOk: true, codigo: 'OK', hash_ok: false, discrepancias: ['jefe@dominio.test'] })
+  ctx.siacReencolarDiscrepancias_ = () => {}
+  ctx.ScriptApp = {
+    getProjectTriggers() {
+      return []
+    },
+    deleteTrigger() {},
+    newTrigger() {
+      return { timeBased() { return { after() { return { create() {} } } } } }
+    },
+  }
+  ctx.siacEjecutarCuadre_('rolesCuadreSiac', '', false, 0)
+  ctx.siacEjecutarCuadre_('rolesCuadreSiac', '', false, 1)
+  const sedes = alertas.filter((texto) => texto.startsWith('SEDE_INVALIDA'))
+  assert.equal(sedes.length, 1)
+  assert.equal(sedes[0].includes('@'), false)
+  alertas.length = 0
+  ctx.siacEjecutarCuadre_('rolesCuadreSiac', '', false, 2)
+  assert.equal(alertas.includes('HASH_DISTINTO'), true)
+  assert.equal(alertas.includes('OK'), false)
+})
+
+function scriptAppDe(triggers) {
+  return {
+    getProjectTriggers() {
+      return triggers.slice()
+    },
+    deleteTrigger(trig) {
+      const i = triggers.indexOf(trig)
+      if (i >= 0) triggers.splice(i, 1)
+    },
+    newTrigger(handler) {
+      return {
+        timeBased() {
+          return {
+            after(ms) {
+              return {
+                create() {
+                  triggers.push({
+                    handler,
+                    afterMs: ms,
+                    getHandlerFunction() {
+                      return handler
+                    },
+                  })
+                },
+              }
+            },
+          }
+        },
+      }
+    },
+  }
+}
+
+test('el reencolado va en lotes de 400 y sigue en el activador', () => {
+  assert.equal(lib.LOTE_COMMIT_CUADRE_, 400)
+  const triggers = []
+  const commits = []
+  let cola = ''
+  let nUuid = 0
+  const ctx = cargarOutboxRoles({}, '')
+  ctx.ahora = 0
+  ctx.lecturas = 0
+  vm.runInContext('Date.now = function () { return ahora }', ctx)
+  ctx.Utilities = {
+    getUuid() {
+      nUuid += 1
+      return '00000000-0000-4000-8000-' + String(nUuid).padStart(12, '0')
+    },
+  }
+  ctx._siacFsDocName_ = (col, id) => col + '/' + id
+  ctx.siacFsCommit_ = (writes) => {
+    commits.push(writes)
+    const primero = writes[0] || {}
+    if (primero.fields && primero.fields.pendiente) cola = primero.fields.pendiente
+    if (primero.delete) cola = ''
+  }
+  ctx.siacFsGetDocument = () => ({ data: { pendiente: cola } })
+  ctx.ScriptApp = scriptAppDe(triggers)
+  const usuarios = []
+  const emails = []
+  for (let i = 0; i < 1200; i++) {
+    const email = 'u' + i + '@dominio.test'
+    emails.push(email)
+    usuarios.push({ email, roles: ['AGENTE_CC'], sedeIds: ['SEDE-PRUEBA'], activo: true, version: 1 })
+  }
+  const completo = ctx.siacReencolarDiscrepancias_(emails, usuarios, '', 0)
+  assert.equal(completo.completo, true)
+  assert.equal(completo.pendientes, 0)
+  assert.equal(commits.length, 3)
+  assert.deepEqual(commits.map((lote) => lote.length), [400, 400, 400])
+  assert.equal(triggers.length, 0)
+  commits.length = 0
+  ctx.lecturas = 0
+  vm.runInContext(
+    'Date.now = function () { lecturas += 1; return lecturas <= 1 ? 0 : 4 * 60 * 1000 }',
+    ctx,
+  )
+  const cortado = ctx.siacReencolarDiscrepancias_(emails, usuarios, '', 0)
+  assert.equal(cortado.completo, false)
+  assert.equal(cortado.desde, 400)
+  assert.equal(cortado.pendientes, 800)
+  assert.equal(commits[0].length, 400)
+  assert.equal(commits[1].length, 1)
+  assert.equal(JSON.parse(commits[1][0].fields.pendiente).length, 800)
+  assert.equal(triggers.length, 1)
+  assert.equal(triggers[0].handler, 'siacReanudarCuadre')
+  const estado = JSON.parse(ctx._store.SIAC_ROLES_CUADRE_REINTENTO)
+  assert.equal(estado.fase, 'discrepancias')
+  assert.equal(JSON.stringify(estado).includes('@'), false)
+  commits.length = 0
+  vm.runInContext('Date.now = function () { return 0 }', ctx)
+  const seguido = ctx.siacReanudarCuadre()
+  assert.equal(seguido.completo, true)
+  const lotes = commits.filter((lote) => lote.length === 400)
+  assert.equal(lotes.length, 2)
+  assert.equal(triggers.length, 0)
+  assert.equal(ctx._store.SIAC_ROLES_CUADRE_REINTENTO, undefined)
+})
+
+test('ningún activador apunta a una función privada', () => {
+  const raiz = join(dirname(fileURLToPath(import.meta.url)), '..', 'gas')
+  function archivos(dir) {
+    const out = []
+    for (const nombre of readdirSync(dir)) {
+      const ruta = join(dir, nombre)
+      if (statSync(ruta).isDirectory()) out.push(...archivos(ruta))
+      else if (nombre.endsWith('.js')) out.push(ruta)
+    }
+    return out
+  }
+  const nombres = []
+  for (const ruta of archivos(raiz)) {
+    const src = readFileSync(ruta, 'utf8')
+    for (const encontrado of src.matchAll(/newTrigger\(\s*'([^']+)'\s*\)/g)) nombres.push(encontrado[1])
+    for (const encontrado of src.matchAll(/TRIGGER_HANDLER:\s*'([^']+)'/g)) nombres.push(encontrado[1])
+    for (const encontrado of src.matchAll(/var handler = '([^']+)'/g)) nombres.push(encontrado[1])
+  }
+  assert.equal(nombres.length > 0, true)
+  for (const nombre of nombres) assert.equal(nombre.endsWith('_'), false, nombre)
+  assert.equal(nombres.includes('siacReanudarCuadre_'), false)
 })

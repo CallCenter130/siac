@@ -5,8 +5,10 @@
 
 var ROLES_PUSH_BLANCOS_ = ['AGENTE_CC', 'AUDITOR', 'CORREO_CC', 'JEFE_CC', 'SUPERVISOR_CC'];
 var ROLES_PUSH_PROHIBIDOS_ = ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'];
-/** Vacía en SICAP = sin recorte. Estos roles no salen sin una sede válida. */
-var ROLES_PUSH_EXIGEN_SEDE_ = ['ADMIN_SEDE', 'JEFE_CC'];
+/** Vacía en SICAP = sin recorte. Estos roles no salen activos sin una sede válida. */
+var ROLES_PUSH_EXIGEN_SEDE_ = ['ADMIN_SEDE', 'JEFE_CC', 'SUPERVISOR_CC'];
+/** Mismo corte que la persistencia de versiones del cuadre. */
+var LOTE_COMMIT_CUADRE_ = 400;
 /** Misma regla que correoOk de SICAP (RolesPushLib.gs). El dominio se ancla al final. */
 var CORREO_PUSH_REGEX_SRC_ = '^[a-z0-9._%+\\-]+@';
 /** Tope de una ejecución del cuadre, con margen bajo el límite de 6 minutos. */
@@ -62,8 +64,9 @@ function firmaSedesCrudas_(sedeIds) {
 }
 
 /**
- * Fallo cerrado: una sede inválida bloquea al usuario entero.
- * No se recorta la lista. JEFE_CC y ADMIN_SEDE tampoco salen con la lista vacía.
+ * Fallo cerrado: una sede inválida bloquea al usuario activo entero.
+ * No se recorta la lista. JEFE_CC, ADMIN_SEDE y SUPERVISOR_CC tampoco salen activos con la lista vacía.
+ * La baja no se evalúa aquí: sale con sedeIds vacíos.
  */
 function evaluarSedesPush_(roles, sedeIds) {
   var crudas = firmaSedesLista_(sedeIds);
@@ -210,17 +213,24 @@ function tokenPushAceptable_(token, tokenServicio) {
   return true;
 }
 
+function activoPush_(activo) {
+  return activo !== false && activo !== 'false';
+}
+
 /** Claves en orden fijo: email, roles, sedeIds, activo, version y, si viene, ticket. */
 function cuerpoRolesPush_(payload) {
   var p = payload || {};
-  var sedes = evaluarSedesPush_(p.roles, p.sedeIds);
+  var activo = activoPush_(p.activo);
+  var sedes = activo ? evaluarSedesPush_(p.roles, p.sedeIds) : { enviar: true, sedeIds: [] };
   if (!sedes.enviar) return '';
+  var version = Number(p.version || 0);
+  if (!isFinite(version) || version < 0) version = 0;
   var obj = {
     email: String(p.email || '').trim().toLowerCase(),
     roles: rolesPushNormalizar_(p.roles),
     sedeIds: sedes.sedeIds,
-    activo: p.activo !== false && p.activo !== 'false',
-    version: Number(p.version || 0),
+    activo: activo,
+    version: version,
   };
   if (p.ticket) obj.ticket = String(p.ticket);
   return JSON.stringify(obj);
@@ -228,7 +238,8 @@ function cuerpoRolesPush_(payload) {
 
 /**
  * El cambio se encola solo si los roles filtrados, las sedes crudas o activo cambian.
- * Con una sede inválida, o con JEFE_CC/ADMIN_SEDE y lista vacía, no hay cuerpo: BLOQUEADO.
+ * Un usuario activo con sede inválida, o con JEFE_CC, ADMIN_SEDE o SUPERVISOR_CC y lista vacía, queda BLOQUEADO.
+ * Una baja (activo false) sale siempre, con sedeIds vacíos, sin importar el rol, las sedes ni la versión.
  */
 function planCambioRolesPush_(antes, despues, ticket, eventId) {
   var previo = antes || {};
@@ -237,8 +248,8 @@ function planCambioRolesPush_(antes, despues, ticket, eventId) {
   var rolesDespues = rolesPushNormalizar_(nuevo.roles);
   var sedesAntes = firmaSedesCrudas_(previo.sedeIds);
   var sedesDespues = firmaSedesCrudas_(nuevo.sedeIds);
-  var activoAntes = previo.activo !== false;
-  var activoDespues = nuevo.activo !== false;
+  var activoAntes = activoPush_(previo.activo);
+  var activoDespues = activoPush_(nuevo.activo);
   if (rolesAntes.join(',') === rolesDespues.join(',') && sedesAntes === sedesDespues && activoAntes === activoDespues) {
     return null;
   }
@@ -246,16 +257,18 @@ function planCambioRolesPush_(antes, despues, ticket, eventId) {
   var email = String(nuevo.email || previo.email || '').trim().toLowerCase();
   if (!emailPushDominioOk_(email)) return null;
   var version = Number(nuevo.rolesVersion || 0);
-  if (version < 1) return null;
+  if (!isFinite(version) || version < 0) version = 0;
+  var baja = activoDespues === false;
+  if (!baja && version < 1) return null;
   var t = String(ticket || '').trim();
   var id = String(eventId || '').toLowerCase();
-  var sedes = evaluarSedesPush_(nuevo.roles, nuevo.sedeIds);
+  var sedes = baja ? { enviar: true, sedeIds: [] } : evaluarSedesPush_(nuevo.roles, nuevo.sedeIds);
   var base = {
     eventId: id,
     email: email,
     version: version,
     ticket: t,
-    esBaja: activoDespues === false || rolesDespues.length === 0,
+    esBaja: baja || rolesDespues.length === 0,
   };
   if (!sedes.enviar) {
     base.enviar = false;
@@ -411,9 +424,12 @@ function bajaPendienteVencida_(ev, ahoraMs) {
 
 function lineaCanonicaPush_(u) {
   var roles = rolesPushNormalizar_(u.roles);
-  var sedes = evaluarSedesPush_(u.roles, u.sedeIds);
-  var activas = sedes.enviar ? sedes.sedeIds : [];
-  var activo = u.activo !== false && u.activo !== 'false';
+  var activo = activoPush_(u.activo);
+  var activas = [];
+  if (activo) {
+    var sedes = evaluarSedesPush_(u.roles, u.sedeIds);
+    if (sedes.enviar) activas = sedes.sedeIds;
+  }
   return [
     String(u.email || '').trim().toLowerCase(),
     roles.join(','),
@@ -449,7 +465,8 @@ function listaCanonicaPush_(usuarios) {
 /**
  * Quita vacíos, otros dominios, correos que no pasan la regex y sedes inválidas.
  * Deja un correo (versión mayor) y ordena por la línea. Los conteos no llevan correos.
- * Una sede inválida, o JEFE_CC/ADMIN_SEDE sin sede, saca al usuario entero.
+ * Una sede inválida, o JEFE_CC, ADMIN_SEDE o SUPERVISOR_CC sin sede, saca al usuario activo.
+ * Un inactivo entra como baja con sedes vacías y no se cuenta en sede=N.
  */
 function prepararUsuariosCuadre_(usuarios, dominio) {
   var lista = usuarios || [];
@@ -471,8 +488,9 @@ function prepararUsuariosCuadre_(usuarios, dominio) {
       dominioN++;
       continue;
     }
+    var activo = activoPush_(u.activo);
     var sedes = evaluarSedesPush_(u.roles, u.sedeIds);
-    if (!sedes.enviar) {
+    if (activo && !sedes.enviar) {
       bloqueados[email] = true;
       textosSede.push(textoHashSedePush_(u.roles, u.sedeIds, u.activo, u.version));
       continue;
@@ -485,8 +503,8 @@ function prepararUsuariosCuadre_(usuarios, dominio) {
     var item = {
       email: email,
       roles: rolesPushNormalizar_(u.roles),
-      sedeIds: sedes.sedeIds,
-      activo: u.activo !== false && u.activo !== 'false',
+      sedeIds: activo ? sedes.sedeIds : [],
+      activo: activo,
       version: versionParaCuadre_(guardada, conocida ? registrada : guardada),
       rolesVersionGuardada: guardada,
       versionRegistrada: registrada,
@@ -555,13 +573,18 @@ function bloquesDeCuadre_(items, meta) {
     var j;
     for (j = 0; j < slice.length; j++) {
       var u = slice[j];
-      var sedesItem = evaluarSedesPush_(u.roles, u.sedeIds);
-      if (!sedesItem.enviar) continue;
+      var activoItem = activoPush_(u.activo);
+      var sedeIdsItem = [];
+      if (activoItem) {
+        var sedesItem = evaluarSedesPush_(u.roles, u.sedeIds);
+        if (!sedesItem.enviar) continue;
+        sedeIdsItem = sedesItem.sedeIds;
+      }
       normalizados.push({
         email: String(u.email || '').trim().toLowerCase(),
         roles: rolesPushNormalizar_(u.roles),
-        sedeIds: sedesItem.sedeIds,
-        activo: u.activo !== false && u.activo !== 'false',
+        sedeIds: sedeIdsItem,
+        activo: activoItem,
         version: Number(u.version || 0),
       });
     }
@@ -613,23 +636,24 @@ function decidirReintentoCuadre_(respuesta, intento, aleatorio) {
   var esperaMin = reenviar ? esperaCrecienteMin_(reintentos + 1, aleatorio == null ? 0.5 : aleatorio) : 0;
   var exito = !sinJson && codigo === 'OK' && hashOk;
   var listaVacia = Array.isArray(r.discrepancias) && r.discrepancias.length === 0;
+  var codigoAlerta = !reenviar && hashFallo ? 'HASH_DISTINTO' : codigo;
   return {
     reenviar: reenviar,
     alertar: !reenviar && !exito,
     reenviarDiscrepancias: !reenviar && !sinJson && codigo === 'OK' && (hashOk || r.hash_ok === false) && !listaVacia,
     esperaMin: esperaMin,
     esperaMs: Math.round(esperaMin * 60 * 1000),
-    codigo: codigo,
+    codigo: codigoAlerta,
   };
 }
 
 /** El reintento no duerme: lo toma un activador de una sola vez. */
 function decisionProgramacionCuadre_(decision) {
   var d = decision || {};
-  if (d.reenviar !== true) return { programar: false, handler: 'siacReanudarCuadre_', esperaMs: 0 };
+  if (d.reenviar !== true) return { programar: false, handler: 'siacReanudarCuadre', esperaMs: 0 };
   var espera = Math.round(Number(d.esperaMs || 0));
   if (!isFinite(espera) || espera < 1) espera = 60000;
-  return { programar: true, handler: 'siacReanudarCuadre_', esperaMs: espera };
+  return { programar: true, handler: 'siacReanudarCuadre', esperaMs: espera };
 }
 
 function presupuestoCuadreAgotado_(inicioMs, ahoraMs, topeMs) {
@@ -655,6 +679,7 @@ var SicapRolesPushLib = {
   ROLES_PUSH_EXIGEN_SEDE_: ROLES_PUSH_EXIGEN_SEDE_,
   CORREO_PUSH_REGEX_SRC_: CORREO_PUSH_REGEX_SRC_,
   PRESUPUESTO_CUADRE_MS_: PRESUPUESTO_CUADRE_MS_,
+  LOTE_COMMIT_CUADRE_: LOTE_COMMIT_CUADRE_,
   rolesPushNormalizar_: rolesPushNormalizar_,
   sedePushValida_: sedePushValida_,
   firmaSedesCrudas_: firmaSedesCrudas_,
