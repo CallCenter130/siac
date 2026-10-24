@@ -1,6 +1,7 @@
 /**
  * Id determinista de una gestión ATUS.
  * Mismo contenido, mismo turno y mismo minuto (El Salvador) → mismo id.
+ * Formato: G_{hash(keyAtus)}_{turno|sinTurno}_{yyyyMMddHHmm}_{hash(contenido)}.
  * El segundo `setDoc` no crea otra fila.
  */
 
@@ -45,7 +46,8 @@ export function gestionIdDeterminista(input: {
   contenido: string
   ahora?: Date
 }): string {
-  const key = input.keyAtus.trim().toUpperCase().replace(/\//g, '_')
+  // El id no lleva el documento de identidad: solo un hash de la llave.
+  const key = hashCorto(input.keyAtus.trim().toUpperCase())
   const turno = (input.turnoId?.trim() || 'sinTurno').replace(/[^A-Za-z0-9_-]/g, '_')
   const minuto = minutoOperativoSv(input.ahora ?? new Date())
   return `G_${key}_${turno}_${minuto}_${hashCorto(input.contenido)}`

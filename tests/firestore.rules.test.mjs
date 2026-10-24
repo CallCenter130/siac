@@ -47,6 +47,7 @@ import {
   serverTimestamp,
 
   writeBatch,
+  runTransaction,
 
 } from 'firebase/firestore'
 
@@ -1195,6 +1196,36 @@ async function testF0SegAlcanceYAuditoria() {
   )
 }
 
+/** #24: la transacción de registrarGestion lee un id libre antes de crear; ADMIN_SEDE puro debe poder. */
+async function testGestionAdminSedePuroTransaccion() {
+  await seedStaff('gest-sede', ['ADMIN_SEDE'], 'centrorecreacion@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  const sede = ctxStaff('gest-sede', 'centrorecreacion@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'gestiones/G_PROPIA'), { keyAtus: 'DUI-000000000', tramiteCod: 'X', sedeId: 'sede-centro', registradoEn: '2026-10-19T15:00:00.000Z', agenteEmail: 'a@dominio.test' })
+    await setDoc(doc(db(ctx), 'gestiones/G_AJENA'), { keyAtus: 'DUI-000000000', tramiteCod: 'X', sedeId: 'sede-otra', registradoEn: '2026-10-19T15:00:00.000Z', agenteEmail: 'a@dominio.test' })
+  })
+  const nueva = doc(db(sede), 'gestiones/G_NUEVA')
+  await assertSucceeds(
+    runTransaction(db(sede), async (tx) => {
+      const previo = await tx.get(nueva)
+      if (previo.exists()) throw new Error('ya existe')
+      tx.set(nueva, {
+        keyAtus: 'DUI-000000000',
+        tramiteCod: 'CONSULTA',
+        sedeId: 'sede-centro',
+        registradoEn: '2026-10-19T16:00:00.000Z',
+        agenteEmail: 'centrorecreacion@mtps.gob.sv',
+      })
+    })
+  )
+  await assertSucceeds(getDoc(doc(db(sede), 'gestiones/G_PROPIA')))
+  await assertFails(getDoc(doc(db(sede), 'gestiones/G_AJENA')))
+  await assertFails(getDocs(collection(db(sede), 'gestiones')))
+  await assertFails(
+    getDocs(query(collection(db(sede), 'gestiones'), where('sedeId', '==', 'sede-otra')))
+  )
+}
+
 function loteCrearAuditado(firestore, coleccion, id, datos, uid, email, ticket = 'SIAC-2026-10-0001') {
   const auditId = `${coleccion}__${id}__1`
   const cuerpo = {
@@ -1772,6 +1803,7 @@ async function run() {
 
     await testF0SegAlcanceYAuditoria()
     await testRevisionPr16()
+    await testGestionAdminSedePuroTransaccion()
 
     await testF0SegGestionHistorial()
 

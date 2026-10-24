@@ -45,7 +45,9 @@ describe('F3-1 id de gestión', () => {
       ahora,
     })
     assert.equal(a, b)
-    assert.match(a, /^G_DUI-000000000_sede_cola_20261024_007_202610240005_[0-9a-f]{8}$/)
+    assert.match(a, /^G_[0-9a-f]{8}_sede_cola_20261024_007_202610240005_[0-9a-f]{8}$/)
+    assert.equal(a.includes('000000000'), false)
+    assert.equal(a.includes('DUI'), false)
   })
 
   it('cambia el hash si cambia el comentario y usa sinTurno si no hay turno', () => {
@@ -63,6 +65,13 @@ describe('F3-1 id de gestión', () => {
     assert.match(base, /_sinTurno_202610240005_/)
     assert.notEqual(base, otro)
     assert.equal(hashCorto(contenido), hashCorto(contenido))
+  })
+
+  it('dos visitantes distintos nunca comparten id en el mismo minuto', () => {
+    const otraKey = gestionIdDeterminista({ keyAtus: 'PAS-ABCDE', contenido, ahora })
+    const base = gestionIdDeterminista({ keyAtus: 'DUI-000000000', contenido, ahora })
+    assert.notEqual(otraKey, base)
+    assert.equal(otraKey.includes('ABCDE'), false)
   })
 
   it('registrarGestion escribe con transacción y el mensaje de duplicado', () => {

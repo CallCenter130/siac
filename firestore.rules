@@ -496,9 +496,17 @@ service cloud.firestore {
 
     match /gestiones/{gestionId} {
       allow read: if isStaff() && !esAdminSedePuro();
-      allow read: if isStaff() && esAdminSedePuro()
+      allow list: if isStaff() && esAdminSedePuro()
         && resource.data.sedeId is string
         && enMiSede(resource.data.sedeId);
+      // `get` sobre un id libre devuelve «no existe». Sin esto, la transacción de
+      // registrarGestion (tx.get antes de crear) niega a ADMIN_SEDE en cada alta.
+      // El id lleva un hash, no el documento, así que no se puede adivinar.
+      allow get: if isStaff() && esAdminSedePuro()
+        && (
+          resource == null
+          || (resource.data.sedeId is string && enMiSede(resource.data.sedeId))
+        );
       allow create: if
         (
           canOperar()
