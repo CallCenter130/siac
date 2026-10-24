@@ -34,7 +34,7 @@ Todo en la rama de integración `cursor/ventanilla-integracion-712d` (PR #28). U
 3. **E2.** `firestore.rules.e2` lleva `ciudadanos`, `atusEspejo` e `importRuns` idénticos a E4 (F3-1 y F7 no necesitan regla en E2). `tests/firestore.rules.test.mjs` corre contra los dos archivos (`RULES_FILE` para uno solo; las pruebas propias de E4 están en `E4_SOLO`). `tests/ventanilla.reglasE2.test.mjs` compara los bloques. El runbook publica `reglas-e2`.
 4. **CI.** Job `rules` en `.github/workflows/ci.yml` (Java 21, `npm run test:rules` con el emulador, contra E4 y E2).
 5. **Runbook.** Paso 11 con captura CC (ADMIN y varios roles), reversa en pareja reglas + Hosting con etiqueta `pre-ventanilla`, sección 6 corregida.
-6. **Menores.** `siacFsBatchSetEstricto`: una escritura sin estado cuenta como fallo (`code -1`). Correos de `tests/firestore.rules.test.mjs` cambiados a `agenteNN@mtps.gob.sv` (en `scripts/checks/correos-permitidos.json`).
+6. **Menores.** `siacFsBatchSetEstricto`: una escritura sin estado cuenta como fallo (`code -1`). Correos de `tests/firestore.rules.test.mjs` cambiados a cuentas sintéticas `agente01` a `agente60` del dominio institucional (listadas en `scripts/checks/correos-permitidos.json`).
 
 Además: la hidratación desde el espejo ya no intenta un `merge` sobre un documento inexistente (creaba una ficha sin campos y las reglas la negaban); ahora sigue al alta completa. `docNorm` y `tipoDoc` se derivan de la clave cuando el candidato no los trae.
 
