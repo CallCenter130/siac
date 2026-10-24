@@ -1239,6 +1239,7 @@ async function testCapturaCcAuditadaTodosLosRoles() {
     { uid: 'cap-cc-vent', roles: ['AGENTE_CC', 'VENTANILLA'], email: 'agente15@mtps.gob.sv' },
     { uid: 'cap-jefe', roles: ['JEFE_CC', 'SUPERVISOR', 'VENTANILLA'], email: 'agente16@mtps.gob.sv' },
     { uid: 'cap-correo', roles: ['CORREO_CC'], email: 'agente17@mtps.gob.sv' },
+    { uid: 'cap-sup-cc', roles: ['SUPERVISOR_CC'], email: 'agente18@mtps.gob.sv' },
   ]
   let n = 0
   for (const c of casos) {
@@ -1281,6 +1282,93 @@ async function testCapturaCcAuditadaTodosLosRoles() {
       loteFicha(db(ctx), actor, idDui, f, { apellidos: 'OTRO', nombreCompleto: 'ANA OTRO' }, { motivo: 'x' }).commit()
     )
   }
+}
+
+/** La clave del documento queda atada a tipoDoc/docNorm; TEL-/MAIL- no se usan para esquivar el ticket. */
+async function testClaveFichaAtadaATipoDoc() {
+  const casos = [
+    { uid: 'clave-vent', roles: ['VENTANILLA'], email: 'agente30@mtps.gob.sv' },
+    { uid: 'clave-admin', roles: ['ADMIN'], email: 'agente31@mtps.gob.sv' },
+    { uid: 'clave-cc', roles: ['AGENTE_CC'], email: 'agente32@mtps.gob.sv' },
+  ]
+  for (const c of casos) {
+    await seedStaff(c.uid, c.roles, c.email)
+    const ctx = ctxStaff(c.uid, c.email)
+    const actor = { uid: c.uid, email: c.email }
+    const dui = `DUI-0${String(30000000 + casos.indexOf(c))}`
+
+    // Alta coherente: pasa.
+    await assertSucceeds(loteFicha(db(ctx), actor, dui, null, {}, { motivo: 'alta' }).commit())
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `TEL-7${40000000 + casos.indexOf(c)}`, null, { ...FICHA_TEL }, { motivo: 'alta' }).commit()
+    )
+    await assertSucceeds(
+      loteFicha(db(ctx), actor, `MAIL-ana${casos.indexOf(c)}@dominio.test`, null, { ...FICHA_TEL, tipoDoc: 'MAIL-' }, { motivo: 'alta' }).commit()
+    )
+
+    // Un DUI- declarado TEL- no se crea.
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(50000000 + casos.indexOf(c))}`, null, { tipoDoc: 'TEL-' }, { motivo: 'alta' }).commit()
+    )
+    // Un DUI- con docNorm distinto de la clave no se crea.
+    await assertFails(
+      loteFicha(db(ctx), actor, `DUI-0${String(60000000 + casos.indexOf(c))}`, null, { docNorm: '000000001' }, { motivo: 'alta' }).commit()
+    )
+    // Prefijo que no coincide con el tipo declarado.
+    await assertFails(
+      loteFicha(db(ctx), actor, `MAIL-x${casos.indexOf(c)}@dominio.test`, null, { ...FICHA_TEL, tipoDoc: 'TEL-' }, { motivo: 'alta' }).commit()
+    )
+    await assertFails(
+      loteFicha(db(ctx), actor, `TEL-7${70000000 + casos.indexOf(c)}`, null, { ...FICHA_TEL, tipoDoc: 'MAIL-' }, { motivo: 'alta' }).commit()
+    )
+    // Clave TEL- sin cuerpo tras el prefijo.
+    await assertFails(
+      loteFicha(db(ctx), actor, 'TEL-', null, { ...FICHA_TEL, docNorm: 'x' }, { motivo: 'alta' }).commit()
+    )
+
+    // Renombrar sin ticket una ficha documental no pasa.
+    const dui2 = `DUI-0${String(80000000 + casos.indexOf(c))}`
+    const f = await sembrarFicha(dui2, { _rev: 1, _auditId: `ciudadanos__${dui2}__1` })
+    await assertFails(
+      loteFicha(db(ctx), actor, dui2, f, { nombres: 'OTRA', nombreCompleto: 'OTRA PEREZ' }, { motivo: 'renombrar' }).commit()
+    )
+    // Ni siquiera si la ficha heredada dice tipoDoc TEL- (la clave sigue siendo DUI-).
+    const dui3 = `DUI-0${String(90000000 + casos.indexOf(c))}`
+    const g = await sembrarFicha(dui3, { tipoDoc: 'TEL-', _rev: 1, _auditId: `ciudadanos__${dui3}__1` })
+    await assertFails(
+      loteFicha(db(ctx), actor, dui3, g, { nombres: 'OTRA', nombreCompleto: 'OTRA PEREZ' }, { motivo: 'renombrar' }).commit()
+    )
+  }
+}
+
+/** Una entrada de auditLog de ficha usa el id canónico y viaja con su ficha: no se reserva por adelantado. */
+async function testAuditLogFichaIdCanonico() {
+  await seedStaff('aud-vent', ['VENTANILLA'], 'agente33@mtps.gob.sv')
+  const ctx = ctxStaff('aud-vent', 'agente33@mtps.gob.sv')
+  const actor = { uid: 'aud-vent', email: 'agente33@mtps.gob.sv' }
+  const entrada = (docId, rev) => ({
+    ts: serverTimestamp(),
+    actorUid: actor.uid,
+    actorEmail: actor.email,
+    coleccion: 'ciudadanos',
+    docId,
+    rev,
+    accion: 'crear',
+    antes: null,
+    despues: { ...CIUDADANO_BASE, keyAtus: docId },
+    motivo: 'alta en ventanilla',
+    origen: 'web',
+  })
+  const objetivo = 'DUI-000000777'
+  // Reservar por adelantado el id de una ficha que aún no existe.
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', `ciudadanos__${objetivo}__1`), entrada(objetivo, 1)))
+  // Id que no es el canónico.
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', 'entrada-libre-1'), entrada(objetivo, 1)))
+  // Entrada canónica sin la ficha en el mismo lote.
+  await sembrarFicha('DUI-000000778', { _rev: 1, _auditId: 'ciudadanos__DUI-000000778__1' })
+  await assertFails(setDoc(doc(db(ctx), 'auditLog', 'ciudadanos__DUI-000000778__2'), { ...entrada('DUI-000000778', 2), accion: 'actualizar' }))
+  // El lote completo sí pasa.
+  await assertSucceeds(loteFicha(db(ctx), actor, 'DUI-000000779', null, {}, { motivo: 'alta en ventanilla' }).commit())
 }
 
 /** Fichas viejas o importadas con valores que hoy no pasarían: agregar un teléfono no se bloquea. */
@@ -2111,6 +2199,8 @@ const PRUEBAS = {
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,
+  testClaveFichaAtadaATipoDoc,
+  testAuditLogFichaIdCanonico,
   testFichasHeredadasInvalidasAceptanTelefono,
   testImportRunsSoloLecturaStaff,
   testGestionesAtadasAlAgente,

@@ -370,8 +370,9 @@ service cloud.firestore {
 
     // Claves seudo-documentales de la captura CC (TEL-, MAIL-): el nombre se puede corregir
     // sin ticket porque no identifica a una persona por documento. Sigue auditado.
-    function identidadSeudoFicha() {
-      return resource.data.tipoDoc in ['TEL-', 'MAIL-']
+    function identidadSeudoFicha(keyAtus) {
+      return keyAtus.matches('^(TEL|MAIL)-.+')
+        && resource.data.tipoDoc in ['TEL-', 'MAIL-']
         && request.resource.data.tipoDoc == resource.data.tipoDoc
         && request.resource.data.docNorm == resource.data.docNorm;
     }
@@ -393,8 +394,20 @@ service cloud.firestore {
         && getAfter(auditCiudadanoPath()).data.docId == keyAtus;
     }
 
+    // La clave del documento queda atada a tipoDoc y docNorm: no se puede crear la ficha
+    // DUI-... declarándola TEL- (la rama sin ticket del cambio de nombre) ni al revés.
+    function claveFichaCoherente(keyAtus) {
+      let d = request.resource.data;
+      return d.tipoDoc in ['DUI-', 'RES-', 'DCA-', 'PAS-']
+        ? keyAtus == d.tipoDoc + d.docNorm
+        : (d.tipoDoc in ['TEL-', 'MAIL-']
+            ? keyAtus.matches('^' + d.tipoDoc + '.+')
+            : true);
+    }
+
     function fichaAuditadaCrearOk(keyAtus) {
       return request.resource.data.keys().hasOnly(clavesFichaPermitidas())
+        && claveFichaCoherente(keyAtus)
         && fichaAuditoriaOk(keyAtus, 1);
     }
 
@@ -418,7 +431,7 @@ service cloud.firestore {
         && fichaAuditadaActualizarOk(keyAtus)
         && (
           identidadFichaIgual()
-          || identidadSeudoFicha()
+          || identidadSeudoFicha(keyAtus)
           || (
             puedeModificarIdentidadFicha()
             && ticketSiacOk(getAfter(auditCiudadanoPath()).data.get('ticket', ''))
@@ -882,11 +895,31 @@ service cloud.firestore {
     }
 
     // Auditoría de cambios admin: append-only, cada entrada queda atada al autor autenticado.
+    // Las entradas de fichas (coleccion == 'ciudadanos') llevan el id canónico y quedan atadas
+    // a la ficha del mismo lote: nadie reserva por adelantado el id de una revisión futura.
+    function auditFichaIdOk(entryId) {
+      let d = request.resource.data;
+      return d.get('coleccion', '') != 'ciudadanos'
+        || (
+          d.docId is string
+          && d.rev is int
+          && entryId == 'ciudadanos__' + d.docId + '__' + string(d.rev)
+          && (
+            d.get('accion', '') == 'eliminar'
+            || (
+              existsAfter(/databases/$(database)/documents/ciudadanos/$(d.docId))
+              && getAfter(/databases/$(database)/documents/ciudadanos/$(d.docId)).data.get('_auditId', '') == entryId
+            )
+          )
+        );
+    }
+
     match /auditLog/{entryId} {
       allow read: if isMtps() && (isRoot() || hasRole('AUDITOR'));
       allow create: if isStaff()
         && request.resource.data.actorEmail is string
-        && request.resource.data.actorEmail.lower() == email().lower();
+        && request.resource.data.actorEmail.lower() == email().lower()
+        && auditFichaIdOk(entryId);
       allow update, delete: if false;
     }
 
