@@ -1092,6 +1092,28 @@ async function testCiudadanosSoloOperadores() {
   )
 }
 
+async function testImportRunsSoloLecturaStaff() {
+  await seedStaff('imp-aud', ['AUDITOR'], 'callcenter@mtps.gob.sv')
+  await seedStaff('imp-vent', ['VENTANILLA'], 'asesorialaboral@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'importRuns/IMP_20261024030000'), {
+      runId: 'IMP_20261024030000',
+      dryRun: true,
+      creados: 0,
+      omitidos: 0,
+      conflictos: 0,
+      duplicados: 0,
+    })
+  })
+  const aud = ctxStaff('imp-aud', 'callcenter@mtps.gob.sv')
+  const vent = ctxStaff('imp-vent', 'asesorialaboral@mtps.gob.sv')
+  await assertSucceeds(getDoc(doc(db(aud), 'importRuns/IMP_20261024030000')))
+  await assertFails(getDoc(doc(db(vent), 'importRuns/IMP_20261024030000')))
+  await assertFails(
+    setDoc(doc(db(aud), 'importRuns/IMP_20261024030001'), { runId: 'IMP_20261024030001', dryRun: true })
+  )
+}
+
 /** Nombre corto en el espejo, identidad de la ficha y auditoría obligatoria. */
 async function testFichaAtusIdentidadYEspejo() {
   await seedStaff('ficha-vent', ['VENTANILLA'], 'callcenter@mtps.gob.sv')
@@ -1915,6 +1937,8 @@ async function run() {
     await testCiudadanosSoloOperadores()
 
     await testFichaAtusIdentidadYEspejo()
+
+    await testImportRunsSoloLecturaStaff()
 
     await testGestionesAtadasAlAgente()
 

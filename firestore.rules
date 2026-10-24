@@ -533,6 +533,12 @@ service cloud.firestore {
       }
     }
 
+    // Corridas de importación: solo conteos. Las escribe la cuenta de servicio.
+    match /importRuns/{runId} {
+      allow read: if isMtps() && (isRoot() || isAdmin() || hasRole('AUDITOR'));
+      allow write: if false;
+    }
+
     // Snapshot inmutable del Sheet ATUS (migración).
     match /ciudadanosLegacy/{keyAtus} {
       allow read: if isStaff();
