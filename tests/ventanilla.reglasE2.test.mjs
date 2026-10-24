@@ -51,4 +51,13 @@ describe('E2 lleva los bloques de Ventanilla + ATUS', () => {
     const t = readFileSync('tests/firestore.rules.test.mjs', 'utf8')
     assert.match(t, /\['firestore\.rules', 'firestore\.rules\.e2'\]/)
   })
+
+  it('CI corre las pruebas de reglas con el emulador (Java incluido)', () => {
+    const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
+    assert.match(ci, /\n  rules:/)
+    assert.match(ci, /actions\/setup-java/)
+    assert.match(ci, /npm run test:rules/)
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+    assert.match(pkg.scripts['test:rules'], /emulators:exec --only firestore/)
+  })
 })

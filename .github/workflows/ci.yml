@@ -42,3 +42,20 @@ jobs:
         continue-on-error: true
       - name: Verificar scripts/deploy-gas.ps1 (nunca clasp deploy sin --deploymentId)
         run: npx tsx --test tests/deployGasPs1.test.mjs
+
+  rules:
+    name: Reglas Firestore (emulador, E4 y E2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Pruebas de reglas contra firestore.rules y firestore.rules.e2
+        run: npm run test:rules
