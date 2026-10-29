@@ -62,15 +62,13 @@ export type PrestacionesResult = {
     tresADiez: number
     diezMas: number
   }
-  /**
-   * (salario quincenal × días laborados) / días del año.
-   * Cada mes cuenta 30 días. El año es 365, o 366 si es bisiesto.
-   */
+  /** Año de la consulta (El Salvador): 365, o 366 si ese año es bisiesto. */
+  aguinaldoAnio: { anio: number; esBisiesto: boolean; diasAnio: 365 | 366 }
+  /** (salario quincenal × días laborados) / días de ese año. Cada mes cuenta 30 días. */
   aguinaldoProporcional: {
     meses: number
     diasLaborados: number
-    monto365: number
-    montoBisiesto: number
+    monto: number
   }[]
   quincena25: {
     aplica: boolean
@@ -78,6 +76,22 @@ export type PrestacionesResult = {
   }
   diaAsueto: number
   diaDescanso: number
+}
+
+/** Año civil en El Salvador. Bisiesto: divisible entre 4, salvo los de siglo que no lo son entre 400. */
+export function anioCalendarioSv(fecha = new Date()): {
+  anio: number
+  esBisiesto: boolean
+  diasAnio: 365 | 366
+} {
+  const anio = Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/El_Salvador',
+      year: 'numeric',
+    }).format(fecha)
+  )
+  const esBisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0
+  return { anio, esBisiesto, diasAnio: esBisiesto ? 366 : 365 }
 }
 
 /** Miles con coma, decimales con punto a 2 dígitos: $1,500.00 */
@@ -151,14 +165,14 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
 
   const quincena = q(s)
   const diasMes = 30
+  const aguinaldoAnio = anioCalendarioSv()
   const aguinaldoProporcional = Array.from({ length: 12 }, (_, i) => {
     const meses = i + 1
     const diasLaborados = meses * diasMes
     return {
       meses,
       diasLaborados,
-      monto365: (quincena * diasLaborados) / 365,
-      montoBisiesto: (quincena * diasLaborados) / 366,
+      monto: (quincena * diasLaborados) / aguinaldoAnio.diasAnio,
     }
   })
 
@@ -188,6 +202,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
     descanso: diario * 1.5,
     vacaciones: { unAno: vac1, dosAnos: vac2, tresAnos: vac3 },
     aguinaldo: { unoATres: ag1, tresADiez: ag2, diezMas: ag3 },
+    aguinaldoAnio,
     aguinaldoProporcional,
     quincena25: { aplica: q25Aplica, monto: q25 },
     diaAsueto: diario,

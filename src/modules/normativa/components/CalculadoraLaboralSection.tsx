@@ -318,7 +318,11 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
         <div>
           <h3 className="mb-1 text-sm font-semibold text-mtps-navy">Aguinaldo proporcional</h3>
           <p className="mb-2 text-[11px] text-slate-500">
-            (salario quincenal × días laborados) / días del año · 30 días por mes
+            Año {p.aguinaldoAnio.anio}
+            {p.aguinaldoAnio.esBisiesto
+              ? ' · bisiesto, 366 días'
+              : ' · año normal, 365 días'}
+            . (salario quincenal × días laborados) / {p.aguinaldoAnio.diasAnio}
           </p>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {p.aguinaldoProporcional.map((cell) => (
@@ -328,20 +332,14 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
                 </p>
                 <p className="text-[10px] text-slate-500">{cell.diasLaborados} días</p>
                 <p className="mt-1 font-mono text-sm font-bold tabular-nums text-mtps-navy">
-                  {fmtMoney(cell.monto365)}
+                  {fmtMoney(cell.monto)}
                 </p>
-                <p className="text-[10px] text-slate-500">año 365</p>
-                <p className="mt-1 font-mono text-sm font-bold tabular-nums text-mtps-navy">
-                  {fmtMoney(cell.montoBisiesto)}
-                </p>
-                <p className="text-[10px] text-slate-500">bisiesto (366)</p>
               </li>
             ))}
           </ul>
         </div>
         <p className="text-xs text-slate-500">
-          Art. 196–202 Código de Trabajo. Proporcional: (salario quincenal × días laborados) / 365, o
-          / 366 si el año es bisiesto.
+          Art. 196–202 Código de Trabajo. El año se toma de la fecha de la consulta.
         </p>
       </div>
     )
