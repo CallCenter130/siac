@@ -3,7 +3,14 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { TICKET_REF_REGEX, TICKET_SIAC_REGEX, ticketRefValido, ticketSiacValido } from '../src/core/tickets.ts'
+import {
+  TICKET_REF_REGEX,
+  TICKET_SIAC_REGEX,
+  armarTicketSiac,
+  periodoTicketSiac,
+  ticketRefValido,
+  ticketSiacValido,
+} from '../src/core/tickets.ts'
 
 const require = createRequire(import.meta.url)
 const gas = require(join(dirname(fileURLToPath(import.meta.url)), '..', 'gas', 'siac', 'Tickets.js'))
@@ -19,6 +26,15 @@ const casos = [
   ['CC-2026-10-0001', false, false],
   ['SIAC-2026-1-0001', false, false],
 ]
+
+test('el ticket automatico usa el ano y el mes de El Salvador', () => {
+  assert.equal(armarTicketSiac('2026', '10', 1), 'SIAC-2026-10-0001')
+  assert.equal(ticketSiacValido(armarTicketSiac('2026', '10', 42)), true)
+  const periodo = periodoTicketSiac(new Date('2026-10-29T18:00:00Z'))
+  assert.equal(periodo.anio, '2026')
+  assert.equal(periodo.mes, '10')
+  assert.throws(() => armarTicketSiac('2026', '13', 1))
+})
 
 test('las dos expresiones y el mes coinciden', () => {
   assert.equal(TICKET_SIAC_REGEX.source, gas.TICKET_SIAC_REGEX_SRC_)

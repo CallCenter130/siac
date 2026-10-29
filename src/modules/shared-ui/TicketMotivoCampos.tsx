@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MOTIVOS_ACCESO, fijarTicketMotivo } from '@/core/ticketMotivo'
+import { MOTIVOS_ACCESO, fijarTicketMotivo, prepararTicketSiac, suscribirTicket } from '@/core/ticketMotivo'
 
 type TicketMotivoCamposProps = {
   /** Motivo fijo de la operación. Si no viene, el agente elige de la lista. */
@@ -8,7 +8,7 @@ type TicketMotivoCamposProps = {
   motivos?: readonly string[]
 }
 
-/** Ticket y motivo de la escritura auditada. Lo comparten mantenimiento y la ficha. */
+/** Motivo de la escritura auditada. El ticket SIAC lo asigna el sistema. */
 export function TicketMotivoCampos({
   motivoFijo,
   motivos = MOTIVOS_ACCESO,
@@ -16,31 +16,30 @@ export function TicketMotivoCampos({
   const [ticket, setTicket] = useState('')
   const [motivo, setMotivo] = useState(motivoFijo || '')
 
-  function publicar(siguienteTicket: string, siguienteMotivo: string) {
-    setTicket(siguienteTicket)
-    setMotivo(siguienteMotivo)
-    fijarTicketMotivo(siguienteTicket, siguienteMotivo)
-  }
+  useEffect(() => {
+    const off = suscribirTicket(setTicket)
+    void prepararTicketSiac()
+    return off
+  }, [])
 
   useEffect(() => {
-    if (!motivoFijo) return
-    fijarTicketMotivo(ticket, motivoFijo)
-  }, [ticket, motivoFijo])
+    fijarTicketMotivo(ticket, motivoFijo || motivo)
+  }, [ticket, motivo, motivoFijo])
 
   useEffect(() => {
     if (motivoFijo || !motivo || motivos.includes(motivo)) return
-    publicar(ticket, '')
-  }, [motivos, motivo, motivoFijo, ticket])
+    setMotivo('')
+  }, [motivos, motivo, motivoFijo])
 
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-xs text-slate-600">
         Ticket
         <input
-          className="mt-1 w-full rounded border px-2 py-1"
-          value={ticket}
-          placeholder="SIAC-AAAA-MM-NNNN"
-          onChange={(e) => publicar(e.target.value, motivoFijo || motivo)}
+          className="mt-1 w-full rounded border bg-slate-50 px-2 py-1 text-slate-800"
+          value={ticket || 'Asignando…'}
+          readOnly
+          aria-readonly="true"
         />
       </label>
       {motivoFijo ? (
@@ -54,7 +53,7 @@ export function TicketMotivoCampos({
           <select
             className="mt-1 w-full rounded border px-2 py-1"
             value={motivo}
-            onChange={(e) => publicar(ticket, e.target.value)}
+            onChange={(e) => setMotivo(e.target.value)}
           >
             <option value="">Seleccione</option>
             {motivos.map((opcion) => (
@@ -65,6 +64,9 @@ export function TicketMotivoCampos({
           </select>
         </label>
       )}
+      <p className="text-[11px] text-slate-500 sm:col-span-2">
+        El ticket se asigna solo, con el año y el mes de hoy. El motivo lo elige usted.
+      </p>
     </div>
   )
 }

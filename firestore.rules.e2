@@ -856,6 +856,29 @@ service cloud.firestore {
       allow write: if isMtps() && isAdmin();
     }
 
+    // Consecutivo del ticket SIAC-AAAA-MM-NNNN. Un documento por mes. Solo sube de uno en uno.
+    match /contadoresTickets/{periodo} {
+      allow read: if isMtps() && hasUserDoc() && userDoc().activo != false;
+      allow create: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && periodo.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && request.resource.data.keys().hasOnly(['secuencia', 'actualizadoEn'])
+        && request.resource.data.secuencia == 1
+        && request.resource.data.actualizadoEn == request.time;
+      allow update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && request.resource.data.keys().hasOnly(['secuencia', 'actualizadoEn'])
+        && request.resource.data.secuencia is int
+        && request.resource.data.secuencia == resource.data.secuencia + 1
+        && request.resource.data.secuencia <= 9999
+        && request.resource.data.actualizadoEn == request.time;
+      allow delete: if false;
+    }
+
     // Intentos de acceso TV/Kiosco/Ventanilla con verificación GPS (append-only; detalle solo para ROOT/AUDITOR).
     function geoAccessLogValido() {
       let d = request.resource.data;
