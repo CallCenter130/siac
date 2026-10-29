@@ -127,9 +127,15 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     tab: 'institucional',
   },
   {
+    id: 'dl499',
+    label: 'D.L. 499',
+    titulo: 'Ley Especial Quincena Veinticinco (D.L. 499)',
+    tab: 'institucional',
+  },
+  {
     id: 'inst012026',
     label: 'Inst. 01/2026',
-    titulo: 'Instructivo 01/2026 — Quincena Veinticinco',
+    titulo: 'Instructivo 01/2026 — complemento del D.L. 499',
     tab: 'institucional',
   },
   {

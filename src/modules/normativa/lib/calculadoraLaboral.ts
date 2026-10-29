@@ -124,11 +124,11 @@ function pct(base: number, p: number): number {
 }
 
 const ART_Q25_PROPORCIONAL_PRIVADO =
-  'Instructivo 4.5 y 4.12.b; Art. 197 inc. 2.º Código de Trabajo'
-const ART_Q25_INTEGRO_PRIVADO = 'Art. 1 Ley Especial; Instructivo 3.1 y 4.6'
+  'Art. 3 D.L. 499; Instructivo 4.5 y 4.12.b; Art. 197 inc. 2.º Código de Trabajo'
+const ART_Q25_INTEGRO_PRIVADO = 'Art. 2 D.L. 499; Instructivo 3.1 y 4.6'
 const ART_Q25_PROPORCIONAL_PUBLICO =
-  'Instructivo 4.9.c.1; Art. 3 Ley de Compensación Adicional en Efectivo'
-const ART_Q25_INTEGRO_PUBLICO = 'Instructivo 4.6.b y 4.9; Art. 2 inc. 3 Ley Especial'
+  'Art. 2 D.L. 499; Instructivo 4.9.c.1; Art. 3 Ley de Compensación Adicional en Efectivo'
+const ART_Q25_INTEGRO_PUBLICO = 'Art. 2 D.L. 499; Instructivo 4.6.b y 4.9'
 
 /**
  * Quincena 25 según Instructivo 01/2026.
@@ -313,7 +313,7 @@ export const PANEL_META = [
   { id: 'extras', title: 'Horas extra', sub: 'Extras, nocturnas y días especiales' },
   { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177–181 Código de Trabajo' },
   { id: 'aguinaldo', title: 'Aguinaldo', sub: 'Art. 196–202 Código de Trabajo' },
-  { id: 'quincena25', title: 'Quincena 25', sub: 'Instructivo 01/2026' },
+  { id: 'quincena25', title: 'Quincena 25', sub: 'D.L. 499 · Instructivo 01/2026' },
 ] as const
 
 export type PanelId = (typeof PANEL_META)[number]['id']

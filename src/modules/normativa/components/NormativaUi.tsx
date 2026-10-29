@@ -84,9 +84,9 @@ export function TablaConceptos({
 export function DisclaimerQ25() {
   return (
     <p className="border border-dashed border-mtps-line bg-mtps-mist/40 px-4 py-3 text-xs leading-relaxed text-slate-600">
-      Herramienta informativa. No sustituye un dictamen legal. Quincena 25 según el Instructivo
-      01/2026: 50% del salario nominal si es igual o inferior a $1,500.00, sin ISSS, AFP ni renta.
-      El proporcional usa 365 días. Tasas y tramos ISR vigentes en el motor de cálculo.
+      Herramienta informativa. No sustituye un dictamen legal. Quincena 25 según el D.L. 499:
+      50% del salario básico o nominal si es igual o inferior a $1,500.00, sin ISSS, AFP ni renta.
+      El Instructivo 01/2026 es complemento operativo. El proporcional usa 365 días.
     </p>
   )
 }
@@ -108,7 +108,7 @@ export function kpiResumen(p: PrestacionesResult): Kpi[] {
     {
       label: 'Quincena 25',
       value: p.quincena25.aplica ? fmtMoney(p.quincena25.monto) : 'No aplica',
-      sub: p.quincena25.aplica ? 'Instructivo 01/2026 · Art. 1 · Sin descuentos' : 'Salario > $1,500',
+      sub: p.quincena25.aplica ? 'Art. 2 D.L. 499 · Sin descuentos' : 'Salario > $1,500',
     },
   ]
 }

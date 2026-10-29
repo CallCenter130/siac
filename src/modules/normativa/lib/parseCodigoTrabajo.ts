@@ -22,6 +22,7 @@ export type NormaFuente =
   | 'dl209'
   | 'constitucion'
   | 'lof682'
+  | 'dl499'
   | 'inst012026'
   | 'isss2019'
   | 'isssLey'
@@ -352,6 +353,7 @@ export function etiquetaFuente(fuente?: NormaFuente): string {
   if (fuente === 'dl209') return 'D.L. 209'
   if (fuente === 'constitucion') return 'Constitución'
   if (fuente === 'lof682') return 'LOF D.L. 682'
+  if (fuente === 'dl499') return 'D.L. 499'
   if (fuente === 'inst012026') return 'Inst. 01/2026'
   if (fuente === 'isss2019') return 'ISSS'
   if (fuente === 'isssLey') return 'Ley ISSS'
@@ -410,6 +412,7 @@ export const FILTROS_BUSCADOR: { id: FuenteFiltro; label: string }[] = [
   { id: 'dl209', label: 'D.L. 209' },
   { id: 'constitucion', label: 'Constitución' },
   { id: 'lof682', label: 'LOF D.L. 682' },
+  { id: 'dl499', label: 'D.L. 499' },
   { id: 'inst012026', label: 'Inst. 01/2026' },
   { id: 'isss2019', label: 'ISSS (todos)' },
   { id: 'isssLey', label: 'Ley ISSS' },

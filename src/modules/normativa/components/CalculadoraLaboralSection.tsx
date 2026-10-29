@@ -350,11 +350,11 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
     <div className="space-y-4">
       {p.salario <= 0 ? null : q25.aplica ? (
         <div className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950">
-          {fmtMoney(p.salario)} — salario nominal dentro del techo de $1,500.00. Instructivo 4.6.b
+          {fmtMoney(p.salario)} — salario nominal dentro del techo de $1,500.00. Art. 2 D.L. 499
         </div>
       ) : (
         <div className="border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950">
-          {fmtMoney(p.salario)} supera $1,500.00 — no aplica. Instructivo 4.10.a; Art. 1 Ley Especial
+          {fmtMoney(p.salario)} supera $1,500.00 — no aplica. Art. 2 D.L. 499; Instructivo 4.10.a
         </div>
       )}
 
@@ -363,9 +363,10 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
           Sección de Cálculo Quincena 25 según Instructivo 01/2026
         </h3>
         <p className="text-[11px] leading-relaxed text-slate-500">
-          Pago íntegro: 50% del salario nominal, sin comisiones (Instructivo 3.1 y 4.3; Art. 1 Ley
-          Especial). Proporcional: (ese 50% × días) / 365. El ciclo cierra el 14 de enero
-          (Instructivo 4.5 y 4.12.b). Se paga íntegro, sin ISSS, AFP ni renta (Instructivo 4.1).
+          La ley manda: 50% del salario básico o nominal, tope $1,500.00, sin descuentos (Art. 1, 2
+          y 4 del D.L. 499). El Instructivo 01/2026 solo detalla el procedimiento (Art. 7) y, si
+          discrepa, prevalece la ley (Art. 8). Proporcional: (ese 50% × días) / 365, con corte el
+          14 de enero.
         </p>
 
         {q25.aplica ? (
@@ -400,10 +401,10 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
               </ul>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Despido o renuncia: el mismo cálculo se corta el día de la salida (Instructivo 4.12;
-              Art. 3 Ley Especial). Sector público y municipal: obligatorio desde enero de 2026.
-              Sector privado: obligatorio desde enero de 2027; en 2026 el pago es voluntario
-              (Instructivo 4.13).
+              Despido o renuncia: el mismo cálculo se corta el día de la salida (Art. 3 D.L. 499;
+              Instructivo 4.12). Sector público y municipal: obligatorio en 2026. Sector privado:
+              voluntario en 2026 y obligatorio desde enero de 2027 (Art. 6 D.L. 499; Instructivo
+              4.13).
             </p>
           </>
         ) : null}
