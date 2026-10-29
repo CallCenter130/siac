@@ -62,7 +62,16 @@ export type PrestacionesResult = {
     tresADiez: number
     diezMas: number
   }
-  aguinaldoProporcional: { meses: number; monto: number }[]
+  /**
+   * (salario quincenal × días laborados) / días del año.
+   * Cada mes cuenta 30 días. El año es 365, o 366 si es bisiesto.
+   */
+  aguinaldoProporcional: {
+    meses: number
+    diasLaborados: number
+    monto365: number
+    montoBisiesto: number
+  }[]
   quincena25: {
     aplica: boolean
     monto: number
@@ -140,11 +149,18 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
   const q25Aplica = s > 0 && s <= TASAS.quincena25Tope
   const q25 = q25Aplica ? s * (TASAS.quincena25Pct / 100) : 0
 
-  const aguinaldoProporcional: { meses: number; monto: number }[] = []
-  for (let m = 1; m <= 12; m++) {
-    const f = m < 6 ? 0.5 : m < 9 ? 0.75 : 1
-    aguinaldoProporcional.push({ meses: m, monto: diario * m * f })
-  }
+  const quincena = q(s)
+  const diasMes = 30
+  const aguinaldoProporcional = Array.from({ length: 12 }, (_, i) => {
+    const meses = i + 1
+    const diasLaborados = meses * diasMes
+    return {
+      meses,
+      diasLaborados,
+      monto365: (quincena * diasLaborados) / 365,
+      montoBisiesto: (quincena * diasLaborados) / 366,
+    }
+  })
 
   return {
     salario: s,
