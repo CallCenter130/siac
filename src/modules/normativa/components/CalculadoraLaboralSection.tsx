@@ -3,6 +3,7 @@ import {
   PANEL_META,
   TASAS,
   calcularPrestaciones,
+  calcularQuincena25PorIngreso,
   fmtMoney,
   labelTramo,
   rentaPctLabel,
@@ -10,7 +11,17 @@ import {
 } from '../lib/calculadoraLaboral'
 import { DisclaimerQ25, KpiGrid, TablaConceptos, kpiResumen, q } from './NormativaUi'
 
-function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
+function PanelBody({
+  panel,
+  salario,
+  ingreso,
+  onIngreso,
+}: {
+  panel: PanelId
+  salario: number
+  ingreso: string
+  onIngreso: (valor: string) => void
+}) {
   const p = useMemo(() => calcularPrestaciones(salario), [salario])
 
   if (panel === 'resumen') {
@@ -339,7 +350,9 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
           </ul>
         </div>
         <p className="text-xs text-slate-500">
-          Art. 196–202 Código de Trabajo. El año se toma de la fecha de la consulta.
+          Art. 196–202 Código de Trabajo. El corte del aguinaldo es el 12 de diciembre. El
+          empleador puede pagarlo desde el 20 de octubre hasta el 20 de diciembre. El año del
+          proporcional se toma de la fecha de la consulta.
         </p>
       </div>
     )
@@ -371,6 +384,20 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
 
         {q25.aplica ? (
           <>
+            <label className="block max-w-xs">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
+                Fecha que Ingreso a Laborar
+              </span>
+              <input
+                id="calculadoralaboralsection-ingreso"
+                name="calculadoralaboralsection-ingreso"
+                type="date"
+                value={ingreso}
+                onChange={(e) => onIngreso(e.target.value)}
+                className="mt-1 w-full border border-mtps-line bg-white px-3 py-2 font-mono text-sm text-mtps-navy outline-none focus:border-mtps-navy"
+              />
+            </label>
+            <ResultadoIngresoQ25 salario={salario} ingreso={ingreso} />
             <div>
               <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-mtps-navy/80">
                 Sector privado
@@ -381,7 +408,11 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
               </p>
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
                 {q25.privado.map((cell) => (
-                  <TarjetaQ25 key={cell.id} cell={cell} />
+                  <TarjetaQ25
+                    key={cell.id}
+                    cell={cell}
+                    marcado={marcarTarjetaQ25(cell, salario, ingreso)}
+                  />
                 ))}
               </ul>
             </div>
@@ -396,7 +427,11 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
               </p>
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
                 {q25.publico.map((cell) => (
-                  <TarjetaQ25 key={cell.id} cell={cell} />
+                  <TarjetaQ25
+                    key={cell.id}
+                    cell={cell}
+                    marcado={marcarTarjetaQ25(cell, salario, ingreso)}
+                  />
                 ))}
               </ul>
             </div>
@@ -406,6 +441,11 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
               voluntario en 2026 y obligatorio desde enero de 2027 (Art. 6 D.L. 499; Instructivo
               4.13).
             </p>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Esa fecha es según lo indica el campo Fecha que Ingreso a Laborar. Los días se cuentan
+              hasta el 14 de enero. Si no cierran un mes de 30 días, el resultado resaltado usa esos
+              días tal como quedaron.
+            </p>
           </>
         ) : null}
       </section>
@@ -414,8 +454,45 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
   )
 }
 
+function marcarTarjetaQ25(
+  cell: { id: string; dias: number; destacado?: boolean },
+  salario: number,
+  ingreso: string,
+): boolean {
+  const resultado = calcularQuincena25PorIngreso(salario, ingreso)
+  if (!resultado || resultado.dias <= 0) return Boolean(cell.destacado)
+  if (resultado.integro) return cell.id === 'privado-anio' || cell.id === 'publico-seis'
+  return cell.dias === resultado.dias
+}
+
+function ResultadoIngresoQ25({ salario, ingreso }: { salario: number; ingreso: string }) {
+  const resultado = calcularQuincena25PorIngreso(salario, ingreso)
+  if (!resultado) return null
+  const corte = `${resultado.corte.dia} de enero de ${resultado.corte.anio}`
+  const coincideMes = resultado.integro || resultado.dias % 30 === 0
+  return (
+    <div className="border border-mtps-navy bg-mtps-navy px-4 py-3 text-white">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-white/70">
+        Resultado según la fecha de ingreso
+      </p>
+      <p className="mt-1 font-mono text-xl font-bold tabular-nums">
+        {resultado.dias} días · {fmtMoney(resultado.monto)}
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-white/80">
+        Del ingreso al {corte}.
+        {resultado.integro
+          ? ' Completa el año: el pago es el 50% íntegro.'
+          : coincideMes
+            ? ' Coincide con un mes cerrado de la cuadrícula.'
+            : ' No cierra un mes de 30 días: este monto usa los días exactos.'}
+      </p>
+    </div>
+  )
+}
+
 function TarjetaQ25({
   cell,
+  marcado,
 }: {
   cell: {
     titulo: string
@@ -424,35 +501,28 @@ function TarjetaQ25({
     articulo: string
     destacado?: boolean
   }
+  marcado: boolean
 }) {
   return (
     <li
       className={`border px-3 py-2 text-center ${
-        cell.destacado ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
+        marcado ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
       }`}
     >
       <p
         className={`text-[10px] font-semibold uppercase tracking-wide ${
-          cell.destacado ? 'text-white/70' : 'text-mtps-navy/60'
+          marcado ? 'text-white/70' : 'text-mtps-navy/60'
         }`}
       >
         {cell.titulo}
       </p>
-      <p className={`text-[10px] ${cell.destacado ? 'text-white/70' : 'text-slate-500'}`}>
-        {cell.dias} días
-      </p>
+      <p className={`text-[10px] ${marcado ? 'text-white/70' : 'text-slate-500'}`}>{cell.dias} días</p>
       <p
-        className={`mt-1 font-mono text-sm font-bold tabular-nums ${
-          cell.destacado ? '' : 'text-mtps-navy'
-        }`}
+        className={`mt-1 font-mono text-sm font-bold tabular-nums ${marcado ? '' : 'text-mtps-navy'}`}
       >
         {fmtMoney(cell.monto)}
       </p>
-      <p
-        className={`mt-1 text-[10px] leading-snug ${
-          cell.destacado ? 'text-white/80' : 'text-slate-500'
-        }`}
-      >
+      <p className={`mt-1 text-[10px] leading-snug ${marcado ? 'text-white/80' : 'text-slate-500'}`}>
         {cell.articulo}
       </p>
     </li>
@@ -461,6 +531,7 @@ function TarjetaQ25({
 
 export function CalculadoraLaboralSection() {
   const [salarioStr, setSalarioStr] = useState('500')
+  const [ingreso, setIngreso] = useState('')
   const [panel, setPanel] = useState<PanelId>('resumen')
   const salario = Math.max(0, Number(salarioStr) || 0)
   const meta = PANEL_META.find((m) => m.id === panel)!
@@ -533,7 +604,7 @@ export function CalculadoraLaboralSection() {
             </h3>
             <p className="text-sm text-slate-600">{meta.sub}</p>
           </div>
-          <PanelBody panel={panel} salario={salario} />
+          <PanelBody panel={panel} salario={salario} ingreso={ingreso} onIngreso={setIngreso} />
         </section>
       </div>
     </div>

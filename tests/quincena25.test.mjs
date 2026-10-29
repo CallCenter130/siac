@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calcularQuincena25 } from '../src/modules/normativa/lib/calculadoraLaboral.ts'
+import {
+  calcularQuincena25,
+  calcularQuincena25PorIngreso,
+  corteQuincena25,
+} from '../src/modules/normativa/lib/calculadoraLaboral.ts'
 
 test('quincena 25 sigue el Instructivo 01/2026', () => {
   const q = calcularQuincena25(500)
@@ -31,4 +35,16 @@ test('quincena 25 sigue el Instructivo 01/2026', () => {
   assert.equal(fuera.aplica, false)
   assert.equal(fuera.monto, 0)
   assert.equal(fuera.privado.at(-1)?.monto, 0)
+})
+
+test('el ingreso con dias sueltos no se redondea al mes de 30', () => {
+  const corte = corteQuincena25(new Date('2026-10-29T18:00:00Z'))
+  assert.deepEqual(corte, { anio: 2027, mes: 1, dia: 14 })
+  const veinticinco = calcularQuincena25PorIngreso(500, '2026-12-21', new Date('2026-10-29T18:00:00Z'))
+  assert.equal(veinticinco?.dias, 25)
+  assert.ok(Math.abs((veinticinco?.monto || 0) - (250 * 25) / 365) < 1e-9)
+  assert.equal(veinticinco?.integro, false)
+  const cincuentaYcuatro = calcularQuincena25PorIngreso(500, '2026-11-22', new Date('2026-10-29T18:00:00Z'))
+  assert.equal(cincuentaYcuatro?.dias, 54)
+  assert.ok(Math.abs((cincuentaYcuatro?.monto || 0) - (250 * 54) / 365) < 1e-9)
 })

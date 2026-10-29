@@ -16,6 +16,75 @@ export const TASAS = {
 /** El instructivo 4.12.b divide el 50% entre 365 días, también en año bisiesto. */
 export const Q25_DIAS_ANIO = 365
 
+export type FechaCivil = { anio: number; mes: number; dia: number }
+
+/** Día civil en El Salvador, sin depender de la zona horaria del navegador. */
+export function fechaCivilSv(fecha = new Date()): FechaCivil {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/El_Salvador',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(fecha)
+  const n = (tipo: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === tipo)?.value)
+  return { anio: n('year'), mes: n('month'), dia: n('day') }
+}
+
+/** El ciclo de Quincena 25 cierra el 14 de enero. Después de esa fecha, el corte es el del año siguiente. */
+export function corteQuincena25(fecha = new Date()): FechaCivil {
+  const hoy = fechaCivilSv(fecha)
+  const yaPaso = hoy.mes > 1 || (hoy.mes === 1 && hoy.dia > 14)
+  return { anio: yaPaso ? hoy.anio + 1 : hoy.anio, mes: 1, dia: 14 }
+}
+
+export function parseFechaCampo(iso: string): FechaCivil | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim())
+  if (!m) return null
+  const anio = Number(m[1])
+  const mes = Number(m[2])
+  const dia = Number(m[3])
+  const marca = new Date(Date.UTC(anio, mes - 1, dia))
+  if (
+    marca.getUTCFullYear() !== anio ||
+    marca.getUTCMonth() !== mes - 1 ||
+    marca.getUTCDate() !== dia
+  ) {
+    return null
+  }
+  return { anio, mes, dia }
+}
+
+/** Días inclusivos. El día de ingreso y el día de corte cuentan. */
+export function diasInclusivos(desde: FechaCivil, hasta: FechaCivil): number {
+  const a = Date.UTC(desde.anio, desde.mes - 1, desde.dia)
+  const b = Date.UTC(hasta.anio, hasta.mes - 1, hasta.dia)
+  return Math.round((b - a) / 86_400_000) + 1
+}
+
+export type IngresoQuincena25 = {
+  corte: FechaCivil
+  dias: number
+  monto: number
+  integro: boolean
+}
+
+/** Días reales desde el ingreso hasta el 14 de enero. 25, 35 o 54 días no se redondean al mes. */
+export function calcularQuincena25PorIngreso(
+  salarioMensual: number,
+  ingresoIso: string,
+  hoy = new Date(),
+): IngresoQuincena25 | null {
+  const ingreso = parseFechaCampo(ingresoIso)
+  if (!ingreso) return null
+  const base = calcularQuincena25(salarioMensual)
+  const corte = corteQuincena25(hoy)
+  const dias = Math.max(0, diasInclusivos(ingreso, corte))
+  const integro = dias >= Q25_DIAS_ANIO
+  const monto = !base.aplica || dias <= 0 ? 0 : integro ? base.monto : base.diario * dias
+  return { corte, dias, monto, integro }
+}
+
 export const ISR_TRAMOS = {
   t1Max: 472,
   t2Max: 895.24,
