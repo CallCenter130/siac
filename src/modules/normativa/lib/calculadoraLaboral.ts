@@ -85,6 +85,73 @@ export function calcularQuincena25PorIngreso(
   return { corte, dias, monto, integro }
 }
 
+/**
+ * Último día que entra en el aguinaldo: 11 de diciembre.
+ * El 12 de diciembre abre el ciclo siguiente. Después del 11, el corte pasa al año que viene.
+ */
+export function corteAguinaldo(fecha = new Date()): FechaCivil {
+  const hoy = fechaCivilSv(fecha)
+  const yaCerro = hoy.mes === 12 && hoy.dia > 11
+  return { anio: yaCerro ? hoy.anio + 1 : hoy.anio, mes: 12, dia: 11 }
+}
+
+/** Días del ciclo 12 de diciembre (año anterior) al 11 de diciembre, inclusive. */
+export function diasCicloAguinaldo(corte: FechaCivil): 365 | 366 {
+  const n = diasInclusivos({ anio: corte.anio - 1, mes: 12, dia: 12 }, corte)
+  return n === 366 ? 366 : 365
+}
+
+function anosCumplidos(desde: FechaCivil, hasta: FechaCivil): number {
+  let anos = hasta.anio - desde.anio
+  if (hasta.mes < desde.mes || (hasta.mes === desde.mes && hasta.dia < desde.dia)) anos -= 1
+  return Math.max(0, anos)
+}
+
+export type IngresoAguinaldo = {
+  corte: FechaCivil
+  dias: number
+  diasCiclo: 365 | 366
+  anos: number
+  monto: number
+  /** 15, 19 o 21 si el corte ya alcanza ese tramo. 0 si el pago es proporcional. */
+  diasPrima: 0 | 15 | 19 | 21
+  tramo: 'proporcional' | 'unoATres' | 'tresADiez' | 'diezMas'
+}
+
+/**
+ * Días reales desde el ingreso hasta el 11 de diciembre.
+ * Menos de un año: (quincena × días) / días del ciclo. Un año o más: 15, 19 o 21 días de salario.
+ */
+export function calcularAguinaldoPorIngreso(
+  salarioMensual: number,
+  ingresoIso: string,
+  hoy = new Date(),
+): IngresoAguinaldo | null {
+  const ingreso = parseFechaCampo(ingresoIso)
+  if (!ingreso) return null
+  const corte = corteAguinaldo(hoy)
+  const diasCiclo = diasCicloAguinaldo(corte)
+  const dias = Math.max(0, diasInclusivos(ingreso, corte))
+  const salario = Math.max(0, Number(salarioMensual) || 0)
+  const diario = salario / 30
+  const anos = anosCumplidos(ingreso, corte)
+  let diasPrima: IngresoAguinaldo['diasPrima'] = 0
+  let tramo: IngresoAguinaldo['tramo'] = 'proporcional'
+  if (anos >= 10) {
+    diasPrima = 21
+    tramo = 'diezMas'
+  } else if (anos >= 3) {
+    diasPrima = 19
+    tramo = 'tresADiez'
+  } else if (anos >= 1 || dias >= diasCiclo) {
+    diasPrima = 15
+    tramo = 'unoATres'
+  }
+  const monto =
+    dias <= 0 ? 0 : diasPrima > 0 ? diario * diasPrima : (diario * 15 * Math.min(dias, diasCiclo)) / diasCiclo
+  return { corte, dias, diasCiclo, anos, monto, diasPrima, tramo }
+}
+
 export const ISR_TRAMOS = {
   t1Max: 472,
   t2Max: 895.24,
@@ -193,11 +260,11 @@ function pct(base: number, p: number): number {
 }
 
 const ART_Q25_PROPORCIONAL_PRIVADO =
-  'Art. 3 D.L. 499; Instructivo 4.5 y 4.12.b; Art. 197 inc. 2.º Código de Trabajo'
-const ART_Q25_INTEGRO_PRIVADO = 'Art. 2 D.L. 499; Instructivo 3.1 y 4.6'
+  'Art. 3 LEQ25; Instructivo 4.5 y 4.12.b; Art. 197 inc. 2.º Código de Trabajo'
+const ART_Q25_INTEGRO_PRIVADO = 'Art. 2 LEQ25; Instructivo 3.1 y 4.6'
 const ART_Q25_PROPORCIONAL_PUBLICO =
-  'Art. 2 D.L. 499; Instructivo 4.9.c.1; Art. 3 Ley de Compensación Adicional en Efectivo'
-const ART_Q25_INTEGRO_PUBLICO = 'Art. 2 D.L. 499; Instructivo 4.6.b y 4.9'
+  'Art. 2 LEQ25; Instructivo 4.9.c.1; Art. 3 Ley de Compensación Adicional en Efectivo'
+const ART_Q25_INTEGRO_PUBLICO = 'Art. 2 LEQ25; Instructivo 4.6.b y 4.9'
 
 /**
  * Quincena 25 según Instructivo 01/2026.
@@ -320,7 +387,13 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
 
   const quincena = q(s)
   const diasMes = 30
-  const aguinaldoAnio = anioCalendarioSv()
+  const corteAg = corteAguinaldo()
+  const diasCicloAg = diasCicloAguinaldo(corteAg)
+  const aguinaldoAnio = {
+    anio: corteAg.anio,
+    esBisiesto: diasCicloAg === 366,
+    diasAnio: diasCicloAg,
+  }
   const aguinaldoProporcional = Array.from({ length: 12 }, (_, i) => {
     const meses = i + 1
     const diasLaborados = meses * diasMes
@@ -382,7 +455,7 @@ export const PANEL_META = [
   { id: 'extras', title: 'Horas extra', sub: 'Extras, nocturnas y días especiales' },
   { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177–181 Código de Trabajo' },
   { id: 'aguinaldo', title: 'Aguinaldo', sub: 'Art. 196–202 Código de Trabajo' },
-  { id: 'quincena25', title: 'Quincena 25', sub: 'D.L. 499 · Instructivo 01/2026' },
+  { id: 'quincena25', title: 'Quincena 25', sub: 'LEQ25 · Instructivo 01/2026' },
 ] as const
 
 export type PanelId = (typeof PANEL_META)[number]['id']

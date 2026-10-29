@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   PANEL_META,
   TASAS,
+  calcularAguinaldoPorIngreso,
   calcularPrestaciones,
   calcularQuincena25PorIngreso,
   fmtMoney,
@@ -296,64 +297,92 @@ function PanelBody({
 
   if (panel === 'aguinaldo') {
     const { unoATres, tresADiez, diezMas } = p.aguinaldo
+    const porFecha = calcularAguinaldoPorIngreso(salario, ingreso)
     return (
       <div className="space-y-4">
+        <CampoIngreso ingreso={ingreso} onIngreso={onIngreso} />
+        <ResultadoIngresoAguinaldo salario={salario} ingreso={ingreso} />
         <ul className="grid gap-3 sm:grid-cols-3">
-          {[
-            { periodo: '1 a 3 años', dias: '15 días salario', monto: unoATres },
-            { periodo: '3 a 10 años', dias: '19 días salario', monto: tresADiez },
-            { periodo: '10+ años', dias: '21 días salario', monto: diezMas, featured: true },
-          ].map((c) => (
-            <li
-              key={c.periodo}
-              className={`border px-4 py-4 ${
-                c.featured ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
-              }`}
-            >
-              <p
-                className={`text-xs font-semibold uppercase tracking-wide ${
-                  c.featured ? 'text-white/70' : 'text-mtps-navy/60'
+          {(
+            [
+              { id: 'unoATres' as const, periodo: '1 a 3 años', dias: '15 días salario', monto: unoATres },
+              { id: 'tresADiez' as const, periodo: '3 a 10 años', dias: '19 días salario', monto: tresADiez },
+              { id: 'diezMas' as const, periodo: '10+ años', dias: '21 días salario', monto: diezMas },
+            ] as const
+          ).map((c) => {
+            const marcado = porFecha && porFecha.dias > 0 ? porFecha.tramo === c.id : c.id === 'diezMas'
+            return (
+              <li
+                key={c.periodo}
+                className={`border px-4 py-4 ${
+                  marcado ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
                 }`}
               >
-                {c.periodo}
-              </p>
-              <p className={`mt-1 text-sm ${c.featured ? 'text-white/80' : 'text-slate-600'}`}>{c.dias}</p>
-              <p
-                className={`mt-2 font-mono text-2xl font-bold tabular-nums ${c.featured ? '' : 'text-mtps-navy'}`}
-              >
-                {fmtMoney(c.monto)}
-              </p>
-            </li>
-          ))}
+                <p
+                  className={`text-xs font-semibold uppercase tracking-wide ${
+                    marcado ? 'text-white/70' : 'text-mtps-navy/60'
+                  }`}
+                >
+                  {c.periodo}
+                </p>
+                <p className={`mt-1 text-sm ${marcado ? 'text-white/80' : 'text-slate-600'}`}>{c.dias}</p>
+                <p
+                  className={`mt-2 font-mono text-2xl font-bold tabular-nums ${marcado ? '' : 'text-mtps-navy'}`}
+                >
+                  {fmtMoney(c.monto)}
+                </p>
+              </li>
+            )
+          })}
         </ul>
         <div>
           <h3 className="mb-1 text-sm font-semibold text-mtps-navy">Aguinaldo proporcional</h3>
           <p className="mb-2 text-[11px] text-slate-500">
-            Año {p.aguinaldoAnio.anio}
-            {p.aguinaldoAnio.esBisiesto
-              ? ' · bisiesto, 366 días'
-              : ' · año normal, 365 días'}
-            . (salario quincenal × días laborados) / {p.aguinaldoAnio.diasAnio}
+            Ciclo al 11 de diciembre de {p.aguinaldoAnio.anio}
+            {p.aguinaldoAnio.esBisiesto ? ' · 366 días' : ' · 365 días'}. (salario quincenal × días
+            laborados) / {p.aguinaldoAnio.diasAnio}
           </p>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {p.aguinaldoProporcional.map((cell) => (
-              <li key={cell.meses} className="border border-mtps-line bg-white px-3 py-2 text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/60">
-                  {cell.meses} mes{cell.meses > 1 ? 'es' : ''}
-                </p>
-                <p className="text-[10px] text-slate-500">{cell.diasLaborados} días</p>
-                <p className="mt-1 font-mono text-sm font-bold tabular-nums text-mtps-navy">
-                  {fmtMoney(cell.monto)}
-                </p>
-              </li>
-            ))}
+            {p.aguinaldoProporcional.map((cell) => {
+              const marcado =
+                porFecha?.tramo === 'proporcional' && porFecha.dias === cell.diasLaborados
+              return (
+                <li
+                  key={cell.meses}
+                  className={`border px-3 py-2 text-center ${
+                    marcado ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
+                  }`}
+                >
+                  <p
+                    className={`text-[10px] font-semibold uppercase tracking-wide ${
+                      marcado ? 'text-white/70' : 'text-mtps-navy/60'
+                    }`}
+                  >
+                    {cell.meses} mes{cell.meses > 1 ? 'es' : ''}
+                  </p>
+                  <p className={`text-[10px] ${marcado ? 'text-white/70' : 'text-slate-500'}`}>
+                    {cell.diasLaborados} días
+                  </p>
+                  <p
+                    className={`mt-1 font-mono text-sm font-bold tabular-nums ${
+                      marcado ? '' : 'text-mtps-navy'
+                    }`}
+                  >
+                    {fmtMoney(cell.monto)}
+                  </p>
+                </li>
+              )
+            })}
           </ul>
         </div>
         <p className="text-xs text-slate-500">
-          Art. 196–202 Código de Trabajo. El corte del aguinaldo es el 12 de diciembre. El
-          empleador puede pagarlo desde el 20 de octubre hasta el 20 de diciembre. Del 20 de
-          octubre al 11 de diciembre el riesgo lo asume el empleador. El año del proporcional se
-          toma de la fecha de la consulta.
+          Art. 196–202 Código de Trabajo. Los días se cuentan hasta el 11 de diciembre; el 12 de
+          diciembre abre el ciclo siguiente. El empleador puede pagar desde el 20 de octubre hasta el
+          20 de diciembre. Del 20 de octubre al 11 de diciembre el riesgo lo asume el empleador.
+        </p>
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Esa fecha es según lo indica el campo Fecha que Ingreso a Laborar. Si no cierran un mes de
+          30 días, el resultado usa esos días tal como quedaron hasta el 11 de diciembre.
         </p>
       </div>
     )
@@ -364,11 +393,11 @@ function PanelBody({
     <div className="space-y-4">
       {p.salario <= 0 ? null : q25.aplica ? (
         <div className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950">
-          {fmtMoney(p.salario)} — salario nominal dentro del techo de $1,500.00. Art. 2 D.L. 499
+          {fmtMoney(p.salario)} — salario nominal dentro del techo de $1,500.00. Art. 2 LEQ25
         </div>
       ) : (
         <div className="border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950">
-          {fmtMoney(p.salario)} supera $1,500.00 — no aplica. Art. 2 D.L. 499; Instructivo 4.10.a
+          {fmtMoney(p.salario)} supera $1,500.00 — no aplica. Art. 2 LEQ25; Instructivo 4.10.a
         </div>
       )}
 
@@ -378,26 +407,14 @@ function PanelBody({
         </h3>
         <p className="text-[11px] leading-relaxed text-slate-500">
           La ley manda: 50% del salario básico o nominal, tope $1,500.00, sin descuentos (Art. 1, 2
-          y 4 del D.L. 499). El Instructivo 01/2026 solo detalla el procedimiento (Art. 7) y, si
+          y 4 de la LEQ25). El Instructivo 01/2026 solo detalla el procedimiento (Art. 7) y, si
           discrepa, prevalece la ley (Art. 8). Proporcional: (ese 50% × días) / 365, con corte el
           14 de enero.
         </p>
 
         {q25.aplica ? (
           <>
-            <label className="block max-w-xs">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
-                Fecha que Ingreso a Laborar
-              </span>
-              <input
-                id="calculadoralaboralsection-ingreso"
-                name="calculadoralaboralsection-ingreso"
-                type="date"
-                value={ingreso}
-                onChange={(e) => onIngreso(e.target.value)}
-                className="mt-1 w-full border border-mtps-line bg-white px-3 py-2 font-mono text-sm text-mtps-navy outline-none focus:border-mtps-navy"
-              />
-            </label>
+            <CampoIngreso ingreso={ingreso} onIngreso={onIngreso} />
             <ResultadoIngresoQ25 salario={salario} ingreso={ingreso} />
             <div>
               <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-mtps-navy/80">
@@ -437,9 +454,9 @@ function PanelBody({
               </ul>
             </div>
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Despido o renuncia: el mismo cálculo se corta el día de la salida (Art. 3 D.L. 499;
+              Despido o renuncia: el mismo cálculo se corta el día de la salida (Art. 3 LEQ25;
               Instructivo 4.12). Sector público y municipal: obligatorio en 2026. Sector privado:
-              voluntario en 2026 y obligatorio desde enero de 2027 (Art. 6 D.L. 499; Instructivo
+              voluntario en 2026 y obligatorio desde enero de 2027 (Art. 6 LEQ25; Instructivo
               4.13).
             </p>
             <p className="text-[11px] leading-relaxed text-slate-500">
@@ -464,6 +481,59 @@ function marcarTarjetaQ25(
   if (!resultado || resultado.dias <= 0) return Boolean(cell.destacado)
   if (resultado.integro) return cell.id === 'privado-anio' || cell.id === 'publico-seis'
   return cell.dias === resultado.dias
+}
+
+function CampoIngreso({
+  ingreso,
+  onIngreso,
+}: {
+  ingreso: string
+  onIngreso: (valor: string) => void
+}) {
+  return (
+    <label className="block max-w-xs">
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
+        Fecha que Ingreso a Laborar
+      </span>
+      <input
+        id="calculadoralaboralsection-ingreso"
+        name="calculadoralaboralsection-ingreso"
+        type="date"
+        value={ingreso}
+        onChange={(e) => onIngreso(e.target.value)}
+        className="mt-1 w-full border border-mtps-line bg-white px-3 py-2 font-mono text-sm text-mtps-navy outline-none focus:border-mtps-navy"
+      />
+    </label>
+  )
+}
+
+function ResultadoIngresoAguinaldo({ salario, ingreso }: { salario: number; ingreso: string }) {
+  const resultado = calcularAguinaldoPorIngreso(salario, ingreso)
+  if (!resultado) return null
+  const coincideMes = resultado.tramo === 'proporcional' && resultado.dias % 30 === 0 && resultado.dias > 0
+  const tramo =
+    resultado.tramo === 'diezMas'
+      ? 'Completa 10 años o más: 21 días de salario.'
+      : resultado.tramo === 'tresADiez'
+        ? 'Completa 3 años y aún no llega a 10: 19 días de salario.'
+        : resultado.tramo === 'unoATres'
+          ? 'Completa el año y aún no llega a 3: 15 días de salario.'
+          : coincideMes
+            ? 'Coincide con un mes cerrado de la cuadrícula.'
+            : 'No cierra un mes de 30 días: este monto usa los días exactos.'
+  return (
+    <div className="border border-mtps-navy bg-mtps-navy px-4 py-3 text-white">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-white/70">
+        Resultado según la fecha de ingreso
+      </p>
+      <p className="mt-1 font-mono text-xl font-bold tabular-nums">
+        {resultado.dias} días · {fmtMoney(resultado.monto)}
+      </p>
+      <p className="mt-1 text-[11px] leading-relaxed text-white/80">
+        Del ingreso al 11 de diciembre de {resultado.corte.anio}. {tramo}
+      </p>
+    </div>
+  )
 }
 
 function ResultadoIngresoQ25({ salario, ingreso }: { salario: number; ingreso: string }) {

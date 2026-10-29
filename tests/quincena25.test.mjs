@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  calcularAguinaldoPorIngreso,
   calcularQuincena25,
   calcularQuincena25PorIngreso,
+  corteAguinaldo,
   corteQuincena25,
 } from '../src/modules/normativa/lib/calculadoraLaboral.ts'
 
@@ -47,4 +49,25 @@ test('el ingreso con dias sueltos no se redondea al mes de 30', () => {
   const cincuentaYcuatro = calcularQuincena25PorIngreso(500, '2026-11-22', new Date('2026-10-29T18:00:00Z'))
   assert.equal(cincuentaYcuatro?.dias, 54)
   assert.ok(Math.abs((cincuentaYcuatro?.monto || 0) - (250 * 54) / 365) < 1e-9)
+})
+
+test('el aguinaldo cuenta hasta el 11 de diciembre y la quincena 25 hasta el 14 de enero', () => {
+  const hoy = new Date('2026-10-29T18:00:00Z')
+  assert.deepEqual(corteAguinaldo(hoy), { anio: 2026, mes: 12, dia: 11 })
+  assert.deepEqual(corteAguinaldo(new Date('2026-12-11T18:00:00Z')), { anio: 2026, mes: 12, dia: 11 })
+  assert.deepEqual(corteAguinaldo(new Date('2026-12-12T18:00:00Z')), { anio: 2027, mes: 12, dia: 11 })
+
+  const sueltos = calcularAguinaldoPorIngreso(500, '2026-10-29', hoy)
+  assert.equal(sueltos?.dias, 44)
+  assert.equal(sueltos?.tramo, 'proporcional')
+  assert.ok(Math.abs((sueltos?.monto || 0) - (250 * 44) / 365) < 1e-9)
+
+  const ciclo = calcularAguinaldoPorIngreso(500, '2025-12-12', hoy)
+  assert.equal(ciclo?.dias, 365)
+  assert.equal(ciclo?.tramo, 'unoATres')
+  assert.ok(Math.abs((ciclo?.monto || 0) - 250) < 1e-9)
+
+  const diez = calcularAguinaldoPorIngreso(500, '2016-01-01', hoy)
+  assert.equal(diez?.tramo, 'diezMas')
+  assert.ok(Math.abs((diez?.monto || 0) - (500 / 30) * 21) < 1e-9)
 })

@@ -17,7 +17,7 @@ const INSTITUCIONAL_BASE = [
   { id: 'lem286' as const, label: 'LEM 286' },
   { id: 'lcam' as const, label: 'LCAM' },
   { id: 'dl209' as const, label: 'D.L. 209' },
-  { id: 'dl499' as const, label: 'D.L. 499' },
+  { id: 'dl499' as const, label: 'LEQ25' },
   { id: 'inst012026' as const, label: 'Inst. 01/2026' },
 ]
 
@@ -58,7 +58,7 @@ export function MarcoInstitucionalPanel() {
       indiceCorto={entradasIndice('institucional')}
       kicker="Marco institucional"
       titulo="Constitución, LOF, ISSS, LPA, migración, CAM municipal y Quincena Veinticinco"
-      disclaimer="Constitución (D.L. 38), LOF sector Trabajo (D.L. 682), Ley y Reglamentos del ISSS v.2019, LPA (D.L. 856), LEM 286, LCAM (D.L. 1039), D.L. 209 y Ley Especial Quincena Veinticinco (D.L. 499). El Instructivo 01/2026 es complemento del Art. 7; si discrepa, prevalece la ley (Art. 8). Consulta; no sustituye el Diario Oficial."
+      disclaimer="Constitución (D.L. 38), LOF sector Trabajo (D.L. 682), Ley y Reglamentos del ISSS v.2019, LPA (D.L. 856), LEM 286, LCAM (D.L. 1039), D.L. 209 y Ley Especial Quincena Veinticinco (LEQ25). El Instructivo 01/2026 es complemento del Art. 7; si discrepa, prevalece la ley (Art. 8). Consulta; no sustituye el Diario Oficial."
       buscarId="institucional-buscar"
       buscarLabel="Buscar en marco institucional"
       placeholder="Artículo, palabra o frase…"

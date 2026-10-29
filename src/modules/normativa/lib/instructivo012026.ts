@@ -16,7 +16,7 @@ export async function loadInstructivo012026(): Promise<CodigoNodo[]> {
   cache = await parsearArchivo(
     'instructivo012026Quincena25.md',
     'inst012026',
-    'Instructivo 01/2026 — complemento del D.L. 499',
+    'Instructivo 01/2026 — complemento de la LEQ25',
     { extraNoise: noiseInstructivo },
   )
   return cache
