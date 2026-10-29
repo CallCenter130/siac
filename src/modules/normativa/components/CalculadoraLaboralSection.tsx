@@ -351,8 +351,9 @@ function PanelBody({
         </div>
         <p className="text-xs text-slate-500">
           Art. 196–202 Código de Trabajo. El corte del aguinaldo es el 12 de diciembre. El
-          empleador puede pagarlo desde el 20 de octubre hasta el 20 de diciembre. El año del
-          proporcional se toma de la fecha de la consulta.
+          empleador puede pagarlo desde el 20 de octubre hasta el 20 de diciembre. Del 20 de
+          octubre al 11 de diciembre el riesgo lo asume el empleador. El año del proporcional se
+          toma de la fecha de la consulta.
         </p>
       </div>
     )
