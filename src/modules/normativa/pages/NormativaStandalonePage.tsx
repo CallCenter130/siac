@@ -53,8 +53,8 @@ export function NormativaStandalonePage({
   return (
     <StaffFichaGate>
       <AlertasProvider>
-        <div className="flex min-h-screen flex-col bg-mtps-mist">
-          <header className="border-b border-black/20 bg-mtps-navy text-white shadow-md">
+        <div className="flex h-dvh flex-col overflow-hidden bg-mtps-mist">
+          <header className="shrink-0 border-b border-black/20 bg-mtps-navy text-white shadow-md">
             <div className="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <MtpsLogo className="h-10 sm:h-12" variant="dark" />
@@ -92,7 +92,7 @@ export function NormativaStandalonePage({
             </div>
             <AlertasCintillo />
           </header>
-          <main className="mx-auto w-full max-w-shell flex-1 px-4 py-3 sm:px-6 sm:py-4">
+          <main className="mx-auto flex min-h-0 w-full max-w-shell flex-1 flex-col overflow-hidden px-4 py-3 sm:px-6 sm:py-4">
             <RequireAuth module="NORMATIVA">
               <MaintenanceGate>{children}</MaintenanceGate>
             </RequireAuth>

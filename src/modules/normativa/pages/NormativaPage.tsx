@@ -29,9 +29,9 @@ export function NormativaPage() {
 
   return (
     <MaintenanceGate>
-      <div className="-mt-2 space-y-2 text-[15.5px] text-black sm:-mt-3">
+      <div className="flex min-h-0 flex-1 flex-col text-[15.5px] text-black">
         <nav
-          className="siac-sticky-subnav flex flex-wrap gap-1 border-b border-mtps-line"
+          className="shrink-0 border-b border-mtps-line bg-mtps-mist pb-1"
           aria-label="Secciones de Normativa"
         >
           <button type="button" onClick={() => setSeccion('buscador')} className={tabClass(seccion === 'buscador')}>
@@ -68,6 +68,7 @@ export function NormativaPage() {
           </button>
         </nav>
 
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pt-2">
         {seccion === 'buscador' ? <BuscadorNormativaPanel /> : null}
         {seccion === 'codigo' ? <CodigoTrabajoPanel /> : null}
         {seccion === 'lgprlt' ? <LgprltPanel /> : null}
@@ -76,6 +77,7 @@ export function NormativaPage() {
         {seccion === 'lsc' ? <ServicioCivilPanel /> : null}
         {seccion === 'institucional' ? <MarcoInstitucionalPanel /> : null}
         {seccion === 'calculadora' ? <CalculadoraLaboralSection /> : null}
+        </div>
       </div>
     </MaintenanceGate>
   )
