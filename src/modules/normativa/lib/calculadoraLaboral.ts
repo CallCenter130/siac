@@ -8,10 +8,13 @@ export const TASAS = {
   afpEmpleador: 8.75,
   isssTrabajador: 3,
   isssEmpleador: 7.5,
-  /** Tope Quincena 25 (D.499) */
+  /** Tope del salario nominal. Instructivo 01/2026, 4.6.b y 4.10.a; Art. 1 de la Ley Especial. */
   quincena25Tope: 1500,
   quincena25Pct: 50,
 } as const
+
+/** El instructivo 4.12.b divide el 50% entre 365 días, también en año bisiesto. */
+export const Q25_DIAS_ANIO = 365
 
 export const ISR_TRAMOS = {
   t1Max: 472,
@@ -21,6 +24,25 @@ export const ISR_TRAMOS = {
   t3Base: 60,
   t4Base: 288.57,
 } as const
+
+export type TarjetaQuincena25 = {
+  id: string
+  titulo: string
+  dias: number
+  monto: number
+  articulo: string
+  destacado?: boolean
+}
+
+/** Cálculo del Instructivo 01/2026. El pago íntegro es el 50% del salario nominal. */
+export type Quincena25Result = {
+  aplica: boolean
+  /** 50% del salario nominal, si el salario no pasa de $1,500. */
+  monto: number
+  diario: number
+  privado: TarjetaQuincena25[]
+  publico: TarjetaQuincena25[]
+}
 
 export type RentaResult = {
   monto: number
@@ -70,10 +92,7 @@ export type PrestacionesResult = {
     diasLaborados: number
     monto: number
   }[]
-  quincena25: {
-    aplica: boolean
-    monto: number
-  }
+  quincena25: Quincena25Result
   diaAsueto: number
   diaDescanso: number
 }
@@ -102,6 +121,74 @@ export function fmtMoney(v: number): string {
 
 function pct(base: number, p: number): number {
   return (base * p) / 100
+}
+
+const ART_Q25_PROPORCIONAL_PRIVADO =
+  'Instructivo 4.5 y 4.12.b; Art. 197 inc. 2.º Código de Trabajo'
+const ART_Q25_INTEGRO_PRIVADO = 'Art. 1 Ley Especial; Instructivo 3.1 y 4.6'
+const ART_Q25_PROPORCIONAL_PUBLICO =
+  'Instructivo 4.9.c.1; Art. 3 Ley de Compensación Adicional en Efectivo'
+const ART_Q25_INTEGRO_PUBLICO = 'Instructivo 4.6.b y 4.9; Art. 2 inc. 3 Ley Especial'
+
+/**
+ * Quincena 25 según Instructivo 01/2026.
+ * Pago íntegro = 50% del salario nominal (3.1).
+ * Proporcional = (ese 50% × días) / 365 (4.12.b). Cada mes de la tarjeta cuenta 30 días.
+ * Privado: el año cumplido al 14 de enero es el 50% íntegro (4.6).
+ * Público: desde seis meses de servicio efectivo el pago es íntegro; de 1 a 5 meses solo
+ * en la licencia prolongada que impide llegar a seis (4.9.c.1).
+ */
+export function calcularQuincena25(salarioMensual: number): Quincena25Result {
+  const s = Math.max(0, Number(salarioMensual) || 0)
+  const aplica = s > 0 && s <= TASAS.quincena25Tope
+  const monto = aplica ? s * (TASAS.quincena25Pct / 100) : 0
+  const diario = monto / Q25_DIAS_ANIO
+  const porMeses = (meses: number) => {
+    const dias = meses * 30
+    return { dias, monto: diario * dias }
+  }
+
+  const privado: TarjetaQuincena25[] = []
+  for (let meses = 1; meses <= 11; meses += 1) {
+    const cell = porMeses(meses)
+    privado.push({
+      id: `privado-${meses}`,
+      titulo: `${meses} mes${meses > 1 ? 'es' : ''}`,
+      dias: cell.dias,
+      monto: cell.monto,
+      articulo: ART_Q25_PROPORCIONAL_PRIVADO,
+    })
+  }
+  privado.push({
+    id: 'privado-anio',
+    titulo: '1 año o más',
+    dias: Q25_DIAS_ANIO,
+    monto,
+    articulo: ART_Q25_INTEGRO_PRIVADO,
+    destacado: true,
+  })
+
+  const publico: TarjetaQuincena25[] = []
+  for (let meses = 1; meses <= 5; meses += 1) {
+    const cell = porMeses(meses)
+    publico.push({
+      id: `publico-${meses}`,
+      titulo: `${meses} mes${meses > 1 ? 'es' : ''}`,
+      dias: cell.dias,
+      monto: cell.monto,
+      articulo: ART_Q25_PROPORCIONAL_PUBLICO,
+    })
+  }
+  publico.push({
+    id: 'publico-seis',
+    titulo: '6 meses o más',
+    dias: Q25_DIAS_ANIO,
+    monto,
+    articulo: ART_Q25_INTEGRO_PUBLICO,
+    destacado: true,
+  })
+
+  return { aplica, monto, diario, privado, publico }
 }
 
 export function calcRenta(baseGravable: number): RentaResult {
@@ -160,8 +247,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
   const ag2 = diario * 19
   const ag3 = diario * 21
 
-  const q25Aplica = s > 0 && s <= TASAS.quincena25Tope
-  const q25 = q25Aplica ? s * (TASAS.quincena25Pct / 100) : 0
+  const quincena25 = calcularQuincena25(s)
 
   const quincena = q(s)
   const diasMes = 30
@@ -204,7 +290,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
     aguinaldo: { unoATres: ag1, tresADiez: ag2, diezMas: ag3 },
     aguinaldoAnio,
     aguinaldoProporcional,
-    quincena25: { aplica: q25Aplica, monto: q25 },
+    quincena25,
     diaAsueto: diario,
     diaDescanso: diario * 1.5,
   }
@@ -227,7 +313,7 @@ export const PANEL_META = [
   { id: 'extras', title: 'Horas extra', sub: 'Extras, nocturnas y días especiales' },
   { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177–181 Código de Trabajo' },
   { id: 'aguinaldo', title: 'Aguinaldo', sub: 'Art. 196–202 Código de Trabajo' },
-  { id: 'quincena25', title: 'Quincena 25', sub: 'Decreto No. 499 — 14 enero 2026' },
+  { id: 'quincena25', title: 'Quincena 25', sub: 'Instructivo 01/2026' },
 ] as const
 
 export type PanelId = (typeof PANEL_META)[number]['id']

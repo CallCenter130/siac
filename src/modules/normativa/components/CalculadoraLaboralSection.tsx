@@ -345,39 +345,116 @@ function PanelBody({ panel, salario }: { panel: PanelId; salario: number }) {
     )
   }
 
+  const q25 = p.quincena25
   return (
     <div className="space-y-4">
-      {p.salario <= 0 ? null : p.quincena25.aplica ? (
+      {p.salario <= 0 ? null : q25.aplica ? (
         <div className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-950">
-          {fmtMoney(p.salario)} — Aplica Quincena 25
+          {fmtMoney(p.salario)} — salario nominal dentro del techo de $1,500.00. Instructivo 4.6.b
         </div>
       ) : (
         <div className="border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950">
-          {fmtMoney(p.salario)} supera $1,500 — No aplica
+          {fmtMoney(p.salario)} supera $1,500.00 — no aplica. Instructivo 4.10.a; Art. 1 Ley Especial
         </div>
       )}
-      <KpiGrid
-        items={[
-          {
-            label: 'Monto Quincena 25',
-            value: p.quincena25.aplica ? fmtMoney(p.quincena25.monto) : 'No aplica',
-            sub: p.quincena25.aplica ? `50% de ${fmtMoney(p.salario)}` : 'Salario > $1,500',
-            accent: true,
-          },
-          { label: 'Salario base', value: fmtMoney(p.salario) },
-          {
-            label: 'Bruto Q25',
-            value: p.quincena25.aplica ? fmtMoney(p.quincena25.monto) : '—',
-          },
-          {
-            label: 'Neto Q25',
-            value: p.quincena25.aplica ? fmtMoney(p.quincena25.monto) : '—',
-            sub: 'Sin descuentos',
-          },
-        ]}
-      />
+
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-mtps-navy">
+          Sección de Cálculo Quincena 25 según Instructivo 01/2026
+        </h3>
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Pago íntegro: 50% del salario nominal, sin comisiones (Instructivo 3.1 y 4.3; Art. 1 Ley
+          Especial). Proporcional: (ese 50% × días) / 365. El ciclo cierra el 14 de enero
+          (Instructivo 4.5 y 4.12.b). Se paga íntegro, sin ISSS, AFP ni renta (Instructivo 4.1).
+        </p>
+
+        {q25.aplica ? (
+          <>
+            <div>
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-mtps-navy/80">
+                Sector privado
+              </h4>
+              <p className="mb-2 text-[11px] text-slate-500">
+                Menos de un año al 14 de enero: parte proporcional. Cada mes cuenta 30 días. Con un
+                año o más el pago es el 50% íntegro. Instructivo 4.6
+              </p>
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {q25.privado.map((cell) => (
+                  <TarjetaQ25 key={cell.id} cell={cell} />
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-mtps-navy/80">
+                Sector público y municipal
+              </h4>
+              <p className="mb-2 text-[11px] text-slate-500">
+                De 1 a 5 meses solo si una licencia prolongada impide llegar a seis meses de
+                servicio efectivo. Desde los seis meses el pago es íntegro. Instructivo 4.6.b y
+                4.9.c.1
+              </p>
+              <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+                {q25.publico.map((cell) => (
+                  <TarjetaQ25 key={cell.id} cell={cell} />
+                ))}
+              </ul>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Despido o renuncia: el mismo cálculo se corta el día de la salida (Instructivo 4.12;
+              Art. 3 Ley Especial). Sector público y municipal: obligatorio desde enero de 2026.
+              Sector privado: obligatorio desde enero de 2027; en 2026 el pago es voluntario
+              (Instructivo 4.13).
+            </p>
+          </>
+        ) : null}
+      </section>
       <DisclaimerQ25 />
     </div>
+  )
+}
+
+function TarjetaQ25({
+  cell,
+}: {
+  cell: {
+    titulo: string
+    dias: number
+    monto: number
+    articulo: string
+    destacado?: boolean
+  }
+}) {
+  return (
+    <li
+      className={`border px-3 py-2 text-center ${
+        cell.destacado ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
+      }`}
+    >
+      <p
+        className={`text-[10px] font-semibold uppercase tracking-wide ${
+          cell.destacado ? 'text-white/70' : 'text-mtps-navy/60'
+        }`}
+      >
+        {cell.titulo}
+      </p>
+      <p className={`text-[10px] ${cell.destacado ? 'text-white/70' : 'text-slate-500'}`}>
+        {cell.dias} días
+      </p>
+      <p
+        className={`mt-1 font-mono text-sm font-bold tabular-nums ${
+          cell.destacado ? '' : 'text-mtps-navy'
+        }`}
+      >
+        {fmtMoney(cell.monto)}
+      </p>
+      <p
+        className={`mt-1 text-[10px] leading-snug ${
+          cell.destacado ? 'text-white/80' : 'text-slate-500'
+        }`}
+      >
+        {cell.articulo}
+      </p>
+    </li>
   )
 }
 

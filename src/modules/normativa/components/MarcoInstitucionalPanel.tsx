@@ -3,6 +3,7 @@ import { entradasIndice } from '../lib/catalogoNormativa'
 import { loadConstitucion } from '../lib/constitucion'
 import { loadLcam } from '../lib/lcam'
 import { ISSS_FILTROS, esFuenteIsss, loadIsss2019 } from '../lib/isss2019'
+import { loadInstructivo012026 } from '../lib/instructivo012026'
 import { loadLof682 } from '../lib/lof682'
 import { loadLpa } from '../lib/lpa'
 import { loadDl209, loadLem286 } from '../lib/normasLabor'
@@ -15,6 +16,7 @@ const INSTITUCIONAL_BASE = [
   { id: 'lem286' as const, label: 'LEM 286' },
   { id: 'lcam' as const, label: 'LCAM' },
   { id: 'dl209' as const, label: 'D.L. 209' },
+  { id: 'inst012026' as const, label: 'Inst. 01/2026' },
 ]
 
 /** Viñetas: marco general + índice ISSS (compilación multi-instrumento). */
@@ -35,6 +37,8 @@ async function cargarInstitucional(filtro: FuenteFiltro) {
       return loadLcam()
     case 'dl209':
       return loadDl209()
+    case 'inst012026':
+      return loadInstructivo012026()
     case 'constitucion':
     case 'todos':
     default:
@@ -49,7 +53,7 @@ export function MarcoInstitucionalPanel() {
       filtros={INSTITUCIONAL_FILTROS}
       indiceCorto={entradasIndice('institucional')}
       kicker="Marco institucional"
-      titulo="Constitución, LOF, ISSS, LPA, migración y CAM municipal"
+      titulo="Constitución, LOF, ISSS, LPA, migración, CAM municipal e Instructivo 01/2026"
       disclaimer="Constitución (D.L. 38), LOF sector Trabajo (D.L. 682), Ley y Reglamentos del ISSS v.2019 (índice por instrumento), LPA (D.L. 856), LEM 286, LCAM (D.L. 1039) y D.L. 209. Consulta; no sustituye el Diario Oficial."
       buscarId="institucional-buscar"
       buscarLabel="Buscar en marco institucional"

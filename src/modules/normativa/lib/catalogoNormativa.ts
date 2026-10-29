@@ -127,6 +127,12 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     tab: 'institucional',
   },
   {
+    id: 'inst012026',
+    label: 'Inst. 01/2026',
+    titulo: 'Instructivo 01/2026 — Quincena Veinticinco',
+    tab: 'institucional',
+  },
+  {
     id: 'isss2019',
     label: 'ISSS (todos)',
     titulo: 'Ley y Reglamentos del ISSS v.2019',
