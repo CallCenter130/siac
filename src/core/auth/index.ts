@@ -20,6 +20,8 @@ export {
   canAccessModule,
   canAccessBuzonesCc,
   canAccessTableroCc,
+  canAccessCalculoLiquidacion,
+  ROLES_CALCULO_LIQUIDACION,
   puedeCapturarPantallaCc,
   ROLES_CAPTURA_PANTALLA_CC,
   canManageUserProfile,

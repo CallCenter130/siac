@@ -272,6 +272,13 @@ function _siacSeedConfigSheet(ss, ids) {
     ['ID_FILE_HIST_GESTIONES', ids.ID_FILE_HIST_GESTIONES, 'ID histórico gestiones'],
     ['ID_FILE_HIST_CASOS', ids.ID_FILE_HIST_CASOS || '', 'ID histórico casos'],
     [
+      'ID_FILE_CALCULO_LIQUIDACION',
+      ids.ID_FILE_CALCULO_LIQUIDACION ||
+        (typeof getProp === 'function' && getProp('ID_FILE_CALCULO_LIQUIDACION')) ||
+        '',
+      'Historial liquidaciones Call Center (hoja Base) — asegurarCalculoLiquidacionSheet()',
+    ],
+    [
       'ID_FILE_HIST_LOG_AGENTE',
       ids.ID_FILE_HIST_LOG_AGENTE || getProp('ID_FILE_HIST_LOG_AGENTE') || '',
       'Histórico llamadas agentes CC (hoja Log_Agente) — configurar con asegurarEstructuraLogAgente()',

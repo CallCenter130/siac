@@ -900,6 +900,11 @@ export const PANEL_META = [
   { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177–181 Código de Trabajo' },
   { id: 'aguinaldo', title: 'Aguinaldo', sub: 'Art. 196–202 Código de Trabajo' },
   { id: 'quincena25', title: 'Quincena 25', sub: 'LEQ25 · Instructivo 01/2026' },
+  {
+    id: 'calculo',
+    title: 'Cálculo',
+    sub: 'Liquidación · despido Art. 58 · renuncia D.L. 592/593/594 y Art. 54',
+  },
 ] as const
 
 export type PanelId = (typeof PANEL_META)[number]['id']

@@ -2345,7 +2345,7 @@ async function correrContra(archivo) {
   } finally {
     await after()
   }
-}
+  }
 
 async function run() {
   for (const archivo of ARCHIVOS_REGLAS) await correrContra(archivo)

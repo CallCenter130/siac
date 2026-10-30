@@ -89,7 +89,7 @@ service cloud.firestore {
         && !userDoc().roles.hasAny([
           'SUPERVISOR', 'VENTANILLA', 'AUDITOR', 'ADMIN_COMUNICACION',
           'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC',
-          'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
+          'NORMATIVA', 'CALCULO', 'EDITOR_DG', 'REVISOR_DG'
         ]);
     }
 
@@ -145,7 +145,7 @@ service cloud.firestore {
         && userDoc().roles.hasAny([
           'ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA',
           'AUDITOR', 'ADMIN_COMUNICACION', 'AGENTE_CC', 'SUPERVISOR_CC',
-          'JEFE_CC', 'CORREO_CC', 'NORMATIVA', 'EDITOR_DG', 'REVISOR_DG'
+          'JEFE_CC', 'CORREO_CC', 'NORMATIVA', 'CALCULO', 'EDITOR_DG', 'REVISOR_DG'
         ]);
     }
 
@@ -1279,7 +1279,7 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if isMtps() && (
-        request.auth.uid == uid
+          request.auth.uid == uid
         || esNacional()
         || hasRole('SUPERVISOR')
         || hasRole('JEFE_CC')
@@ -1650,14 +1650,14 @@ service cloud.firestore {
       // La validación estricta se aplica a la emisión anónima del kiosco.
       allow create: if (!esAdminSedePuro() || enMiSede(request.resource.data.sedeId))
         && (canOperar()
-            || (colaStateValido(stateId)
-                && request.resource.data.secuencia == 1
-                && request.resource.data.version == 1
+        || (colaStateValido(stateId)
+            && request.resource.data.secuencia == 1
+            && request.resource.data.version == 1
                 && request.resource.data.llamando == null));
       allow update: if (!esAdminSedePuro() || (enMiSede(resource.data.sedeId) && enMiSede(request.resource.data.sedeId)))
         && (canOperar()
-            || (colaStateValido(stateId)
-                && request.resource.data.version == resource.data.version + 1
+        || (colaStateValido(stateId)
+            && request.resource.data.version == resource.data.version + 1
                 && (colaStateEmisionMismoDia() || colaStateEmisionDiaNuevo())));
       allow delete: if adminNacional() || (isMtps() && esAdminSede() && enMiSede(resource.data.sedeId));
     }

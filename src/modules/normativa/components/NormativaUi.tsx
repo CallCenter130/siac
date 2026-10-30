@@ -86,7 +86,8 @@ export function DisclaimerQ25() {
     <p className="border border-dashed border-mtps-line bg-mtps-mist/40 px-4 py-3 text-xs leading-relaxed text-slate-600">
       Herramienta informativa. No sustituye un dictamen legal. Quincena 25 según la LEQ25:
       50% del salario básico o nominal si es igual o inferior a $1,500.00, sin ISSS, AFP ni renta.
-      El Instructivo 01/2026 es complemento operativo. El proporcional usa 365 días.
+      En empresa privada el pago es voluntario en 2026 (Art. 6 de la LEQ25) y obligatorio desde
+      enero de 2027. El Instructivo 01/2026 es complemento operativo. El proporcional usa 365 días.
     </p>
   )
 }

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { canAccessCalculoLiquidacion, useAuth } from '@/core'
 import {
   PANEL_META,
   TASAS,
@@ -19,6 +20,7 @@ import {
   type SectorLaboral,
 } from '../lib/calculadoraLaboral'
 import { DisclaimerQ25, KpiGrid, TablaConceptos, kpiResumen, q } from './NormativaUi'
+import { CalculoLiquidacionPanel } from './CalculoLiquidacionPanel'
 
 function PanelBody({
   panel,
@@ -374,9 +376,9 @@ function PanelBody({
           ).map((c) => {
             const marcado = porFecha && porFecha.dias > 0 ? porFecha.tramo === c.id : c.id === 'diezMas'
             return (
-              <li
-                key={c.periodo}
-                className={`border px-4 py-4 ${
+            <li
+              key={c.periodo}
+              className={`border px-4 py-4 ${
                   marcado ? 'border-mtps-navy bg-mtps-navy text-white' : 'border-mtps-line bg-white'
                 }`}
               >
@@ -385,15 +387,15 @@ function PanelBody({
                     marcado ? 'text-white/70' : 'text-mtps-navy/60'
                   }`}
                 >
-                  {c.periodo}
-                </p>
+                {c.periodo}
+              </p>
                 <p className={`mt-1 text-sm ${marcado ? 'text-white/80' : 'text-slate-600'}`}>{c.dias}</p>
                 <p
                   className={`mt-2 font-mono text-2xl font-bold tabular-nums ${marcado ? '' : 'text-mtps-navy'}`}
                 >
-                  {fmtMoney(c.monto)}
-                </p>
-              </li>
+                {fmtMoney(c.monto)}
+              </p>
+            </li>
             )
           })}
         </ul>
@@ -420,8 +422,8 @@ function PanelBody({
                       marcado ? 'text-white/70' : 'text-mtps-navy/60'
                     }`}
                   >
-                    {cell.meses} mes{cell.meses > 1 ? 'es' : ''}
-                  </p>
+                  {cell.meses} mes{cell.meses > 1 ? 'es' : ''}
+                </p>
                   <p className={`text-[10px] ${marcado ? 'text-white/70' : 'text-slate-500'}`}>
                     {cell.diasLaborados} días
                   </p>
@@ -431,8 +433,8 @@ function PanelBody({
                     }`}
                   >
                     {fmtMoney((diarioCt * 15 * cell.diasLaborados) / p.aguinaldoAnio.diasAnio)}
-                  </p>
-                </li>
+                </p>
+              </li>
               )
             })}
           </ul>
@@ -450,6 +452,10 @@ function PanelBody({
         </p>
       </div>
     )
+  }
+
+  if (panel === 'calculo') {
+    return <CalculoLiquidacionPanel salarioInicial={salario} rubroInicial={rubro} />
   }
 
   const q25 = p.quincena25
@@ -1012,6 +1018,12 @@ function TarjetaQ25({
 }
 
 export function CalculadoraLaboralSection() {
+  const auth = useAuth()
+  const puedeCalculo = canAccessCalculoLiquidacion(auth.profile?.roles)
+  const paneles = useMemo(
+    () => PANEL_META.filter((m) => m.id !== 'calculo' || puedeCalculo),
+    [puedeCalculo],
+  )
   const [salarioStr, setSalarioStr] = useState('500')
   const [ingreso, setIngreso] = useState('')
   const [salida, setSalida] = useState('')
@@ -1021,7 +1033,11 @@ export function CalculadoraLaboralSection() {
   const [pierdeDerecho, setPierdeDerecho] = useState(false)
   const [panel, setPanel] = useState<PanelId>('resumen')
   const salario = Math.max(0, Number(salarioStr) || 0)
-  const meta = PANEL_META.find((m) => m.id === panel)!
+  const meta = paneles.find((m) => m.id === panel) ?? paneles[0]!
+
+  useEffect(() => {
+    if (panel === 'calculo' && !puedeCalculo) setPanel('resumen')
+  }, [panel, puedeCalculo])
 
   return (
     <div className="flex flex-col gap-2">
@@ -1035,86 +1051,90 @@ export function CalculadoraLaboralSection() {
         </p>
       </header>
 
-      <div className="flex flex-col gap-2 border border-mtps-line bg-white px-4 py-2.5 sm:flex-row sm:items-end sm:justify-between">
-        <label className="block min-w-0 flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
-            Salario mensual (USD)
-          </span>
-          <input id="calculadoralaboralsection-salariostr" name="calculadoralaboralsection-salariostr"
-            type="number"
-            min={0}
-            step={0.01}
-            value={salarioStr}
-            onChange={(e) => setSalarioStr(e.target.value)}
-            className="mt-1 w-full max-w-xs border border-mtps-line bg-mtps-mist/30 px-3 py-2 font-mono text-lg tabular-nums text-mtps-navy outline-none focus:border-mtps-navy"
-          />
-        </label>
-        <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
-            Sector
-          </span>
-          <div className="flex gap-2">
-            {(
-              [
-                { id: 'privado' as const, label: 'Privado' },
-                { id: 'publico' as const, label: 'Público' },
-              ] as const
-            ).map((op) => (
-              <button
-                key={op.id}
-                type="button"
-                onClick={() => setSector(op.id)}
-                className={`border px-3 py-1.5 text-xs font-medium ${
-                  sector === op.id
-                    ? 'border-mtps-navy bg-mtps-navy text-white'
-                    : 'border-mtps-line text-mtps-navy hover:bg-mtps-mist'
-                }`}
+      {panel === 'calculo' ? null : (
+        <div className="flex flex-col gap-2 border border-mtps-line bg-white px-4 py-2.5 sm:flex-row sm:items-end sm:justify-between">
+          <label className="block min-w-0 flex-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
+              Salario mensual (USD)
+            </span>
+            <input
+              id="calculadoralaboralsection-salariostr"
+              name="calculadoralaboralsection-salariostr"
+              type="number"
+              min={0}
+              step={0.01}
+              value={salarioStr}
+              onChange={(e) => setSalarioStr(e.target.value)}
+              className="mt-1 w-full max-w-xs border border-mtps-line bg-mtps-mist/30 px-3 py-2 font-mono text-lg tabular-nums text-mtps-navy outline-none focus:border-mtps-navy"
+            />
+          </label>
+          <div className="flex flex-col gap-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
+              Sector
+            </span>
+            <div className="flex gap-2">
+              {(
+                [
+                  { id: 'privado' as const, label: 'Privado' },
+                  { id: 'publico' as const, label: 'Público' },
+                ] as const
+              ).map((op) => (
+                <button
+                  key={op.id}
+                  type="button"
+                  onClick={() => setSector(op.id)}
+                  className={`border px-3 py-1.5 text-xs font-medium ${
+                    sector === op.id
+                      ? 'border-mtps-navy bg-mtps-navy text-white'
+                      : 'border-mtps-line text-mtps-navy hover:bg-mtps-mist'
+                  }`}
+                >
+                  {op.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {sector === 'privado' ? (
+            <label className="block">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
+                Rubro del salario mínimo
+              </span>
+              <select
+                id="calculadoralaboralsection-rubro"
+                name="calculadoralaboralsection-rubro"
+                value={rubro}
+                onChange={(e) => setRubro(e.target.value as RubroMinimoId)}
+                className="mt-1 max-w-xs border border-mtps-line bg-white px-3 py-1.5 text-xs text-mtps-navy outline-none focus:border-mtps-navy"
               >
-                {op.label}
+                {RUBROS_SALARIO_MINIMO.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {[500, 1000, 1500, 1600].map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setSalarioStr(String(v))}
+                className="border border-mtps-line px-3 py-1.5 text-xs font-medium text-mtps-navy hover:bg-mtps-mist"
+              >
+                {fmtMoney(v)}
               </button>
             ))}
           </div>
         </div>
-        {sector === 'privado' ? (
-          <label className="block">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
-              Rubro del salario mínimo
-            </span>
-            <select
-              id="calculadoralaboralsection-rubro"
-              name="calculadoralaboralsection-rubro"
-              value={rubro}
-              onChange={(e) => setRubro(e.target.value as RubroMinimoId)}
-              className="mt-1 max-w-xs border border-mtps-line bg-white px-3 py-1.5 text-xs text-mtps-navy outline-none focus:border-mtps-navy"
-            >
-              {RUBROS_SALARIO_MINIMO.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          {[500, 1000, 1500, 1600].map((v) => (
-            <button
-              key={v}
-              type="button"
-              onClick={() => setSalarioStr(String(v))}
-              className="border border-mtps-line px-3 py-1.5 text-xs font-medium text-mtps-navy hover:bg-mtps-mist"
-            >
-              {fmtMoney(v)}
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
       <div className="flex flex-col gap-3 lg:flex-row">
         <nav
           className="flex shrink-0 gap-1 overflow-x-auto border border-mtps-line bg-mtps-paper p-1 lg:w-48 lg:flex-col lg:overflow-visible"
           aria-label="Paneles de la calculadora"
         >
-          {PANEL_META.map((m) => (
+          {paneles.map((m) => (
             <button
               key={m.id}
               type="button"

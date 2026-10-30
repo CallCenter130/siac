@@ -147,7 +147,7 @@ export interface SiacUserProfile {
   puestoFuncional?: string
   extensionAsignada?: string
   celularAsignado?: string
-  /** ISO — si falta y el usuario no es solo NORMATIVA, se pide el modal. */
+  /** ISO — si falta y el usuario no es solo NORMATIVA/CALCULO, se pide el modal. */
   fichaCompletadaAt?: string
 }
 

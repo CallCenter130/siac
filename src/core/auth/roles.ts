@@ -13,6 +13,7 @@ export const SIAC_ROLES = [
   'JEFE_CC',
   'CORREO_CC',
   'NORMATIVA',
+  'CALCULO',
   'EDITOR_DG',
   'REVISOR_DG',
   'COLABORADOR',
@@ -46,6 +47,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
   JEFE_CC: 'JEFE CC',
   CORREO_CC: 'CORREO CC',
   NORMATIVA: 'NORMATIVA',
+  CALCULO: 'CALCULO',
   EDITOR_DG: 'EDITOR DIRECCIÓN',
   REVISOR_DG: 'REVISOR DIRECCIÓN',
   COLABORADOR: 'CONTACTO',
@@ -56,6 +58,7 @@ export const SIAC_ROLE_LABELS: Record<SiacRole, string> = {
  * Roles del cuadro con módulo futuro (contacto / ética).
  * AGENTE_CC / SUPERVISOR_CC / JEFE_CC / CORREO_CC abren CALLCENTER desde F2.1.
  * NORMATIVA abre Código de Trabajo y Calculadora Laboral (módulo NORMATIVA).
+ * CALCULO abre la sección Cálculo (liquidación) dentro de Calculadora Laboral.
  * EDITOR_DG / REVISOR_DG abren CONOCIMIENTO (F8); alcance por `unidadIds`.
  */
 export const SIAC_ROLES_RESERVED = new Set<string>(['COLABORADOR', 'ETICA'])
@@ -254,6 +257,19 @@ export const SIAC_ROLE_CATALOG: Record<SiacRole, SiacRoleCatalogo> = {
     requiereSede: false,
     requiereDireccionDg: false,
   },
+  CALCULO: {
+    codigo: 'CALCULO',
+    etiqueta: SIAC_ROLE_LABELS.CALCULO,
+    descripcion:
+      'Sección Cálculo (liquidación laboral) en Calculadora Laboral. No abre OWNER ni listados históricos.',
+    alcance: 'NACIONAL',
+    alcanceDetalle: 'Misma puerta de módulo que NORMATIVA; panel Cálculo solo con este rol.',
+    reservado: false,
+    operaTurnos: false,
+    escribeCatalogo: false,
+    requiereSede: false,
+    requiereDireccionDg: false,
+  },
   EDITOR_DG: {
     codigo: 'EDITOR_DG',
     etiqueta: SIAC_ROLE_LABELS.EDITOR_DG,
@@ -311,7 +327,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
   ATUS: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'VENTANILLA'],
   SUPERVISION: ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC'],
   CALLCENTER: ['ROOT', 'ADMIN', 'AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'],
-  // Código de Trabajo + Calculadora Laboral (/normativa). Rol dedicado: NORMATIVA.
+  // Código de Trabajo + Calculadora Laboral (/normativa). Roles dedicados: NORMATIVA, CALCULO.
   NORMATIVA: [
     'ROOT',
     'ADMIN',
@@ -323,6 +339,7 @@ const MODULE_ROLES: Record<SiacModuleId, string[]> = {
     'JEFE_CC',
     'CORREO_CC',
     'NORMATIVA',
+    'CALCULO',
   ],
   // Ficha institucional DG. ADMIN_SEDE no entra: oferta local es Org → Oferta / enlace (F8.6).
   CONOCIMIENTO: ['ROOT', 'ADMIN', 'EDITOR_DG', 'REVISOR_DG', 'AUDITOR'],
@@ -368,6 +385,7 @@ export const ROLES_NO_ASIGNABLES_POR_ADMIN_SEDE = [
   'JEFE_CC',
   'CORREO_CC',
   'NORMATIVA',
+  'CALCULO',
   'EDITOR_DG',
   'REVISOR_DG',
 ] as const
@@ -482,6 +500,16 @@ export function canAccessBuzonesCc(roles: string[] | undefined): boolean {
 /** Tablero híbrido CC (Supervisión): SUPERVISOR_CC / JEFE_CC hacia arriba. */
 export function canAccessTableroCc(roles: string[] | undefined): boolean {
   return hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+}
+
+/**
+ * Sección Cálculo (liquidación) dentro de Calculadora Laboral.
+ * Rol dedicado CALCULO (misma lógica de asignación que NORMATIVA) + admin.
+ */
+export const ROLES_CALCULO_LIQUIDACION = ['ROOT', 'ADMIN', 'CALCULO'] as const
+
+export function canAccessCalculoLiquidacion(roles: string[] | undefined): boolean {
+  return hasAnyRole(roles, [...ROLES_CALCULO_LIQUIDACION])
 }
 
 /**

@@ -182,6 +182,52 @@ function doGet(e) {
     }
   }
 
+  if (page === 'api' && action === 'registrarCalculoLiquidacion') {
+    try {
+      assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+      const out = handleRegistrarCalculoLiquidacion_(e.parameter || {});
+      return jsonpOrJson_(e, out);
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, { success: false, message: mensajePublicoApi_(err) });
+    }
+  }
+
+  if (page === 'api' && action === 'listarCalculosLiquidacion') {
+    try {
+      assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+      var identList =
+        typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
+      const outList = handleListarCalculosLiquidacion_(
+        e.parameter || {},
+        (identList && identList.email) || '',
+      );
+      return jsonpOrJson_(e, outList);
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, { success: false, message: mensajePublicoApi_(err) });
+    }
+  }
+
+  if (page === 'api' && action === 'reporteCalculosLiquidacion') {
+    try {
+      assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+      var identRep =
+        typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
+      const outRep = handleReporteCalculosLiquidacion_(
+        e.parameter || {},
+        (identRep && identRep.email) || '',
+      );
+      return jsonpOrJson_(e, outRep);
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, { success: false, message: mensajePublicoApi_(err) });
+    }
+  }
+
   if (page === 'api' && action === 'productividadHist') {
     try {
       assertSiacApiToken_(e);
@@ -311,6 +357,9 @@ function siacAccionApiGet_(action) {
     case 'notifyGestion':
     case 'notifyAcceso':
     case 'productividadHist':
+    case 'registrarCalculoLiquidacion':
+    case 'listarCalculosLiquidacion':
+    case 'reporteCalculosLiquidacion':
       return true;
     default:
       return false;

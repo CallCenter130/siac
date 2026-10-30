@@ -19,10 +19,10 @@ export const NIVELES_PUBLICAN_ALERTAS: readonly string[] = [
   'Supervisor',
 ]
 
-/** Solo rol NORMATIVA → no exige ficha de primer ingreso. */
+/** Solo roles ligeros NORMATIVA / CALCULO → no exige ficha de primer ingreso. */
 export function requiresFichaPersonal(roles: string[] | undefined): boolean {
   if (!roles?.length) return false
-  return roles.some((r) => r !== 'NORMATIVA')
+  return roles.some((r) => r !== 'NORMATIVA' && r !== 'CALCULO')
 }
 
 /** ROOT / ADMIN (super admin) pueden entrar sin llenar; el resto no. */
