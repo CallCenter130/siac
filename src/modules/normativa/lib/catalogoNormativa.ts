@@ -139,6 +139,24 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     tab: 'institucional',
   },
   {
+    id: 'dl761',
+    label: 'D.L. 761',
+    titulo: 'Ley sobre la Compensación Adicional en Efectivo',
+    tab: 'institucional',
+  },
+  {
+    id: 'de11',
+    label: 'D.E. 11',
+    titulo: 'Tarifas de salarios mínimos (1 de junio de 2025)',
+    tab: 'institucional',
+  },
+  {
+    id: 'dl669',
+    label: 'D.L. 669',
+    titulo: 'Reforma del aguinaldo (12 de diciembre)',
+    tab: 'institucional',
+  },
+  {
     id: 'isss2019',
     label: 'ISSS (todos)',
     titulo: 'Ley y Reglamentos del ISSS v.2019',

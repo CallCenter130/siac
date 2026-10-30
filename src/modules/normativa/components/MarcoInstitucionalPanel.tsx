@@ -7,7 +7,7 @@ import { loadLeyYInstructivoQuincena25 } from '../lib/dl499'
 import { loadInstructivo012026 } from '../lib/instructivo012026'
 import { loadLof682 } from '../lib/lof682'
 import { loadLpa } from '../lib/lpa'
-import { loadDl209, loadLem286 } from '../lib/normasLabor'
+import { loadDe11, loadDl209, loadDl669, loadDl761, loadLem286 } from '../lib/normasLabor'
 import { NormativaLector } from './NormativaLector'
 
 const INSTITUCIONAL_BASE = [
@@ -19,6 +19,9 @@ const INSTITUCIONAL_BASE = [
   { id: 'dl209' as const, label: 'D.L. 209' },
   { id: 'dl499' as const, label: 'LEQ25' },
   { id: 'inst012026' as const, label: 'Inst. 01/2026' },
+  { id: 'dl761' as const, label: 'D.L. 761' },
+  { id: 'de11' as const, label: 'D.E. 11' },
+  { id: 'dl669' as const, label: 'D.L. 669' },
 ]
 
 /** Viñetas: marco general + índice ISSS (compilación multi-instrumento). */
@@ -43,6 +46,12 @@ async function cargarInstitucional(filtro: FuenteFiltro) {
       return loadLeyYInstructivoQuincena25()
     case 'inst012026':
       return loadInstructivo012026()
+    case 'dl761':
+      return loadDl761()
+    case 'de11':
+      return loadDe11()
+    case 'dl669':
+      return loadDl669()
     case 'constitucion':
     case 'todos':
     default:
@@ -57,8 +66,8 @@ export function MarcoInstitucionalPanel() {
       filtros={INSTITUCIONAL_FILTROS}
       indiceCorto={entradasIndice('institucional')}
       kicker="Marco institucional"
-      titulo="Constitución, LOF, ISSS, LPA, migración, CAM municipal y Quincena Veinticinco"
-      disclaimer="Constitución (D.L. 38), LOF sector Trabajo (D.L. 682), Ley y Reglamentos del ISSS v.2019, LPA (D.L. 856), LEM 286, LCAM (D.L. 1039), D.L. 209 y Ley Especial Quincena Veinticinco (LEQ25). El Instructivo 01/2026 es complemento del Art. 7; si discrepa, prevalece la ley (Art. 8). Consulta; no sustituye el Diario Oficial."
+      titulo="Constitución, LOF, ISSS, LPA, migración, CAM municipal, Quincena Veinticinco y compensación adicional"
+      disclaimer="Constitución (D.L. 38), LOF sector Trabajo (D.L. 682), Ley y Reglamentos del ISSS v.2019, LPA (D.L. 856), LEM 286, LCAM (D.L. 1039), D.L. 209, Ley Especial Quincena Veinticinco (LEQ25), compensación adicional (D.L. 761), salarios mínimos (D.E. 11) y reforma del aguinaldo (D.L. 669). El Instructivo 01/2026 es complemento del Art. 7 de la LEQ25; si discrepa, prevalece la ley (Art. 8). Consulta; no sustituye el Diario Oficial."
       buscarId="institucional-buscar"
       buscarLabel="Buscar en marco institucional"
       placeholder="Artículo, palabra o frase…"

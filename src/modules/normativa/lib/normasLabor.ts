@@ -54,6 +54,30 @@ export async function loadLem286(): Promise<CodigoNodo[]> {
   return loadOne('lem286', 'lem286Ley.md', 'Ley Especial de Migración y Extranjería')
 }
 
+export async function loadDl761(): Promise<CodigoNodo[]> {
+  return loadOne(
+    'dl761',
+    'dl761CompensacionAdicional.md',
+    'Ley sobre la Compensación Adicional en Efectivo (D.L. 761)',
+  )
+}
+
+export async function loadDl669(): Promise<CodigoNodo[]> {
+  return loadOne(
+    'dl669',
+    'dl669Aguinaldo.md',
+    'Reforma del aguinaldo (D.L. 669)',
+  )
+}
+
+export async function loadDe11(): Promise<CodigoNodo[]> {
+  return loadOne(
+    'de11',
+    'de11SalarioMinimo.md',
+    'Tarifas de salarios mínimos (Decreto Ejecutivo No. 11)',
+  )
+}
+
 export async function loadDl209(): Promise<CodigoNodo[]> {
   return loadOne(
     'dl209',

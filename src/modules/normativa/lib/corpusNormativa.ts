@@ -9,10 +9,13 @@ import { loadDl499 } from './dl499'
 import { loadInstructivo012026 } from './instructivo012026'
 import { loadLof682 } from './lof682'
 import {
+  loadDe11,
   loadDl209,
+  loadDl669,
   loadDl592,
   loadDl593,
   loadDl594,
+  loadDl761,
   loadLem286,
   loadLsc,
   loadRenuncias,
@@ -93,6 +96,21 @@ export async function loadCorpusNormativa(filtro: FuenteFiltro = 'todos'): Promi
     cache.set(clave, nodos)
     return nodos
   }
+  if (filtro === 'dl761') {
+    const nodos = await loadDl761()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'de11') {
+    const nodos = await loadDe11()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'dl669') {
+    const nodos = await loadDl669()
+    cache.set(clave, nodos)
+    return nodos
+  }
   if (filtro === 'isss2019' || String(filtro).startsWith('isss')) {
     const nodos = await loadIsss2019(filtro)
     cache.set(clave, nodos)
@@ -113,6 +131,9 @@ export async function loadCorpusNormativa(filtro: FuenteFiltro = 'todos'): Promi
     ...(await loadLof682()),
     ...(await loadDl499()),
     ...(await loadInstructivo012026()),
+    ...(await loadDl761()),
+    ...(await loadDe11()),
+    ...(await loadDl669()),
     ...(await loadIsss2019('isss2019')),
   ]
   cache.set('todos', nodos)

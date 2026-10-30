@@ -1606,7 +1606,9 @@ Art. 196.- Todo patrono está obligado a dar a sus trabajadores, en concepto de 
 
 Art. 197.- Los patronos estarán obligados al pago completo de la prima en concepto de aguinaldo, cuando el trabajador tuviere un año o más de estar a su servicio. 
 
-LOS TRABAJADORES QUE AL DÍA VEINTE DE OCTUBRE NO TUVIEREN UN AÑO DE SERVIR A UN MISMO PATRONO, TENDRÁN DERECHO A QUE SE LES PAGUE LA PARTE PROPORCIONAL AL TIEMPO LABORADO DE LA CANTIDAD QUE LES HABRÍA CORRESPONDIDO SI HUBIEREN COMPLETADO UN AÑO DE SERVICIOS A LA FECHA INDICADA. (27) Art. 198.- LA CANTIDAD MÍNIMA QUE DEBERÁ PAGARSE AL TRABAJADOR COMO PRIMA EN CONCEPTO DE AGUINALDO SERÁ: 
+Los trabajadores que al día doce de diciembre no tuvieren un año de servir a un mismo patrono, tendrán derecho a que se les pague la parte proporcional al tiempo laborado de la cantidad que les habría correspondido si hubieren completado un año de servicio a la fecha indicada. (D.L. 669, 24 de septiembre de 2026)
+
+Art. 198.- LA CANTIDAD MÍNIMA QUE DEBERÁ PAGARSE AL TRABAJADOR COMO PRIMA EN CONCEPTO DE AGUINALDO SERÁ: 
 
 **__________________________________________________________________ÍNDICE LEGISLATIVO** 
 
@@ -1628,15 +1630,17 @@ Art. 199.- Para calcular la remuneración que el trabajador debe recibir en conc
 
 - 2 1 ) El salario básico que resulte de dividir los salarios ordinarios que el trabajador haya devengado durante los seis meses anteriores a la fecha en que debe pagarse el aguinaldo, entre el número de días laborables comprendidos en dicho período, cuando se trate de cualquier otra forma de estipulación del salario. 
 
-Art. 200.- LA PRIMA QUE EN CONCEPTO DE AGUINALDO DEBE ENTREGARSE A LOS TRABAJADORES QUE TIENEN DERECHO A ELLA, DEBERÁ PAGARSE EN EL LAPSO COMPRENDIDO ENTRE EL VEINTE DE OCTUBRE Y EL VEINTE DE DICIEMBRE DE CADA AÑO. 
+Art. 200.- La prima que en concepto de aguinaldo debe entregarse a los trabajadores que tienen derecho a ella, deberá pagarse en el lapso comprendido entre el uno de octubre y el veinte de diciembre de cada año.
 
-SERÁ DECISIÓN DE CADA PATRONO, FIJAR UNA FECHA PARA EL PAGO DE ESA PRIMA, DENTRO DEL PERÍODO DISPUESTO EN EL INCISO PRECEDENTE. 
+Será decisión de cada patrono fijar una fecha para el pago de esa prima, dentro del período dispuesto en el inciso precedente; el pago de la misma deberá realizarse en un único pago a los trabajadores, y en ningún caso podrá exceder al veinte de diciembre de cada año.
 
-LA DEFINICIÓN DE LA FECHA EN LA QUE SE DEBERÁ PAGAR ESTA PRIMA, EN NINGÚN CASO PODRÁ EXCEDER AL VEINTE DE DICIEMBRE DE CADA AÑO. (27) 
+Para efectos del cómputo del derecho al aguinaldo completo y de la escala aplicable conforme al artículo 198 de este Código, se tomará como fecha de referencia el doce de diciembre de cada año.
+
+Para la determinación de la escala aplicable conforme al artículo 198 de este Código, en los casos en que se renueve anualmente la contratación con un mismo empleador, se respetará la fecha original del inicio de la relación laboral. (D.L. 669, 24 de septiembre de 2026) 
 
 Art. 201.- NINGÚN TRABAJADOR O TRABAJADORA PERDERÁ EL DERECHO AL AGUINALDO POR RAZONES DISCIPLINARIAS, INASISTENCIAS INJUSTIFICADAS AL TRABAJO O CUALQUIER OTRA CAUSA. (22) 
 
-Art. 202.- CUANDO SE DECLARE TERMINADO UN CONTRATO DE TRABAJO CON RESPONSABILIDAD PARA EL PATRONO, O CUANDO EL TRABAJADOR FUERE DESPEDIDO DE HECHO SIN CAUSA LEGAL, ANTES DEL DÍA VEINTE DE OCTUBRE, EL TRABAJADOR TENDRÁ DERECHO A QUE SE LE PAGUE LA REMUNERACIÓN DE LOS DÍAS QUE, DE MANERA PROPORCIONAL AL TIEMPO TRABAJADO, LE CORRESPONDA EN CONCEPTO DE AGUINALDO. (27) 
+Art. 202.- Cuando se declare terminado un contrato de trabajo con responsabilidad para el patrono, o cuando el trabajador fuere despedido de hecho sin causa legal, antes del día doce de diciembre, el trabajador tendrá derecho a que se le pague la remuneración de los días que, de manera proporcional al tiempo trabajado, le corresponda en concepto de aguinaldo. (D.L. 669, 24 de septiembre de 2026) 
 
 # **CAPÍTULO VIII DISPOSICIONES COMUNES A LOS CAPÍTULOS V Y VII** 
 

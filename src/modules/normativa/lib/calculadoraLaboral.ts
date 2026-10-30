@@ -62,42 +62,322 @@ export function diasInclusivos(desde: FechaCivil, hasta: FechaCivil): number {
   return Math.round((b - a) / 86_400_000) + 1
 }
 
+export type SectorLaboral = 'privado' | 'publico'
+
 export type IngresoQuincena25 = {
   corte: FechaCivil
   dias: number
   monto: number
   integro: boolean
+  /** Menos de un mes, o suspensión mayor de un mes / destitución por falta. */
+  sinDerecho: boolean
 }
 
-/** Días reales desde el ingreso hasta el 14 de enero. 25, 35 o 54 días no se redondean al mes. */
+export type PagoQuincena25Publica = {
+  pagoAnio: number
+  dias: number
+  monto: number
+  integro: boolean
+  sinDerecho: boolean
+  articulo: string
+  motivo: string
+}
+
+/** Seis meses de 30 días. Umbral del sector público (D.L. 761, Art. 3; LEQ25, Art. 2). */
+export const DIAS_SEIS_MESES = 180
+
+/**
+ * Privado: días reales hasta el 14 de enero, o hasta la salida si es anterior. El año completo es el 50%.
+ * Público: desde 180 días el pago es el 50% íntegro. Con al menos 30 y menos de 180, esa cantidad sobre 180.
+ */
 export function calcularQuincena25PorIngreso(
   salarioMensual: number,
   ingresoIso: string,
   hoy = new Date(),
+  sector: SectorLaboral = 'privado',
+  salidaIso = '',
+  diasExcluidos = 0,
+  pierdeDerecho = false,
 ): IngresoQuincena25 | null {
-  const ingreso = parseFechaCampo(ingresoIso)
-  if (!ingreso) return null
-  const base = calcularQuincena25(salarioMensual)
-  const corte = corteQuincena25(hoy)
-  const dias = Math.max(0, diasInclusivos(ingreso, corte))
-  const integro = dias >= Q25_DIAS_ANIO
-  const monto = !base.aplica || dias <= 0 ? 0 : integro ? base.monto : base.diario * dias
-  return { corte, dias, monto, integro }
+  if (!parseFechaCampo(ingresoIso)) return null
+  const corteAnual = corteQuincena25(hoy)
+  if (sector === 'publico') {
+    const pagos = pagosQuincena25Publica(
+      salarioMensual,
+      ingresoIso,
+      hoy,
+      salidaIso,
+      diasExcluidos,
+      pierdeDerecho,
+    )
+    const pago = pagos?.find((item) => item.pagoAnio === corteAnual.anio)
+    if (!pago) return { corte: corteAnual, dias: 0, monto: 0, integro: false, sinDerecho: true }
+    return {
+      corte: corteAnual,
+      dias: pago.dias,
+      monto: pago.monto,
+      integro: pago.integro,
+      sinDerecho: pago.sinDerecho,
+    }
+  }
+  const pagos = pagosQuincena25Privada(salarioMensual, ingresoIso, hoy, salidaIso)
+  const pago = pagos?.find((item) => item.pagoAnio === corteAnual.anio)
+  if (!pago) return { corte: corteAnual, dias: 0, monto: 0, integro: false, sinDerecho: true }
+  return {
+    corte: corteAnual,
+    dias: pago.dias,
+    monto: pago.monto,
+    integro: pago.integro,
+    sinDerecho: pago.sinDerecho,
+  }
+}
+
+const MESES_LARGOS = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+] as const
+
+function textoFecha(fecha: FechaCivil): string {
+  return `${fecha.dia} de ${MESES_LARGOS[fecha.mes - 1]} de ${fecha.anio}`
+}
+
+function periodosSeCruzan(inicioA: FechaCivil, finA: FechaCivil, inicioB: FechaCivil, finB: FechaCivil): boolean {
+  return !fechaEsPosterior(inicioA, finB) && !fechaEsPosterior(inicioB, finA)
 }
 
 /**
- * Último día que entra en el aguinaldo: 11 de diciembre.
- * El 12 de diciembre abre el ciclo siguiente. Después del 11, el corte pasa al año que viene.
+ * Pagos de Quincena 25 del sector público que toca este ingreso.
+ * El ciclo cierra el 14 de enero y el siguiente abre el 15. El pago es del 15 al 25 de enero.
+ * Art. 2 LEQ25 exige los requisitos de la compensación y estar laborando cuando el pago se materializa.
+ */
+export function pagosQuincena25Publica(
+  salarioMensual: number,
+  ingresoIso: string,
+  hoy = new Date(),
+  salidaIso = '',
+  diasExcluidos = 0,
+  pierdeDerecho = false,
+): PagoQuincena25Publica[] | null {
+  const ingreso = parseFechaCampo(ingresoIso)
+  if (!ingreso) return null
+  const salida = parseFechaCampo(salidaIso)
+  const base = calcularQuincena25(salarioMensual)
+  const proximo = corteQuincena25(hoy).anio
+  const pagos: PagoQuincena25Publica[] = []
+  for (const pagoAnio of [proximo - 1, proximo]) {
+    const inicioCiclo: FechaCivil = { anio: pagoAnio - 1, mes: 1, dia: 15 }
+    const corte: FechaCivil = { anio: pagoAnio, mes: 1, dia: 14 }
+    const finEmpleo = salida ?? corte
+    if (!periodosSeCruzan(ingreso, finEmpleo, inicioCiclo, corte)) continue
+    const desde = fechaMasTardia(ingreso, inicioCiclo)
+    const hasta = salida && fechaEsPosterior(corte, salida) ? salida : corte
+    const brutos = fechaEsPosterior(desde, hasta) ? 0 : diasInclusivos(desde, hasta)
+    const exclusionesEnEsteCiclo =
+      salida == null
+        ? pagoAnio === proximo
+        : !fechaEsPosterior(salida, corte) && !fechaEsPosterior(inicioCiclo, salida)
+    const dias = Math.max(0, brutos - (exclusionesEnEsteCiclo ? Math.max(0, diasExcluidos) : 0))
+    const diciembre: FechaCivil = { anio: pagoAnio - 1, mes: 12, dia: 1 }
+    const finDiciembre: FechaCivil = { anio: pagoAnio - 1, mes: 12, dia: 31 }
+    const enDiciembre = periodosSeCruzan(ingreso, finEmpleo, diciembre, finDiciembre)
+    const inicioPago: FechaCivil = { anio: pagoAnio, mes: 1, dia: 15 }
+    const finPago: FechaCivil = { anio: pagoAnio, mes: 1, dia: 25 }
+    const laborandoAlPago =
+      !fechaEsPosterior(ingreso, finPago) && (salida == null || !fechaEsPosterior(inicioPago, salida))
+    pagos.push(
+      falloOMontoPublico({
+        pagoAnio,
+        dias,
+        base,
+        enDiciembre,
+        laborandoAlPago,
+        pierdeDerecho,
+        salida,
+      }),
+    )
+  }
+  return pagos
+}
+
+function falloOMontoPublico(datos: {
+  pagoAnio: number
+  dias: number
+  base: Quincena25Result
+  enDiciembre: boolean
+  laborandoAlPago: boolean
+  pierdeDerecho: boolean
+  salida: FechaCivil | null
+}): PagoQuincena25Publica {
+  const { pagoAnio, dias, base, enDiciembre, laborandoAlPago, pierdeDerecho, salida } = datos
+  const vacio = (articulo: string, motivo: string): PagoQuincena25Publica => ({
+    pagoAnio,
+    dias,
+    monto: 0,
+    integro: false,
+    sinDerecho: true,
+    articulo,
+    motivo,
+  })
+  if (!base.aplica) {
+    return vacio(
+      'Art. 2 de la LEQ25',
+      'El salario supera $1,500.00. La Quincena 25 no aplica.',
+    )
+  }
+  if (pierdeDerecho) {
+    return vacio(
+      'Art. 3 del D.L. 761 y Art. 2 de la LEQ25',
+      'La suspensión mayor de un mes por faltas en el servicio, o la destitución por esa causa, quita el derecho.',
+    )
+  }
+  if (!enDiciembre || !laborandoAlPago) {
+    const salidaTxt = salida ? ` La salida es el ${textoFecha(salida)}.` : ''
+    const diciembreTxt = enDiciembre
+      ? ''
+      : ` No está en servicio en diciembre de ${pagoAnio - 1}.`
+    const pagoTxt = laborandoAlPago
+      ? ''
+      : ` No labora del 15 al 25 de enero de ${pagoAnio}, cuando el pago se materializa.`
+    const mesTxt =
+      dias < DIAS_MES_COMPENSACION
+        ? ` El período de este pago suma ${dias} días y no completa un mes.`
+        : ''
+    const art6 =
+      pagoAnio === 2026 ? ' El Art. 6 de la LEQ25 sujeta el pago de 2026 a esas mismas condiciones.' : ''
+    return vacio(
+      'Art. 2 de la LEQ25 y Art. 3 del D.L. 761',
+      `${salidaTxt}${diciembreTxt}${pagoTxt}${mesTxt} El Art. 3 de la LEQ25 no autoriza este caso: una fecha de salida no acredita terminación con responsabilidad del empleador ni despido de hecho sin causa legal, y el Art. 2 no se cumplió.${art6}`.trim(),
+    )
+  }
+  if (dias < DIAS_MES_COMPENSACION) {
+    return vacio(
+      'Art. 3 del D.L. 761 y Art. 2 de la LEQ25',
+      `Este pago suma ${dias} días y no completa un mes. Menos de un mes no genera la Quincena 25.`,
+    )
+  }
+  const integro = dias >= DIAS_SEIS_MESES
+  return {
+    pagoAnio,
+    dias,
+    monto: integro ? base.monto : (base.monto * dias) / DIAS_SEIS_MESES,
+    integro,
+    sinDerecho: false,
+    articulo: 'Art. 2 de la LEQ25 y Art. 3 del D.L. 761',
+    motivo: integro
+      ? `Tiene derecho al 50% íntegro. Completa seis meses, está en servicio en diciembre de ${pagoAnio - 1} y labora al momento del pago.`
+      : `Tiene derecho a la parte proporcional del 50% sobre 180 días. Completa al menos un mes, está en servicio en diciembre de ${pagoAnio - 1} y labora al momento del pago.`,
+  }
+}
+
+/**
+ * Pagos de Quincena 25 del sector privado que toca este ingreso.
+ * El ciclo cierra el 14 de enero. En 2026 el pago es voluntario (Art. 6).
+ * Desde 2027 es obligatorio si se cumplen los requisitos del aguinaldo (Art. 2 y Art. 197).
+ * Una salida anterior al pago solo autoriza el Art. 3 cuando la causa es la de ese artículo.
+ */
+export function pagosQuincena25Privada(
+  salarioMensual: number,
+  ingresoIso: string,
+  hoy = new Date(),
+  salidaIso = '',
+): PagoQuincena25Publica[] | null {
+  const ingreso = parseFechaCampo(ingresoIso)
+  if (!ingreso) return null
+  const salida = parseFechaCampo(salidaIso)
+  const base = calcularQuincena25(salarioMensual)
+  const proximo = corteQuincena25(hoy).anio
+  const pagos: PagoQuincena25Publica[] = []
+  for (const pagoAnio of [proximo - 1, proximo]) {
+    const inicioCiclo: FechaCivil = { anio: pagoAnio - 1, mes: 1, dia: 15 }
+    const corte: FechaCivil = { anio: pagoAnio, mes: 1, dia: 14 }
+    const finEmpleo = salida ?? corte
+    if (!periodosSeCruzan(ingreso, finEmpleo, inicioCiclo, corte)) continue
+    const desde = fechaMasTardia(ingreso, inicioCiclo)
+    const hasta = salida && fechaEsPosterior(corte, salida) ? salida : corte
+    const dias = fechaEsPosterior(desde, hasta) ? 0 : diasInclusivos(desde, hasta)
+    const inicioPago: FechaCivil = { anio: pagoAnio, mes: 1, dia: 15 }
+    const salioAntesDelPago = Boolean(salida && fechaEsPosterior(inicioPago, salida))
+    pagos.push(falloOMontoPrivado({ pagoAnio, dias, base, salioAntesDelPago, salida }))
+  }
+  return pagos
+}
+
+function falloOMontoPrivado(datos: {
+  pagoAnio: number
+  dias: number
+  base: Quincena25Result
+  salioAntesDelPago: boolean
+  salida: FechaCivil | null
+}): PagoQuincena25Publica {
+  const { pagoAnio, dias, base, salioAntesDelPago, salida } = datos
+  const vacio = (articulo: string, motivo: string): PagoQuincena25Publica => ({
+    pagoAnio,
+    dias,
+    monto: 0,
+    integro: false,
+    sinDerecho: true,
+    articulo,
+    motivo,
+  })
+  if (!base.aplica) {
+    return vacio('Art. 2 de la LEQ25', 'El salario supera $1,500.00. La Quincena 25 no aplica.')
+  }
+  if (pagoAnio <= 2026) {
+    return vacio(
+      'Art. 6 de la LEQ25',
+      `En el sector privado el pago de enero de ${pagoAnio} es voluntario para el patrono. No es un derecho exigible. Este ciclo suma ${dias} días.`,
+    )
+  }
+  if (salioAntesDelPago) {
+    const salidaTxt = salida ? `La salida es el ${textoFecha(salida)}. ` : ''
+    return vacio(
+      'Art. 3 de la LEQ25 y Art. 202 del Código de Trabajo',
+      `${salidaTxt}El retiro es anterior al pago del 15 al 25 de enero de ${pagoAnio}. El Art. 3 de la LEQ25 autoriza el pago solo si el contrato termina con responsabilidad del empleador o hay despido de hecho sin causa legal, y se cumplió el Art. 2. Una fecha de retiro planeado no acredita esa causa. El Art. 202 del Código, según el D.L. 669, es el requisito equivalente del aguinaldo.`,
+    )
+  }
+  if (dias <= 0) {
+    return vacio(
+      'Art. 2 de la LEQ25 y Art. 197 del Código de Trabajo',
+      `No hay días de servicio en el ciclo que cierra el 14 de enero de ${pagoAnio}.`,
+    )
+  }
+  const integro = dias >= Q25_DIAS_ANIO
+  return {
+    pagoAnio,
+    dias,
+    monto: integro ? base.monto : (base.monto * dias) / Q25_DIAS_ANIO,
+    integro,
+    sinDerecho: false,
+    articulo: 'Art. 2 de la LEQ25 y Art. 197 del Código de Trabajo',
+    motivo: integro
+      ? `Tiene derecho al 50% íntegro. Completa el año al 14 de enero de ${pagoAnio}. Desde 2027 el pago es obligatorio.`
+      : `Tiene derecho a la parte proporcional: (50% × días) / 365, hasta el 14 de enero de ${pagoAnio}. Art. 197, inciso segundo, para quien no completa el año.`,
+  }
+}
+
+/**
+ * Fecha de referencia del aguinaldo: 12 de diciembre. D.L. 669, Arts. 197, 200 y 202.
+ * Después del 12, la referencia pasa al año siguiente.
  */
 export function corteAguinaldo(fecha = new Date()): FechaCivil {
   const hoy = fechaCivilSv(fecha)
-  const yaCerro = hoy.mes === 12 && hoy.dia > 11
-  return { anio: yaCerro ? hoy.anio + 1 : hoy.anio, mes: 12, dia: 11 }
+  const yaCerro = hoy.mes === 12 && hoy.dia > 12
+  return { anio: yaCerro ? hoy.anio + 1 : hoy.anio, mes: 12, dia: 12 }
 }
 
-/** Días del ciclo 12 de diciembre (año anterior) al 11 de diciembre, inclusive. */
+/** Días del 13 de diciembre del año anterior al 12 de diciembre, inclusive. */
 export function diasCicloAguinaldo(corte: FechaCivil): 365 | 366 {
-  const n = diasInclusivos({ anio: corte.anio - 1, mes: 12, dia: 12 }, corte)
+  const n = diasInclusivos({ anio: corte.anio - 1, mes: 12, dia: 13 }, corte)
   return n === 366 ? 366 : 365
 }
 
@@ -116,40 +396,204 @@ export type IngresoAguinaldo = {
   /** 15, 19 o 21 si el corte ya alcanza ese tramo. 0 si el pago es proporcional. */
   diasPrima: 0 | 15 | 19 | 21
   tramo: 'proporcional' | 'unoATres' | 'tresADiez' | 'diezMas'
+  /** Art. 202: la salida es anterior al 12 de diciembre y el pago es proporcional. */
+  cortado: boolean
 }
 
 /**
- * Días reales desde el ingreso hasta el 11 de diciembre.
- * Menos de un año: (quincena × días) / días del ciclo. Un año o más: 15, 19 o 21 días de salario.
+ * Días reales desde el ingreso hasta el 12 de diciembre, o hasta la salida si es anterior.
+ * Menos de un año: (quincena × días del ciclo) / días del ciclo. Un año o más, sin salida previa: 15, 19 o 21 días.
+ * Si salió antes del 12 de diciembre, la escala se proporciona por los días de este ciclo (Art. 202).
  */
 export function calcularAguinaldoPorIngreso(
   salarioMensual: number,
   ingresoIso: string,
   hoy = new Date(),
+  salidaIso = '',
+  diarioOverride?: number,
 ): IngresoAguinaldo | null {
   const ingreso = parseFechaCampo(ingresoIso)
   if (!ingreso) return null
-  const corte = corteAguinaldo(hoy)
-  const diasCiclo = diasCicloAguinaldo(corte)
-  const dias = Math.max(0, diasInclusivos(ingreso, corte))
+  const corteAnual = corteAguinaldo(hoy)
+  const salida = parseFechaCampo(salidaIso)
+  const cortado = Boolean(salida && fechaEsPosterior(corteAnual, salida))
+  const corte = cortado && salida ? salida : corteAnual
+  const diasCiclo = diasCicloAguinaldo(corteAnual)
+  const inicioCiclo: FechaCivil = { anio: corteAnual.anio - 1, mes: 12, dia: 13 }
+  const desde = cortado ? fechaMasTardia(ingreso, inicioCiclo) : ingreso
+  const dias = fechaEsPosterior(desde, corte) ? 0 : Math.max(0, diasInclusivos(desde, corte))
   const salario = Math.max(0, Number(salarioMensual) || 0)
-  const diario = salario / 30
+  const diario = diarioOverride ?? salario / 30
   const anos = anosCumplidos(ingreso, corte)
   let diasPrima: IngresoAguinaldo['diasPrima'] = 0
   let tramo: IngresoAguinaldo['tramo'] = 'proporcional'
   if (anos >= 10) {
     diasPrima = 21
-    tramo = 'diezMas'
+    tramo = cortado ? 'proporcional' : 'diezMas'
   } else if (anos >= 3) {
     diasPrima = 19
-    tramo = 'tresADiez'
-  } else if (anos >= 1 || dias >= diasCiclo) {
+    tramo = cortado ? 'proporcional' : 'tresADiez'
+  } else if (anos >= 1 || (!cortado && dias >= diasCiclo)) {
     diasPrima = 15
-    tramo = 'unoATres'
+    tramo = cortado ? 'proporcional' : 'unoATres'
   }
   const monto =
-    dias <= 0 ? 0 : diasPrima > 0 ? diario * diasPrima : (diario * 15 * Math.min(dias, diasCiclo)) / diasCiclo
-  return { corte, dias, diasCiclo, anos, monto, diasPrima, tramo }
+    dias <= 0
+      ? 0
+      : cortado || diasPrima === 0
+        ? (diario * (diasPrima || 15) * Math.min(dias, diasCiclo)) / diasCiclo
+        : diario * diasPrima
+  return { corte, dias, diasCiclo, anos, monto, diasPrima, tramo, cortado }
+}
+
+/** D.E. 11, Art. 2. Comercio, industria y servicios. Vigente desde el 1 de junio de 2025. */
+export const SALARIO_MINIMO_COMERCIO_INDUSTRIA_SERVICIOS = 408.8
+
+/** Art. 8 D.L. 761: 150% del salario mínimo vigente al 30 de junio del año anterior. */
+export const FACTOR_TOPE_COMPENSACION = 1.5
+
+export const DIAS_MES_COMPENSACION = 30
+export const MESES_COMPENSACION_INTEGRA = 6
+
+function fechaEsPosterior(a: FechaCivil, b: FechaCivil): boolean {
+  if (a.anio !== b.anio) return a.anio > b.anio
+  if (a.mes !== b.mes) return a.mes > b.mes
+  return a.dia > b.dia
+}
+
+function fechaMasTardia(a: FechaCivil, b: FechaCivil): FechaCivil {
+  return fechaEsPosterior(a, b) ? a : b
+}
+
+/** El pago es antes del 23 de diciembre. Después de esa fecha, el año de la compensación es el siguiente. */
+export function anioCompensacionPublica(fecha = new Date()): number {
+  const hoy = fechaCivilSv(fecha)
+  const yaPago = hoy.mes === 12 && hoy.dia > 23
+  return yaPago ? hoy.anio + 1 : hoy.anio
+}
+
+export function techoCompensacionPublica(): number {
+  return SALARIO_MINIMO_COMERCIO_INDUSTRIA_SERVICIOS * FACTOR_TOPE_COMPENSACION
+}
+
+export type TarjetaCompensacion = {
+  meses: number
+  dias: number
+  monto: number
+  integro: boolean
+}
+
+export type CompensacionPublica = {
+  anio: number
+  referenciaAnio: number
+  salarioMinimo: number
+  techo: number
+  integro: number
+  topeAplicado: boolean
+  meses: TarjetaCompensacion[]
+}
+
+/** Seis meses o más: el menor entre el salario de diciembre y el tope. De 1 a 5 meses: esa cantidad por el tiempo. */
+export function calcularCompensacionPublica(
+  salarioMensual: number,
+  hoy = new Date(),
+): CompensacionPublica {
+  const salario = Math.max(0, Number(salarioMensual) || 0)
+  const anio = anioCompensacionPublica(hoy)
+  const techo = techoCompensacionPublica()
+  const integro = Math.min(salario, techo)
+  const diasIntegro = MESES_COMPENSACION_INTEGRA * DIAS_MES_COMPENSACION
+  const meses: TarjetaCompensacion[] = Array.from({ length: 5 }, (_, i) => {
+    const n = i + 1
+    const dias = n * DIAS_MES_COMPENSACION
+    return { meses: n, dias, monto: (integro * dias) / diasIntegro, integro: false }
+  })
+  meses.push({ meses: 6, dias: diasIntegro, monto: integro, integro: true })
+  return {
+    anio,
+    referenciaAnio: anio - 1,
+    salarioMinimo: SALARIO_MINIMO_COMERCIO_INDUSTRIA_SERVICIOS,
+    techo,
+    integro,
+    topeAplicado: salario > techo,
+    meses,
+  }
+}
+
+export type IngresoCompensacion = {
+  anio: number
+  corte: FechaCivil
+  dias: number
+  monto: number
+  tramo: 'sinDerecho' | 'proporcional' | 'integro'
+  techo: number
+  integro: number
+}
+
+/**
+ * Días del 1 de enero al 31 de diciembre del año de la compensación.
+ * Menos de 30 días no genera pago. De 30 a 179 días, proporcional sobre 180. Desde 180, el monto íntegro.
+ */
+export function calcularCompensacionPublicaPorIngreso(
+  salarioMensual: number,
+  ingresoIso: string,
+  hoy = new Date(),
+  salidaIso = '',
+  diasExcluidos = 0,
+  pierdeDerecho = false,
+): IngresoCompensacion | null {
+  const ingreso = parseFechaCampo(ingresoIso)
+  if (!ingreso) return null
+  const base = calcularCompensacionPublica(salarioMensual, hoy)
+  const finAnio: FechaCivil = { anio: base.anio, mes: 12, dia: 31 }
+  const salida = parseFechaCampo(salidaIso)
+  const corte = salida && fechaEsPosterior(finAnio, salida) ? salida : finAnio
+  const inicio: FechaCivil = { anio: base.anio, mes: 1, dia: 1 }
+  const enDiciembre = corte.anio === base.anio && corte.mes === 12
+  const brutos =
+    !enDiciembre || fechaEsPosterior(ingreso, corte)
+      ? 0
+      : diasInclusivos(fechaMasTardia(ingreso, inicio), corte)
+  const dias = Math.max(0, brutos - Math.max(0, diasExcluidos))
+  const diasIntegro = MESES_COMPENSACION_INTEGRA * DIAS_MES_COMPENSACION
+  let tramo: IngresoCompensacion['tramo'] = 'sinDerecho'
+  let monto = 0
+  if (!pierdeDerecho && enDiciembre && dias >= diasIntegro) {
+    tramo = 'integro'
+    monto = base.integro
+  } else if (!pierdeDerecho && enDiciembre && dias >= DIAS_MES_COMPENSACION) {
+    tramo = 'proporcional'
+    monto = (base.integro * dias) / diasIntegro
+  }
+  return { anio: base.anio, corte, dias, monto, tramo, techo: base.techo, integro: base.integro }
+}
+
+/** D.E. 11, Art. 2. El diario es el de la tabla, no el mensual dividido entre 30. */
+export const RUBROS_SALARIO_MINIMO = [
+  { id: 'comercio', label: 'Comercio y servicios', mensual: 408.8, diario: 13.44 },
+  { id: 'maquila', label: 'Maquila textil y confección', mensual: 402.32, diario: 13.227 },
+  { id: 'industria', label: 'Industria', mensual: 408.8, diario: 13.44 },
+  { id: 'ingenios', label: 'Ingenios azucareros', mensual: 408.8, diario: 13.44 },
+  { id: 'agroindustria', label: 'Industria agroindustria', mensual: 408.8, diario: 13.44 },
+  { id: 'beneficioCafe', label: 'Beneficios de café', mensual: 305.23, diario: 10.035 },
+  { id: 'agropecuario', label: 'Agropecuario, pesca y agrícolas', mensual: 272.53, diario: 8.96 },
+  { id: 'cana', label: 'Recolección de caña', mensual: 305.23, diario: 10.035 },
+  { id: 'cafe', label: 'Recolección de café', mensual: 272.53, diario: 8.96 },
+] as const
+
+export type RubroMinimoId = (typeof RUBROS_SALARIO_MINIMO)[number]['id']
+
+/** Art. 7 D.E. 11: asueto, vacación y aguinaldo usan el mínimo diario si el salario pactado es menor. */
+export function diarioParaPrestacion(
+  salarioMensual: number,
+  rubroId: RubroMinimoId,
+): { diario: number; piso: boolean; minimo: number; etiqueta: string } {
+  const rubro = RUBROS_SALARIO_MINIMO.find((r) => r.id === rubroId) ?? RUBROS_SALARIO_MINIMO[0]
+  const salario = Math.max(0, Number(salarioMensual) || 0)
+  if (salario + 1e-9 >= rubro.mensual) {
+    return { diario: salario / 30, piso: false, minimo: rubro.mensual, etiqueta: rubro.label }
+  }
+  return { diario: rubro.diario, piso: true, minimo: rubro.mensual, etiqueta: rubro.label }
 }
 
 export const ISR_TRAMOS = {
@@ -271,8 +715,8 @@ const ART_Q25_INTEGRO_PUBLICO = 'Art. 2 LEQ25; Instructivo 4.6.b y 4.9'
  * Pago íntegro = 50% del salario nominal (3.1).
  * Proporcional = (ese 50% × días) / 365 (4.12.b). Cada mes de la tarjeta cuenta 30 días.
  * Privado: el año cumplido al 14 de enero es el 50% íntegro (4.6).
- * Público: desde seis meses de servicio efectivo el pago es íntegro; de 1 a 5 meses solo
- * en la licencia prolongada que impide llegar a seis (4.9.c.1).
+ * Público: desde 180 días el pago es el 50% íntegro. De 30 a 179 días, ese 50% sobre 180
+ * (D.L. 761, Art. 3; LEQ25, Art. 2 y 3).
  */
 export function calcularQuincena25(salarioMensual: number): Quincena25Result {
   const s = Math.max(0, Number(salarioMensual) || 0)
@@ -306,19 +750,19 @@ export function calcularQuincena25(salarioMensual: number): Quincena25Result {
 
   const publico: TarjetaQuincena25[] = []
   for (let meses = 1; meses <= 5; meses += 1) {
-    const cell = porMeses(meses)
+    const dias = meses * 30
     publico.push({
       id: `publico-${meses}`,
       titulo: `${meses} mes${meses > 1 ? 'es' : ''}`,
-      dias: cell.dias,
-      monto: cell.monto,
+      dias,
+      monto: (monto * dias) / DIAS_SEIS_MESES,
       articulo: ART_Q25_PROPORCIONAL_PUBLICO,
     })
   }
   publico.push({
     id: 'publico-seis',
     titulo: '6 meses o más',
-    dias: Q25_DIAS_ANIO,
+    dias: DIAS_SEIS_MESES,
     monto,
     articulo: ART_Q25_INTEGRO_PUBLICO,
     destacado: true,
