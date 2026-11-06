@@ -36,7 +36,7 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
       ind.etiqueta,
       ind.hombres,
       ind.mujeres,
-      // TOTAL = H+M+sinDato (gestiones reales). H/M solo con sexo resuelto.
+      // TOTAL = H+M (sinDato ya repartido equitativamente en el informe).
       ind.total,
     ])
   }

@@ -299,7 +299,23 @@ function _informeDaAgregar_(filas) {
     if (tipo.indexOf('QUEJA') >= 0) bump(63, sexo);
   }
 
-  // Totales cuadros 3–5 = suma de desgloses.
+  /** Reparte s (sin sexo) mitad/mitad; el impar va a mujeres. */
+  function repartirSinSexo_(b) {
+    var s = b && b.s ? b.s : 0;
+    if (!s) return { h: (b && b.h) || 0, m: (b && b.m) || 0, s: 0 };
+    var aH = Math.floor(s / 2);
+    var aM = s - aH;
+    return { h: ((b && b.h) || 0) + aH, m: ((b && b.m) || 0) + aM, s: 0 };
+  }
+
+  // 1) Reparte sin sexo en desgloses; 2) totales 34/40/62 = suma repartida.
+  var derivados = { 34: 1, 40: 1, 62: 1 };
+  for (var k = 0; k < cat.length; k++) {
+    var nn = cat[k].n;
+    if (derivados[nn]) continue;
+    buckets[nn] = repartirSinSexo_(buckets[nn] || { h: 0, m: 0, s: 0 });
+  }
+
   function sumRango(desde, hasta) {
     var o = { h: 0, m: 0, s: 0 };
     for (var n = desde; n <= hasta; n++) {
@@ -388,7 +404,7 @@ function _informeDaAoa_(anio, mes, buckets, filasUsadas, eficienciaMes) {
     var b = buckets[ind.n] || { h: 0, m: 0, s: 0 };
     var secCell = ind.seccion !== seccionPrev ? ind.seccion : '';
     seccionPrev = ind.seccion;
-    rows.push(['', secCell, ind.n, ind.etiqueta, b.h, b.m, b.h + b.m + b.s]);
+    rows.push(['', secCell, ind.n, ind.etiqueta, b.h, b.m, b.h + b.m]);
   }
   var tot = buckets[1] || { h: 0, m: 0, s: 0 };
   rows.push([
@@ -398,7 +414,7 @@ function _informeDaAoa_(anio, mes, buckets, filasUsadas, eficienciaMes) {
     '',
     tot.h,
     tot.m,
-    tot.h + tot.m + tot.s,
+    tot.h + tot.m,
   ]);
   rows.push([
     '',
@@ -470,8 +486,8 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
         etiqueta: ind.etiqueta,
         hombres: b.h,
         mujeres: b.m,
-        sinDato: b.s,
-        total: b.h + b.m + b.s,
+        sinDato: 0,
+        total: b.h + b.m,
       });
     }
     var url =

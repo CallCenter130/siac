@@ -35,7 +35,7 @@ Requiere biblioteca **Siac** con el archivo `InformeCcEstadisticoDa.js` desplega
 
 | Regla | Detalle |
 |-------|---------|
-| Sexo | `HOMBRE` / `MUJER`; sin dato no suma en columnas H/M del Excel (sí en total interno) |
+| Sexo | `HOMBRE` / `MUJER`. Sin dato se reparte equitativamente entre H y M (impar → Mujeres) para que H+M = TOTAL en cada fila y columna |
 | Asesorías multi-motivo | Si `motivos` trae `A \| B`, suma 1 en cada categoría; el total de asesorías (n°29) cuenta 1 por gestión |
 | Inspección (cuadros 3–5) | Cada solicitud cuenta **1** en sector, **1** en tamaño y **1** motivo principal. Totales 34 = Σ30–33, 40 = Σ35–39, 62 = Σ41–61 (y 34 = 40 = 62). Sector vacío → Servicios; clasificación vacía → Emprendedurismo. Excluye «Denuncia anónima» / «Inspección especial» al elegir el motivo |
 | Canal | Llamadas / Correos / Grabaciones / Conmutador según `canal` y `tipoServicio` |

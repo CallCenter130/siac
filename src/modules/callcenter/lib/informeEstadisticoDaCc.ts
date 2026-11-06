@@ -233,6 +233,22 @@ function bump(c: ConteoHm, sexo: SexoHm): void {
   else c.sinDato++
 }
 
+/**
+ * Reparte sinDato entre H y M (mitad/mitad; el impar va a Mujeres)
+ * para que H+M = total en auditoría línea y columna.
+ */
+export function distribuirSinDatoHm(c: ConteoHm): ConteoHm {
+  const s = Math.max(0, Number(c.sinDato) || 0)
+  if (!s) return { hombres: c.hombres, mujeres: c.mujeres, sinDato: 0 }
+  const aH = Math.floor(s / 2)
+  const aM = s - aH
+  return {
+    hombres: c.hombres + aH,
+    mujeres: c.mujeres + aM,
+    sinDato: 0,
+  }
+}
+
 function partirMotivos(raw: string | undefined): string[] {
   const seen = new Set<string>()
   const out: string[] = []
@@ -449,7 +465,14 @@ export function agregarInformeEstadisticoDa(
     if (esQueja(tipo)) bumpN(63, sexo)
   }
 
-  // Totales de cuadros 3–5 = suma de desgloses (garantiza cuadratura).
+  // 1) Reparte sin sexo en cada fila de desglose (y totales propios 1/29/63).
+  // 2) Totales 34/40/62 = suma ya repartida → cuadra fila y columna.
+  const TOTALES_DERIVADOS = new Set([34, 40, 62])
+  for (const ind of INDICADORES_DA) {
+    if (TOTALES_DERIVADOS.has(ind.n)) continue
+    buckets.set(ind.n, distribuirSinDatoHm(buckets.get(ind.n) || vacioHm()))
+  }
+
   const sumRango = (desde: number, hasta: number): ConteoHm => {
     const o = vacioHm()
     for (let n = desde; n <= hasta; n++) {
@@ -470,8 +493,8 @@ export function agregarInformeEstadisticoDa(
       ...ind,
       hombres: c.hombres,
       mujeres: c.mujeres,
-      sinDato: c.sinDato,
-      total: c.hombres + c.mujeres + c.sinDato,
+      sinDato: 0,
+      total: c.hombres + c.mujeres,
     }
   })
 
