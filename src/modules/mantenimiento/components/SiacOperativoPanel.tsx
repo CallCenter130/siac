@@ -150,12 +150,16 @@ export function SiacOperativoPanel({
             ['sicapAsistenciaUrl', 'URL de Operatividad SICAP (/exec)'],
             ['tableroLookerUrl', 'Tablero · URL Looker Studio (embed)'],
             ['tableroAgentesUrl', 'Tablero · URL agentes / cola · LAN'],
+            [
+              'idFileTransaccionesCc',
+              'ID Sheet PBX · tbl_transacciones (informe DA · Eficiencia)',
+            ],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className="block space-y-1 text-xs">
             <span className="font-medium text-slate-700">{label}</span>
-            <input id="siacoperativopanel-key" name="siacoperativopanel-key"
-              className="w-full rounded border border-slate-300 px-2 py-1.5"
+            <input id={`siacoperativopanel-${key}`} name={`siacoperativopanel-${key}`}
+              className="w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-[11px]"
               disabled={!canSave || busy}
               value={String(cfg[key] ?? '')}
               onChange={(e) => setField(key, e.target.value)}
@@ -168,7 +172,9 @@ export function SiacOperativoPanel({
                       ? 'https://lookerstudio.google.com/embed/reporting/…'
                       : key === 'sicapAsistenciaUrl'
                         ? 'https://script.google.com/…/exec'
-                        : undefined
+                        : key === 'idFileTransaccionesCc'
+                          ? '1fruORkkMxJFjMR1-_K9WvaPwb67P80WaBVH80PQ7UTU'
+                          : undefined
               }
             />
             {key === 'dmsAgenteUrl' ? (
@@ -194,6 +200,13 @@ export function SiacOperativoPanel({
               <span className="block text-[10px] text-slate-500">
                 Rutas LAN actuales. Con URL certificada HTTPS, el Tablero reescribe el origen para
                 intentar embed; si no, botón «Abrir planta».
+              </span>
+            ) : null}
+            {key === 'idFileTransaccionesCc' ? (
+              <span className="block text-[10px] text-slate-500">
+                Solo el ID del archivo (no la URL completa). Hoja requerida:{' '}
+                <code>tbl_transacciones</code>. El GAS SIAC lo lee de{' '}
+                <code>configOperativo/current</code> al generar Eficiencia.
               </span>
             ) : null}
           </label>

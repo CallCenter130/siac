@@ -22,7 +22,20 @@ var INFORME_CC_EFICIENCIA_MES = [
   'diciembre',
 ];
 
+/**
+ * Prioridad: Firestore configOperativo/current.idFileTransaccionesCc
+ * (Mantenimiento → CONFIG) → Script Property legacy ID_FILE_TRANSACCIONES_CC.
+ */
 function _informeCcEficienciaSsId_() {
+  try {
+    if (typeof siacFsGetDocument === 'function') {
+      var doc = siacFsGetDocument('configOperativo', 'current');
+      if (doc && doc.success && doc.data && doc.data.idFileTransaccionesCc) {
+        var fromFs = String(doc.data.idFileTransaccionesCc || '').trim();
+        if (fromFs) return fromFs;
+      }
+    }
+  } catch (ignoreFs) {}
   var id = String(
     (typeof getProp === 'function' && getProp('ID_FILE_TRANSACCIONES_CC')) ||
       PropertiesService.getScriptProperties().getProperty('ID_FILE_TRANSACCIONES_CC') ||
@@ -45,7 +58,8 @@ function calcularEficienciaCcAnio_(anio) {
   };
   var ssId = _informeCcEficienciaSsId_();
   if (!ssId) {
-    vacio.message = 'Falta Script Property ID_FILE_TRANSACCIONES_CC (Sheet PBX tbl_transacciones).';
+    vacio.message =
+      'Falta idFileTransaccionesCc en Mantenimiento → CONFIG (configOperativo) o property ID_FILE_TRANSACCIONES_CC.';
     return vacio;
   }
   try {

@@ -77,6 +77,11 @@ export type SiacOperativoConfig = {
   sicapAsistenciaUrl: string
   tableroLookerUrl: string
   tableroAgentesUrl: string
+  /**
+   * ID del Google Sheet PBX con hoja `tbl_transacciones` (cuadro Eficiencia del informe DA).
+   * Lo lee el GAS SIAC desde Firestore; ya no hace falta Script Property ID_FILE_TRANSACCIONES_CC.
+   */
+  idFileTransaccionesCc: string
   /** Minutos entre recargas del iframe Looker (10–60). Default 15. */
   lookerRefreshMinutos: number
   /** Solo marca operativa: ROOT confirma que la key está en GAS SIAC Properties. */
@@ -143,6 +148,7 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   sicapAsistenciaUrl: '',
   tableroLookerUrl: '',
   tableroAgentesUrl: pbxAgentesUrl(),
+  idFileTransaccionesCc: '1fruORkkMxJFjMR1-_K9WvaPwb67P80WaBVH80PQ7UTU',
   lookerRefreshMinutos: 15,
   numLookupEnGasConfirmado: false,
   estadosCierreCaptura: ESTADOS_CIERRE_DEFAULTS.map((e) => ({ ...e })),
@@ -265,6 +271,9 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     tableroAgentesUrl:
       String(d.tableroAgentesUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
+    idFileTransaccionesCc:
+      String(d.idFileTransaccionesCc ?? SIAC_OPERATIVO_DEFAULTS.idFileTransaccionesCc).trim() ||
+      SIAC_OPERATIVO_DEFAULTS.idFileTransaccionesCc,
     lookerRefreshMinutos: normalizeLookerRefreshMinutos(
       d.lookerRefreshMinutos ?? SIAC_OPERATIVO_DEFAULTS.lookerRefreshMinutos
     ),
@@ -305,6 +314,7 @@ export async function saveSiacOperativo(
     tableroLookerUrl: cfg.tableroLookerUrl.trim(),
     tableroAgentesUrl:
       cfg.tableroAgentesUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
+    idFileTransaccionesCc: cfg.idFileTransaccionesCc.trim(),
     lookerRefreshMinutos: normalizeLookerRefreshMinutos(cfg.lookerRefreshMinutos),
     numLookupEnGasConfirmado: cfg.numLookupEnGasConfirmado === true,
     estadosCierreCaptura: est.items,

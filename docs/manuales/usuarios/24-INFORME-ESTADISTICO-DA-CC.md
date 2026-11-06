@@ -42,7 +42,8 @@ Requiere biblioteca **Siac** con el archivo `InformeCcEstadisticoDa.js` desplega
 
 ## 3.1 Cuadro Eficiencia (PBX)
 
-Fuente: Sheet PBX → hoja `tbl_transacciones` (Script Property **`ID_FILE_TRANSACCIONES_CC`** en el proyecto GAS SIAC).
+Fuente: Sheet PBX → hoja `tbl_transacciones`.  
+ID del Sheet: **Mantenimiento → CONFIG → Config operativa SIAC → «ID Sheet PBX · tbl_transacciones»** (`configOperativo/current.idFileTransaccionesCc`). El GAS lo lee de Firestore (ya no hace falta Script Property).
 
 Fórmula por mes (y Total del año):
 
