@@ -76,6 +76,7 @@ function mensajePublicoApi_(err) {
  *   { action: 'consultaSupervisionSicap', token, agenteEmail, fecha, telefono?, correo? }
  *   { action: 'consultaSupervisionRangoSicap', token, desdeSv, hastaSv, agenteEmail }
  *   { action: 'consultaFoliosMqSicap', token, agenteEmail, desdeEvento, hastaEvento }
+ *   { action: 'informeEstadisticoDaSicap', token, anio, mes } — informe DA CC (cuadros 1–5)
  *   SupervisionSicap.js — SOLO LECTURA, token propio SICAP_SERVICE_TOKEN (sin idToken/App
  *   Check, independiente de SIAC_AUTH_MODE). Ver gas/docs/API-SUPERVISION-SICAP.md.
  */
@@ -463,6 +464,12 @@ function doPost(e) {
       typeof handleConsultaFoliosMqSicapPost_ === 'function'
     ) {
       return sicapResponderPost_(handleConsultaFoliosMqSicapPost_, body);
+    }
+    if (
+      action === 'informeEstadisticoDaSicap' &&
+      typeof handleInformeEstadisticoDaSicapPost_ === 'function'
+    ) {
+      return sicapResponderPost_(handleInformeEstadisticoDaSicapPost_, body);
     }
     var resultado;
     if (action === 'gestionarAccesoUsuario') {

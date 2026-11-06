@@ -417,6 +417,26 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
     if (built.rows.length) {
       shOut.getRange(1, 1, built.rows.length, 7).setValues(built.rows);
     }
+    var cat = _informeDaCatalogo_();
+    var indicadores = [];
+    for (var i = 0; i < cat.length; i++) {
+      var ind = cat[i];
+      var b = buckets[ind.n] || { h: 0, m: 0, s: 0 };
+      indicadores.push({
+        n: ind.n,
+        seccion: ind.seccion,
+        etiqueta: ind.etiqueta,
+        hombres: b.h,
+        mujeres: b.m,
+        sinDato: b.s,
+        total: b.h + b.m + b.s,
+      });
+    }
+    var url =
+      'https://docs.google.com/spreadsheets/d/' +
+      ss.getId() +
+      '/edit#gid=' +
+      shOut.getSheetId();
     var msg =
       'OK informe DA ' +
       built.mesNombre +
@@ -427,12 +447,52 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
       ' gestiones → hoja ' +
       nombreHoja;
     logAction('AUDIT', 'generarInformeEstadisticoDaDesdeSheet', msg);
-    return { ok: true, message: msg, hoja: nombreHoja, filas: filas.length };
+    return {
+      ok: true,
+      message: msg,
+      hoja: nombreHoja,
+      filas: filas.length,
+      anio: anio,
+      mes: mes,
+      mesNombre: built.mesNombre,
+      url: url,
+      spreadsheetId: ss.getId(),
+      indicadores: indicadores,
+    };
   } catch (e) {
     var err = e && e.message ? e.message : String(e);
     logAction('ERROR', 'generarInformeEstadisticoDaDesdeSheet', err);
     return { ok: false, message: err };
   }
+}
+
+/**
+ * API SICAP — { token, anio, mes }. Genera Informe_DA_YYYY-MM desde DB_DatosCCSIAC.
+ */
+function handleInformeEstadisticoDaSicapPost_(body) {
+  var b = body || {};
+  assertSicapServiceToken_(b.token);
+  sicapLimitarTasa_(b.token);
+  var anio = Number(b.anio);
+  var mes = Number(b.mes);
+  if (!anio || anio < 2020 || anio > 2100 || !mes || mes < 1 || mes > 12) {
+    throw new Error('VALIDACION: anio/mes inválidos (AAAA y mes 1-12)');
+  }
+  var out = generarInformeEstadisticoDaDesdeSheet(anio, mes);
+  if (!out || !out.ok) {
+    throw new Error('VALIDACION: ' + ((out && out.message) || 'No se pudo generar el informe DA'));
+  }
+  return {
+    ok: true,
+    anio: out.anio,
+    mes: out.mes,
+    mesNombre: out.mesNombre,
+    hoja: out.hoja,
+    filas: out.filas,
+    url: out.url,
+    spreadsheetId: out.spreadsheetId,
+    indicadores: out.indicadores,
+  };
 }
 
 function generarInformeEstadisticoDaMesAnteriorUi() {
