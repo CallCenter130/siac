@@ -40,6 +40,22 @@ Requiere biblioteca **Siac** con el archivo `InformeCcEstadisticoDa.js` desplega
 | Inspección | Igual con motivos que justifican; excluye «Denuncia anónima» / «Inspección especial» del desglose de causas |
 | Canal | Llamadas / Correos / Grabaciones / Conmutador según `canal` y `tipoServicio` |
 
+## 3.1 Cuadro Eficiencia (PBX)
+
+Fuente: Sheet PBX → hoja `tbl_transacciones` (Script Property **`ID_FILE_TRANSACCIONES_CC`** en el proyecto GAS SIAC).
+
+Fórmula por mes (y Total del año):
+
+```
+(COUNTIF(evento = "COMPLETADA") / COUNT(filas del mes) × 0,0834) × 100
+```
+
+Se escribe al final de la hoja `Informe_DA_YYYY-MM` y se muestra en **SICAP → Supervisión → Informe estadístico DA**.
+
 ## 4. Relación con Looker
 
 El export consolidado `DB_InformeCCSIAC` (manual 19) puede seguir existiendo para analítica, pero **el entregable oficial DA es este Excel** desde Supervisión o desde el Sheet.
+
+## 5. SICAP
+
+**Supervisión → Informe estadístico DA** (permiso `SUP_REPORTES`). Llama a SIAC (`informeEstadisticoDaSicap`) y descarga CSV + enlace a la hoja.

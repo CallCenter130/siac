@@ -24,6 +24,14 @@ export type IndicadorDa = {
   esTotal?: boolean
 }
 
+export type FilaEficienciaCc = {
+  mes: number
+  mesNombre: string
+  completadas: number
+  total: number
+  eficiencia: number
+}
+
 export type InformeEstadisticoDa = {
   anio: number
   mes: number
@@ -31,6 +39,13 @@ export type InformeEstadisticoDa = {
   oficina: string
   indicadores: Array<IndicadorDa & ConteoHm & { total: number }>
   filasUsadas: number
+  /** Cuadro Eficiencia (tbl_transacciones); solo si el generador lo aporta (GAS/SICAP). */
+  eficiencia?: {
+    ok: boolean
+    message?: string
+    filas: FilaEficienciaCc[]
+    total: { completadas: number; total: number; eficiencia: number }
+  }
 }
 
 const MES_NOMBRES = [

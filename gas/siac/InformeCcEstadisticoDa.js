@@ -417,6 +417,14 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
     if (built.rows.length) {
       shOut.getRange(1, 1, built.rows.length, 7).setValues(built.rows);
     }
+    var efi =
+      typeof calcularEficienciaCcAnio_ === 'function'
+        ? calcularEficienciaCcAnio_(anio)
+        : { ok: false, message: 'Módulo eficiencia no cargado', filas: [], total: { eficiencia: 0 } };
+    var nextRow = built.rows.length + 2;
+    if (typeof _informeCcEficienciaEscribirBloque_ === 'function') {
+      _informeCcEficienciaEscribirBloque_(shOut, nextRow, efi);
+    }
     var cat = _informeDaCatalogo_();
     var indicadores = [];
     for (var i = 0; i < cat.length; i++) {
@@ -446,6 +454,8 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
       filas.length +
       ' gestiones → hoja ' +
       nombreHoja;
+    if (efi && efi.ok) msg += ' · eficiencia anual ' + (efi.total && efi.total.eficiencia);
+    else if (efi && efi.message) msg += ' · eficiencia: ' + efi.message;
     logAction('AUDIT', 'generarInformeEstadisticoDaDesdeSheet', msg);
     return {
       ok: true,
@@ -458,6 +468,7 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
       url: url,
       spreadsheetId: ss.getId(),
       indicadores: indicadores,
+      eficiencia: efi,
     };
   } catch (e) {
     var err = e && e.message ? e.message : String(e);
@@ -492,6 +503,7 @@ function handleInformeEstadisticoDaSicapPost_(body) {
     url: out.url,
     spreadsheetId: out.spreadsheetId,
     indicadores: out.indicadores,
+    eficiencia: out.eficiencia || null,
   };
 }
 

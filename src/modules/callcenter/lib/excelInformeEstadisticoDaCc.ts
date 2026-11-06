@@ -58,6 +58,20 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
     `Generado SIAC · ${inf.filasUsadas} gestiones · ${new Date().toLocaleString('es-SV')}`,
   ])
 
+  const efi = inf.eficiencia
+  if (efi?.ok && efi.filas.length) {
+    rows.push([])
+    rows.push(['', 'Eficiencia'])
+    rows.push(['', 'Mes', 'Eficiencia'])
+    for (const f of efi.filas) {
+      rows.push(['', f.mesNombre, f.eficiencia])
+    }
+    rows.push(['', 'Total', efi.total.eficiencia])
+  } else if (efi?.message) {
+    rows.push([])
+    rows.push(['', 'Eficiencia', efi.message])
+  }
+
   return rows
 }
 
