@@ -146,7 +146,8 @@ function _informeDaMapAsesoria_(raw) {
 
 function _informeDaMapSector_(raw) {
   var f = _informeDaFold_(raw);
-  if (!f) return '';
+  // Vacío u otro → Servicios (cuadro 3 debe cuadrar).
+  if (!f) return 'Servicios';
   if (/AGRICULTURA|AGRO/.test(f)) return 'Agricultura';
   if (/COMERCIO|VENTA|RETAIL/.test(f)) return 'Comercio';
   if (/INDUSTRIA|MANUFACTUR|CONSTRUCC/.test(f)) return 'Industria';
@@ -155,13 +156,18 @@ function _informeDaMapSector_(raw) {
 
 function _informeDaMapClasificacion_(raw) {
   var f = _informeDaFold_(raw);
-  if (!f) return '';
+  // Vacío / no mapeado → Emprendedurismo (residual; cuadro 4 debe cuadrar).
+  if (!f) return 'Emprendedurismo';
   if (/EMPRENDED/.test(f)) return 'Emprendedurismo';
-  if (/GRAN EMPR|GRAN EMPESA|250/.test(f)) return 'Gran empresa (Más de 100 trabajadores)';
-  if (/MEDIANA/.test(f)) return 'Mediana empresa (Entre 51 y 100 trabajadores)';
-  if (/MICRO/.test(f)) return 'Microempresa (Hasta 10 trabajadores)';
-  if (/PEQUEN/.test(f)) return 'Pequeña empresa (Entre 11 y 50 trabajadores)';
-  return '';
+  if (/GRAN EMPR|GRAN EMPESA|250|MAS DE 100/.test(f)) return 'Gran empresa (Más de 100 trabajadores)';
+  if (/MEDIANA|51 Y 100|50 Y 249|ENTRE 50|ENTRE 51/.test(f)) {
+    return 'Mediana empresa (Entre 51 y 100 trabajadores)';
+  }
+  if (/MICRO|HASTA 10/.test(f)) return 'Microempresa (Hasta 10 trabajadores)';
+  if (/PEQUEN|11 Y 50|11 Y 49|ENTRE 11/.test(f)) {
+    return 'Pequeña empresa (Entre 11 y 50 trabajadores)';
+  }
+  return 'Emprendedurismo';
 }
 
 function _informeDaMapInspeccion_(raw) {
@@ -273,31 +279,40 @@ function _informeDaAgregar_(filas) {
     }
 
     if (tipo.indexOf('INSPECCION') >= 0) {
-      bump(34, sexo);
-      bump(40, sexo);
-      bump(62, sexo);
+      // Cuadro 3: un sector por solicitud.
       var sec = _informeDaMapSector_(fila.sectorEmpresa);
       if (sec === 'Agricultura') bump(30, sexo);
       else if (sec === 'Industria') bump(31, sexo);
       else if (sec === 'Comercio') bump(32, sexo);
-      else if (sec === 'Servicios') bump(33, sexo);
+      else bump(33, sexo);
+      // Cuadro 4: una clasificación por solicitud.
       var cla = _informeDaMapClasificacion_(fila.clasificacionEmpresa);
-      if (cla && etiquetaAN[cla]) bump(etiquetaAN[cla], sexo);
+      bump(etiquetaAN[cla] || 35, sexo);
+      // Cuadro 5: un motivo principal por solicitud (41–61 = 62).
       var motsI = _informeDaPartirMotivos_(fila.motivos).filter(function (m) {
         return !_informeDaEsTipoInspeccion_(m);
       });
-      if (!motsI.length) motsI = [''];
-      var seenI = {};
-      for (var b = 0; b < motsI.length; b++) {
-        var labI = _informeDaMapInspeccion_(motsI[b]);
-        if (seenI[labI]) continue;
-        seenI[labI] = true;
-        bump(etiquetaAN[labI] || 61, sexo);
-      }
+      var labI = _informeDaMapInspeccion_(motsI.length ? motsI[0] : '');
+      bump(etiquetaAN[labI] || 61, sexo);
     }
 
     if (tipo.indexOf('QUEJA') >= 0) bump(63, sexo);
   }
+
+  // Totales cuadros 3–5 = suma de desgloses.
+  function sumRango(desde, hasta) {
+    var o = { h: 0, m: 0, s: 0 };
+    for (var n = desde; n <= hasta; n++) {
+      var c = buckets[n] || { h: 0, m: 0, s: 0 };
+      o.h += c.h;
+      o.m += c.m;
+      o.s += c.s;
+    }
+    return o;
+  }
+  buckets[34] = sumRango(30, 33);
+  buckets[40] = sumRango(35, 39);
+  buckets[62] = sumRango(41, 61);
   return buckets;
 }
 

@@ -305,33 +305,32 @@ export function mapMotivoAsesoriaDa(raw: string): string {
 
 export function mapSectorDa(raw: string): string {
   const f = fold(raw)
-  if (!f) return ''
+  // Vacío u otro → Servicios (toda inspección debe caer en una fila del cuadro 3).
+  if (!f) return 'Servicios'
   if (/AGRICULTURA|AGROPECUARI|AGRO\b|GANADER|PESCA|SILVICULT/.test(f)) return 'Agricultura'
   if (/COMERCIO|COMERCIAL|VENTA|MAYORISTA|MINORISTA|RETAIL/.test(f)) return 'Comercio'
   if (/INDUSTRIA|MANUFACTUR|FABRIC|CONSTRUCC|MINER|EXTRACTIV|ENERGIA|ELECTRIC/.test(f)) {
     return 'Industria'
-  }
-  if (
-    /SERVICIO|TRANSPORTE|FINANCIER|BANCAR|SEGURO|EDUCACION|SALUD|HOTELER|TURISM|COMUNICACION|TELECOM|OTRO/.test(
-      f
-    )
-  ) {
-    return 'Servicios'
   }
   return 'Servicios'
 }
 
 export function mapClasificacionDa(raw: string): string {
   const f = fold(raw)
-  if (!f) return ''
+  // Vacío / no mapeado → Emprendedurismo (residual; cuadro 4 debe cuadrar 35–39 = 40).
+  if (!f) return 'Emprendedurismo'
   if (/EMPRENDED/.test(f)) return 'Emprendedurismo'
   if (/GRAN EMPR|GRAN EMPESA|MAS DE 100|MÁS DE 100|250/.test(f)) {
     return 'Gran empresa (Más de 100 trabajadores)'
   }
-  if (/MEDIANA|51 Y 100|ENTRE 51/.test(f)) return 'Mediana empresa (Entre 51 y 100 trabajadores)'
+  if (/MEDIANA|51 Y 100|ENTRE 51|50 Y 249|ENTRE 50/.test(f)) {
+    return 'Mediana empresa (Entre 51 y 100 trabajadores)'
+  }
   if (/MICRO|HASTA 10/.test(f)) return 'Microempresa (Hasta 10 trabajadores)'
-  if (/PEQUEN|11 Y 50|ENTRE 11/.test(f)) return 'Pequeña empresa (Entre 11 y 50 trabajadores)'
-  return ''
+  if (/PEQUEN|11 Y 50|11 Y 49|ENTRE 11/.test(f)) {
+    return 'Pequeña empresa (Entre 11 y 50 trabajadores)'
+  }
+  return 'Emprendedurismo'
 }
 
 export function mapMotivoInspeccionDa(raw: string): string {
@@ -428,35 +427,42 @@ export function agregarInformeEstadisticoDa(
     }
 
     if (esInspeccion(tipo)) {
-      bumpN(34, sexo)
-      bumpN(40, sexo)
-      bumpN(62, sexo)
-
+      // Cuadro 3: una sola fila de sector por solicitud.
       const sec = mapSectorDa(String(fila.sectorEmpresa || ''))
       if (sec === 'Agricultura') bumpN(30, sexo)
       else if (sec === 'Industria') bumpN(31, sexo)
       else if (sec === 'Comercio') bumpN(32, sexo)
-      else if (sec === 'Servicios') bumpN(33, sexo)
+      else bumpN(33, sexo)
 
+      // Cuadro 4: una sola clasificación / tamaño por solicitud.
       const cla = mapClasificacionDa(String(fila.clasificacionEmpresa || ''))
       const claInd = INDICADORES_DA.find((i) => i.n >= 35 && i.n <= 39 && i.etiqueta === cla)
-      if (claInd) bumpN(claInd.n, sexo)
+      bumpN(claInd?.n ?? 35, sexo)
 
+      // Cuadro 5: un motivo principal por solicitud (para que 41–61 = 62).
       const motivos = partirMotivos(fila.motivos).filter((m) => !esTipoInspeccionMotivo(m))
-      const cats = motivos.length ? motivos : ['']
-      const seen = new Set<string>()
-      for (const m of cats) {
-        const lab = mapMotivoInspeccionDa(m)
-        if (seen.has(lab)) continue
-        seen.add(lab)
-        const ind = INDICADORES_DA.find((i) => i.n >= 41 && i.n <= 61 && i.etiqueta === lab)
-        if (ind) bumpN(ind.n, sexo)
-        else bumpN(61, sexo)
-      }
+      const lab = mapMotivoInspeccionDa(motivos[0] || '')
+      const motInd = INDICADORES_DA.find((i) => i.n >= 41 && i.n <= 61 && i.etiqueta === lab)
+      bumpN(motInd?.n ?? 61, sexo)
     }
 
     if (esQueja(tipo)) bumpN(63, sexo)
   }
+
+  // Totales de cuadros 3–5 = suma de desgloses (garantiza cuadratura).
+  const sumRango = (desde: number, hasta: number): ConteoHm => {
+    const o = vacioHm()
+    for (let n = desde; n <= hasta; n++) {
+      const c = buckets.get(n) || vacioHm()
+      o.hombres += c.hombres
+      o.mujeres += c.mujeres
+      o.sinDato += c.sinDato
+    }
+    return o
+  }
+  buckets.set(34, sumRango(30, 33))
+  buckets.set(40, sumRango(35, 39))
+  buckets.set(62, sumRango(41, 61))
 
   const indicadores = INDICADORES_DA.map((ind) => {
     const c = buckets.get(ind.n) || vacioHm()
