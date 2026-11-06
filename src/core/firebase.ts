@@ -13,16 +13,20 @@ import { tokenAppCheckUnico } from './appCheckToken'
 
 export const FIRESTORE_DATABASE_ID = 'siac' as const
 
+/** Vite inyecta `import.meta.env`; en `tsx --test` puede ser undefined. */
+const viteEnv =
+  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {}
+
 const firebaseConfig = {
-  apiKey: String(import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
-  authDomain: String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
-  projectId: String(import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
-  storageBucket: String(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
-  messagingSenderId: String(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
-  appId: String(import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
+  apiKey: String(viteEnv.VITE_FIREBASE_API_KEY || '').trim(),
+  authDomain: String(viteEnv.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
+  projectId: String(viteEnv.VITE_FIREBASE_PROJECT_ID || '').trim(),
+  storageBucket: String(viteEnv.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
+  messagingSenderId: String(viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+  appId: String(viteEnv.VITE_FIREBASE_APP_ID || '').trim(),
 }
 
-const appCheckSiteKey = String(import.meta.env.VITE_FIREBASE_APPCHECK_KEY || '').trim()
+const appCheckSiteKey = String(viteEnv.VITE_FIREBASE_APPCHECK_KEY || '').trim()
 
 function createFirebaseApp(): FirebaseApp {
   return initializeApp(firebaseConfig)
@@ -39,11 +43,11 @@ function ensureAppCheck(): void {
   appCheckReady = true
   if (!appCheckSiteKey) return
 
-  const explicitOn = String(import.meta.env.VITE_FIREBASE_APPCHECK_ENABLED || 'N').toUpperCase() === 'S'
-  const prodWithKey = import.meta.env.PROD === true
+  const explicitOn = String(viteEnv.VITE_FIREBASE_APPCHECK_ENABLED || 'N').toUpperCase() === 'S'
+  const prodWithKey = viteEnv.PROD === true || viteEnv.PROD === 'true'
   if (!explicitOn && !prodWithKey) return
 
-  if (import.meta.env.DEV && import.meta.env.VITE_FIREBASE_APPCHECK_DEBUG === 'S') {
+  if ((viteEnv.DEV === true || viteEnv.DEV === 'true') && viteEnv.VITE_FIREBASE_APPCHECK_DEBUG === 'S') {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true
   }
