@@ -121,11 +121,18 @@ export async function cerrarCorreoBuzonesCc(opts: {
   responder: boolean
   marcarLeido: boolean
   respuesta?: string
+  /** Remitente real. No usar el buzón del grupo. */
+  para?: string
 }): Promise<{
   success: boolean
   message?: string
   replied?: boolean
   markedRead?: boolean
+  to?: string
+  cc?: string
+  from?: string
+  messageId?: string
+  via?: string
 }> {
   return jsonpBuzones('cerrarCorreo', {
     agenteEmail: opts.agenteEmail,
@@ -134,5 +141,6 @@ export async function cerrarCorreoBuzonesCc(opts: {
     responder: opts.responder ? '1' : '0',
     marcarLeido: opts.marcarLeido ? '1' : '0',
     respuesta: opts.respuesta || '',
+    para: (opts.para || '').trim().toLowerCase(),
   })
 }

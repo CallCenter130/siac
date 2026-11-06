@@ -201,7 +201,7 @@ async function fetchEficienciaCc(
       }
     }
     const eficienciaMes: InformeEstadisticoDa['eficienciaMes'] = {
-      ok: r.ok !== false,
+      ok: true,
       mes: Number(r.mes) || mes,
       mesNombre: String(r.mesNombre || ''),
       completadas: Number(r.completadas) || 0,
