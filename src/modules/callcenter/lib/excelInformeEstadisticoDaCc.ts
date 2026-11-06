@@ -36,7 +36,8 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
       ind.etiqueta,
       ind.hombres,
       ind.mujeres,
-      ind.hombres + ind.mujeres,
+      // TOTAL = H+M+sinDato (gestiones reales). H/M solo con sexo resuelto.
+      ind.total,
     ])
   }
 
@@ -48,7 +49,7 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
     '',
     tot?.hombres ?? 0,
     tot?.mujeres ?? 0,
-    (tot?.hombres ?? 0) + (tot?.mujeres ?? 0),
+    tot?.total ?? 0,
   ])
   rows.push([
     '',

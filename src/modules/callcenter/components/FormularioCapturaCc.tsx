@@ -59,6 +59,7 @@ import {
 } from '../lib/citaPresencialCc'
 import { notificarGestionCcGas } from '../lib/notificarCc'
 import { cerrarCorreoBuzonesCc } from '../lib/buzonesCcApi'
+import { decidirCierreBuzon } from '../lib/cierreBuzonCc'
 import { TEXTO_AVISO_TRASLADO_REMITENTE } from '../lib/correosPorEstadoCierreCc'
 import {
   esCorreoInstitucionalCc,
@@ -1196,6 +1197,7 @@ export function FormularioCapturaCc({
         emailThreadId: emailThreadId || undefined,
         estado,
         prioridad: estado === 'DERIVADA_PRESENCIAL' ? 'URGENTE' : 'NORMAL',
+        sexo: sexo === 'H' || sexo === 'M' ? sexo : undefined,
         agenteEmail,
         agenteNombre: nombreRankingColaborador({
           nombres: auth.profile?.nombres,
@@ -1221,6 +1223,7 @@ export function FormularioCapturaCc({
         datosExtra: {
           seccionServicio: seccionFinal,
           anonimo,
+          ...(sexo === 'H' || sexo === 'M' ? { sexo } : {}),
           tipoContacto: tipoContacto || undefined,
           contactoNombres: anonimo ? 'ANÓNIMO' : nombres.trim() || undefined,
           contactoApellidos: anonimo ? '' : apellidos.trim() || undefined,
@@ -1316,31 +1319,46 @@ export function FormularioCapturaCc({
         }
       }
 
-      // Cierre Gmail (buzones): marcar leído y, si CERRADA, responder con comentario del agente.
+      // Cierre Gmail (buzones): si CERRADA, envía el comentario del agente al remitente.
+      // La copia queda en Enviados y en el hilo de asesorialaboral@.
       if (esModoBuzones && emailThreadId) {
+        const cierreDec = decidirCierreBuzon(estado, {
+          forzarLeido: estado === 'CERRADA' || estado === 'DERIVADA_PRESENCIAL',
+        })
         try {
-          setMsg('Cerrando correo (Gmail)…')
+          setMsg(
+            cierreDec.responderRemitente
+              ? 'Enviando respuesta al remitente…'
+              : 'Cerrando correo (Gmail)…'
+          )
           const cierre = await cerrarCorreoBuzonesCc({
             agenteEmail,
             gestionId: docG.gestionId,
             threadId: emailThreadId,
-            responder: estado === 'CERRADA',
-            marcarLeido: estado === 'CERRADA' || estado === 'DERIVADA_PRESENCIAL',
-            respuesta:
-              estado === 'CERRADA'
-                ? respuestaColaboradorFinal
-                : undefined,
+            responder: cierreDec.responderRemitente,
+            marcarLeido: cierreDec.marcarLeido,
+            respuesta: cierreDec.responderRemitente ? respuestaColaboradorFinal : undefined,
+            para: correoUsuario.trim().toLowerCase(),
           })
-          if (cierre.success) {
+          if (cierre.success && cierre.replied) {
+            const destino = cierre.to || correoUsuario.trim().toLowerCase()
+            const desde = cierre.from || 'asesorialaboral@mtps.gob.sv'
+            const copia = cierre.cc ? `, copia a ${cierre.cc}` : ''
             notifyNote =
               (notifyNote || '') +
-              (cierre.replied ? ' · Correo respondido al remitente' : '') +
-              (cierre.markedRead ? ' · Hilo marcado leído' : '')
+              ` · Correo enviado a ${destino} desde ${desde}${copia} (queda en Enviados y en el buzón)`
+          } else if (cierre.success && cierre.markedRead) {
+            notifyNote = (notifyNote || '') + ' · Hilo marcado leído'
           } else {
-            notifyNote = (notifyNote || '') + ' · Cierre Gmail pendiente'
+            notifyNote =
+              (notifyNote || '') +
+              ` · NO se envió el correo${cierre.message ? `: ${cierre.message}` : ''}`
           }
-        } catch {
-          notifyNote = (notifyNote || '') + ' · Cierre Gmail pendiente'
+        } catch (err) {
+          const detalle = err instanceof Error ? err.message : ''
+          notifyNote =
+            (notifyNote || '') +
+            ` · NO se envió el correo${detalle ? `: ${detalle}` : ''}`
         }
       }
 
@@ -1830,6 +1848,12 @@ export function FormularioCapturaCc({
               placeholder="Texto que se envía al remitente al cerrar (CERRADA) o al área en traslados"
             />
           </label>
+          {esModoBuzones && estado === 'CERRADA' ? (
+            <p className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-950">
+              Al finalizar, este texto se envía solo al remitente. La copia queda en Enviados
+              y en el hilo de asesorialaboral@mtps.gob.sv. No hace falta pegarlo en Gmail.
+            </p>
+          ) : null}
         </>
       ) : (
         <p className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">

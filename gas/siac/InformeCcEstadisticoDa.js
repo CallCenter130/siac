@@ -373,10 +373,18 @@ function _informeDaAoa_(anio, mes, buckets, filasUsadas, eficienciaMes) {
     var b = buckets[ind.n] || { h: 0, m: 0, s: 0 };
     var secCell = ind.seccion !== seccionPrev ? ind.seccion : '';
     seccionPrev = ind.seccion;
-    rows.push(['', secCell, ind.n, ind.etiqueta, b.h, b.m, b.h + b.m]);
+    rows.push(['', secCell, ind.n, ind.etiqueta, b.h, b.m, b.h + b.m + b.s]);
   }
-  var tot = buckets[1] || { h: 0, m: 0 };
-  rows.push(['', 'Total Gestiones Realizadas en', 'Call Center', '', tot.h, tot.m, tot.h + tot.m]);
+  var tot = buckets[1] || { h: 0, m: 0, s: 0 };
+  rows.push([
+    '',
+    'Total Gestiones Realizadas en',
+    'Call Center',
+    '',
+    tot.h,
+    tot.m,
+    tot.h + tot.m + tot.s,
+  ]);
   rows.push([
     '',
     'Generado SIAC GAS · ' + filasUsadas + ' gestiones · ' + new Date().toISOString(),

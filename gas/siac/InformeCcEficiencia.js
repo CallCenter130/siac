@@ -6,6 +6,8 @@
 
 var INFORME_CC_EFICIENCIA_FACTOR = 0.0834;
 var INFORME_CC_EFICIENCIA_HOJA = 'tbl_transacciones';
+/** Mismo default que SIAC_OPERATIVO_DEFAULTS.idFileTransaccionesCc (front). */
+var INFORME_CC_EFICIENCIA_SS_DEFAULT = '1fruORkkMxJFjMR1-_K9WvaPwb67P80WaBVH80PQ7UTU';
 var INFORME_CC_EFICIENCIA_MES = [
   '',
   'enero',
@@ -24,7 +26,7 @@ var INFORME_CC_EFICIENCIA_MES = [
 
 /**
  * Prioridad: Firestore configOperativo/current.idFileTransaccionesCc
- * (Mantenimiento → CONFIG) → Script Property legacy ID_FILE_TRANSACCIONES_CC.
+ * (Mantenimiento → CONFIG) → Script Property legacy → default SIAC.
  */
 function _informeCcEficienciaSsId_() {
   try {
@@ -39,6 +41,7 @@ function _informeCcEficienciaSsId_() {
   var id = String(
     (typeof getProp === 'function' && getProp('ID_FILE_TRANSACCIONES_CC')) ||
       PropertiesService.getScriptProperties().getProperty('ID_FILE_TRANSACCIONES_CC') ||
+      INFORME_CC_EFICIENCIA_SS_DEFAULT ||
       ''
   ).trim();
   return id;
@@ -222,7 +225,7 @@ function calcularEficienciaCcMes_(anio, mes) {
 }
 
 /**
- * API SIAC (idToken) — { action, anio, mes } → eficiencia del mes.
+ * API SIAC (idToken) — { action, anio, mes } → eficiencia del mes + filas del año.
  */
 function handleEficienciaCcMesPost_(body) {
   var b = body || {};
@@ -231,5 +234,17 @@ function handleEficienciaCcMesPost_(body) {
   if (!anio || anio < 2020 || anio > 2100 || !mes || mes < 1 || mes > 12) {
     throw new Error('Año/mes inválidos');
   }
-  return calcularEficienciaCcMes_(anio, mes);
+  var mesData = calcularEficienciaCcMes_(anio, mes);
+  var anioData = calcularEficienciaCcAnio_(anio);
+  return {
+    ok: !!(mesData && mesData.ok),
+    anio: anio,
+    mes: mes,
+    mesNombre: (mesData && mesData.mesNombre) || '',
+    completadas: (mesData && mesData.completadas) || 0,
+    total: (mesData && mesData.total) || 0,
+    eficiencia: (mesData && mesData.eficiencia) || 0,
+    message: (mesData && mesData.message) || '',
+    eficienciaAnio: anioData || null,
+  };
 }

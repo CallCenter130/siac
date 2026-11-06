@@ -182,6 +182,8 @@ export type GestionCcInput = {
   agenteNombre?: string
   datosEmpresa?: DatosEmpresaCc | null
   datosExtra?: DatosExtraCc | null
+  /** Sexo del contacto (H/M) — informe DA / export DB_DatosCCSIAC. */
+  sexo?: 'H' | 'M' | string
   /** Oficina / notificación ABIERTA */
   oficinaCod?: string
   oficinaNombre?: string
@@ -292,6 +294,13 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     datosExtra: input.datosExtra && Object.keys(input.datosExtra).length
       ? input.datosExtra
       : null,
+    sexo:
+      input.sexo === 'H' || input.sexo === 'M'
+        ? input.sexo
+        : String(input.sexo || '').trim().toUpperCase() === 'H' ||
+            String(input.sexo || '').trim().toUpperCase() === 'M'
+          ? String(input.sexo).trim().toUpperCase()
+          : null,
     registradoEn: ahora,
     actualizadoEn: ahora,
     fechaSv: fechaSvHoy(),

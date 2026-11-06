@@ -1,8 +1,11 @@
 /**
  * Lee gestiones CALLCENTER del mes y las aplana al esquema DB_DatosCCSIAC
  * para el informe estadístico DA.
+ *
+ * Sexo: la captura no siempre lo deja en la gestión; se resuelve desde
+ * `ciudadanos/{keyAtus}` (igual que el export GAS a DB_DatosCCSIAC).
  */
-import { collection, getDocs, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import { fechasEntre } from '@/modules/supervision/api/productividad'
 import {
@@ -56,7 +59,12 @@ function motivosTexto(data: Record<string, unknown>): string {
   return arr.join(' | ')
 }
 
-function mapDocAFila(data: Record<string, unknown>): FilaDatosCcDa | null {
+type DocCrudo = {
+  keyAtus: string
+  fila: FilaDatosCcDa
+}
+
+function mapDocAFila(data: Record<string, unknown>): DocCrudo | null {
   const origen = String(data.origen || '')
   if (origen && origen !== 'CALLCENTER') return null
 
@@ -64,6 +72,9 @@ function mapDocAFila(data: Record<string, unknown>): FilaDatosCcDa | null {
   const sec = asRecord(extra.seccionServicio || data.seccionServicio)
   const empresa = asRecord(data.datosEmpresa)
   const du = asRecord(sec.datosUsuario || extra.datosUsuario)
+  const keyAtus = String(data.keyAtus || '')
+    .trim()
+    .toUpperCase()
 
   const sexo =
     etiquetaSexoDoc(data.sexo) ||
@@ -72,64 +83,125 @@ function mapDocAFila(data: Record<string, unknown>): FilaDatosCcDa | null {
     etiquetaSexoDoc(du.sexo)
 
   return {
-    canal: String(data.canal || ''),
-    tipoServicio: String(data.tipoServicio || data.tramiteCod || ''),
-    motivos: motivosTexto(data),
-    sexo,
-    sectorEmpresa: String(empresa.sector || ''),
-    clasificacionEmpresa: String(empresa.clasificacion || ''),
-    tipoLlamada: String(sec.tipoLlamada || ''),
+    keyAtus,
+    fila: {
+      canal: String(data.canal || ''),
+      tipoServicio: String(data.tipoServicio || data.tramiteCod || ''),
+      motivos: motivosTexto(data),
+      sexo,
+      sectorEmpresa: String(empresa.sector || ''),
+      clasificacionEmpresa: String(empresa.clasificacion || ''),
+      tipoLlamada: String(sec.tipoLlamada || ''),
+    },
   }
 }
 
-/** Trae filas del mes (una query por día `fechaSv`). */
+async function mapaSexoCiudadanos(keys: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const unicas = Array.from(new Set(keys.map((k) => k.trim().toUpperCase()).filter(Boolean)))
+  const CHUNK = 40
+  for (let i = 0; i < unicas.length; i += CHUNK) {
+    const slice = unicas.slice(i, i + CHUNK)
+    await Promise.all(
+      slice.map(async (key) => {
+        try {
+          const snap = await getDoc(doc(db(), 'ciudadanos', key))
+          if (!snap.exists()) return
+          const sx = etiquetaSexoDoc((snap.data() as Record<string, unknown>).sexo)
+          if (sx) out.set(key, sx)
+        } catch {
+          /* sin ficha */
+        }
+      })
+    )
+  }
+  return out
+}
+
+/** Trae filas del mes (una query por día `fechaSv`) con sexo resuelto. */
 export async function fetchFilasDatosCcMes(anio: number, mes: number): Promise<FilaDatosCcDa[]> {
   const { desde, hasta } = rangoMesCalendario(anio, mes)
   const fechas = fechasEntre(desde, hasta)
-  const out: FilaDatosCcDa[] = []
+  const crudos: DocCrudo[] = []
 
   for (const fecha of fechas) {
     const q = query(collection(db(), 'gestiones'), where('fechaSv', '==', fecha))
     const snap = await getDocs(q)
     for (const d of snap.docs) {
-      const fila = mapDocAFila(d.data() as Record<string, unknown>)
-      if (fila) out.push(fila)
+      const mapped = mapDocAFila(d.data() as Record<string, unknown>)
+      if (mapped) crudos.push(mapped)
     }
   }
-  return out
+
+  const faltanSexo = crudos.filter((c) => !c.fila.sexo && c.keyAtus).map((c) => c.keyAtus)
+  const sexoMap = faltanSexo.length ? await mapaSexoCiudadanos(faltanSexo) : new Map<string, string>()
+
+  return crudos.map((c) => ({
+    ...c.fila,
+    sexo: c.fila.sexo || sexoMap.get(c.keyAtus) || '',
+  }))
 }
 
-async function fetchEficienciaMesCc(
+type EfiGasResp = {
+  ok?: boolean
+  anio?: number
+  mes?: number
+  mesNombre?: string
+  completadas?: number
+  total?: number
+  eficiencia?: number
+  message?: string
+  eficienciaAnio?: {
+    ok?: boolean
+    message?: string
+    filas?: Array<{
+      mes: number
+      mesNombre: string
+      completadas: number
+      total: number
+      eficiencia: number
+    }>
+    total?: { completadas: number; total: number; eficiencia: number }
+  }
+}
+
+async function fetchEficienciaCc(
   anio: number,
   mes: number
-): Promise<InformeEstadisticoDa['eficienciaMes']> {
+): Promise<{
+  eficienciaMes?: InformeEstadisticoDa['eficienciaMes']
+  eficiencia?: InformeEstadisticoDa['eficiencia']
+}> {
   try {
-    const { siacApiPost, siacGasConfigured } = await import('@/core/siacGasClient')
-    if (!siacGasConfigured()) return undefined
-    const r = await siacApiPost<{
-      ok?: boolean
-      anio?: number
-      mes?: number
-      mesNombre?: string
-      completadas?: number
-      total?: number
-      eficiencia?: number
-      message?: string
-      success?: boolean
-    }>({ action: 'eficienciaCcMes', anio, mes }, 45_000)
-    if (!r || r.ok === false) {
-      return {
-        ok: false,
+    const { siacApiPost, siacGasUrl, siacGasToken } = await import('@/core/siacGasClient')
+    if (!siacGasUrl()) return {}
+    const token = siacGasToken()
+    const r = await siacApiPost<EfiGasResp>(
+      {
+        action: 'eficienciaCcMes',
+        anio,
         mes,
-        mesNombre: '',
-        completadas: 0,
-        total: 0,
-        eficiencia: 0,
-        message: String(r?.message || 'Sin eficiencia'),
+        ...(token ? { token } : {}),
+      },
+      90_000
+    )
+    if (!r) return {}
+    // Errores de auth llegan como message sin ok
+    if (r.ok === false || String(r.message || '').toLowerCase().includes('no autorizado')) {
+      return {
+        eficienciaMes: {
+          ok: false,
+          mes,
+          mesNombre: '',
+          completadas: 0,
+          total: 0,
+          eficiencia: 0,
+          message: String(r.message || 'No autorizado'),
+        },
       }
     }
-    return {
-      ok: true,
+    const eficienciaMes: InformeEstadisticoDa['eficienciaMes'] = {
+      ok: r.ok !== false,
       mes: Number(r.mes) || mes,
       mesNombre: String(r.mesNombre || ''),
       completadas: Number(r.completadas) || 0,
@@ -137,8 +209,29 @@ async function fetchEficienciaMesCc(
       eficiencia: Number(r.eficiencia) || 0,
       message: r.message ? String(r.message) : undefined,
     }
-  } catch {
-    return undefined
+    const anioData = r.eficienciaAnio
+    const eficiencia: InformeEstadisticoDa['eficiencia'] | undefined = anioData
+      ? {
+          ok: anioData.ok !== false,
+          message: anioData.message,
+          filas: Array.isArray(anioData.filas) ? anioData.filas : [],
+          total: anioData.total || { completadas: 0, total: 0, eficiencia: 0 },
+          mes: eficienciaMes,
+        }
+      : undefined
+    return { eficienciaMes, eficiencia }
+  } catch (e) {
+    return {
+      eficienciaMes: {
+        ok: false,
+        mes,
+        mesNombre: '',
+        completadas: 0,
+        total: 0,
+        eficiencia: 0,
+        message: e instanceof Error ? e.message : 'Error eficiencia',
+      },
+    }
   }
 }
 
@@ -149,11 +242,12 @@ export async function generarInformeEstadisticoDaMes(
 ): Promise<InformeEstadisticoDa> {
   if (mes < 1 || mes > 12) throw new Error('Mes inválido')
   if (anio < 2020 || anio > 2100) throw new Error('Año inválido')
-  const [filas, eficienciaMes] = await Promise.all([
+  const [filas, efi] = await Promise.all([
     fetchFilasDatosCcMes(anio, mes),
-    fetchEficienciaMesCc(anio, mes),
+    fetchEficienciaCc(anio, mes),
   ])
   const inf = agregarInformeEstadisticoDa(filas, { anio, mes, oficina })
-  if (eficienciaMes) inf.eficienciaMes = eficienciaMes
+  if (efi.eficienciaMes) inf.eficienciaMes = efi.eficienciaMes
+  if (efi.eficiencia) inf.eficiencia = efi.eficiencia
   return inf
 }

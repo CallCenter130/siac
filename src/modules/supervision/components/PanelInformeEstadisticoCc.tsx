@@ -1,6 +1,7 @@
 /**
  * Supervisión CC — Informe estadístico DA (Excel cuadros 1–5).
  * Fuente: gestiones CALLCENTER del mes (mismo criterio que DB_DatosCCSIAC).
+ * Flujo: primero vista previa; descarga Excel aparte.
  */
 import { useCallback, useMemo, useState } from 'react'
 import { generarInformeEstadisticoDaMes } from '@/modules/callcenter/api/informeEstadisticoDaCc'
@@ -17,6 +18,11 @@ function mesAnterior(hoy: string): { anio: number; mes: number } {
   return { anio: y, mes: m - 1 }
 }
 
+function totalIndicador(r: { total?: number; hombres: number; mujeres: number; sinDato: number }) {
+  if (typeof r.total === 'number' && Number.isFinite(r.total)) return r.total
+  return r.hombres + r.mujeres + r.sinDato
+}
+
 export function PanelInformeEstadisticoCc() {
   const hoy = fechaSvHoy()
   const def = mesAnterior(hoy)
@@ -31,13 +37,13 @@ export function PanelInformeEstadisticoCc() {
     return [y, y - 1, y - 2]
   }, [hoy])
 
-  const generar = useCallback(async () => {
+  const cargarVistaPrevia = useCallback(async () => {
     setBusy(true)
     setErr(null)
+    setInforme(null)
     try {
       const inf = await generarInformeEstadisticoDaMes(anio, mes)
       setInforme(inf)
-      descargarExcelInformeEstadisticoDa(inf)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
       setInforme(null)
@@ -46,10 +52,26 @@ export function PanelInformeEstadisticoCc() {
     }
   }, [anio, mes])
 
+  const descargarExcel = useCallback(() => {
+    if (!informe) return
+    try {
+      descargarExcelInformeEstadisticoDa(informe)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    }
+  }, [informe])
+
   const preview = useMemo(() => {
     if (!informe) return []
     return informe.indicadores.filter((i) => [1, 2, 3, 5, 29, 34, 40, 62, 63].includes(i.n))
   }, [informe])
+
+  const efiMes =
+    informe?.eficienciaMes?.ok && informe.eficienciaMes.eficiencia != null
+      ? informe.eficienciaMes.eficiencia
+      : informe?.eficiencia?.mes?.ok
+        ? informe.eficiencia.mes.eficiencia
+        : null
 
   return (
     <div className="space-y-4">
@@ -59,8 +81,8 @@ export function PanelInformeEstadisticoCc() {
             Informe estadístico DA · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Genera el Excel de Dirección Administrativa (cuadros 1–5, Hombres/Mujeres) desde gestiones
-            SIAC del mes — mismo criterio que la hoja <code className="text-xs">DB_DatosCCSIAC</code>.
+            Revise la vista previa y, si está correcto, descargue el Excel DA (cuadros 1–5,
+            Hombres/Mujeres) — mismo criterio que <code className="text-xs">DB_DatosCCSIAC</code>.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -71,7 +93,10 @@ export function PanelInformeEstadisticoCc() {
               name="panelinformeestadisticocc-mes"
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={mes}
-              onChange={(e) => setMes(Number(e.target.value))}
+              onChange={(e) => {
+                setMes(Number(e.target.value))
+                setInforme(null)
+              }}
             >
               {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                 <option key={m} value={m}>
@@ -87,7 +112,10 @@ export function PanelInformeEstadisticoCc() {
               name="panelinformeestadisticocc-anio"
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={anio}
-              onChange={(e) => setAnio(Number(e.target.value))}
+              onChange={(e) => {
+                setAnio(Number(e.target.value))
+                setInforme(null)
+              }}
             >
               {anios.map((y) => (
                 <option key={y} value={y}>
@@ -100,9 +128,18 @@ export function PanelInformeEstadisticoCc() {
             type="button"
             className="rounded bg-mtps-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             disabled={busy}
-            onClick={() => void generar()}
+            onClick={() => void cargarVistaPrevia()}
           >
-            {busy ? 'Generando…' : 'Descargar Excel DA'}
+            {busy ? 'Cargando…' : 'Ver vista previa'}
+          </button>
+          <button
+            type="button"
+            className="rounded border border-mtps-navy bg-white px-4 py-2 text-sm font-semibold text-mtps-navy disabled:opacity-40"
+            disabled={busy || !informe}
+            onClick={descargarExcel}
+            title={!informe ? 'Primero genere la vista previa' : 'Descargar Excel DA'}
+          >
+            Descargar Excel
           </button>
         </div>
       </header>
@@ -113,25 +150,28 @@ export function PanelInformeEstadisticoCc() {
 
       {informe ? (
         <div className="rounded border border-mtps-line bg-white p-4">
-          <p className="mb-1 text-sm text-slate-600">
-            {informe.mesNombre} {informe.anio} · {informe.filasUsadas} gestiones · Oficina{' '}
-            {informe.oficina}
-          </p>
-          {informe.eficienciaMes?.ok ? (
-            <p className="mb-3 text-sm font-semibold text-mtps-navy">
-              Eficiencia mensual:{' '}
-              <span className="tabular-nums">
-                {String(informe.eficienciaMes.eficiencia).replace('.', ',')}
-              </span>
-              {informe.eficienciaMes.total ? (
-                <span className="ml-2 font-normal text-slate-500">
-                  ({informe.eficienciaMes.completadas}/{informe.eficienciaMes.total} completadas)
-                </span>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-600">
+              {informe.mesNombre} {informe.anio} · {informe.filasUsadas} gestiones · Oficina{' '}
+              {informe.oficina}
+              {efiMes != null ? (
+                <>
+                  {' '}
+                  · Eficiencia mes:{' '}
+                  <span className="font-medium tabular-nums">
+                    {String(efiMes).replace('.', ',')}
+                  </span>
+                </>
               ) : null}
             </p>
-          ) : informe.eficienciaMes?.message ? (
-            <p className="mb-3 text-xs text-amber-800">Eficiencia: {informe.eficienciaMes.message}</p>
-          ) : null}
+            <button
+              type="button"
+              className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white"
+              onClick={descargarExcel}
+            >
+              Descargar Excel
+            </button>
+          </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead>
@@ -151,22 +191,69 @@ export function PanelInformeEstadisticoCc() {
                     <td className="py-1.5 pr-3 text-right tabular-nums">{r.hombres}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{r.mujeres}</td>
                     <td className="py-1.5 text-right tabular-nums font-medium">
-                      {r.hombres + r.mujeres}
+                      {totalIndicador(r)}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {informe.eficiencia?.ok && informe.eficiencia.filas.length ? (
+            <div className="mt-4">
+              <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-mtps-navy">
+                Eficiencia · {informe.anio}
+              </h3>
+              <div className="overflow-x-auto">
+                <table className="min-w-[16rem] text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                      <th className="py-1.5 pr-6">Mes</th>
+                      <th className="py-1.5 text-right">Eficiencia</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {informe.eficiencia.filas.map((f) => (
+                      <tr
+                        key={f.mes}
+                        className={`border-b border-slate-100 ${
+                          f.mes === informe.mes ? 'bg-mtps-mist/60 font-medium' : ''
+                        }`}
+                      >
+                        <td className="py-1.5 pr-6 capitalize">{f.mesNombre}</td>
+                        <td className="py-1.5 text-right tabular-nums">
+                          {String(f.eficiencia).replace('.', ',')}
+                        </td>
+                      </tr>
+                    ))}
+                    {informe.eficiencia.total ? (
+                      <tr className="border-t border-slate-300 font-semibold">
+                        <td className="py-1.5 pr-6">Total</td>
+                        <td className="py-1.5 text-right tabular-nums">
+                          {String(informe.eficiencia.total.eficiencia).replace('.', ',')}
+                        </td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-1 text-xs text-slate-400">
+                (COMPLETADA / total × 0,0834) × 100 · tbl_transacciones. El Excel lleva solo la
+                eficiencia del mes elegido bajo el año.
+              </p>
+            </div>
+          ) : informe.eficiencia?.message || informe.eficienciaMes?.message ? (
+            <p className="mt-3 text-xs text-amber-800">
+              Eficiencia: {informe.eficiencia?.message || informe.eficienciaMes?.message}
+            </p>
+          ) : null}
           <p className="mt-2 text-xs text-slate-400">
-            Vista previa (indicadores clave). El Excel incluye los 63 indicadores DA y la eficiencia
-            del mes bajo el año.
+            Vista previa (indicadores clave). El Excel incluye los 63 indicadores DA.
           </p>
         </div>
       ) : (
         <p className="rounded border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-          Elija mes/año y pulse <strong>Descargar Excel DA</strong>. Se lee Firestore (gestiones del
-          mes) y se descarga el archivo con membrete Dirección Administrativa.
+          Elija mes/año y pulse <strong>Ver vista previa</strong>. Cuando los números estén bien,
+          use <strong>Descargar Excel</strong>.
         </p>
       )}
     </div>
