@@ -113,10 +113,25 @@ export function PanelInformeEstadisticoCc() {
 
       {informe ? (
         <div className="rounded border border-mtps-line bg-white p-4">
-          <p className="mb-3 text-sm text-slate-600">
+          <p className="mb-1 text-sm text-slate-600">
             {informe.mesNombre} {informe.anio} · {informe.filasUsadas} gestiones · Oficina{' '}
             {informe.oficina}
           </p>
+          {informe.eficienciaMes?.ok ? (
+            <p className="mb-3 text-sm font-semibold text-mtps-navy">
+              Eficiencia mensual:{' '}
+              <span className="tabular-nums">
+                {String(informe.eficienciaMes.eficiencia).replace('.', ',')}
+              </span>
+              {informe.eficienciaMes.total ? (
+                <span className="ml-2 font-normal text-slate-500">
+                  ({informe.eficienciaMes.completadas}/{informe.eficienciaMes.total} completadas)
+                </span>
+              ) : null}
+            </p>
+          ) : informe.eficienciaMes?.message ? (
+            <p className="mb-3 text-xs text-amber-800">Eficiencia: {informe.eficienciaMes.message}</p>
+          ) : null}
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead>
@@ -144,7 +159,8 @@ export function PanelInformeEstadisticoCc() {
             </table>
           </div>
           <p className="mt-2 text-xs text-slate-400">
-            Vista previa (indicadores clave). El Excel incluye los 63 indicadores del formato DA.
+            Vista previa (indicadores clave). El Excel incluye los 63 indicadores DA y la eficiencia
+            del mes bajo el año.
           </p>
         </div>
       ) : (

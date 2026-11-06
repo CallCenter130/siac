@@ -341,21 +341,29 @@ function _informeDaLeerFilasMes_(sh, anio, mes) {
   return out;
 }
 
-function _informeDaAoa_(anio, mes, buckets, filasUsadas) {
+/**
+ * @param {number=} eficienciaMes valor numérico del mes (opcional)
+ */
+function _informeDaAoa_(anio, mes, buckets, filasUsadas, eficienciaMes) {
   var cat = _informeDaCatalogo_();
   var mesNombre = INFORME_DA_MES_NOMBRES[mes] || String(mes);
+  // Sin filas en blanco entre encabezado (sin «entre líneas»).
   var rows = [
     ['', 'Ministerio de Trabajo y Previsión Social'],
     ['', 'Dirección Administrativa'],
-    [],
     ['', 'CALL CENTER'],
-    [],
     ['', '', '', '', 'Oficina departamental:', '', 'San Salvador'],
-    [],
     ['', '', '', '', 'Mes:', '', mesNombre],
-    [],
     ['', '', '', '', 'Año:', '', anio],
-    [],
+    [
+      '',
+      '',
+      '',
+      '',
+      'Eficiencia:',
+      '',
+      eficienciaMes == null || eficienciaMes === '' ? '' : eficienciaMes,
+    ],
     ['', 'SECCIÓN / UNIDAD / PROCESO', 'N', 'INDICADOR/ SERVICIO / ACTIVIDADES', 'SEXO', '', 'TOTAL'],
     ['', '', '', '', 'HOMBRES', 'MUJERES', ''],
   ];
@@ -368,15 +376,8 @@ function _informeDaAoa_(anio, mes, buckets, filasUsadas) {
     rows.push(['', secCell, ind.n, ind.etiqueta, b.h, b.m, b.h + b.m]);
   }
   var tot = buckets[1] || { h: 0, m: 0 };
-  rows.push([]);
   rows.push(['', 'Total Gestiones Realizadas en', 'Call Center', '', tot.h, tot.m, tot.h + tot.m]);
-  rows.push([]);
   rows.push([
-    '',
-    'Espacio para notas explicativas o relevantes',
-    '',
-    '',
-    '',
     '',
     'Generado SIAC GAS · ' + filasUsadas + ' gestiones · ' + new Date().toISOString(),
   ]);
@@ -409,7 +410,17 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
     }
     var filas = _informeDaLeerFilasMes_(shDatos, anio, mes);
     var buckets = _informeDaAgregar_(filas);
-    var built = _informeDaAoa_(anio, mes, buckets, filas.length);
+    var efiMes =
+      typeof calcularEficienciaCcMes_ === 'function'
+        ? calcularEficienciaCcMes_(anio, mes)
+        : { ok: false, eficiencia: '', message: 'Módulo eficiencia no cargado' };
+    var efiAnio =
+      typeof calcularEficienciaCcAnio_ === 'function'
+        ? calcularEficienciaCcAnio_(anio)
+        : { ok: false, filas: [], total: { eficiencia: 0 } };
+    var efiValor =
+      efiMes && efiMes.ok && efiMes.eficiencia != null ? efiMes.eficiencia : '';
+    var built = _informeDaAoa_(anio, mes, buckets, filas.length, efiValor);
     var nombreHoja = ('Informe_DA_' + anio + '-' + (mes < 10 ? '0' : '') + mes).slice(0, 100);
     var shOut = ss.getSheetByName(nombreHoja);
     if (!shOut) shOut = ss.insertSheet(nombreHoja);
@@ -417,14 +428,14 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
     if (built.rows.length) {
       shOut.getRange(1, 1, built.rows.length, 7).setValues(built.rows);
     }
-    var efi =
-      typeof calcularEficienciaCcAnio_ === 'function'
-        ? calcularEficienciaCcAnio_(anio)
-        : { ok: false, message: 'Módulo eficiencia no cargado', filas: [], total: { eficiencia: 0 } };
-    var nextRow = built.rows.length + 2;
-    if (typeof _informeCcEficienciaEscribirBloque_ === 'function') {
-      _informeCcEficienciaEscribirBloque_(shOut, nextRow, efi);
-    }
+    var efi = {
+      ok: !!(efiAnio && efiAnio.ok),
+      anio: anio,
+      filas: (efiAnio && efiAnio.filas) || [],
+      total: (efiAnio && efiAnio.total) || { completadas: 0, total: 0, eficiencia: 0 },
+      message: (efiAnio && efiAnio.message) || '',
+      mes: efiMes || null,
+    };
     var cat = _informeDaCatalogo_();
     var indicadores = [];
     for (var i = 0; i < cat.length; i++) {
@@ -454,8 +465,8 @@ function generarInformeEstadisticoDaDesdeSheet(anio, mes) {
       filas.length +
       ' gestiones → hoja ' +
       nombreHoja;
-    if (efi && efi.ok) msg += ' · eficiencia anual ' + (efi.total && efi.total.eficiencia);
-    else if (efi && efi.message) msg += ' · eficiencia: ' + efi.message;
+    if (efiMes && efiMes.ok) msg += ' · eficiencia mes ' + efiMes.eficiencia;
+    else if (efiMes && efiMes.message) msg += ' · eficiencia: ' + efiMes.message;
     logAction('AUDIT', 'generarInformeEstadisticoDaDesdeSheet', msg);
     return {
       ok: true,
@@ -504,6 +515,7 @@ function handleInformeEstadisticoDaSicapPost_(body) {
     spreadsheetId: out.spreadsheetId,
     indicadores: out.indicadores,
     eficiencia: out.eficiencia || null,
+    eficienciaMes: (out.eficiencia && out.eficiencia.mes) || null,
   };
 }
 

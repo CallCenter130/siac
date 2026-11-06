@@ -183,21 +183,53 @@ function _informeCcEficienciaMesDeFila_(row, iFecha, iTs) {
 }
 
 /**
- * Escribe bloque Eficiencia debajo de los cuadros DA (misma hoja).
- * @returns {number} siguiente fila libre
+ * Eficiencia de un mes concreto (anio, mes 1-12).
+ * @returns {{ok:boolean, anio:number, mes:number, mesNombre:string, completadas:number, total:number, eficiencia:number, message?:string}}
  */
-function _informeCcEficienciaEscribirBloque_(sh, startRow, efi) {
-  if (!efi || !efi.ok) {
-    sh.getRange(startRow, 2).setValue('Eficiencia');
-    sh.getRange(startRow + 1, 2).setValue(efi && efi.message ? efi.message : 'Sin datos de eficiencia');
-    return startRow + 3;
+function calcularEficienciaCcMes_(anio, mes) {
+  anio = Number(anio);
+  mes = Number(mes);
+  var anioData = calcularEficienciaCcAnio_(anio);
+  var base = {
+    ok: false,
+    anio: anio,
+    mes: mes,
+    mesNombre: INFORME_CC_EFICIENCIA_MES[mes] || String(mes),
+    completadas: 0,
+    total: 0,
+    eficiencia: 0,
+  };
+  if (!anioData || !anioData.ok) {
+    base.message = (anioData && anioData.message) || 'Sin datos de eficiencia';
+    return base;
   }
-  var rows = [['', 'Eficiencia'], ['', 'Mes', 'Eficiencia']];
-  for (var i = 0; i < efi.filas.length; i++) {
-    var f = efi.filas[i];
-    rows.push(['', f.mesNombre, f.eficiencia]);
+  for (var i = 0; i < (anioData.filas || []).length; i++) {
+    if (anioData.filas[i].mes === mes) {
+      return {
+        ok: true,
+        anio: anio,
+        mes: mes,
+        mesNombre: anioData.filas[i].mesNombre,
+        completadas: anioData.filas[i].completadas,
+        total: anioData.filas[i].total,
+        eficiencia: anioData.filas[i].eficiencia,
+      };
+    }
   }
-  rows.push(['', 'Total', efi.total.eficiencia]);
-  sh.getRange(startRow, 1, rows.length, 3).setValues(rows);
-  return startRow + rows.length + 1;
+  base.ok = true;
+  base.message = 'Sin transacciones en el mes';
+  return base;
+}
+
+/**
+ * API SIAC (idToken) — { action, anio, mes } → eficiencia del mes.
+ */
+function handleEficienciaCcMesPost_(body) {
+  var b = body || {};
+  var anio = Number(b.anio);
+  var mes = Number(b.mes);
+  if (!anio || anio < 2020 || anio > 2100 || !mes || mes < 1 || mes > 12) {
+    throw new Error('Año/mes inválidos');
+  }
+  return calcularEficienciaCcMes_(anio, mes);
 }

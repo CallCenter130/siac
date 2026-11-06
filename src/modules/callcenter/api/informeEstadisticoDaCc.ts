@@ -99,6 +99,49 @@ export async function fetchFilasDatosCcMes(anio: number, mes: number): Promise<F
   return out
 }
 
+async function fetchEficienciaMesCc(
+  anio: number,
+  mes: number
+): Promise<InformeEstadisticoDa['eficienciaMes']> {
+  try {
+    const { siacApiPost, siacGasConfigured } = await import('@/core/siacGasClient')
+    if (!siacGasConfigured()) return undefined
+    const r = await siacApiPost<{
+      ok?: boolean
+      anio?: number
+      mes?: number
+      mesNombre?: string
+      completadas?: number
+      total?: number
+      eficiencia?: number
+      message?: string
+      success?: boolean
+    }>({ action: 'eficienciaCcMes', anio, mes }, 45_000)
+    if (!r || r.ok === false) {
+      return {
+        ok: false,
+        mes,
+        mesNombre: '',
+        completadas: 0,
+        total: 0,
+        eficiencia: 0,
+        message: String(r?.message || 'Sin eficiencia'),
+      }
+    }
+    return {
+      ok: true,
+      mes: Number(r.mes) || mes,
+      mesNombre: String(r.mesNombre || ''),
+      completadas: Number(r.completadas) || 0,
+      total: Number(r.total) || 0,
+      eficiencia: Number(r.eficiencia) || 0,
+      message: r.message ? String(r.message) : undefined,
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export async function generarInformeEstadisticoDaMes(
   anio: number,
   mes: number,
@@ -106,6 +149,11 @@ export async function generarInformeEstadisticoDaMes(
 ): Promise<InformeEstadisticoDa> {
   if (mes < 1 || mes > 12) throw new Error('Mes inválido')
   if (anio < 2020 || anio > 2100) throw new Error('Año inválido')
-  const filas = await fetchFilasDatosCcMes(anio, mes)
-  return agregarInformeEstadisticoDa(filas, { anio, mes, oficina })
+  const [filas, eficienciaMes] = await Promise.all([
+    fetchFilasDatosCcMes(anio, mes),
+    fetchEficienciaMesCc(anio, mes),
+  ])
+  const inf = agregarInformeEstadisticoDa(filas, { anio, mes, oficina })
+  if (eficienciaMes) inf.eficienciaMes = eficienciaMes
+  return inf
 }

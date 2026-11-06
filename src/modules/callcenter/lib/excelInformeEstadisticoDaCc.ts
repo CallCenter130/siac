@@ -5,18 +5,22 @@ import * as XLSX from 'xlsx'
 import type { InformeEstadisticoDa } from './informeEstadisticoDaCc'
 
 function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
+  const efiMes =
+    inf.eficienciaMes?.ok && inf.eficienciaMes.eficiencia != null
+      ? inf.eficienciaMes.eficiencia
+      : inf.eficiencia?.mes?.ok
+        ? inf.eficiencia.mes.eficiencia
+        : ''
+
+  // Sin filas en blanco entre encabezado (sin «entre líneas»).
   const rows: (string | number)[][] = [
     ['', 'Ministerio de Trabajo y Previsión Social'],
     ['', 'Dirección Administrativa'],
-    [],
     ['', 'CALL CENTER'],
-    [],
     ['', '', '', '', 'Oficina departamental:', '', inf.oficina],
-    [],
     ['', '', '', '', 'Mes:', '', inf.mesNombre],
-    [],
     ['', '', '', '', 'Año:', '', inf.anio],
-    [],
+    ['', '', '', '', 'Eficiencia:', '', efiMes === '' ? '' : efiMes],
     ['', 'SECCIÓN / UNIDAD / PROCESO', 'N', 'INDICADOR/ SERVICIO / ACTIVIDADES', 'SEXO', '', 'TOTAL'],
     ['', '', '', '', 'HOMBRES', 'MUJERES', ''],
   ]
@@ -37,7 +41,6 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
   }
 
   const tot = inf.indicadores.find((i) => i.n === 1)
-  rows.push([])
   rows.push([
     '',
     'Total Gestiones Realizadas en',
@@ -47,30 +50,10 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
     tot?.mujeres ?? 0,
     (tot?.hombres ?? 0) + (tot?.mujeres ?? 0),
   ])
-  rows.push([])
   rows.push([
-    '',
-    'Espacio para notas explicativas o relevantes',
-    '',
-    '',
-    '',
     '',
     `Generado SIAC · ${inf.filasUsadas} gestiones · ${new Date().toLocaleString('es-SV')}`,
   ])
-
-  const efi = inf.eficiencia
-  if (efi?.ok && efi.filas.length) {
-    rows.push([])
-    rows.push(['', 'Eficiencia'])
-    rows.push(['', 'Mes', 'Eficiencia'])
-    for (const f of efi.filas) {
-      rows.push(['', f.mesNombre, f.eficiencia])
-    }
-    rows.push(['', 'Total', efi.total.eficiencia])
-  } else if (efi?.message) {
-    rows.push([])
-    rows.push(['', 'Eficiencia', efi.message])
-  }
 
   return rows
 }

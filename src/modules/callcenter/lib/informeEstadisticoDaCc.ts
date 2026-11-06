@@ -45,7 +45,10 @@ export type InformeEstadisticoDa = {
     message?: string
     filas: FilaEficienciaCc[]
     total: { completadas: number; total: number; eficiencia: number }
+    mes?: FilaEficienciaCc & { ok?: boolean; message?: string }
   }
+  /** Eficiencia del mes del informe (debajo del año en Excel / pantalla). */
+  eficienciaMes?: FilaEficienciaCc & { ok: boolean; message?: string }
 }
 
 const MES_NOMBRES = [
