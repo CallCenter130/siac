@@ -74,10 +74,32 @@ export type FichaComparable = {
   correo?: string
   caracteristica?: string
   paisId?: string
+  fechaNacimiento?: string
+  estadoCivil?: string
+  departamento?: string
+  municipio?: string
+  distrito?: string
+  geoId?: string
+  direccion?: string
+  areaServicio?: string
 }
 
 const CAMPOS_IDENTIDAD = ['nombres', 'apellidos', 'tipoDoc', 'docNorm'] as const
-const CAMPOS_DATOS = ['sexo', 'telefono', 'correo', 'caracteristica', 'paisId'] as const
+const CAMPOS_DATOS = [
+  'sexo',
+  'telefono',
+  'correo',
+  'caracteristica',
+  'paisId',
+  'fechaNacimiento',
+  'estadoCivil',
+  'departamento',
+  'municipio',
+  'distrito',
+  'geoId',
+  'direccion',
+  'areaServicio',
+] as const
 
 export type CambioFicha = {
   /** Algún campo de la ficha es distinto. Si es falso no se escribe nada. */

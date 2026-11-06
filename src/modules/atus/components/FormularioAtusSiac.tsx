@@ -35,8 +35,22 @@ import { PAISES_CA } from '../lib/homologacionAtus'
 import { PAISES_ISO_ES } from '@/modules/mantenimiento/lib/seedPaisesIso'
 import { comentarioObligatorio, registrarGestion } from '../api/gestiones'
 import { resolverTramiteParaServicio } from '@/modules/mantenimiento/lib/catalogoUnificado'
+import {
+  agruparDistritosCc,
+  distritosCcDesdeListas,
+} from '@/modules/callcenter/lib/geografiaCc'
 import { TimelineCiudadano } from '@/modules/casos'
 import { AtencionColectivaPanel, type MiembroPoolColectivo } from './AtencionColectivaPanel'
+
+/** Si aún no hay categoría ESTADO_CIVIL en listas maestras. */
+const ESTADOS_CIVIL_FALLBACK = [
+  { codLista: 'SOLTERO', lista: 'Soltero/a' },
+  { codLista: 'CASADO', lista: 'Casado/a' },
+  { codLista: 'ACOMPANADO', lista: 'Acompañado/a' },
+  { codLista: 'DIVORCIADO', lista: 'Divorciado/a' },
+  { codLista: 'SEPARADO', lista: 'Separado/a' },
+  { codLista: 'VIUDO', lista: 'Viudo/a' },
+] as const
 
 /** Comprobante que el agente muestra al visitante (mismo patrón del kiosco). */
 type ComprobanteAtus = {
@@ -107,6 +121,15 @@ export function FormularioAtusSiac({
   const [correo, setCorreo] = useState('')
   const [caracteristica, setCaracteristica] = useState('NINGUNA')
   const [paisId, setPaisId] = useState('')
+  const [datosAdicionalesAbiertos, setDatosAdicionalesAbiertos] = useState(false)
+  const [fechaNacimiento, setFechaNacimiento] = useState('')
+  const [estadoCivil, setEstadoCivil] = useState('')
+  const [departamento, setDepartamento] = useState('')
+  const [municipio, setMunicipio] = useState('')
+  const [distrito, setDistrito] = useState('')
+  const [geoId, setGeoId] = useState('')
+  const [direccion, setDireccion] = useState('')
+  const [areaServicio, setAreaServicio] = useState('')
   const [ticketCorreccion, setTicketCorreccion] = useState('')
   const [ciudadano, setCiudadano] = useState<CiudadanoDoc | null>(null)
   const [buscado, setBuscado] = useState(false)
@@ -296,6 +319,22 @@ export function FormularioAtusSiac({
     ] as ListaMaestraDoc[]
   }, [listas])
   const caracteristicas = useMemo(() => listasPorCategoria(listas, 'CARACTERISTICA'), [listas])
+  const estadosCivil = useMemo(() => {
+    const fromDb = listasPorCategoria(listas, 'ESTADO_CIVIL')
+    return fromDb.length > 0 ? fromDb : [...ESTADOS_CIVIL_FALLBACK]
+  }, [listas])
+  const geoGrupos = useMemo(
+    () => agruparDistritosCc(distritosCcDesdeListas(listas)),
+    [listas],
+  )
+  const municipiosGeo = useMemo(() => {
+    const g = geoGrupos.find((x) => x.departamento === departamento)
+    return g?.municipios || []
+  }, [geoGrupos, departamento])
+  const distritosGeo = useMemo(() => {
+    const m = municipiosGeo.find((x) => x.municipio === municipio)
+    return m?.distritos || []
+  }, [municipiosGeo, municipio])
 
   const tramite = tramites.find((t) => t.codLista === tramiteCod)
   const valorExtra = (tramite?.valorExtra || '').toUpperCase()
@@ -333,8 +372,25 @@ export function FormularioAtusSiac({
     setCorreo(c.correo || '')
     setCaracteristica(c.caracteristica || 'NINGUNA')
     setPaisId(c.paisId || '')
+    setFechaNacimiento(c.fechaNacimiento || '')
+    setEstadoCivil(c.estadoCivil || '')
+    setDepartamento(c.departamento || '')
+    setMunicipio(c.municipio || '')
+    setDistrito(c.distrito || '')
+    setGeoId(c.geoId || '')
+    setDireccion(c.direccion || '')
+    setAreaServicio(c.areaServicio || '')
     setTelContacto(c.telefono || '')
     setEmailContacto(c.correo || '')
+    if (
+      c.fechaNacimiento ||
+      c.estadoCivil ||
+      c.departamento ||
+      c.direccion ||
+      c.areaServicio
+    ) {
+      setDatosAdicionalesAbiertos(true)
+    }
   }
 
   function limpiarVisitante() {
@@ -350,6 +406,15 @@ export function FormularioAtusSiac({
     setCorreo('')
     setCaracteristica('NINGUNA')
     setPaisId('')
+    setFechaNacimiento('')
+    setEstadoCivil('')
+    setDepartamento('')
+    setMunicipio('')
+    setDistrito('')
+    setGeoId('')
+    setDireccion('')
+    setAreaServicio('')
+    setDatosAdicionalesAbiertos(false)
     setTicketCorreccion('')
     setMsg(null)
   }
@@ -463,6 +528,14 @@ export function FormularioAtusSiac({
         correo: correo || undefined,
         caracteristica: caracteristica || undefined,
         paisId: tipoDoc === 'DUI-' ? undefined : paisId,
+        fechaNacimiento: fechaNacimiento || undefined,
+        estadoCivil: estadoCivil || undefined,
+        departamento: departamento || undefined,
+        municipio: municipio || undefined,
+        distrito: distrito || undefined,
+        geoId: geoId || undefined,
+        direccion: direccion || undefined,
+        areaServicio: areaServicio || undefined,
       },
       {
         email: currentEmail,
@@ -1068,6 +1141,151 @@ export function FormularioAtusSiac({
             />
           </label>
         </div>
+
+        <details
+          className="mt-3 rounded-lg border border-mtps-line bg-slate-50/80 open:bg-white"
+          open={datosAdicionalesAbiertos}
+          onToggle={(e) => setDatosAdicionalesAbiertos((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="cursor-pointer select-none px-3 py-2 text-sm font-semibold uppercase tracking-wide text-mtps-navy">
+            Datos personales adicionales
+            <span className="ml-2 text-[11px] font-normal normal-case tracking-normal text-slate-500">
+              (opcional)
+            </span>
+          </summary>
+          <div className="space-y-3 border-t border-mtps-line px-3 py-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-sm">
+                <span className="siac-field-label">Fecha de nacimiento</span>
+                <input
+                  id="formularioatussiac-fechanacimiento"
+                  name="formularioatussiac-fechanacimiento"
+                  type="date"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={fechaNacimiento}
+                  onChange={(e) => setFechaNacimiento(e.target.value)}
+                  disabled={busy || !canWrite}
+                />
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Estado civil</span>
+                <select
+                  id="formularioatussiac-estadocivil"
+                  name="formularioatussiac-estadocivil"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={estadoCivil}
+                  onChange={(e) => setEstadoCivil(e.target.value)}
+                  disabled={busy || !canWrite}
+                >
+                  <option value="">—</option>
+                  {estadosCivil.map((e) => (
+                    <option key={e.codLista} value={e.codLista}>
+                      {e.lista}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="text-sm">
+                <span className="siac-field-label">Departamento</span>
+                <select
+                  id="formularioatussiac-departamento"
+                  name="formularioatussiac-departamento"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={departamento}
+                  onChange={(e) => {
+                    setDepartamento(e.target.value)
+                    setMunicipio('')
+                    setDistrito('')
+                    setGeoId('')
+                  }}
+                  disabled={busy || !canWrite}
+                >
+                  <option value="">—</option>
+                  {geoGrupos.map((g) => (
+                    <option key={g.departamento} value={g.departamento}>
+                      {g.departamento}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Municipio</span>
+                <select
+                  id="formularioatussiac-municipio"
+                  name="formularioatussiac-municipio"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={municipio}
+                  onChange={(e) => {
+                    setMunicipio(e.target.value)
+                    setDistrito('')
+                    setGeoId('')
+                  }}
+                  disabled={busy || !canWrite || !departamento}
+                >
+                  <option value="">—</option>
+                  {municipiosGeo.map((m) => (
+                    <option key={m.municipio} value={m.municipio}>
+                      {m.municipio}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Distrito</span>
+                <select
+                  id="formularioatussiac-distrito"
+                  name="formularioatussiac-distrito"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={distrito}
+                  onChange={(e) => {
+                    const nombre = e.target.value
+                    setDistrito(nombre)
+                    const hit = distritosGeo.find((d) => d.distrito === nombre)
+                    setGeoId(hit?.geoId || '')
+                  }}
+                  disabled={busy || !canWrite || !municipio}
+                >
+                  <option value="">—</option>
+                  {distritosGeo.map((d) => (
+                    <option key={d.codLista || d.distrito} value={d.distrito}>
+                      {d.distrito}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-sm">
+                <span className="siac-field-label">Dirección</span>
+                <input
+                  id="formularioatussiac-direccion"
+                  name="formularioatussiac-direccion"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={direccion}
+                  onChange={(e) => setDireccion(e.target.value)}
+                  disabled={busy || !canWrite}
+                  maxLength={200}
+                />
+              </label>
+              <label className="text-sm">
+                <span className="siac-field-label">Área servicio</span>
+                <input
+                  id="formularioatussiac-areaservicio"
+                  name="formularioatussiac-areaservicio"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+                  value={areaServicio}
+                  onChange={(e) => setAreaServicio(e.target.value)}
+                  disabled={busy || !canWrite}
+                  maxLength={120}
+                />
+              </label>
+            </div>
+          </div>
+        </details>
 
         {keyPreview ? (
           <p className="mt-2 font-mono text-xs text-slate-500">KEY_ATUS · {keyPreview}</p>

@@ -306,6 +306,19 @@ export interface CiudadanoDoc {
   correo?: string
   caracteristica?: CaracteristicaCiudadano
   paisId?: string
+  /** ISO date YYYY-MM-DD (opcional). */
+  fechaNacimiento?: string
+  /** Código de lista ESTADO_CIVIL o valor libre acotado. */
+  estadoCivil?: string
+  departamento?: string
+  municipio?: string
+  distrito?: string
+  /** Clave geo DISTRITO (ej. DIS-APOPA), si aplica. */
+  geoId?: string
+  /** Dirección de residencia / notificación. */
+  direccion?: string
+  /** Área de servicio declarada por el visitante. */
+  areaServicio?: string
   origen: 'ATUS_LEGACY' | 'SIAC'
   activo: boolean
   creadoEn: string

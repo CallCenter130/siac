@@ -78,6 +78,14 @@ function mapCiudadano(id: string, data: Record<string, unknown>): CiudadanoDoc {
       ? (String(data.caracteristica) as CaracteristicaCiudadano)
       : undefined,
     paisId: data.paisId ? String(data.paisId) : undefined,
+    fechaNacimiento: data.fechaNacimiento ? String(data.fechaNacimiento) : undefined,
+    estadoCivil: data.estadoCivil ? String(data.estadoCivil) : undefined,
+    departamento: data.departamento ? String(data.departamento) : undefined,
+    municipio: data.municipio ? String(data.municipio) : undefined,
+    distrito: data.distrito ? String(data.distrito) : undefined,
+    geoId: data.geoId ? String(data.geoId) : undefined,
+    direccion: data.direccion ? String(data.direccion) : undefined,
+    areaServicio: data.areaServicio ? String(data.areaServicio) : undefined,
     origen: data.origen === 'ATUS_LEGACY' ? 'ATUS_LEGACY' : 'SIAC',
     activo: data.activo !== false,
     creadoEn: String(data.creadoEn || ''),
@@ -152,6 +160,14 @@ export type UpsertCiudadanoInput = {
   correo?: string
   caracteristica?: CaracteristicaCiudadano | string
   paisId?: string
+  fechaNacimiento?: string
+  estadoCivil?: string
+  departamento?: string
+  municipio?: string
+  distrito?: string
+  geoId?: string
+  direccion?: string
+  areaServicio?: string
 }
 
 /**
@@ -197,10 +213,36 @@ export async function upsertCiudadano(
   const correo = input.correo?.trim().toLowerCase() || prev?.correo
   const caracteristica = caracteristicaIn || prev?.caracteristica
   const paisId = input.paisId?.trim().toUpperCase() || prev?.paisId
+  const fechaNacimiento = input.fechaNacimiento?.trim() || prev?.fechaNacimiento
+  const estadoCivil = input.estadoCivil?.trim() || prev?.estadoCivil
+  const departamento = input.departamento?.trim() || prev?.departamento
+  const municipio = input.municipio?.trim() || prev?.municipio
+  const distrito = input.distrito?.trim() || prev?.distrito
+  const geoId = input.geoId?.trim() || prev?.geoId
+  const direccion = input.direccion?.trim() || prev?.direccion
+  const areaServicio = input.areaServicio?.trim() || prev?.areaServicio
 
   const plan = planificarEscrituraFicha(
     prev,
-    { nombres, apellidos, tipoDoc, docNorm, sexo, telefono, correo, caracteristica, paisId },
+    {
+      nombres,
+      apellidos,
+      tipoDoc,
+      docNorm,
+      sexo,
+      telefono,
+      correo,
+      caracteristica,
+      paisId,
+      fechaNacimiento,
+      estadoCivil,
+      departamento,
+      municipio,
+      distrito,
+      geoId,
+      direccion,
+      areaServicio,
+    },
     ticketSiacValido(sesion.ticket || '')
   )
   if (plan.accion === 'ninguna' && prev) return prev
@@ -218,6 +260,14 @@ export async function upsertCiudadano(
     correo,
     caracteristica,
     paisId,
+    fechaNacimiento,
+    estadoCivil,
+    departamento,
+    municipio,
+    distrito,
+    geoId,
+    direccion,
+    areaServicio,
     origen: prev?.origen || 'SIAC',
     activo: true,
     creadoEn: prev?.creadoEn || ahora,

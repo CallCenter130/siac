@@ -314,6 +314,39 @@ service cloud.firestore {
       ];
     }
 
+    function fichaFechaNacimientoOk(d) {
+      return !('fechaNacimiento' in d)
+        || (d.fechaNacimiento is string && d.fechaNacimiento.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function fichaEstadoCivilOk(d) {
+      return !('estadoCivil' in d) || (d.estadoCivil is string && d.estadoCivil.size() <= 40);
+    }
+
+    function fichaDepartamentoOk(d) {
+      return !('departamento' in d) || (d.departamento is string && d.departamento.size() <= 80);
+    }
+
+    function fichaMunicipioOk(d) {
+      return !('municipio' in d) || (d.municipio is string && d.municipio.size() <= 80);
+    }
+
+    function fichaDistritoOk(d) {
+      return !('distrito' in d) || (d.distrito is string && d.distrito.size() <= 80);
+    }
+
+    function fichaGeoIdOk(d) {
+      return !('geoId' in d) || (d.geoId is string && d.geoId.size() <= 40);
+    }
+
+    function fichaDireccionOk(d) {
+      return !('direccion' in d) || (d.direccion is string && d.direccion.size() <= 200);
+    }
+
+    function fichaAreaServicioOk(d) {
+      return !('areaServicio' in d) || (d.areaServicio is string && d.areaServicio.size() <= 120);
+    }
+
     // Alta: el documento completo se valida.
     function fichaCiudadanoCamposOk(keyAtus) {
       let d = request.resource.data;
@@ -325,7 +358,15 @@ service cloud.firestore {
         && fichaTelefonoOk(d)
         && fichaCorreoOk(d)
         && fichaPaisOk(d)
-        && fichaCaracteristicaOk(d);
+        && fichaCaracteristicaOk(d)
+        && fichaFechaNacimientoOk(d)
+        && fichaEstadoCivilOk(d)
+        && fichaDepartamentoOk(d)
+        && fichaMunicipioOk(d)
+        && fichaDistritoOk(d)
+        && fichaGeoIdOk(d)
+        && fichaDireccionOk(d)
+        && fichaAreaServicioOk(d);
     }
 
     // Actualización: solo se validan los campos que cambian. Una ficha vieja o importada con un
@@ -342,13 +383,24 @@ service cloud.firestore {
         && (!c.hasAny(['telefono']) || fichaTelefonoOk(d))
         && (!c.hasAny(['correo']) || fichaCorreoOk(d))
         && (!c.hasAny(['paisId']) || fichaPaisOk(d))
-        && (!c.hasAny(['caracteristica']) || fichaCaracteristicaOk(d));
+        && (!c.hasAny(['caracteristica']) || fichaCaracteristicaOk(d))
+        && (!c.hasAny(['fechaNacimiento']) || fichaFechaNacimientoOk(d))
+        && (!c.hasAny(['estadoCivil']) || fichaEstadoCivilOk(d))
+        && (!c.hasAny(['departamento']) || fichaDepartamentoOk(d))
+        && (!c.hasAny(['municipio']) || fichaMunicipioOk(d))
+        && (!c.hasAny(['distrito']) || fichaDistritoOk(d))
+        && (!c.hasAny(['geoId']) || fichaGeoIdOk(d))
+        && (!c.hasAny(['direccion']) || fichaDireccionOk(d))
+        && (!c.hasAny(['areaServicio']) || fichaAreaServicioOk(d));
     }
 
     function clavesFichaPermitidas() {
       return [
         'keyAtus', 'tipoDoc', 'docNorm', 'nombres', 'apellidos', 'nombreCompleto',
-        'sexo', 'telefono', 'correo', 'caracteristica', 'paisId', 'origen', 'activo',
+        'sexo', 'telefono', 'correo', 'caracteristica', 'paisId',
+        'fechaNacimiento', 'estadoCivil', 'departamento', 'municipio', 'distrito',
+        'geoId', 'direccion', 'areaServicio',
+        'origen', 'activo',
         'creadoEn', 'actualizadoEn', 'creadoPor', 'actualizadoPor', '_rev', '_auditId'
       ];
     }
