@@ -14,19 +14,28 @@ import { tokenAppCheckUnico } from './appCheckToken'
 export const FIRESTORE_DATABASE_ID = 'siac' as const
 
 /** Vite inyecta `import.meta.env`; en `tsx --test` puede ser undefined. */
-const viteEnv =
-  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {}
+const viteEnv: Record<string, unknown> =
+  (import.meta as unknown as { env?: Record<string, unknown> }).env ?? {}
 
-const firebaseConfig = {
-  apiKey: String(viteEnv.VITE_FIREBASE_API_KEY || '').trim(),
-  authDomain: String(viteEnv.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
-  projectId: String(viteEnv.VITE_FIREBASE_PROJECT_ID || '').trim(),
-  storageBucket: String(viteEnv.VITE_FIREBASE_STORAGE_BUCKET || '').trim(),
-  messagingSenderId: String(viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim(),
-  appId: String(viteEnv.VITE_FIREBASE_APP_ID || '').trim(),
+function envStr(key: string): string {
+  return String(viteEnv[key] ?? '').trim()
 }
 
-const appCheckSiteKey = String(viteEnv.VITE_FIREBASE_APPCHECK_KEY || '').trim()
+function envBool(key: string): boolean {
+  const v = viteEnv[key]
+  return v === true || v === 'true'
+}
+
+const firebaseConfig = {
+  apiKey: envStr('VITE_FIREBASE_API_KEY'),
+  authDomain: envStr('VITE_FIREBASE_AUTH_DOMAIN'),
+  projectId: envStr('VITE_FIREBASE_PROJECT_ID'),
+  storageBucket: envStr('VITE_FIREBASE_STORAGE_BUCKET'),
+  messagingSenderId: envStr('VITE_FIREBASE_MESSAGING_SENDER_ID'),
+  appId: envStr('VITE_FIREBASE_APP_ID'),
+}
+
+const appCheckSiteKey = envStr('VITE_FIREBASE_APPCHECK_KEY')
 
 function createFirebaseApp(): FirebaseApp {
   return initializeApp(firebaseConfig)
@@ -43,11 +52,11 @@ function ensureAppCheck(): void {
   appCheckReady = true
   if (!appCheckSiteKey) return
 
-  const explicitOn = String(viteEnv.VITE_FIREBASE_APPCHECK_ENABLED || 'N').toUpperCase() === 'S'
-  const prodWithKey = viteEnv.PROD === true || viteEnv.PROD === 'true'
+  const explicitOn = envStr('VITE_FIREBASE_APPCHECK_ENABLED').toUpperCase() === 'S'
+  const prodWithKey = envBool('PROD')
   if (!explicitOn && !prodWithKey) return
 
-  if ((viteEnv.DEV === true || viteEnv.DEV === 'true') && viteEnv.VITE_FIREBASE_APPCHECK_DEBUG === 'S') {
+  if (envBool('DEV') && envStr('VITE_FIREBASE_APPCHECK_DEBUG') === 'S') {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     ;(self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = true
   }
