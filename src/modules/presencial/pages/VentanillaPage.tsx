@@ -54,19 +54,6 @@ const COLA_MIXTO = '__MIXTO__'
 /** Dirección sintética: todas las direcciones visibles (alcance integral / ROOT). */
 const DIR_SEDE = '__SEDE__'
 
-/** Clases lg:col-span-* explícitas (Tailwind no detecta template strings). */
-function colSpanLg(n: number): string {
-  const map: Record<number, string> = {
-    3: 'lg:col-span-3',
-    4: 'lg:col-span-4',
-    9: 'lg:col-span-9',
-    12: 'lg:col-span-12',
-    13: 'lg:col-span-13',
-    16: 'lg:col-span-16',
-  }
-  return map[n] || 'lg:col-span-4'
-}
-
 function formatDuracion(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))
   const h = Math.floor(total / 3600)
@@ -527,19 +514,6 @@ export function VentanillaPage() {
       turnoEsAtusSinPermiso
   )
 
-  /** Columnas lg (16): atención 4 · formulario resto · espera 3 (cuando visibles). */
-  const colSpans = useMemo(() => {
-    if (mostrarEspacioFormulario) {
-      const a = verColAtencion ? 4 : 0
-      const e = verColEspera ? 3 : 0
-      return { atencion: a, formulario: Math.max(16 - a - e, 4), espera: e }
-    }
-    if (verColAtencion && verColEspera) return { atencion: 4, formulario: 0, espera: 12 }
-    if (verColAtencion) return { atencion: 16, formulario: 0, espera: 0 }
-    if (verColEspera) return { atencion: 0, formulario: 0, espera: 16 }
-    return { atencion: 0, formulario: 0, espera: 0 }
-  }, [mostrarEspacioFormulario, verColAtencion, verColEspera])
-
   /** Bloqueado mientras hay turno en mano; se libera al finalizar / reencolar / no presentado. */
   const turnoEnMano = Boolean(turno)
   const turnoLlamado = turno?.estado === 'LLAMADO'
@@ -824,9 +798,15 @@ export function VentanillaPage() {
               Pulse para ocultar o mostrar. El formulario se amplía al liberar espacio.
             </span>
           </div>
-          <div className="grid grid-cols-1 gap-2 lg:grid-cols-[repeat(16,minmax(0,1fr))]">
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
             {verColAtencion ? (
-            <section className={`siac-form-panel space-y-2 p-3 ${colSpanLg(colSpans.atencion)}`}>
+            <section
+              className={`siac-form-panel w-full space-y-2 p-3 ${
+                !mostrarEspacioFormulario && !verColEspera
+                  ? 'lg:min-w-0 lg:flex-1'
+                  : 'lg:w-64 lg:shrink-0 xl:w-72'
+              }`}
+            >
               <p className="siac-field-label">Turno en atención</p>
               {turno ? (
                 <div className="rounded border border-mtps-line bg-white p-4 text-center">
@@ -1177,7 +1157,7 @@ export function VentanillaPage() {
             ) : null}
 
             {mostrarEspacioFormulario ? (
-              <section className={`siac-form-panel space-y-2 p-3 ${colSpanLg(colSpans.formulario)}`}>
+              <section className="siac-form-panel min-w-0 flex-1 space-y-2 p-3">
                 <p className="siac-field-label">Formulario de atención</p>
                 {mostrarFormularioAtus ? (
                   <FormularioAtusSiac
@@ -1211,7 +1191,11 @@ export function VentanillaPage() {
             ) : null}
 
             {verColEspera ? (
-            <aside className={`siac-form-panel space-y-2 p-3 ${colSpanLg(colSpans.espera)}`}>
+            <aside
+              className={`siac-form-panel w-full shrink-0 space-y-2 p-3 ${
+                mostrarEspacioFormulario ? 'lg:w-56 xl:w-64' : 'lg:min-w-0 lg:flex-1'
+              }`}
+            >
               <p className="siac-field-label">
                 En espera {enEspera.length ? `(${enEspera.length})` : ''}
                 {esRuOperando ? ' · sede completa (RU)' : mixto ? ' · mixto' : ''}
