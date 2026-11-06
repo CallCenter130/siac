@@ -43,6 +43,15 @@ function onOpen() {
         'Instalar trigger informe mensual CC (día 1)',
         'instalarTriggerInformeCcMensualDrive'
       )
+      .addSeparator()
+      .addItem(
+        'Informe estadístico DA ← DB_DatosCCSIAC (mes ant.)',
+        'generarInformeEstadisticoDaMesAnteriorUi'
+      )
+      .addItem(
+        'Informe estadístico DA ← DB_DatosCCSIAC (mes actual)',
+        'generarInformeEstadisticoDaMesActualUi'
+      )
       .addToUi();
   } catch (e) {
     /* sin UI */
@@ -70,4 +79,10 @@ function exportarInformeCcMensualMesActualUi() {
 }
 function instalarTriggerInformeCcMensualDrive() {
   return Siac.instalarTriggerInformeCcMensualDrive();
+}
+function generarInformeEstadisticoDaMesAnteriorUi() {
+  return Siac.generarInformeEstadisticoDaMesAnteriorUi();
+}
+function generarInformeEstadisticoDaMesActualUi() {
+  return Siac.generarInformeEstadisticoDaMesActualUi();
 }

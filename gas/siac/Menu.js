@@ -39,6 +39,8 @@ function mostrarMenuSiac() {
       .addItem('Export informe mensual CC → Drive (mes ant.)', 'exportarInformeCcMensualDriveUi')
       .addItem('Export informe mensual CC → Drive (mes actual)', 'exportarInformeCcMensualMesActualUi')
       .addItem('Instalar trigger informe mensual CC (día 1)', 'instalarTriggerInformeCcMensualDrive')
+      .addItem('Informe estadístico DA ← DB_DatosCCSIAC (mes ant.)', 'generarInformeEstadisticoDaMesAnteriorUi')
+      .addItem('Informe estadístico DA ← DB_DatosCCSIAC (mes actual)', 'generarInformeEstadisticoDaMesActualUi')
       .addItem('Instalar trigger citas CC (no-show, cada hora)', 'instalarTriggerCitasCcUi')
       .addItem('Importar padrón ATUS → ciudadanos (simulación)', 'importarPadronAtusDryRun')
       .addItem('Importar padrón ATUS → contar toda la hoja', 'importarPadronAtusContar')
