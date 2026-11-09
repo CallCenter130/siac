@@ -82,6 +82,11 @@ export type SiacOperativoConfig = {
    * Lo lee el GAS SIAC desde Firestore; ya no hace falta Script Property ID_FILE_TRANSACCIONES_CC.
    */
   idFileTransaccionesCc: string
+  /**
+   * ID Sheet de continuidad Solicitudes de Inspección (hoja SolicitudInspeccion).
+   * Lo lee el GAS al sincronizar desde Supervisión.
+   */
+  idFileSolicitudInspeccion: string
   /** Minutos entre recargas del iframe Looker (10–60). Default 15. */
   lookerRefreshMinutos: number
   /** Solo marca operativa: ROOT confirma que la key está en GAS SIAC Properties. */
@@ -149,6 +154,7 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   tableroLookerUrl: '',
   tableroAgentesUrl: pbxAgentesUrl(),
   idFileTransaccionesCc: '1fruORkkMxJFjMR1-_K9WvaPwb67P80WaBVH80PQ7UTU',
+  idFileSolicitudInspeccion: '121Q5LYyvGs7fUlynTNclwjnHBTfSSsV1sNv8rNgr4sA',
   lookerRefreshMinutos: 15,
   numLookupEnGasConfirmado: false,
   estadosCierreCaptura: ESTADOS_CIERRE_DEFAULTS.map((e) => ({ ...e })),
@@ -274,6 +280,10 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     idFileTransaccionesCc:
       String(d.idFileTransaccionesCc ?? SIAC_OPERATIVO_DEFAULTS.idFileTransaccionesCc).trim() ||
       SIAC_OPERATIVO_DEFAULTS.idFileTransaccionesCc,
+    idFileSolicitudInspeccion:
+      String(
+        d.idFileSolicitudInspeccion ?? SIAC_OPERATIVO_DEFAULTS.idFileSolicitudInspeccion
+      ).trim() || SIAC_OPERATIVO_DEFAULTS.idFileSolicitudInspeccion,
     lookerRefreshMinutos: normalizeLookerRefreshMinutos(
       d.lookerRefreshMinutos ?? SIAC_OPERATIVO_DEFAULTS.lookerRefreshMinutos
     ),
@@ -315,6 +325,7 @@ export async function saveSiacOperativo(
     tableroAgentesUrl:
       cfg.tableroAgentesUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroAgentesUrl,
     idFileTransaccionesCc: cfg.idFileTransaccionesCc.trim(),
+    idFileSolicitudInspeccion: cfg.idFileSolicitudInspeccion.trim(),
     lookerRefreshMinutos: normalizeLookerRefreshMinutos(cfg.lookerRefreshMinutos),
     numLookupEnGasConfirmado: cfg.numLookupEnGasConfirmado === true,
     estadosCierreCaptura: est.items,

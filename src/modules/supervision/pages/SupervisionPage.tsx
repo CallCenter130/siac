@@ -11,6 +11,7 @@ import { PanelTableroHibridoCc } from '@/modules/callcenter'
 import { PanelAgentesActivosCc } from '../components/PanelAgentesActivosCc'
 import { PanelProductividadCc } from '../components/PanelProductividadCc'
 import { PanelInformeEstadisticoCc } from '../components/PanelInformeEstadisticoCc'
+import { PanelSolicitudInspeccionCc } from '../components/PanelSolicitudInspeccionCc'
 import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
 import { PanelAtencionUsuario } from '../components/PanelAtencionUsuario'
 import { PanelMonitoreoCc } from '../components/PanelMonitoreoCc'
@@ -58,6 +59,7 @@ type TabCc =
   | 'agentes'
   | 'productividad'
   | 'informe-da'
+  | 'solicitud-inspeccion'
   | 'kpi'
   | 'monitoreo'
   | 'coaching'
@@ -78,6 +80,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'agentes', label: 'Agente activo' },
   { id: 'productividad', label: 'Productividad' },
   { id: 'informe-da', label: 'Informe estadístico DA' },
+  { id: 'solicitud-inspeccion', label: 'Solicitudes de inspección' },
   { id: 'kpi', label: 'KPI semanal' },
   { id: 'monitoreo', label: 'QA / Monitoreo' },
   { id: 'coaching', label: 'Coaching' },
@@ -309,6 +312,8 @@ export function SupervisionPage() {
             <PanelAgentesActivosCc />
           ) : subTab === 'informe-da' ? (
             <PanelInformeEstadisticoCc />
+          ) : subTab === 'solicitud-inspeccion' ? (
+            <PanelSolicitudInspeccionCc />
           ) : subTab === 'kpi' ? (
             <PanelKpiSemanalCc />
           ) : subTab === 'monitoreo' ? (

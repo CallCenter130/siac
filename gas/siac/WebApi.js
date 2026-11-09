@@ -78,6 +78,7 @@ function mensajePublicoApi_(err) {
  *   { action: 'consultaFoliosMqSicap', token, agenteEmail, desdeEvento, hastaEvento }
  *   { action: 'informeEstadisticoDaSicap', token, anio, mes } — informe DA CC (cuadros 1–5)
  *   { action: 'eficienciaCcMes', idToken, anio, mes } — eficiencia PBX del mes
+ *   { action: 'syncSolicitudInspeccion', idToken, desde, hasta, filas } — Sheet SolicitudInspeccion
  *   SupervisionSicap.js — SOLO LECTURA, token propio SICAP_SERVICE_TOKEN (sin idToken/App
  *   Check, independiente de SIAC_AUTH_MODE). Ver gas/docs/API-SUPERVISION-SICAP.md.
  */
@@ -486,6 +487,24 @@ function doPost(e) {
         action
       );
       return siacWebJson_(handleEficienciaCcMesPost_(body));
+    }
+    if (
+      action === 'syncSolicitudInspeccion' &&
+      typeof handleSyncSolicitudInspeccionPost_ === 'function'
+    ) {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(
+        {
+          parameter: {
+            idToken: body.idToken,
+            appCheckToken: body.appCheckToken || body.appCheck || '',
+          },
+        },
+        action
+      );
+      return siacWebJson_(handleSyncSolicitudInspeccionPost_(body));
     }
     var resultado;
     if (action === 'gestionarAccesoUsuario') {

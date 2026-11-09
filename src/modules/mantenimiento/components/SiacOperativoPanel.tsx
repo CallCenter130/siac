@@ -154,6 +154,10 @@ export function SiacOperativoPanel({
               'idFileTransaccionesCc',
               'ID Sheet PBX · tbl_transacciones (informe DA · Eficiencia)',
             ],
+            [
+              'idFileSolicitudInspeccion',
+              'ID Sheet · Solicitudes de inspección (hoja SolicitudInspeccion)',
+            ],
           ] as const
         ).map(([key, label]) => (
           <label key={key} className="block space-y-1 text-xs">
@@ -174,7 +178,9 @@ export function SiacOperativoPanel({
                         ? 'https://script.google.com/…/exec'
                         : key === 'idFileTransaccionesCc'
                           ? '1fruORkkMxJFjMR1-_K9WvaPwb67P80WaBVH80PQ7UTU'
-                          : undefined
+                          : key === 'idFileSolicitudInspeccion'
+                            ? '121Q5LYyvGs7fUlynTNclwjnHBTfSSsV1sNv8rNgr4sA'
+                            : undefined
               }
             />
             {key === 'dmsAgenteUrl' ? (
@@ -207,6 +213,12 @@ export function SiacOperativoPanel({
                 Solo el ID del archivo (no la URL completa). Hoja requerida:{' '}
                 <code>tbl_transacciones</code>. El GAS SIAC lo lee de{' '}
                 <code>configOperativo/current</code> al generar Eficiencia.
+              </span>
+            ) : null}
+            {key === 'idFileSolicitudInspeccion' ? (
+              <span className="block text-[10px] text-slate-500">
+                Solo el ID del archivo. Hoja: <code>SolicitudInspeccion</code>. Se actualiza desde
+                Supervisión → Solicitudes de inspección → Sincronizar Sheet.
               </span>
             ) : null}
           </label>
