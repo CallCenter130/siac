@@ -19,6 +19,8 @@
 
 var ATUS_HIST = {
   DEFAULT_TAB: 'Gestion',
+  // Spreadsheet de gestiones ATUS (= DBA_GESTION_ID de CRM_ATUS). Evita usar otra Script Property (límite del editor).
+  DEFAULT_SHEET_ID: '1T5clLanDEV3wHfo0Rdwnj0h7w17gqSRUKUNHlVDAMhk',
   MAX_FILAS: 50,
   MAX_TEXTO: 500,
   CACHE_DEFAULT_SEG: 600,
@@ -148,7 +150,7 @@ function historialGestionesAtus_(keyAtusRaw, opciones) {
     return { success: true, configurado: true, gestiones: [], total: 0, truncado: false, omitido: true };
   }
 
-  var sheetId = String(getProp('ATUS_GESTION_SHEET_ID') || '').trim();
+  var sheetId = String(getProp('ATUS_GESTION_SHEET_ID') || ATUS_HIST.DEFAULT_SHEET_ID || '').trim();
   if (!sheetId) {
     return {
       success: false,
@@ -262,7 +264,7 @@ function configurarHistorialGestionesAtus(sheetId, tabName) {
 
 /** Diagnóstico: solo conteos y nombres de columnas, nunca contenido de filas. */
 function diagnosticoHistorialGestionesAtus() {
-  var sheetId = String(getProp('ATUS_GESTION_SHEET_ID') || '').trim();
+  var sheetId = String(getProp('ATUS_GESTION_SHEET_ID') || ATUS_HIST.DEFAULT_SHEET_ID || '').trim();
   if (!sheetId) {
     var r0 = { success: false, configurado: false, message: 'Falta ATUS_GESTION_SHEET_ID' };
     Logger.log(JSON.stringify(r0));
