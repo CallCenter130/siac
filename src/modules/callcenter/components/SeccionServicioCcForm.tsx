@@ -10,6 +10,7 @@ import {
   CC_CAT_CENTRO_RECRE,
   CC_CAT_CLASIFICACION,
   CC_CAT_DIRECCION_DENUNCIADA,
+  CC_CAT_EMPRESA,
   CC_CAT_LUGAR_DENUNCIA,
   CC_CAT_PERSONERIA,
   CC_CAT_SECTOR,
@@ -20,8 +21,6 @@ import {
   CC_OPCIONES_CONMUTADOR,
   CC_PERSONERIA,
   CC_SECTORES_ECONOMICOS,
-  labelIdPatrono,
-  labelNombrePatrono,
   panelParaTipoServicio,
   type CcPanelSeccion,
 } from '../lib/catalogosCc'
@@ -29,12 +28,14 @@ import {
   CC_DIRECCIONES_DENUNCIADAS_FALLBACK,
   CC_SEDES_QUEJAS_FALLBACK,
 } from '@/modules/mantenimiento/lib/seedListasQuejasCc'
+import { SEED_LISTAS_CALLCENTER_EMPRESAS } from '@/modules/mantenimiento/lib/seedListasCallCenter'
 import type {
   DatosDenuncianteCc,
   DatosEmpresaCc,
   SeccionServicioCc,
 } from '../api/gestionesCc'
 import { SelectTramitesCc } from './SelectTramitesCc'
+import { SelectEmpresaCc } from './SelectEmpresaCc'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
 import {
   distritosPorMunicipioAlcaldia,
@@ -131,6 +132,10 @@ export function SeccionServicioCcForm({
     () => opcionesListaConFallback(listas || [], CC_CAT_CLASIFICACION, CC_CLASIFICACION_EMP),
     [listas]
   )
+  const opcEmpresas = useMemo(() => {
+    const fromDb = listasPorCategoria(listas || [], CC_CAT_EMPRESA)
+    return fromDb.length ? fromDb : SEED_LISTAS_CALLCENTER_EMPRESAS
+  }, [listas])
   const opcCentrosRecre = useMemo(
     () => opcionesListaConFallback(listas || [], CC_CAT_CENTRO_RECRE, CC_CENTROS_RECREACION),
     [listas]
@@ -287,7 +292,11 @@ export function SeccionServicioCcForm({
     })
   }
 
-  function patchEmp(partial: Partial<DatosEmpresaCc>) {
+  function patchEmp(partial: Partial<DatosEmpresaCc> | null) {
+    if (!partial) {
+      onChange({ ...sec, tipo: tipoServicio }, null)
+      return
+    }
     const nextEmp = { ...emp, ...partial }
     onChange({ ...sec, tipo: tipoServicio }, nextEmp)
   }
@@ -480,6 +489,34 @@ export function SeccionServicioCcForm({
 
           {(ocultarPestanaDenunciante || inspTab === 'empresa') ? (
             <div className="grid gap-2 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <SelectEmpresaCc
+                  value={
+                    emp.patrono || emp.nombre
+                      ? {
+                          patrono: emp.patrono || '',
+                          nombre: emp.nombre || '',
+                          comercial: emp.comercial || '',
+                          empresaCod: emp.empresaCod || emp.patrono || '',
+                        }
+                      : null
+                  }
+                  opciones={opcEmpresas}
+                  personeria={emp.personeria}
+                  onChange={(empresa) => {
+                    if (!empresa) {
+                      patchEmp({ patrono: '', nombre: '', comercial: '', empresaCod: '' })
+                      return
+                    }
+                    patchEmp({
+                      patrono: empresa.patrono || '',
+                      nombre: empresa.nombre || '',
+                      comercial: empresa.comercial || '',
+                      empresaCod: empresa.empresaCod || empresa.patrono || '',
+                    })
+                  }}
+                />
+              </div>
               <label className="text-sm">
                 <span className="siac-field-label">Personería *</span>
                 <select id="seccionservicioccform-personeria" name="seccionservicioccform-personeria"
@@ -494,31 +531,6 @@ export function SeccionServicioCcForm({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="text-sm">
-                <span className="siac-field-label">
-                  {emp.personeria ? labelIdPatrono(emp.personeria) : 'ID patrono (DUI o NIT) *'}
-                </span>
-                <input id="seccionservicioccform-patrono" name="seccionservicioccform-patrono"
-                  className={`${field} font-mono`}
-                  value={emp.patrono || ''}
-                  onChange={(e) => patchEmp({ patrono: e.target.value.toUpperCase() })}
-                  placeholder={
-                    (emp.personeria || '').includes('NATURAL') ? 'DUI del patrono' : 'NIT de la empresa'
-                  }
-                />
-              </label>
-              <label className="text-sm sm:col-span-2">
-                <span className="siac-field-label">
-                  {emp.personeria
-                    ? labelNombrePatrono(emp.personeria)
-                    : 'Nombre del patrono / razón social *'}
-                </span>
-                <input id="seccionservicioccform-nombre" name="seccionservicioccform-nombre"
-                  className={field}
-                  value={emp.nombre || ''}
-                  onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
-                />
               </label>
               <label className="text-sm sm:col-span-2">
                 <span className="siac-field-label">Dirección empresa (casa matriz) *</span>

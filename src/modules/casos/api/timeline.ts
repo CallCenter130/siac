@@ -100,7 +100,7 @@ export async function fetchTimelineCiudadano(
       titulo: g.tramiteNombre || g.tramiteCod,
       detalle: esCc
         ? [g.canal, g.comentarioUsuario].filter(Boolean).join(' · ') || undefined
-        : [g.oficinaNombre, g.comentario].filter(Boolean).join(' · ') || undefined,
+        : [g.proviene, g.oficinaNombre, g.comentario].filter(Boolean).join(' · ') || undefined,
       casoId: g.casoId,
       gestionId: g.gestionId,
       turnoId: g.turnoId,

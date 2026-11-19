@@ -78,7 +78,15 @@ function archivarHistoricoFinDeDia(fechaYmd, opts) {
     } catch (eOut) {
       outbox = { ok: false, filas: 0, exportado: false };
     }
-    var ok = turnos.ok && gestiones.ok && casos.ok;
+    var solInsp = { ok: true, filas: 0 };
+    try {
+      if (typeof appendSolicitudInspeccionFinDeDia === 'function') {
+        solInsp = appendSolicitudInspeccionFinDeDia(fecha);
+      }
+    } catch (eSol) {
+      solInsp = { ok: false, filas: 0, message: eSol && eSol.message ? eSol.message : String(eSol) };
+    }
+    var ok = turnos.ok && gestiones.ok && casos.ok && solInsp.ok !== false;
     var msg =
       'Histórico ' +
       fecha +
@@ -90,6 +98,8 @@ function archivarHistoricoFinDeDia(fechaYmd, opts) {
       (casos.rows || 0) +
       ' outbox=' +
       (outbox.filas || 0) +
+      ' solInsp=' +
+      (solInsp.filas || 0) +
       (ok ? '' : ' · CON ERRORES');
     logAction(ok ? 'INFO' : 'ERROR', 'archivarHistoricoFinDeDia', msg);
     if (o.ui) {
@@ -104,6 +114,7 @@ function archivarHistoricoFinDeDia(fechaYmd, opts) {
       turnos: turnos,
       gestiones: gestiones,
       casos: casos,
+      solicitudInspeccion: solInsp,
     };
   } finally {
     lock.releaseLock();

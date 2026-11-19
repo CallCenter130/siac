@@ -1040,34 +1040,34 @@ export function CalculadoraLaboralSection() {
   }, [panel, puedeCalculo])
 
   return (
-    <div className="flex flex-col gap-2">
-      <header className="border border-mtps-line bg-mtps-paper px-4 py-2.5">
-        <h2 className="font-display text-xl font-bold uppercase tracking-wide text-mtps-navy sm:text-2xl">
-          Calculadora Laboral
-        </h2>
-        <p className="mt-0.5 max-w-3xl text-sm text-mtps-ink/80">
-          Descuentos, prestaciones y Quincena 25. Uso informativo (canal 130 / ventanilla);{' '}
-          <strong className="font-semibold text-mtps-navy">no sustituye un dictamen legal.</strong>
-        </p>
-      </header>
+          <div className="flex flex-col gap-2">
+            <header className="border border-mtps-line bg-mtps-paper px-4 py-2.5">
+              <h2 className="font-display text-xl font-bold uppercase tracking-wide text-mtps-navy sm:text-2xl">
+                Calculadora Laboral
+              </h2>
+              <p className="mt-0.5 max-w-3xl text-sm text-mtps-ink/80">
+                Descuentos, prestaciones y Quincena 25. Uso informativo (canal 130 / ventanilla);{' '}
+                <strong className="font-semibold text-mtps-navy">no sustituye un dictamen legal.</strong>
+              </p>
+            </header>
 
       {panel === 'calculo' ? null : (
-        <div className="flex flex-col gap-2 border border-mtps-line bg-white px-4 py-2.5 sm:flex-row sm:items-end sm:justify-between">
-          <label className="block min-w-0 flex-1">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
-              Salario mensual (USD)
-            </span>
-            <input
+            <div className="flex flex-col gap-2 border border-mtps-line bg-white px-4 py-2.5 sm:flex-row sm:items-end sm:justify-between">
+              <label className="block min-w-0 flex-1">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
+                  Salario mensual (USD)
+                </span>
+                <input
               id="calculadoralaboralsection-salariostr"
               name="calculadoralaboralsection-salariostr"
-              type="number"
-              min={0}
-              step={0.01}
-              value={salarioStr}
-              onChange={(e) => setSalarioStr(e.target.value)}
-              className="mt-1 w-full max-w-xs border border-mtps-line bg-mtps-mist/30 px-3 py-2 font-mono text-lg tabular-nums text-mtps-navy outline-none focus:border-mtps-navy"
-            />
-          </label>
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={salarioStr}
+                  onChange={(e) => setSalarioStr(e.target.value)}
+                  className="mt-1 w-full max-w-xs border border-mtps-line bg-mtps-mist/30 px-3 py-2 font-mono text-lg tabular-nums text-mtps-navy outline-none focus:border-mtps-navy"
+                />
+              </label>
           <div className="flex flex-col gap-1">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/70">
               Sector
@@ -1114,47 +1114,47 @@ export function CalculadoraLaboralSection() {
               </select>
             </label>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            {[500, 1000, 1500, 1600].map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setSalarioStr(String(v))}
-                className="border border-mtps-line px-3 py-1.5 text-xs font-medium text-mtps-navy hover:bg-mtps-mist"
-              >
-                {fmtMoney(v)}
-              </button>
-            ))}
-          </div>
-        </div>
+              <div className="flex flex-wrap gap-2">
+                {[500, 1000, 1500, 1600].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setSalarioStr(String(v))}
+                    className="border border-mtps-line px-3 py-1.5 text-xs font-medium text-mtps-navy hover:bg-mtps-mist"
+                  >
+                    {fmtMoney(v)}
+                  </button>
+                ))}
+              </div>
+            </div>
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row">
-        <nav
-          className="flex shrink-0 gap-1 overflow-x-auto border border-mtps-line bg-mtps-paper p-1 lg:w-48 lg:flex-col lg:overflow-visible"
-          aria-label="Paneles de la calculadora"
-        >
+            <div className="flex flex-col gap-3 lg:flex-row">
+              <nav
+                className="flex shrink-0 gap-1 overflow-x-auto border border-mtps-line bg-mtps-paper p-1 lg:w-48 lg:flex-col lg:overflow-visible"
+                aria-label="Paneles de la calculadora"
+              >
           {paneles.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => setPanel(m.id)}
-              className={`whitespace-nowrap px-3 py-2 text-left text-sm transition ${
-                panel === m.id
-                  ? 'bg-mtps-navy font-semibold text-white'
-                  : 'text-mtps-ink/80 hover:bg-mtps-mist'
-              }`}
-            >
-              {m.title}
-            </button>
-          ))}
-        </nav>
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPanel(m.id)}
+                    className={`whitespace-nowrap px-3 py-2 text-left text-sm transition ${
+                      panel === m.id
+                        ? 'bg-mtps-navy font-semibold text-white'
+                        : 'text-mtps-ink/80 hover:bg-mtps-mist'
+                    }`}
+                  >
+                    {m.title}
+                  </button>
+                ))}
+              </nav>
 
-        <section className="min-w-0 flex-1 space-y-2">
-          <div>
-            <h3 className="font-display text-lg font-bold uppercase tracking-wide text-mtps-navy">
-              {meta.title}
-            </h3>
+              <section className="min-w-0 flex-1 space-y-2">
+                <div>
+                  <h3 className="font-display text-lg font-bold uppercase tracking-wide text-mtps-navy">
+                    {meta.title}
+                  </h3>
             <p className="text-sm text-slate-600">
               {panel === 'aguinaldo' && sector === 'publico'
                 ? 'D.L. 761 · compensación adicional en efectivo'

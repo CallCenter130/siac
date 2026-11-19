@@ -1734,7 +1734,12 @@ export function FormularioAtusSiac({
           <p className="mb-3 text-xs text-slate-500">
             Gestiones de ATUS y de SIAC (turnos, gestiones y casos) del mismo documento, de la más reciente a la más antigua.
           </p>
-          <TimelineCiudadano keyAtus={ciudadano?.keyAtus} />
+          <TimelineCiudadano
+            keyAtus={
+              ciudadano?.keyAtus ||
+              (numeroDocumentoValido(tipoDoc, numero) ? construirKeyAtus(tipoDoc, numero) : undefined)
+            }
+          />
         </section>
       ) : null}
         </>

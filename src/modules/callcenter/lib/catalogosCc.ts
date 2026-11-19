@@ -132,6 +132,8 @@ export const CC_CORREO_RNCAM = 'rncam@mtps.gob.sv'
 export const CC_CAT_SEDE = 'SEDE'
 /** Buzón de quejas — dirección denunciada (fallback: LIST_DIREC). */
 export const CC_CAT_DIRECCION_DENUNCIADA = 'DIRECCION_DENUNCIADA'
+/** Empleadores / patronos unificados para typeahead de inspección. */
+export const CC_CAT_EMPRESA = 'LIST_EMPRESA'
 
 export function esPersoneriaNatural(personeria: string): boolean {
   return personeria.trim().toUpperCase().includes('NATURAL')

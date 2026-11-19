@@ -4,12 +4,11 @@ import type {
   DatosEmpresaCc,
   SeccionServicioCc,
 } from '../api/gestionesCc'
-import {
-  labelIdPatrono,
-  labelNombrePatrono,
-} from '../lib/catalogosCc'
+import { CC_CAT_EMPRESA } from '../lib/catalogosCc'
 import type { OpcionLista } from '@/modules/mantenimiento/lib/catalogoUnificado'
+import { SEED_LISTAS_CALLCENTER_EMPRESAS } from '@/modules/mantenimiento/lib/seedListasCallCenter'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
+import { SelectEmpresaCc } from './SelectEmpresaCc'
 
 export type InspTab = 'empresa' | 'denunciante'
 
@@ -21,7 +20,7 @@ type Props = {
   setInspTab: (t: InspTab) => void
   denunciaAnonima: boolean
   emp: DatosEmpresaCc
-  patchEmp: (p: Partial<DatosEmpresaCc>) => void
+  patchEmp: (p: Partial<DatosEmpresaCc> | null) => void
   du: DatosDenuncianteCc
   patchDu: (p: Partial<DatosDenuncianteCc>) => void
   patchSec: (p: Partial<SeccionServicioCc>) => void
@@ -58,6 +57,8 @@ export function PanelEmpresaDenuncianteCc({
   opcLugar,
   listas,
 }: Props) {
+  const opcEmpresas = listas?.filter((l) => l.codCategoria === CC_CAT_EMPRESA && l.activo !== false)
+  const empresas = opcEmpresas && opcEmpresas.length ? opcEmpresas : SEED_LISTAS_CALLCENTER_EMPRESAS
   return (
     <>
       <div className="flex border-b border-mtps-line text-sm">
@@ -100,6 +101,34 @@ export function PanelEmpresaDenuncianteCc({
 
       {inspTab === 'empresa' ? (
         <div className="grid gap-2 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <SelectEmpresaCc
+              value={
+                emp.patrono || emp.nombre
+                  ? {
+                      patrono: emp.patrono || '',
+                      nombre: emp.nombre || '',
+                      comercial: emp.comercial || '',
+                      empresaCod: emp.empresaCod || emp.patrono || '',
+                    }
+                  : null
+              }
+              opciones={empresas}
+              personeria={emp.personeria}
+              onChange={(empresa) => {
+                if (!empresa) {
+                  patchEmp({ patrono: '', nombre: '', comercial: '', empresaCod: '' })
+                  return
+                }
+                patchEmp({
+                  patrono: empresa.patrono || '',
+                  nombre: empresa.nombre || '',
+                  comercial: empresa.comercial || '',
+                  empresaCod: empresa.empresaCod || empresa.patrono || '',
+                })
+              }}
+            />
+          </div>
           <label className="text-sm">
             <span className="siac-field-label">Personería *</span>
             <select id="panelempresadenunciantecc-personeria" name="panelempresadenunciantecc-personeria"
@@ -114,31 +143,6 @@ export function PanelEmpresaDenuncianteCc({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="text-sm">
-            <span className="siac-field-label">
-              {emp.personeria ? labelIdPatrono(emp.personeria) : 'ID patrono (DUI o NIT) *'}
-            </span>
-            <input id="panelempresadenunciantecc-patrono" name="panelempresadenunciantecc-patrono"
-              className={`${field} font-mono`}
-              value={emp.patrono || ''}
-              onChange={(e) => patchEmp({ patrono: e.target.value.toUpperCase() })}
-              placeholder={
-                (emp.personeria || '').includes('NATURAL') ? 'DUI del patrono' : 'NIT de la empresa'
-              }
-            />
-          </label>
-          <label className="text-sm sm:col-span-2">
-            <span className="siac-field-label">
-              {emp.personeria
-                ? labelNombrePatrono(emp.personeria)
-                : 'Nombre del patrono / razón social *'}
-            </span>
-            <input id="panelempresadenunciantecc-nombre" name="panelempresadenunciantecc-nombre"
-              className={field}
-              value={emp.nombre || ''}
-              onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
-            />
           </label>
           <label className="text-sm sm:col-span-2">
             <span className="siac-field-label">Dirección empresa (casa matriz) *</span>

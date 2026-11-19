@@ -10,6 +10,8 @@ export const SIAC_ROLES_POR_ACCION = {
   productividadHist: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','JEFE_CC','SUPERVISOR_CC'],
   eficienciaCcMes: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','JEFE_CC','SUPERVISOR_CC'],
   syncSolicitudInspeccion: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','JEFE_CC','SUPERVISOR_CC'],
+  readSolicitudInspeccion: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','JEFE_CC','SUPERVISOR_CC'],
+  appendSolicitudInspeccionDia: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','JEFE_CC','SUPERVISOR_CC'],
   enviarCapturaPantalla: ['AGENTE_CC','SUPERVISOR_CC','JEFE_CC','CORREO_CC'],
   enviarCapturaPantallaAutomatica: ['AGENTE_CC','SUPERVISOR_CC','JEFE_CC','CORREO_CC'],
   pingBuzones: ['ROOT','ADMIN','CORREO_CC','SUPERVISOR_CC','JEFE_CC'],

@@ -15,8 +15,9 @@ Listar y dashboardar las **solicitudes de inspección** capturadas en SIAC (incl
 
 1. **Supervisión → Call Center → Solicitudes de inspección**
 2. Periodo **Desde / Hasta** (por defecto = **hoy**)
-3. **Ver vista previa** → dashboard + detalle
-4. Opcional: **Descargar Excel** o **Sincronizar Sheet**
+3. **Ver vista previa** → dashboard + detalle (**desde Google Sheet**, sin consultar gestiones en Firestore)
+4. Opcional: **Descargar Excel**
+5. **Regenerar desde Firestore** (admin): relee gestiones del periodo y **reemplaza** esas fechas en el Sheet
 
 ## 3. Universo
 
@@ -28,7 +29,8 @@ Listar y dashboardar las **solicitudes de inspección** capturadas en SIAC (incl
 
 - Config: **Mantenimiento → CONFIG → ID Sheet · Solicitudes de inspección**
 - Default: libro DGIT / DA acordado; hoja **`SolicitudInspeccion`**
-- Sync: reemplaza solo las filas del periodo elegido; conserva el resto de fechas
+- **Append diario (GAS fin de día):** suma gestiones CC inspección del día sin duplicar `gestionId`
+- **Sync / Regenerar:** reemplaza solo las filas del periodo elegido; conserva el resto de fechas
 
 ## 5. Notas
 
