@@ -3,7 +3,7 @@
  */
 import { doc, onSnapshot } from 'firebase/firestore'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { getSiacFirestore } from './firebase'
+import { getSiacFirestore, hasFirebaseConfig } from './firebase'
 import {
   DEFAULT_FICHA_PERSONAL_CONFIG,
   mapFichaPersonalConfig,
@@ -16,6 +16,11 @@ export function FichaPersonalConfigProvider({ children }: { children: ReactNode 
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (!hasFirebaseConfig()) {
+      setConfig(DEFAULT_FICHA_PERSONAL_CONFIG)
+      setLoading(false)
+      return
+    }
     const ref = doc(getSiacFirestore(), 'config', 'fichaPersonal')
     const unsub = onSnapshot(
       ref,

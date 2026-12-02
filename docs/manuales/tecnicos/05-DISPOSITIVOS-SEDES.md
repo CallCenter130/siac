@@ -1,4 +1,4 @@
-﻿# Manual Técnico — Dispositivos y sedes
+# Manual Técnico — Dispositivos y sedes
 
 **Tipo:** Técnico  
 **Audiencia:** TI / desarrollo / instaladores  

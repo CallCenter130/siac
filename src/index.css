@@ -54,12 +54,10 @@ body {
     @apply space-y-3 rounded-md border border-mtps-line bg-mtps-paper/90 p-4 shadow-sm;
   }
   .siac-sticky-subnav {
-    @apply sticky z-30 -mx-4 border-b border-mtps-line bg-mtps-mist/95 px-4 py-0.5 backdrop-blur-sm sm:-mx-6 sm:px-6;
-    top: 6.5rem;
+    @apply relative z-20 -mx-4 border-b border-mtps-line bg-mtps-paper/80 px-4 py-1.5 sm:-mx-6 sm:px-6;
   }
   .siac-sticky-subnav-nested {
-    @apply sticky z-20 -mx-4 border-b border-mtps-line bg-mtps-paper/95 px-4 py-0.5 backdrop-blur-sm sm:-mx-6 sm:px-6;
-    top: 9rem;
+    @apply relative z-10 -mx-4 border-b border-mtps-line bg-mtps-paper/95 px-4 py-1 sm:-mx-6 sm:px-6;
   }
   .siac-fab {
     @apply fixed bottom-5 right-5 z-40 rounded-full bg-mtps-navy px-3.5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-mtps-navy-mid;
@@ -213,6 +211,25 @@ body {
 .docs-prose img {
   max-width: 100%;
   height: auto;
+  display: block;
+}
+
+.docs-prose .docs-figure {
+  margin: 1.25rem 0;
+  border: 1px solid rgb(var(--mtps-line));
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(11 31 58 / 0.06);
+}
+
+.docs-prose .docs-figure figcaption {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid rgb(var(--mtps-line));
+  background: rgb(var(--mtps-mist));
+  color: rgb(var(--mtps-navy));
+  font-size: 0.78rem;
+  font-weight: 600;
 }
 
 @keyframes tv-rail-marquee {
@@ -222,4 +239,8 @@ body {
   to {
     transform: translateX(-50%);
   }
+}
+
+.siac-osm-light .leaflet-tile-pane {
+  filter: grayscale(92%) brightness(1.06) contrast(0.92);
 }

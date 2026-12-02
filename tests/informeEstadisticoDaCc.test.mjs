@@ -120,4 +120,35 @@ describe('informeEstadisticoDaCc cuadros 3–5', () => {
     // 2 sin sexo → 1 H + 1 M repartidos en las filas de detalle.
     assert.equal(t34.hombres + t34.mujeres, 4)
   })
+
+  it('cuadro 1: línea 1 === suma líneas 2–5 en Hombres, Mujeres y Total (sin doble conteo conmutador)', () => {
+    const filas = [
+      // Conmutador sobre llamada entrante: solo cuenta en 5, NO en 2
+      { canal: 'LLAMADA ENTRANTE', tipoServicio: 'CONMUTADOR', sexo: '' },
+      // Llamada normal
+      { canal: 'LLAMADA ENTRANTE', tipoServicio: 'ASESORIA', motivos: 'Vacaciones', sexo: '' },
+      // Correo atendido
+      { canal: 'CORREOS', tipoServicio: 'ASESORIA', motivos: 'Aguinaldo', sexo: '' },
+      // Red social también va a correos atendidos
+      { canal: 'REDES SOCIALES', tipoServicio: 'BUZON DE QUEJAS', sexo: 'HOMBRE' },
+      // Correo de voz → grabaciones (línea 4)
+      { canal: 'CORREO DE VOZ', tipoServicio: 'ASESORIA', motivos: 'Otras', sexo: '' },
+      // Canal vacío / presencial no conmutador → residual en llamadas (línea 2)
+      { canal: '', tipoServicio: 'CENTROS DE RECREACION', sexo: 'MUJER' },
+      { canal: 'PRESENCIAL', tipoServicio: 'ALCALDIA MUNICIPAL', sexo: 'HOMBRE' },
+    ]
+    const inf = agregarInformeEstadisticoDa(filas, { anio: 2026, mes: 11 })
+    const t1 = pick(inf, 1)
+    assert.equal(t1.total, filas.length)
+    assert.equal(pick(inf, 2).total, 3) // LLAMADA ENTRANTE + vacío + PRESENCIAL
+    assert.equal(pick(inf, 3).total, 2) // CORREOS + REDES SOCIALES
+    assert.equal(pick(inf, 4).total, 1) // CORREO DE VOZ
+    assert.equal(pick(inf, 5).total, 1) // CONMUTADOR (no duplicado en 2)
+
+    // Cuadratura exacta en TODAS las columnas (H, M, Total) incluso con 4 sinDato
+    assert.equal(sumCampo(inf, 2, 5, 'hombres'), t1.hombres)
+    assert.equal(sumCampo(inf, 2, 5, 'mujeres'), t1.mujeres)
+    assert.equal(sumCampo(inf, 2, 5, 'total'), t1.total)
+  })
 })
+

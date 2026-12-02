@@ -64,7 +64,6 @@ function mensajePublicoApi_(err) {
  * Punto de entrada HTTP del Web App SIAC.
  * ?page=api&action=lookupPhone&phone=+1…
  * ?page=api&action=ping
- * ?page=api&action=historialAtus&keyAtus=… (HistorialGestionesAtus.js; token + ID token + rol)
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
  * ?page=api&action=marcarPrimerAcceso&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido)
@@ -79,9 +78,7 @@ function mensajePublicoApi_(err) {
  *   { action: 'consultaFoliosMqSicap', token, agenteEmail, desdeEvento, hastaEvento }
  *   { action: 'informeEstadisticoDaSicap', token, anio, mes } — informe DA CC (cuadros 1–5)
  *   { action: 'eficienciaCcMes', idToken, anio, mes } — eficiencia PBX del mes
- *   { action: 'syncSolicitudInspeccion', idToken, desde, hasta, filas } — Sheet SolicitudInspeccion (replace periodo)
- *   { action: 'readSolicitudInspeccion', idToken, desde, hasta } — lectura Sheet SolicitudInspeccion
- *   { action: 'appendSolicitudInspeccionDia', idToken, filas? } — append dedupe diario
+ *   { action: 'syncSolicitudInspeccion', idToken, desde, hasta, filas } — Sheet SolicitudInspeccion
  *   SupervisionSicap.js — SOLO LECTURA, token propio SICAP_SERVICE_TOKEN (sin idToken/App
  *   Check, independiente de SIAC_AUTH_MODE). Ver gas/docs/API-SUPERVISION-SICAP.md.
  */
@@ -234,26 +231,6 @@ function doGet(e) {
     }
   }
 
-  // Historial de gestiones del ATUS legado por KEY_ATUS (gas/atus/HistorialGestionesAtus.js).
-  if (page === 'api' && action === 'historialAtus') {
-    try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ !== 'function') throw new Error('No autorizado');
-      exigirIdentidadSiac_(e, 'historialAtus');
-      // Datos personales: el rol se exige siempre, aunque falte App Check en modo dual.
-      exigirRolSiac_(e, 'historialAtus');
-      const keyAtus = (e.parameter && e.parameter.keyAtus) || '';
-      const sinCache = String((e.parameter && e.parameter.sinCache) || '') === '1';
-      return jsonpOrJson_(e, historialGestionesAtus_(keyAtus, { sinCache: sinCache }));
-    } catch (err) {
-      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
-      return jsonpOrJson_(e, {
-        success: false,
-        message: mensajePublicoApi_(err),
-      });
-    }
-  }
-
   if (page === 'api' && action === 'productividadHist') {
     try {
       assertSiacApiToken_(e);
@@ -271,6 +248,40 @@ function doGet(e) {
     } catch (err) {
       if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
       return jsonpOrJson_(e, {
+        success: false,
+        message: mensajePublicoApi_(err),
+      });
+    }
+  }
+
+  if (page === 'api' && action === 'eficienciaCcMes' && typeof handleEficienciaCcMesPost_ === 'function') {
+    try {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(e, 'eficienciaCcMes');
+      return jsonpOrJson_(e, handleEficienciaCcMesPost_(e.parameter || {}));
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, {
+        ok: false,
+        success: false,
+        message: mensajePublicoApi_(err),
+      });
+    }
+  }
+
+  if (page === 'api' && action === 'plantaSemanalCc' && typeof handlePlantaSemanalCcPost_ === 'function') {
+    try {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(e, 'plantaSemanalCc');
+      return jsonpOrJson_(e, handlePlantaSemanalCcPost_(e.parameter || {}));
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, {
+        ok: false,
         success: false,
         message: mensajePublicoApi_(err),
       });
@@ -383,7 +394,8 @@ function siacAccionApiGet_(action) {
     case 'notifyGestion':
     case 'notifyAcceso':
     case 'productividadHist':
-    case 'historialAtus':
+    case 'eficienciaCcMes':
+    case 'plantaSemanalCc':
     case 'registrarCalculoLiquidacion':
     case 'listarCalculosLiquidacion':
     case 'reporteCalculosLiquidacion':
@@ -512,6 +524,21 @@ function doPost(e) {
       );
       return siacWebJson_(handleEficienciaCcMesPost_(body));
     }
+    if (action === 'plantaSemanalCc' && typeof handlePlantaSemanalCcPost_ === 'function') {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(
+        {
+          parameter: {
+            idToken: body.idToken,
+            appCheckToken: body.appCheckToken || body.appCheck || '',
+          },
+        },
+        action
+      );
+      return siacWebJson_(handlePlantaSemanalCcPost_(body));
+    }
     if (
       action === 'syncSolicitudInspeccion' &&
       typeof handleSyncSolicitudInspeccionPost_ === 'function'
@@ -529,42 +556,6 @@ function doPost(e) {
         action
       );
       return siacWebJson_(handleSyncSolicitudInspeccionPost_(body));
-    }
-    if (
-      action === 'readSolicitudInspeccion' &&
-      typeof handleReadSolicitudInspeccionPost_ === 'function'
-    ) {
-      if (typeof exigirIdentidadSiac_ !== 'function') {
-        throw new Error('No autorizado');
-      }
-      exigirIdentidadSiac_(
-        {
-          parameter: {
-            idToken: body.idToken,
-            appCheckToken: body.appCheckToken || body.appCheck || '',
-          },
-        },
-        action
-      );
-      return siacWebJson_(handleReadSolicitudInspeccionPost_(body));
-    }
-    if (
-      action === 'appendSolicitudInspeccionDia' &&
-      typeof handleAppendSolicitudInspeccionDiaPost_ === 'function'
-    ) {
-      if (typeof exigirIdentidadSiac_ !== 'function') {
-        throw new Error('No autorizado');
-      }
-      exigirIdentidadSiac_(
-        {
-          parameter: {
-            idToken: body.idToken,
-            appCheckToken: body.appCheckToken || body.appCheck || '',
-          },
-        },
-        action
-      );
-      return siacWebJson_(handleAppendSolicitudInspeccionDiaPost_(body));
     }
     var resultado;
     if (action === 'gestionarAccesoUsuario') {

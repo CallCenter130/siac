@@ -31,6 +31,7 @@ export function PanelInformeEstadisticoCc() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [informe, setInforme] = useState<InformeEstadisticoDa | null>(null)
+  const [verTodos, setVerTodos] = useState(false)
 
   const anios = useMemo(() => {
     const y = Number(hoy.slice(0, 4))
@@ -63,8 +64,9 @@ export function PanelInformeEstadisticoCc() {
 
   const preview = useMemo(() => {
     if (!informe) return []
-    return informe.indicadores.filter((i) => [1, 2, 3, 5, 29, 34, 40, 62, 63].includes(i.n))
-  }, [informe])
+    if (verTodos) return informe.indicadores
+    return informe.indicadores.filter((i) => [1, 2, 3, 4, 5, 29, 34, 40, 62, 63].includes(i.n))
+  }, [informe, verTodos])
 
   const efiMes =
     informe?.eficienciaMes?.ok && informe.eficienciaMes.eficiencia != null
@@ -164,13 +166,22 @@ export function PanelInformeEstadisticoCc() {
                 </>
               ) : null}
             </p>
-            <button
-              type="button"
-              className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white"
-              onClick={descargarExcel}
-            >
-              Descargar Excel
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                onClick={() => setVerTodos((v) => !v)}
+              >
+                {verTodos ? 'Ver indicadores clave' : 'Ver todos (63)'}
+              </button>
+              <button
+                type="button"
+                className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white"
+                onClick={descargarExcel}
+              >
+                Descargar Excel
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
@@ -185,7 +196,10 @@ export function PanelInformeEstadisticoCc() {
               </thead>
               <tbody>
                 {preview.map((r) => (
-                  <tr key={r.n} className="border-b border-slate-100">
+                  <tr
+                    key={r.n}
+                    className={`border-b border-slate-100 ${r.n === 1 || r.esTotal ? 'bg-slate-50/70 font-semibold' : ''}`}
+                  >
                     <td className="py-1.5 pr-3 tabular-nums text-slate-500">{r.n}</td>
                     <td className="py-1.5 pr-3">{r.etiqueta}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{r.hombres}</td>
@@ -247,7 +261,9 @@ export function PanelInformeEstadisticoCc() {
             </p>
           ) : null}
           <p className="mt-2 text-xs text-slate-400">
-            Vista previa (indicadores clave). El Excel incluye los 63 indicadores DA.
+            {verTodos
+              ? 'Vista previa completa (63 indicadores DA). Coincide exactamente con el Excel.'
+              : 'Vista previa (indicadores clave, incluye línea 4 Grabaciones). El Excel incluye los 63 indicadores DA.'}
           </p>
         </div>
       ) : (

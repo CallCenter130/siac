@@ -1,0 +1,6 @@
+{
+  "name": "SIAC — Sistema Integral de Atención al Ciudadano",
+  "description": "Sistema Integral de Atención al Ciudadano (SIAC) del Ministerio de Trabajo y Previsión Social.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

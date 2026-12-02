@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '@/core'
 import { subscribeGestionesDiaCc } from '@/modules/callcenter/api/gestionesDiaCc'
 import {
   STALE_MIN_DEFAULT,
@@ -12,6 +13,20 @@ import {
   subscribeLlamadasAbiertasEquipoCc,
   type LlamadaDiaCc,
 } from '@/modules/callcenter/api/llamadasDiaCc'
+import {
+  finalizarPausaCc,
+  subscribePausasAbiertasEquipoCc,
+} from '@/modules/callcenter/api/pausasCc'
+import {
+  calcularExcedidoSeg,
+  clasesBadgePausaCc,
+  duracionPausaSeg,
+  esPausaBloqueanteCc,
+  fmtDuracionSeg,
+  fmtHoraSv,
+  nombreColaboradorDesdeEmail,
+  type PausaRegistroCc,
+} from '@/modules/callcenter/lib/pausasCc'
 import {
   gestionesDiaVacio,
   rankingGestionesDia,
@@ -39,14 +54,26 @@ function dedupePorAgente(rows: LlamadaDiaCc[]): LlamadaDiaCc[] {
   return Array.from(map.values()).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
 }
 
+function dedupePausasPorAgente(rows: PausaRegistroCc[]): PausaRegistroCc[] {
+  const map = new Map<string, PausaRegistroCc>()
+  for (const p of rows) {
+    const key = p.agenteEmail.trim().toLowerCase()
+    if (!key) continue
+    const prev = map.get(key)
+    if (!prev || p.startedAt > prev.startedAt) map.set(key, p)
+  }
+  return Array.from(map.values()).sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+}
+
 /**
- * Supervisión CC — quién tiene llamada abierta hoy + ranking gestiones.
- * Umbral de auto-cierre configurable; cierre manual por fila o en lote.
+ * Supervisión CC — quién tiene llamada, pausa o calificación (En Correo / En Buzon) abierta hoy + ranking gestiones.
  */
 export function PanelAgentesActivosCc() {
+  const auth = useAuth()
   const hoy = fechaSvHoy()
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
   const [abiertasRaw, setAbiertasRaw] = useState<LlamadaDiaCc[]>([])
+  const [pausasAbiertasRaw, setPausasAbiertasRaw] = useState<PausaRegistroCc[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -82,6 +109,17 @@ export function PanelAgentesActivosCc() {
     )
   }, [hoy])
 
+  useEffect(() => {
+    return subscribePausasAbiertasEquipoCc(
+      (rows) => {
+        setPausasAbiertasRaw(rows)
+        setErr(null)
+      },
+      (e) => setErr(e.message),
+      hoy
+    )
+  }, [hoy])
+
   const { activas, fantasmas, duplicadas } = useMemo(() => {
     const activasAll: LlamadaDiaCc[] = []
     const fantasmas: LlamadaDiaCc[] = []
@@ -93,6 +131,31 @@ export function PanelAgentesActivosCc() {
     const duplicadas = Math.max(0, activasAll.length - activas.length)
     return { activas, fantasmas, duplicadas }
   }, [abiertasRaw, nowMs, staleMs])
+
+  const pausasActivas = useMemo(
+    () => dedupePausasPorAgente(pausasAbiertasRaw),
+    [pausasAbiertasRaw]
+  )
+
+  const pausaPorAgente = useMemo(() => {
+    const map = new Map<string, PausaRegistroCc>()
+    for (const p of pausasActivas) {
+      map.set(p.agenteEmail.trim().toLowerCase(), p)
+    }
+    return map
+  }, [pausasActivas])
+
+  const conteoEstados = useMemo(() => {
+    let enCorreo = 0
+    let enBuzon = 0
+    let enPausa = 0
+    for (const p of pausasActivas) {
+      if (p.modoFormulario === 'EN_CORREO') enCorreo += 1
+      else if (p.modoFormulario === 'EN_BUZON') enBuzon += 1
+      else enPausa += 1
+    }
+    return { enCorreo, enBuzon, enPausa }
+  }, [pausasActivas])
 
   // Auto-cierre de fantasmas al abrir el panel (una vez; se reinicia si cambia el umbral).
   useEffect(() => {
@@ -138,6 +201,22 @@ export function PanelAgentesActivosCc() {
     }
   }
 
+  const cerrarPausa = async (p: PausaRegistroCc) => {
+    setCerrando(true)
+    setErr(null)
+    try {
+      await finalizarPausaCc({
+        pausaId: p.id,
+        cerradoPorEmail: auth.user?.email || undefined,
+      })
+      setMsg(`Estado «${p.estadoAgenteActivo}» finalizado para ${p.agenteEmail}.`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCerrando(false)
+    }
+  }
+
   const cerrarLote = async (rows: LlamadaDiaCc[], etiqueta: string) => {
     setCerrando(true)
     setErr(null)
@@ -159,10 +238,34 @@ export function PanelAgentesActivosCc() {
     () => new Set(activas.map((l) => l.agenteEmail.trim().toLowerCase())),
     [activas]
   )
-  const filasRanking = useMemo(
-    () => rankingGestionesDia(ranking.porAgente),
-    [ranking.porAgente]
-  )
+
+  const filasEquipo = useMemo(() => {
+    const base = rankingGestionesDia(ranking.porAgente)
+    const seen = new Set(base.map((r) => r.email))
+    const merged = [...base]
+    for (const email of enLlamadaEmails) {
+      if (!seen.has(email)) {
+        seen.add(email)
+        merged.push({
+          email,
+          nombre: nombreColaboradorDesdeEmail(email),
+          count: 0,
+        })
+      }
+    }
+    for (const p of pausasActivas) {
+      const email = p.agenteEmail.trim().toLowerCase()
+      if (email && !seen.has(email)) {
+        seen.add(email)
+        merged.push({
+          email,
+          nombre: nombreColaboradorDesdeEmail(email),
+          count: 0,
+        })
+      }
+    }
+    return merged
+  }, [ranking.porAgente, enLlamadaEmails, pausasActivas])
 
   return (
     <div className="space-y-4">
@@ -172,8 +275,8 @@ export function PanelAgentesActivosCc() {
             Agentes activos · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Día {hoy} · una fila por agente. Auto-cierre tras {minStale} min; también puede cerrar
-            manualmente por fila o en lote.
+            Día {hoy} · una fila por agente. Estados en vivo (llamada, En Correo, En Buzon y
+            pausas).
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2 text-sm">
@@ -197,6 +300,15 @@ export function PanelAgentesActivosCc() {
           </button>
           <span className="rounded border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-950">
             En llamada {activas.length}
+          </span>
+          <span className="rounded border border-sky-200 bg-sky-50 px-2.5 py-1 font-semibold text-sky-950">
+            En Correo {conteoEstados.enCorreo}
+          </span>
+          <span className="rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-950">
+            En Buzon {conteoEstados.enBuzon}
+          </span>
+          <span className="rounded border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-950">
+            En pausa {conteoEstados.enPausa}
           </span>
           {duplicadas > 0 ? (
             <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-700">
@@ -224,6 +336,96 @@ export function PanelAgentesActivosCc() {
           {msg}
         </p>
       ) : null}
+
+      <section className="border border-mtps-line bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2">
+          <div className="text-xs font-semibold uppercase tracking-wide text-mtps-navy">
+            Pausas y calificaciones activas ahora ({pausasActivas.length})
+          </div>
+        </div>
+        {pausasActivas.length === 0 ? (
+          <p className="px-3 py-4 text-sm text-slate-500">
+            Ningún agente en pausa, En Correo ni En Buzon en este momento.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+                <tr className="border-b border-mtps-line">
+                  <th className="px-3 py-2">Agente</th>
+                  <th className="px-3 py-2">Estado</th>
+                  <th className="px-3 py-2">Tipo / Detalle</th>
+                  <th className="px-3 py-2">Inicio</th>
+                  <th className="px-3 py-2 text-right">Tiempo / Límite</th>
+                  <th className="px-3 py-2 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pausasActivas.map((p) => {
+                  const dur = duracionPausaSeg(p, nowMs)
+                  const exc = calcularExcedidoSeg(dur, p.limiteMin)
+                  return (
+                    <tr
+                      key={p.id}
+                      className={`border-b border-mtps-line/60 ${
+                        exc > 0 ? 'bg-rose-50/70' : ''
+                      }`}
+                    >
+                      <td className="px-3 py-2 font-medium text-mtps-navy">
+                        {p.agenteEmail}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span
+                          className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${clasesBadgePausaCc(
+                            p,
+                            exc > 0
+                          )}`}
+                        >
+                          {p.estadoAgenteActivo}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-700">
+                        <span className="font-semibold">{p.label}</span>
+                        {p.detalle ? (
+                          <span className="block text-slate-500">{p.detalle}</span>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-xs tabular-nums">
+                        {fmtHoraSv(p.startedAt)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right font-mono tabular-nums ${
+                          exc > 0 ? 'font-bold text-rose-700' : ''
+                        }`}
+                      >
+                        {fmtDuracionSeg(dur)}
+                        {p.limiteMin != null
+                          ? ` / ${String(p.limiteMin).padStart(2, '0')}:00`
+                          : ''}
+                        {exc > 0 ? (
+                          <span className="ml-1 text-[11px] font-bold">
+                            (+{fmtDuracionSeg(exc)})
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          disabled={cerrando}
+                          onClick={() => void cerrarPausa(p)}
+                          className="rounded border border-slate-300 px-2 py-0.5 text-[11px] font-semibold text-mtps-navy hover:bg-mtps-mist disabled:opacity-50"
+                        >
+                          Finalizar
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="border border-mtps-line bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2">
@@ -285,8 +487,10 @@ export function PanelAgentesActivosCc() {
         <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
           Equipo · gestiones del día
         </div>
-        {filasRanking.length === 0 ? (
-          <p className="px-3 py-4 text-sm text-slate-500">Sin gestiones registradas hoy.</p>
+        {filasEquipo.length === 0 ? (
+          <p className="px-3 py-4 text-sm text-slate-500">
+            Sin gestiones ni estados activos registrados hoy.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -299,12 +503,28 @@ export function PanelAgentesActivosCc() {
                 </tr>
               </thead>
               <tbody>
-                {filasRanking.map((row, i) => {
-                  const activo = enLlamadaEmails.has(row.email)
+                {filasEquipo.map((row, i) => {
+                  const enLlamada = enLlamadaEmails.has(row.email)
+                  const pausa = pausaPorAgente.get(row.email)
+                  const durPausa = pausa ? duracionPausaSeg(pausa, nowMs) : 0
+                  const excPausa = pausa
+                    ? calcularExcedidoSeg(durPausa, pausa.limiteMin)
+                    : 0
+                  const rowBg = pausa
+                    ? pausa.modoFormulario === 'EN_CORREO'
+                      ? 'bg-sky-50/70'
+                      : pausa.modoFormulario === 'EN_BUZON'
+                        ? 'bg-indigo-50/70'
+                        : excPausa > 0
+                          ? 'bg-rose-50/80'
+                          : 'bg-amber-50/70'
+                    : enLlamada
+                      ? 'bg-emerald-50/80'
+                      : ''
                   return (
                     <tr
                       key={row.email}
-                      className={`border-b border-mtps-line/60 ${activo ? 'bg-emerald-50/80' : ''}`}
+                      className={`border-b border-mtps-line/60 ${rowBg}`}
                     >
                       <td className="px-3 py-2 tabular-nums text-slate-500">{i + 1}</td>
                       <td className="px-3 py-2">
@@ -312,7 +532,29 @@ export function PanelAgentesActivosCc() {
                         <span className="block text-xs text-slate-500">{row.email}</span>
                       </td>
                       <td className="px-3 py-2">
-                        {activo ? (
+                        {pausa ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-xs font-semibold ${clasesBadgePausaCc(
+                                pausa,
+                                excPausa > 0
+                              )}`}
+                            >
+                              {pausa.estadoAgenteActivo}
+                            </span>
+                            <span className="font-mono text-xs tabular-nums text-slate-600">
+                              {fmtDuracionSeg(durPausa)}
+                            </span>
+                            {pausa.detalle && esPausaBloqueanteCc(pausa) ? (
+                              <span
+                                className="max-w-[14rem] truncate text-xs text-slate-600"
+                                title={pausa.detalle}
+                              >
+                                · {pausa.detalle}
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : enLlamada ? (
                           <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-xs font-semibold text-white">
                             En llamada
                           </span>

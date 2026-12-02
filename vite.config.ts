@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
     }
   }
 
+  const siacGasUrl = String(process.env.VITE_SIAC_GAS_URL || env.VITE_SIAC_GAS_URL || '').trim()
+
   return {
     define: {
       __SIAC_BANDERA_ACCESO_MARCA__: JSON.stringify(banderaAcceso),
@@ -51,6 +53,46 @@ export default defineConfig(({ mode }) => {
           return code.replaceAll(cdn, '/vendor/pdfobject-2.1.1.min.js')
         },
       },
+      {
+        name: 'siac-gas-dev-proxy',
+        configureServer(server) {
+          if (!siacGasUrl) return
+          server.middlewares.use('/api/siac-gas', (req, res, next) => {
+            if (req.method !== 'POST') return next()
+            const chunks: Buffer[] = []
+            req.on('data', (chunk: Buffer) => chunks.push(chunk))
+            req.on('end', () => {
+              const rawBody = Buffer.concat(chunks).toString('utf8')
+              void fetch(siacGasUrl, {
+                method: 'POST',
+                redirect: 'follow',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: rawBody,
+              })
+                .then(async (upstreamRes) => {
+                  const text = await upstreamRes.text()
+                  res.statusCode = upstreamRes.status
+                  res.setHeader(
+                    'Content-Type',
+                    upstreamRes.headers.get('content-type') || 'application/json; charset=utf-8'
+                  )
+                  res.end(text)
+                })
+                .catch((err) => {
+                  res.statusCode = 502
+                  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+                  res.end(
+                    JSON.stringify({
+                      ok: false,
+                      success: false,
+                      message: err instanceof Error ? err.message : 'Fallo de red hacia GAS SIAC',
+                    })
+                  )
+                })
+            })
+          })
+        },
+      },
     ],
     resolve: {
       alias: {
@@ -58,38 +100,42 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      host: '0.0.0.0',
+      port: 3000,
+      allowedHosts: true,
       proxy: atusProxy,
-      // Modo operación CC: el navegador no se recarga solo.
-      hmr: stable ? false : undefined,
-      watch: stable
-        ? {
-            // Ignorar todo el árbol → cero reinicios por FS.
-            ignored: ['**/*'],
-          }
-        : {
-            ignored: [
-              '**/dist/**',
-              '**/.git/**',
-              '**/node_modules/**',
-              '**/.firebase/**',
-              '**/firebase-debug.log',
-              '**/coverage/**',
-              '**/*.md',
-              '**/docs/**',
-              '**/gas/**',
-              '**/infra/**',
-              '**/scripts/**',
-              '**/firestore.rules',
-              '**/firestore.indexes.json',
-              '**/.env.example',
-              '**/.gitattributes',
-              '**/src/vite-env.d.ts',
-              '**/.vscode/**',
-              '**/.cursor/**',
-              '**/agent-transcripts/**',
-              '**/tests/**',
-            ],
-          },
+      // Modo operación CC o DISABLE_HMR: el navegador no se recarga solo.
+      hmr: stable || process.env.DISABLE_HMR === 'true' ? false : undefined,
+      watch:
+        stable || process.env.DISABLE_HMR === 'true'
+          ? {
+              // Ignorar todo el árbol → cero reinicios por FS.
+              ignored: ['**/*'],
+            }
+          : {
+              ignored: [
+                '**/dist/**',
+                '**/.git/**',
+                '**/node_modules/**',
+                '**/.firebase/**',
+                '**/firebase-debug.log',
+                '**/coverage/**',
+                '**/*.md',
+                '**/docs/**',
+                '**/gas/**',
+                '**/infra/**',
+                '**/scripts/**',
+                '**/firestore.rules',
+                '**/firestore.indexes.json',
+                '**/.env.example',
+                '**/.gitattributes',
+                '**/src/vite-env.d.ts',
+                '**/.vscode/**',
+                '**/.cursor/**',
+                '**/agent-transcripts/**',
+                '**/tests/**',
+              ],
+            },
     },
   }
 })

@@ -1,0 +1,171 @@
+CALL CENTER 
+INFORME MENSUAL
+1 ago 2026 - 31 ago 2026 
+COLABORADOR
+▼
+Regresar
+Menú
+Llamadas atendidas
+Correos atendidos
+HOMBRE MUJER
+2.127 1.699
+209 165
+SEXO / TICKET
+Gestión
+3.826
+374
+2.336 1.864
+Total
+Total 4.200
+CONMUTADOR
+HOMBRE MUJER
+696 518
+SEXO / TICKET
+Conmutador
+1.214
+Total
+Asesoría Ley Amor Convertido en Alimento y Crecer Juntos
+Asesoría a sindicatos
+Asesoría para uso de Centros de Recreación
+Asesoría por accidentes laborales
+Asesoría por adeudo de salarios
+Asesoría por cambio de horario
+Asesoría por citatorio de audiencia conciliatoria
+Asesoría por despido con justa causa
+Asesoría por despido injustificado
+Asesoría por incapacidad
+Asesoría por licencias
+Asesoría por renuncia (Art. 54)
+Asesoría por renuncia voluntaria
+Asesoría por vacaciones
+Asesoría sobre Reglamento Interno de Trabajo
+Asesoría sobre cotrato Individual de Trabajo
+Asesoría sobre cálculo de indemnización
+Asesoría sobre descuentos Ilegales
+Asesoría sobre horas extras
+Asesorías por cotización AFP
+Otras asesorías
+HOMBRE MUJER
+- 3
+1 2
+1 -
+3 5
+51 39
+5 6
+8 3
+7 3
+114 100
+33 38
+6 15
+98 100
+182 128
+66 48
+3 2
+17 16
+71 69
+27 20
+40 16
+13 6
+770 689
+SEXO / TICKET
+Asesorias
+3
+3
+1
+8
+90
+11
+11
+10
+214
+71
+21
+198
+310
+114
+5
+33
+140
+47
+56
+19
+1.459
+1.516 1.308
+Total
+Total 2.824
+AGRICULTURA
+COMERCIO
+INDUSTRIA
+SERVICIO
+HOMBRE MUJER
+3 -
+24 11
+14 3
+78 20
+SEXO / Record Count
+SECTOR ECONOMICO
+3
+35
+17
+98
+119 34
+Total
+Total 153
+EMPRENDEDURISMO
+GRAN EMPESA
+MEDIANA EMPRESA
+MICRO EMPRESA
+PEQUEÑA EMPRESA
+HOMBRE MUJER
+4 5
+20 3
+47 11
+31 10
+17 5
+SEXO / Record Count
+CLASIFICACION EMPRESA
+9
+23
+58
+41
+22
+119 34
+Total
+Total 153
+Accidete de Trabajo
+Comités SSO
+Propinas
+Cotización AFP
+Afiliación ISSS
+Adeudo de salarios
+Acosos sexual
+Otras causas
+HOMBRE MUJER
+- 1
+- 1
+1 -
+3 -
+3 -
+10 1
+15 9
+87 22
+SEXO / TICKET
+Solicitudes de Inspección
+1
+1
+1
+3
+3
+11
+24
+109
+119 34
+Total
+Total 153
+BUZON DE QUEJAS
+HOMBRE MUJER
+5 4
+SEXO / TICKET
+QUEJAS
+9
+Total

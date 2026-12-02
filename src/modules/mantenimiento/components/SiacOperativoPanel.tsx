@@ -249,18 +249,18 @@ export function SiacOperativoPanel({
         <div>
           <h3 className="text-sm font-semibold text-mtps-navy">Umbrales KPI Call Center</h3>
           <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-            Usados en Supervisión → KPI semanal (CC-PCD-KPI-001). Comparan snapshots planta y
-            gestiones por agente.
+            Usados en Supervisión → KPI semanal (CC-PCD-KPI-001). Por defecto el promedio diario se
+            calcula automáticamente según llamadas recibidas entre agentes activos.
           </p>
         </div>
-        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {(
             [
               ['tmoSegMax', 'TMO máx. (seg)'],
               ['nivelServicioPctMin', 'NS mín. (%)'],
               ['accesibilidadPctMin', 'Accesib. mín. (%)'],
               ['ocupacionPctMax', 'Ocup. máx. (%)'],
-              ['gestionesDiaMin', 'Gestiones/día mín.'],
+              ['gestionesDiaMin', 'Gest./día (manual)'],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block space-y-1 text-xs">
@@ -279,6 +279,30 @@ export function SiacOperativoPanel({
               />
             </label>
           ))}
+          <label className="block space-y-1 text-xs">
+            <span className="font-medium text-slate-700">Cálculo promedio/día</span>
+            <select
+              id="siacoperativopanel-gestionesdiamodo"
+              name="siacoperativopanel-gestionesdiamodo"
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1.5"
+              disabled={!canSave || busy}
+              value={cfg.kpiUmbralesCc.gestionesDiaModo || 'AUTO_HIBRIDO_MES'}
+              onChange={(e) =>
+                setField('kpiUmbralesCc', {
+                  ...cfg.kpiUmbralesCc,
+                  gestionesDiaModo: e.target.value as typeof cfg.kpiUmbralesCc.gestionesDiaModo,
+                })
+              }
+            >
+              <option value="AUTO_HIBRIDO_MES">
+                Automático · Jue–Mié mes ant. (5d) → Mes actual (recomendado)
+              </option>
+              <option value="AUTO_RANGO">Automático · llamadas del rango</option>
+              <option value="AUTO_MES_ACTUAL">Automático · acumulado mes actual</option>
+              <option value="AUTO_MES_ANTERIOR">Automático · mes anterior</option>
+              <option value="MANUAL">Manual (valor fijo)</option>
+            </select>
+          </label>
         </div>
       </div>
 

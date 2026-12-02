@@ -433,157 +433,9 @@ function siacBoolParam_(v, defaultVal) {
   return s === '1' || s === 'true' || s === 'si' || s === 'yes';
 }
 
-function siacEmailValido_(raw) {
-  var s = String(raw || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return '';
-  return s;
-}
-
-function siacEsDireccionBuzon_(email) {
-  var e = siacEmailValido_(email);
-  if (!e) return true;
-  if (e === siacGmailCuentaBuzones_()) return true;
-  var i;
-  for (i = 0; i < SIAC_BUZONES_DEFS_.length; i++) {
-    if (e === String(SIAC_BUZONES_DEFS_[i].buzon || '').trim().toLowerCase()) return true;
-  }
-  return false;
-}
-
-function siacHeaderUtf8_(text) {
-  var t = String(text || '');
-  if (/^[\u0000-\u007F]*$/.test(t)) return t;
-  return '=?UTF-8?B?' + Utilities.base64Encode(Utilities.newBlob(t).getBytes()) + '?=';
-}
-
-/** Correo del ciudadano dentro de un reenvío, cuando el De del mensaje es el propio buzón. */
-function siacRemitenteEnReenvio_(body) {
-  var text = String(body || '');
-  var bloque = text.match(
-    /(?:Forwarded message|Mensaje reenviado|Mensaje original|Original Message)[\s\S]{0,600}/i
-  );
-  if (!bloque) return '';
-  var m = bloque[0].match(/(?:From|De)\s*:\s*(?:.*<([^>]+)>|([^\s,;<]+@[^\s,;<]+))/i);
-  var raw = m ? m[1] || m[2] || '' : '';
-  var email = siacEmailValido_(raw);
-  if (email && !siacEsDireccionBuzon_(email)) return email;
-  return '';
-}
-
-/** Remitente real. Nunca el buzón: un Reply-To de grupo devolvería el correo a asesoría. */
-function siacDestinatarioRespuesta_(thread, paraExplicito) {
-  var explicito = siacEmailValido_(paraExplicito);
-  if (explicito && !siacEsDireccionBuzon_(explicito)) return explicito;
-  var msgs = thread.getMessages();
-  var i;
-  for (i = 0; i < msgs.length; i++) {
-    var replyTo = '';
-    try {
-      replyTo = siacEmailValido_(msgs[i].getReplyTo());
-    } catch (ignoreReply) {
-      replyTo = '';
-    }
-    var from = siacEmailValido_(siacParseEmailFrom_(msgs[i].getFrom()));
-    if (replyTo && !siacEsDireccionBuzon_(replyTo)) return replyTo;
-    if (from && !siacEsDireccionBuzon_(from)) return from;
-  }
-  for (i = 0; i < msgs.length; i++) {
-    var citado = '';
-    try {
-      citado = siacRemitenteEnReenvio_(msgs[i].getPlainBody());
-    } catch (ignoreBody) {
-      citado = '';
-    }
-    if (citado) return citado;
-  }
-  return '';
-}
-
-/** Copia al buzón que envía, para que el rastro quede en la bandeja y no solo en Enviados. */
-function siacCopiaBuzon_(para) {
-  var cc = siacEmailValido_(siacGmailCuentaBuzones_());
-  if (!cc || cc === siacEmailValido_(para)) return '';
-  return cc;
-}
-
-function siacMensajeCitado_(thread, para) {
-  var msgs = thread.getMessages();
-  var wanted = siacEmailValido_(para);
-  var i;
-  for (i = 0; i < msgs.length; i++) {
-    var from = siacEmailValido_(siacParseEmailFrom_(msgs[i].getFrom()));
-    var replyTo = '';
-    try {
-      replyTo = siacEmailValido_(msgs[i].getReplyTo());
-    } catch (ignoreReply) {
-      replyTo = '';
-    }
-    if (wanted && (from === wanted || replyTo === wanted)) return msgs[i];
-  }
-  return msgs.length ? msgs[0] : null;
-}
-
-/**
- * Para = remitente. Cc = asesoría, para que el envío se vea en el buzón.
- * El mensaje sigue en el mismo hilo.
- */
-function siacEnviarRespuestaEnHilo_(thread, to, cuerpo) {
-  var citado = siacMensajeCitado_(thread, to);
-  if (!citado) throw new Error('Hilo sin mensajes');
-  var subject = String(citado.getSubject() || thread.getFirstMessageSubject() || 'Consulta MTPS');
-  if (!/^re:/i.test(subject)) subject = 'Re: ' + subject;
-  var messageId = '';
-  var references = '';
-  try {
-    messageId = String(citado.getHeader('Message-ID') || citado.getHeader('Message-Id') || '').trim();
-    references = String(citado.getHeader('References') || '').trim();
-  } catch (ignoreHdr) {
-    messageId = '';
-    references = '';
-  }
-  if (messageId) references = references ? references + ' ' + messageId : messageId;
-  var cc = siacCopiaBuzon_(to);
-  var bodyB64 = Utilities.base64Encode(Utilities.newBlob(cuerpo).getBytes());
-  var headers = [
-    'To: ' + to,
-    'Subject: ' + siacHeaderUtf8_(subject),
-    'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64'
-  ];
-  if (cc) headers.splice(1, 0, 'Cc: ' + cc);
-  if (messageId) headers.push('In-Reply-To: ' + messageId);
-  if (references) headers.push('References: ' + references);
-  var raw = headers.join('\r\n') + '\r\n\r\n' + bodyB64;
-  var encoded = Utilities.base64EncodeWebSafe(Utilities.newBlob(raw).getBytes()).replace(/=+$/, '');
-  var res = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-    payload: JSON.stringify({ raw: encoded, threadId: thread.getId() }),
-    muteHttpExceptions: true
-  });
-  var code = res.getResponseCode();
-  var parsed = {};
-  try {
-    parsed = JSON.parse(res.getContentText() || '{}');
-  } catch (ignoreJson) {
-    parsed = {};
-  }
-  if (code < 200 || code >= 300) {
-    var apiMsg = parsed.error && parsed.error.message ? parsed.error.message : res.getContentText();
-    throw new Error(String(apiMsg || code));
-  }
-  return {
-    messageId: String(parsed.id || ''),
-    threadId: String(parsed.threadId || thread.getId()),
-    cc: cc
-  };
-}
-
 /**
  * Cierra hilo en Gmail:
- * - responder: Para = remitente. Cc = asesoría, para dejar el rastro en el buzón.
+ * - responder: reply con respuesta del colaborador (solo si responder=true y hay texto)
  * - marcarLeido: markRead siempre por defecto
  */
 function siacCerrarCorreo_(opts) {
@@ -594,7 +446,6 @@ function siacCerrarCorreo_(opts) {
     true
   );
   var respuesta = String((opts && opts.respuesta) || '').trim();
-  var desde = siacGmailCuentaBuzones_();
 
   if (!siacIdHiloOk_(threadId)) {
     return { success: false, message: 'Identificador de hilo inválido' };
@@ -605,7 +456,7 @@ function siacCerrarCorreo_(opts) {
   if (!siacGmailServicioOk_()) {
     return {
       success: false,
-      message: 'Gmail no configurado como ' + desde
+      message: 'Gmail no configurado como ' + siacGmailCuentaBuzones_()
     };
   }
 
@@ -614,35 +465,14 @@ function siacCerrarCorreo_(opts) {
     if (!thread) return { success: false, message: 'Hilo Gmail no encontrado' };
 
     var replied = false;
-    var para = '';
-    var copia = '';
-    var enviado = null;
-    var via = '';
     if (responder) {
       if (!respuesta) {
         return { success: false, message: 'Sin respuesta para enviar al remitente' };
       }
-      para = siacDestinatarioRespuesta_(thread, opts && opts.para);
-      if (!para) {
-        return { success: false, message: 'No hay correo del remitente para enviar la respuesta' };
-      }
       var footer =
         '\n\n—\nMinisterio de Trabajo y Previsión Social\nCall Center 130';
       var cuerpo = respuesta + footer;
-      copia = siacCopiaBuzon_(para);
-      try {
-        enviado = siacEnviarRespuestaEnHilo_(thread, para, cuerpo);
-        via = 'hilo';
-        if (enviado && enviado.cc) copia = enviado.cc;
-      } catch (sendErr) {
-        var citado = siacMensajeCitado_(thread, para);
-        var subject = citado ? String(citado.getSubject() || '') : '';
-        if (!/^re:/i.test(subject)) subject = subject ? 'Re: ' + subject : 'Respuesta MTPS';
-        var mailOpts = { name: 'MTPS - Atención al Usuario' };
-        if (copia) mailOpts.cc = copia;
-        GmailApp.sendEmail(para, subject, cuerpo, mailOpts);
-        via = 'enviados';
-      }
+      thread.reply(cuerpo, { name: 'MTPS - Atención al Usuario' });
       replied = true;
     }
 
@@ -657,18 +487,8 @@ function siacCerrarCorreo_(opts) {
       replied: replied,
       markedRead: marcarLeido,
       threadId: threadId,
-      to: para,
-      cc: copia,
-      from: desde,
-      messageId: enviado && enviado.messageId ? enviado.messageId : '',
-      via: via,
       message: replied
-        ? 'Respuesta enviada a ' +
-          para +
-          ' desde ' +
-          desde +
-          (copia ? ' con copia a ' + copia : '') +
-          ' (queda en Enviados y en el buzón)'
+        ? 'Respuesta enviada y hilo marcado leído'
         : marcarLeido
           ? 'Hilo marcado leído'
           : 'Sin acción Gmail'
@@ -734,7 +554,6 @@ function handleSiacBuzonesApi_(e) {
         responder: e.parameter.responder,
         marcarLeido: e.parameter.marcarLeido,
         respuesta: e.parameter.respuesta || '',
-        para: e.parameter.para || e.parameter.emailRemitente || '',
       });
     }
   } catch (err) {

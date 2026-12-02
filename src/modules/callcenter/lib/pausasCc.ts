@@ -1,0 +1,426 @@
+/**
+ * Catálogo, validaciones y métricas de pausas y estados de calificación — Call Center 130.
+ *
+ * - Pausas operativas: bloquean el formulario de captura hasta finalizar.
+ * - Calificación Correo / Buzón de voz: funcionan como "en llamada" (no bloquean el formulario)
+ *   y muestran "En Correo" / "En Buzon" en Agente activo.
+ */
+
+export type TipoPausaCc =
+  | 'ALIMENTACION'
+  | 'BANO'
+  | 'CAPACITACION'
+  | 'DESCANSO'
+  | 'MISION_OFICIAL'
+  | 'CLINICA'
+  | 'CALIFICACION_CORREO'
+  | 'CALIFICACION_BUZON_VOZ'
+
+export type CategoriaPausaCc = 'PAUSA' | 'CALIFICACION'
+
+export type ModoFormularioPausaCc = 'BLOQUEA' | 'EN_CORREO' | 'EN_BUZON'
+
+export type TonePausaCc = 'amber' | 'sky' | 'indigo' | 'emerald' | 'rose' | 'slate'
+
+export type DefinicionPausaCc = {
+  codigo: TipoPausaCc
+  label: string
+  shortLabel: string
+  categoria: CategoriaPausaCc
+  modoFormulario: ModoFormularioPausaCc
+  bloqueaFormulario: boolean
+  /** Límite de activaciones diarias por colaborador (null = sin límite). */
+  maxPorDia: number | null
+  /** Duración máxima permitida en minutos (null = según duración real). */
+  duracionMaxMin: number | null
+  /** Exige capturar un tema o descripción al iniciar. */
+  requiereDetalle: boolean
+  /** Permite capturar una nota opcional al iniciar. */
+  permiteDetalleOpcional: boolean
+  detalleLabel?: string
+  detallePlaceholder?: string
+  /** Texto exacto mostrado en Supervisión → Agente activo. */
+  estadoAgenteActivo: string
+  descripcion: string
+  tone: TonePausaCc
+}
+
+export const CATALOGO_PAUSAS_CC: readonly DefinicionPausaCc[] = [
+  {
+    codigo: 'ALIMENTACION',
+    label: 'Alimentación',
+    shortLabel: 'Alimentación',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    maxPorDia: 1,
+    duracionMaxMin: 40,
+    requiereDetalle: false,
+    permiteDetalleOpcional: false,
+    estadoAgenteActivo: 'En alimentación',
+    descripcion: '1 pausa diaria de 40 minutos para alimentación.',
+    tone: 'amber',
+  },
+  {
+    codigo: 'DESCANSO',
+    label: 'Descanso',
+    shortLabel: 'Descanso',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    maxPorDia: 2,
+    duracionMaxMin: 15,
+    requiereDetalle: false,
+    permiteDetalleOpcional: false,
+    estadoAgenteActivo: 'En descanso',
+    descripcion: 'Hasta 2 pausas diarias de 15 minutos cada una.',
+    tone: 'amber',
+  },
+  {
+    codigo: 'BANO',
+    label: 'Baño',
+    shortLabel: 'Baño',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    maxPorDia: null,
+    duracionMaxMin: 7,
+    requiereDetalle: false,
+    permiteDetalleOpcional: false,
+    estadoAgenteActivo: 'En baño',
+    descripcion: 'Varias pausas permitidas de 7 minutos.',
+    tone: 'amber',
+  },
+  {
+    codigo: 'CLINICA',
+    label: 'Clínica',
+    shortLabel: 'Clínica',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    maxPorDia: null,
+    duracionMaxMin: null,
+    requiereDetalle: false,
+    permiteDetalleOpcional: true,
+    detalleLabel: 'Observación clínica (opcional)',
+    detallePlaceholder: 'Nota opcional de atención médica',
+    estadoAgenteActivo: 'En clínica',
+    descripcion: 'Registra hora de inicio y hora de finalización.',
+    tone: 'rose',
+  },
+  {
+    codigo: 'CAPACITACION',
+    label: 'Capacitación',
+    shortLabel: 'Capacitación',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    maxPorDia: null,
+    duracionMaxMin: null,
+    requiereDetalle: true,
+    permiteDetalleOpcional: false,
+    detalleLabel: 'Tema de la capacitación *',
+    detallePlaceholder: 'Ej. Actualización normativa laboral / Proceso SIAC',
+    estadoAgenteActivo: 'En capacitación',
+    descripcion: 'Registra hora de inicio, tema y hora de finalización.',
+    tone: 'slate',
+  },
+  {
+    codigo: 'MISION_OFICIAL',
+    label: 'Misión Oficial',
+    shortLabel: 'Misión Oficial',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    maxPorDia: null,
+    duracionMaxMin: null,
+    requiereDetalle: true,
+    permiteDetalleOpcional: false,
+    detalleLabel: 'Misión oficial *',
+    detallePlaceholder: 'Ej. Gestión institucional / Reunión en sede',
+    estadoAgenteActivo: 'En misión oficial',
+    descripcion: 'Registra hora de inicio, la misión y hora de finalización.',
+    tone: 'slate',
+  },
+  {
+    codigo: 'CALIFICACION_CORREO',
+    label: 'Calificación Correo',
+    shortLabel: 'Calif. Correo',
+    categoria: 'CALIFICACION',
+    modoFormulario: 'EN_CORREO',
+    bloqueaFormulario: false,
+    maxPorDia: null,
+    duracionMaxMin: null,
+    requiereDetalle: false,
+    permiteDetalleOpcional: true,
+    detalleLabel: 'Buzón / referencia (opcional)',
+    detallePlaceholder: 'Ej. asesorialaboral@mtps.gob.sv',
+    estadoAgenteActivo: 'En Correo',
+    descripcion: 'Funciona como en llamada (no bloquea el formulario) y muestra "En Correo".',
+    tone: 'sky',
+  },
+  {
+    codigo: 'CALIFICACION_BUZON_VOZ',
+    label: 'Calificación Buzón de voz',
+    shortLabel: 'Calif. Buzón',
+    categoria: 'CALIFICACION',
+    modoFormulario: 'EN_BUZON',
+    bloqueaFormulario: false,
+    maxPorDia: null,
+    duracionMaxMin: null,
+    requiereDetalle: false,
+    permiteDetalleOpcional: true,
+    detalleLabel: 'Referencia de buzón (opcional)',
+    detallePlaceholder: 'Ej. Mensajes pendientes turno mañana',
+    estadoAgenteActivo: 'En Buzon',
+    descripcion: 'Funciona como en llamada (no bloquea el formulario) y muestra "En Buzon".',
+    tone: 'indigo',
+  },
+] as const
+
+export type PausaRegistroCc = {
+  id: string
+  fecha: string
+  agenteEmail: string
+  tipo: TipoPausaCc
+  label: string
+  categoria: CategoriaPausaCc
+  modoFormulario: ModoFormularioPausaCc
+  bloqueaFormulario: boolean
+  estadoAgenteActivo: string
+  detalle?: string
+  startedAt: string
+  endedAt?: string
+  duracionSeg?: number
+  limiteMin: number | null
+  maxPorDia: number | null
+  excedidoSeg?: number
+  cerradoPorEmail?: string
+}
+
+export function getDefinicionPausaCc(tipo: string): DefinicionPausaCc {
+  const found = CATALOGO_PAUSAS_CC.find((d) => d.codigo === tipo)
+  return found ?? CATALOGO_PAUSAS_CC[0]
+}
+
+export function esTipoPausaCcValido(tipo: string): tipo is TipoPausaCc {
+  return CATALOGO_PAUSAS_CC.some((d) => d.codigo === tipo)
+}
+
+export function esPausaBloqueanteCc(pausa: Pick<PausaRegistroCc, 'bloqueaFormulario' | 'modoFormulario'> | null | undefined): boolean {
+  if (!pausa) return false
+  return pausa.bloqueaFormulario === true || pausa.modoFormulario === 'BLOQUEA'
+}
+
+export function duracionPausaSeg(pausa: Pick<PausaRegistroCc, 'startedAt' | 'endedAt' | 'duracionSeg'>, nowMs = Date.now()): number {
+  if (pausa.endedAt && typeof pausa.duracionSeg === 'number' && Number.isFinite(pausa.duracionSeg)) {
+    return Math.max(0, Math.round(pausa.duracionSeg))
+  }
+  const ini = Date.parse(pausa.startedAt)
+  if (!Number.isFinite(ini) || ini <= 0) return 0
+  const fin = pausa.endedAt ? Date.parse(pausa.endedAt) : nowMs
+  if (!Number.isFinite(fin) || fin <= ini) return 0
+  return Math.max(0, Math.round((fin - ini) / 1000))
+}
+
+export function calcularExcedidoSeg(duracionSeg: number, limiteMin: number | null | undefined): number {
+  if (limiteMin == null || !Number.isFinite(limiteMin) || limiteMin <= 0) return 0
+  const maxSeg = Math.round(limiteMin * 60)
+  return duracionSeg > maxSeg ? duracionSeg - maxSeg : 0
+}
+
+export function fmtDuracionSeg(totalSeg: number): string {
+  const seg = Math.max(0, Math.round(totalSeg))
+  const h = Math.floor(seg / 3600)
+  const m = Math.floor((seg % 3600) / 60)
+  const s = seg % 60
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+export function fmtHoraSv(iso?: string): string {
+  if (!iso) return '—'
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return '—'
+  return new Intl.DateTimeFormat('es-SV', {
+    timeZone: 'America/El_Salvador',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(ms))
+}
+
+export function contarUsosPorTipo(registros: PausaRegistroCc[], tipo: TipoPausaCc): number {
+  return registros.filter((r) => r.tipo === tipo).length
+}
+
+export function puedeIniciarPausaCc(
+  registrosHoy: PausaRegistroCc[],
+  tipo: TipoPausaCc
+): { ok: boolean; motivo?: string; usados: number; maximo: number | null } {
+  const def = getDefinicionPausaCc(tipo)
+  const usados = contarUsosPorTipo(registrosHoy, tipo)
+  if (def.maxPorDia != null && usados >= def.maxPorDia) {
+    return {
+      ok: false,
+      motivo: `Límite diario alcanzado para ${def.label} (${usados}/${def.maxPorDia} hoy).`,
+      usados,
+      maximo: def.maxPorDia,
+    }
+  }
+  return { ok: true, usados, maximo: def.maxPorDia }
+}
+
+export type ResumenPausasColaboradorCc = {
+  email: string
+  nombre: string
+  totalRegistros: number
+  pausasBloqueantes: number
+  calificaciones: number
+  enCurso: number
+  excedidas: number
+  tiempoTotalSeg: number
+  tiempoPausasSeg: number
+  tiempoCorreoBuzonSeg: number
+}
+
+export type ResumenPausasPorTipoCc = {
+  tipo: TipoPausaCc
+  label: string
+  categoria: CategoriaPausaCc
+  estadoAgenteActivo: string
+  cantidad: number
+  enCurso: number
+  excedidas: number
+  tiempoTotalSeg: number
+  promedioSeg: number
+}
+
+export type ResumenGeneralPausasCc = {
+  total: number
+  pausasBloqueantes: number
+  calificaciones: number
+  enCurso: number
+  excedidas: number
+  tiempoTotalSeg: number
+  tiempoPromedioSeg: number
+  porColaborador: ResumenPausasColaboradorCc[]
+  porTipo: ResumenPausasPorTipoCc[]
+}
+
+export function nombreColaboradorDesdeEmail(email: string): string {
+  const local = email.trim().split('@')[0] || email
+  return local.replace(/[._-]+/g, ' ').trim().toUpperCase() || email.toUpperCase()
+}
+
+export function resumirPausasCc(
+  registros: PausaRegistroCc[],
+  nowMs = Date.now()
+): ResumenGeneralPausasCc {
+  let pausasBloqueantes = 0
+  let calificaciones = 0
+  let enCurso = 0
+  let excedidas = 0
+  let tiempoTotalSeg = 0
+
+  const colMap = new Map<string, ResumenPausasColaboradorCc>()
+  const tipoMap = new Map<TipoPausaCc, ResumenPausasPorTipoCc>()
+
+  for (const r of registros) {
+    const dur = duracionPausaSeg(r, nowMs)
+    const exc = calcularExcedidoSeg(dur, r.limiteMin) > 0
+    const abierta = !r.endedAt
+    const bloquea = esPausaBloqueanteCc(r)
+
+    if (bloquea) pausasBloqueantes += 1
+    else calificaciones += 1
+    if (abierta) enCurso += 1
+    if (exc) excedidas += 1
+    tiempoTotalSeg += dur
+
+    const email = r.agenteEmail.trim().toLowerCase()
+    const prevCol = colMap.get(email) ?? {
+      email,
+      nombre: nombreColaboradorDesdeEmail(email),
+      totalRegistros: 0,
+      pausasBloqueantes: 0,
+      calificaciones: 0,
+      enCurso: 0,
+      excedidas: 0,
+      tiempoTotalSeg: 0,
+      tiempoPausasSeg: 0,
+      tiempoCorreoBuzonSeg: 0,
+    }
+    prevCol.totalRegistros += 1
+    if (bloquea) {
+      prevCol.pausasBloqueantes += 1
+      prevCol.tiempoPausasSeg += dur
+    } else {
+      prevCol.calificaciones += 1
+      prevCol.tiempoCorreoBuzonSeg += dur
+    }
+    if (abierta) prevCol.enCurso += 1
+    if (exc) prevCol.excedidas += 1
+    prevCol.tiempoTotalSeg += dur
+    colMap.set(email, prevCol)
+
+    const def = getDefinicionPausaCc(r.tipo)
+    const prevTipo = tipoMap.get(r.tipo) ?? {
+      tipo: r.tipo,
+      label: r.label || def.label,
+      categoria: r.categoria || def.categoria,
+      estadoAgenteActivo: r.estadoAgenteActivo || def.estadoAgenteActivo,
+      cantidad: 0,
+      enCurso: 0,
+      excedidas: 0,
+      tiempoTotalSeg: 0,
+      promedioSeg: 0,
+    }
+    prevTipo.cantidad += 1
+    if (abierta) prevTipo.enCurso += 1
+    if (exc) prevTipo.excedidas += 1
+    prevTipo.tiempoTotalSeg += dur
+    prevTipo.promedioSeg = Math.round(prevTipo.tiempoTotalSeg / prevTipo.cantidad)
+    tipoMap.set(r.tipo, prevTipo)
+  }
+
+  const porColaborador = Array.from(colMap.values()).sort(
+    (a, b) => b.tiempoTotalSeg - a.tiempoTotalSeg || a.nombre.localeCompare(b.nombre, 'es')
+  )
+  const porTipo = Array.from(tipoMap.values()).sort(
+    (a, b) => b.cantidad - a.cantidad || b.tiempoTotalSeg - a.tiempoTotalSeg
+  )
+
+  return {
+    total: registros.length,
+    pausasBloqueantes,
+    calificaciones,
+    enCurso,
+    excedidas,
+    tiempoTotalSeg,
+    tiempoPromedioSeg: registros.length > 0 ? Math.round(tiempoTotalSeg / registros.length) : 0,
+    porColaborador,
+    porTipo,
+  }
+}
+
+export function clasesBadgePausaCc(
+  pausa: Pick<PausaRegistroCc, 'tipo' | 'modoFormulario'>,
+  excedida = false
+): string {
+  if (excedida) return 'bg-rose-600 text-white'
+  if (pausa.modoFormulario === 'EN_CORREO') return 'bg-sky-600 text-white'
+  if (pausa.modoFormulario === 'EN_BUZON') return 'bg-indigo-600 text-white'
+  const def = getDefinicionPausaCc(pausa.tipo)
+  switch (def.tone) {
+    case 'rose':
+      return 'bg-rose-100 text-rose-950 border border-rose-300'
+    case 'amber':
+      return 'bg-amber-100 text-amber-950 border border-amber-300'
+    default:
+      return 'bg-slate-200 text-slate-900 border border-slate-300'
+  }
+}

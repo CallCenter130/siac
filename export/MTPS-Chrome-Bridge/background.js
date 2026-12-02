@@ -10,6 +10,11 @@ const CRM_TAB_URLS = [
   'https://*.googleusercontent.com/*',
   'https://siac-mtps.web.app/*',
   'https://*.web.app/*',
+  'https://*.firebaseapp.com/*',
+  'https://*.run.app/*',
+  'https://*.mtps.gob.sv/*',
+  'http://localhost:3000/*',
+  'http://127.0.0.1:3000/*',
   'http://localhost:5173/*',
   'http://127.0.0.1:5173/*',
 ];
@@ -286,10 +291,13 @@ function esUrlSiacCallcenter(url) {
     const hostOk =
       u.hostname === 'siac-mtps.web.app' ||
       u.hostname.endsWith('.web.app') ||
+      u.hostname.endsWith('.firebaseapp.com') ||
+      u.hostname.endsWith('.run.app') ||
+      u.hostname.endsWith('.mtps.gob.sv') ||
       u.hostname === 'localhost' ||
       u.hostname === '127.0.0.1';
     if (!hostOk) return false;
-    return /\/callcenter(\/|$|\?|#)/i.test(u.pathname + u.search + u.hash);
+    return /\/(callcenter|supervision)(\/|$|\?|#)/i.test(u.pathname + u.search + u.hash);
   } catch {
     return false;
   }

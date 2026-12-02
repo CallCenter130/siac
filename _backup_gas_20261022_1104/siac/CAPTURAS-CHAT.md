@@ -1,0 +1,141 @@
+# Capturas de pantalla → Google Chat
+
+**Captura** está en el encabezado, solo para personal de Call Center y solo dentro del módulo (`/callcenter`, y los alias `/call` y `/cc`). En Supervisión, Ventanilla u otra ruta no aparece, aunque la persona tenga sesión.
+
+Roles que pueden usarla (los de planta CC en `src/core/auth/roles.ts`, constante `ROLES_CAPTURA_PANTALLA_CC`):
+
+- `AGENTE_CC`
+- `SUPERVISOR_CC` (supervisor de piso; no hay un rol aparte de coordinador)
+- `JEFE_CC`
+- `CORREO_CC`
+
+`ROOT` y `ADMIN` entran al módulo Call Center, pero no son personal de Call Center: no ven el botón y el servidor los rechaza si no tienen además uno de esos cuatro roles.
+
+Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda un **JPEG** al Web App. **Cancelar** descarta la imagen.
+
+La imagen se achica en el navegador antes del POST (vista de la app, pantalla completa y la captura automática usan el mismo camino):
+
+- `html2canvas` con `scale = min(devicePixelRatio, 1)`.
+- El lado mayor queda en **1600 px** como máximo.
+- Se codifica **JPEG calidad 0.82**. Si aún pasa el tope, se baja escala y calidad.
+- El cliente no envía más de **800 KB** ya decodificados (`CAPTURA_MAX_BYTES`).
+
+Una vista de SIAC a ese tamaño suele quedar en **unos 250–450 KB** (estimación por el tipo de pantalla y la calidad; no es una medición de producción). El servidor acepta PNG o JPEG hasta **2.5 MB** y rechaza un base64 de más de 3.5 millones de caracteres **antes** de `base64Decode`, mirando solo un prefijo. Así se evita el fallo de memoria que dejaba `doPost` en Error a los 5–7 s, sin log y sin cabeceras CORS (`No se pudo contactar el servicio de capturas`).
+
+Si el Web App responde JSON, el diálogo muestra `message`. Si el `fetch` falla, el texto pide **intentar de nuevo**.
+
+El mensaje en el espacio incluye siempre:
+
+- **Nombre** de la ficha en Firestore (`users/{uid}`); si no hay nombres, el que trae la sesión; si tampoco, «Sin nombre en la ficha»
+- **Correo** verificado con el ID token de Firebase (no se confía en el correo que escriba el navegador)
+- **Roles** leídos de `users/{uid}` en la base `siac`. Los que mande el navegador se ignoran.
+- **Fecha y hora** en `America/El_Salvador`, con offset fijo `-06:00` (El Salvador no usa horario de verano), por ejemplo `2026-10-21T08:43:00-06:00`
+- **Motivo de la captura**, solo si la persona lo escribió
+
+La tarjeta también indica si fue vista de la aplicación o pantalla completa, la ruta y los roles de la ficha, y un botón para abrir el archivo en Drive (`.jpg` si es JPEG, `.png` si llegó un PNG).
+
+## Dónde está cada función
+
+| Función | Archivo | Para qué |
+|---|---|---|
+| `doPost` | `gas/siac/WebApi.js` | Entrada HTTP del `/exec` actual. Lee JSON `text/plain` y siempre responde `ContentService` JSON dentro de `try/catch`. |
+| `siacWebJson_` | `gas/siac/WebApi.js` | Arma esa respuesta JSON (sin JSONP). |
+| `handleEnviarCapturaPantallaPost_` | `gas/siac/CapturasChat.js` | Envuelve la acción `enviarCapturaPantalla`. |
+| `enviarCapturaPantallaSiac_` | `gas/siac/CapturasChat.js` | Verifica el ID token, exige rol CC, guarda el JPEG o PNG y publica la tarjeta. Deja `console.log` por etapa (`recibida`, `token ok`, `perfil ok`, `imagen ok`, `drive ok`, `chat ok`) sin token, correo ni webhook. |
+| `enviarCapturaPantallaAutomaticaSiac_` | `gas/siac/CapturasChat.js` | Igual, para la evidencia automática. Mismos logs con prefijo `captura auto:`. |
+| `decodificarImagenCaptura_` | `gas/siac/CapturasChat.js` | Valida el prefijo, decodifica dentro de `try` y acepta firma JPEG `FF D8 FF` o PNG `89 50 4E 47`. |
+| `normalizarBase64Imagen_` | `gas/siac/CapturasChat.js` | Corta el prefijo `data:` y aplica el tope de longitud. No hace `replace` ni una regex sobre el string completo. |
+| `perfilCapturaCcSiac_` | `gas/siac/CapturasChat.js` | Lee `users/{uid}` con `siacFsGetDocument` (`gas/siac/Firestore.js`) y rechaza quien no tenga rol de Call Center. |
+| `etiquetaRolCaptura_` | `gas/siac/CapturasChat.js` | Etiqueta en español de los roles del perfil, para la tarjeta. |
+| `carpetaCapturasSiac_` | `gas/siac/CapturasChat.js` | Resuelve la carpeta. Si no hay id, la crea y guarda `CAPTURAS_DRIVE_FOLDER_ID`. |
+| `crearCarpetaCapturasSiac` | `gas/siac/CapturasChat.js` | Igual, para ejecutarla a mano en el editor y compartir la carpeta antes del primer envío. |
+| `fijarCarpetaCapturasSiac` | `gas/siac/CapturasChat.js` | Opcional. Fija un id de carpeta ya existente. No modifica el webhook. |
+| `estadoCapturasChatSiac` | `gas/siac/CapturasChat.js` | Diagnóstico. Dice si el webhook está configurado y, si ya existe, el id y la URL de la carpeta. No devuelve la URL del webhook. |
+| `diagCapturasSiac` | `gas/siac/CapturasChat.js` | Diagnóstico completo para el editor. Llama a `estadoCapturasChatSiac`, abre la carpeta, crea un PNG 1×1 y lo manda a la papelera, y hace POST de prueba al webhook. Cada etapa va en su `try/catch`. No registra la URL del webhook. |
+| `verTrazaCapturasSiac` | `gas/siac/CapturasChat.js` | Lee la caché `siacTrazaCapturas` y escribe en el registro las últimas ejecuciones, la más reciente primero. También las devuelve. |
+| `probarEnvioCapturaSiac` | `gas/siac/CapturasChat.js` | Editor. Recorre el envío manual desde después del token, con perfil simulado, PNG 1×1 y motivo «Prueba diagnóstico». Incluye `logAction` y `siacWebJson_`. |
+| `completarCapturaPantallaSiac_` | `gas/siac/CapturasChat.js` | Parte común después del perfil (Drive, Chat y, solo si el editor lo pide, `logAction`). `doPost` no la llama: pasa siempre por `enviarCapturaPantallaSiac_`, que exige ID token. |
+| `anotarTrazaCaptura_` | `gas/siac/CapturasChat.js` | Agrega una etapa (hora de El Salvador y ms desde el inicio) y la guarda en `CacheService`. Si la caché falla, no interrumpe el envío. |
+| `marcaTiempoElSalvador_` | `gas/siac/CapturasChat.js` | `yyyy-MM-dd'T'HH:mm:ss` en `America/El_Salvador` más `-06:00`. |
+| `publicarCapturaEnChat_` | `gas/siac/CapturasChat.js` | Arma el texto y la tarjeta (`cardsV2`) y hace `UrlFetchApp` al webhook. |
+| `verificarFirebaseIdTokenSiac_` | `gas/siac/MarcasSicap.js` | Ya existía. La captura reutiliza esa verificación. |
+
+En el front:
+
+| Pieza | Archivo |
+|---|---|
+| Quién puede (roles) | `puedeCapturarPantallaCc` en `src/core/auth/roles.ts` |
+| Dónde se muestra (rutas `/callcenter`, `/call`, `/cc`) | `esRutaCallCenter` en `src/modules/capturas/lib/rutaCallCenter.ts` |
+| Botón y diálogo | `src/modules/capturas/components/BotonCapturaChat.tsx` |
+| POST `text/plain` al mismo `/exec` | `src/core/siacGasClient.ts` (`siacGasPost`) |
+| Captura de la vista (`html2canvas`) y, si la persona lo pide, pantalla completa (`getDisplayMedia`) | `src/modules/capturas/lib/tomarCaptura.ts` |
+
+El botón vive en `AppLayout`, pero solo se pinta si `puedeCapturarPantallaCc` y `esRutaCallCenter` son verdaderos. El servidor repite el control de rol antes de crear el archivo. Kiosco, TV y la fila virtual no lo muestran.
+
+## Propiedades del script
+
+No hardcodear secretos. No pedir ni copiar el valor del webhook al repositorio ni a variables `VITE_*`.
+
+| Propiedad | Estado |
+|---|---|
+| `CHAT_CAPTURAS_WEBHOOK_URL` | **Ya está definida** en el proyecto GAS de SIAC, con el webhook del espacio `spaces/AAQAWPE0C0M`. El código solo la lee. |
+| `CAPTURAS_DRIVE_FOLDER_ID` | **No hace falta crearla a mano.** La primera captura (o `crearCarpetaCapturasSiac` en el editor) crea la carpeta `09_CAPTURAS_PANTALLA` bajo `ID_FOLDER_ROOT` —o en Mi unidad de la cuenta del script si esa raíz no está— y guarda aquí el id. |
+| `FIREBASE_WEB_API_KEY` | Ya usada por las marcas SICAP. Sin ella el ID token no se puede verificar. |
+
+Para usar otra carpeta: `fijarCarpetaCapturasSiac('idDeLaCarpeta')` en el editor. Eso no toca `CHAT_CAPTURAS_WEBHOOK_URL`.
+
+Los archivos quedan privados, con los permisos de la carpeta. Después del primer guardado, ejecute `estadoCapturasChatSiac()` y comparta esa carpeta (lectura) con quienes deban abrir el enlace del espacio. Los archivos nuevos heredan ese acceso.
+
+Si más adelante hay que rotar el webhook, péguelo de nuevo solo en **Propiedades del script** del editor (mismo nombre `CHAT_CAPTURAS_WEBHOOK_URL`). No lo ponga en el código.
+
+### Cómo se creó el webhook (referencia)
+
+En el espacio de Chat (`spaces/AAQAWPE0C0M`): nombre del espacio → **Apps y integraciones** → **Webhooks** → **Añadir webhook**. El nombre puede ser «Capturas SIAC». La URL resultante (`https://chat.googleapis.com/v1/spaces/…/messages?key=…&token=…`) es el secreto que ya está en `CHAT_CAPTURAS_WEBHOOK_URL`.
+
+## Por qué Drive y no la imagen dentro de Chat
+
+El webhook de entrada no acepta un archivo binario. El script guarda el JPEG (o PNG) en Drive (cuenta que ejecuta el Web App, `asesorialaboral@mtps.gob.sv`) y la tarjeta lleva el enlace.
+
+No se usa el widget de imagen de la tarjeta: Chat descarga esa URL desde sus servidores, y un archivo de Drive restringido al dominio no es legible para ese servicio. Hacer el archivo público expondría datos de ciudadanos que aparecen en pantalla.
+
+Subir el binario con la API de Chat (`media.upload`) sí mostraría la imagen en el mensaje, pero pide el alcance `chat.messages`, volver a autorizar el script y que la cuenta dueña sea miembro del espacio o que haya una app de Chat instalada. El webhook ya configurado evita ese trámite.
+
+## Despliegue
+
+La URL `/exec` no cambia. No cree otra implementación de Web App. No hace falta tocar `gas/appsscript.json`: el bloque `webapp` se queda como está.
+
+Las ejecuciones anónimas del Web App **no muestran** `console.log` en Registros de Cloud. La traza va a `CacheService` (clave `siacTrazaCapturas`, últimas 10, 6 horas). Después de un envío, en el editor ejecute `verTrazaCapturasSiac`. La más reciente queda primera. Cada etapa trae hora (`America/El_Salvador`) y milisegundos desde el inicio: `inicio` (tamaño del cuerpo, sin la imagen), `token ok`, `perfil ok`, `decode ok`, `drive ok`, `chat ok`, `log ok`, `antes de return` y `después de construir la salida`. Un error guarda mensaje y stack, sin token, sin webhook y sin base64.
+
+Si el navegador no puede leer la respuesta (CORS o página de error), el diálogo dice: «Puede que la captura ya se haya enviado; revise el chat antes de reintentar.»
+
+1. Probar en local: `npm run dev`. El botón aparece con sesión de personal. Confirme la vista previa, el campo **Motivo de la captura**, **Cancelar** y **Enviar**.
+2. Desde la raíz del repo: `clasp push` (o `clasp push --force`). `gas/appsscript.json` debe conservar el bloque `webapp` (`executeAs`: `USER_DEPLOYING`, `access`: `ANYONE_ANONYMOUS`). Es el que tiene el proyecto en vivo; si falta, el push lo borra.
+3. En el editor de Apps Script: **Implementar → Administrar implementaciones →** el lápiz de la Web App **existente** (la de `VITE_SIAC_GAS_URL`) → **Versión: Nueva versión** → **Implementar**. Ejecutar como yo, acceso de cualquiera, igual que hoy.
+4. El front de Hosting se publica al fusionar este cambio en `main` (workflow de Firebase Hosting). No hace falta una variable nueva.
+
+`estadoCapturasChatSiac()` debe responder `webhookConfigured: true`. `folderConfigured` pasa a `true` cuando ya se creó la carpeta.
+
+### Diagnóstico desde el editor
+
+Después del `clasp push` (no hace falta una versión nueva del Web App para una función que solo se corre a mano), en el editor elija `diagCapturasSiac` y **Ejecutar**. No lleva argumentos.
+
+Hace cuatro etapas. Si una falla, la anota y sigue con la siguiente. El registro de esa ejecución muestra:
+
+1. `diagCapturasSiac estado:` más el JSON de `estadoCapturasChatSiac()` (sin la URL del webhook).
+2. `diagCapturasSiac carpeta:` y el nombre que devuelve `carpetaCapturasSiac_()` (si no hay id, la crea).
+3. `diagCapturasSiac archivo:` con el id de un PNG de 1×1 creado en esa carpeta, y `diagCapturasSiac papelera ok` cuando ya está en la papelera.
+4. `diagCapturasSiac chat HTTP` con el código y el cuerpo resumido por `resumirErrorHttp_`. El POST lleva `muteHttpExceptions: true` y el texto exacto `Prueba de diagnóstico de capturas SIAC`. Ese mensaje **sí aparece en el espacio**.
+
+La función devuelve `{ estado, carpeta, archivoId, enPapelera, chatHttp, chatRespuesta, errores }`. Un error de etapa queda en `errores` y en una línea `… error:`. Ni el log ni el resumen incluyen la URL de `CHAT_CAPTURAS_WEBHOOK_URL`.
+
+### Traza y prueba de envío
+
+`verTrazaCapturasSiac()` no publica nada: solo lee la caché. `probarEnvioCapturaSiac()` **sí** guarda un PNG 1×1 en Drive y **sí** publica en el espacio la tarjeta con motivo «Prueba diagnóstico» y el nombre «Diagnóstico editor». El correo es el de `Session.getEffectiveUser()` (la cuenta que ejecuta el editor). En el registro queda `probarEnvioCapturaSiac salida:` con el `getContent()` del `TextOutput`.
+
+Esa prueba llama a `logAction` (hoja `TBL_LOG_HISTORICO`). El POST del navegador **no**: `conLog` no se lee del JSON y `doPost` solo entra por `enviarCapturaPantallaSiac_`, que verifica el ID token antes de `completarCapturaPantallaSiac_`.
+
+### Por qué el POST terminaba en Error con la tarjeta ya publicada
+
+En la versión 55 la imagen quedaba en Drive (~212 KB) y la tarjeta llegaba a Chat, pero la ejecución seguía en Error (8–14 s) y el navegador recibía un 200 sin `Access-Control-Allow-Origin` (página de error de Google). Lo único que corre **después** de publicar, en la captura manual, era `logAction`: `Session.getActiveUser().getEmail()` y `SpreadsheetApp.openById` + `appendRow`. En un Web App `ANYONE_ANONYMOUS` (aunque ejecute como el dueño) esa autorización puede abortar el proceso **aunque esté en `try/catch`**, y el `ContentService` ya no sale. El candado de la carpeta se suelta antes de crear el archivo; no está en ese tramo. Por eso el POST ya no llama a `logAction`. La etapa `log ok` de la traza dice `omitido`. El editor, con `probarEnvioCapturaSiac`, sí lo llama para ver si la hoja falla cuando hay usuario.
+
+La acción `enviarCapturaPantallaAutomatica` (llamada entrante en pausa o calificando) usa el mismo webhook y la misma carpeta. El detalle está en `gas/siac/EVIDENCIA-LLAMADA-ESTADO.md`.

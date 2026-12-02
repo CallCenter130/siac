@@ -28,7 +28,6 @@ import { AVISO_PADRON_NO_DISPONIBLE, esFalloReglasPadron } from '../lib/busqueda
 import { mapCaracteristicaLegacy } from '../lib/homologacionAtus'
 import { nombreCortoAtus } from '../lib/nombreCortoAtus'
 import { armarEntradaFichaAuditada } from '../lib/fichaAuditoria'
-import { CacheSesion } from '../lib/cacheSesion'
 
 export { assertSexo, mapSexoLegacy, partirNombreCompleto } from '../lib/fichaVisitante'
 
@@ -38,18 +37,11 @@ function db() {
   return getSiacFirestore()
 }
 
-/** El espejo lo escribe el sync del ATUS legado o el propio SIAC al guardar una ficha. */
-export function espejoVieneDeAtus(fuente: string | undefined): boolean {
-  const f = String(fuente || '').trim().toUpperCase()
-  return f === 'SIAC_ATUS' || !f.startsWith('SIAC')
-}
-
 function ciudadanoDesdeEspejo(espejo: {
   keyAtus: string
   tipoDoc: string
   docNorm: string
   nombre: string
-  fuente?: string
 }): CiudadanoDoc {
   // El espejo nuevo trae solo un nombre corto («JUAN P.»): no se inventa un apellido de una inicial.
   const { nombres, apellidos } = partirNombreParaFormulario(espejo.nombre || '')
@@ -64,7 +56,7 @@ function ciudadanoDesdeEspejo(espejo: {
     nombres,
     apellidos,
     nombreCompleto: espejo.nombre.trim().toUpperCase(),
-    origen: espejoVieneDeAtus(espejo.fuente) ? 'ATUS_LEGACY' : 'SIAC',
+    origen: 'ATUS_LEGACY',
     activo: true,
     creadoEn: ahora,
     actualizadoEn: ahora,
@@ -122,26 +114,10 @@ export type ResultadoBusquedaCiudadano = {
   avisoPadron?: string
 }
 
-/**
- * Búsquedas repetidas del mismo documento (cambio de pestaña, recarga del turno, volver a
- * la pantalla) no vuelven a leer Firestore durante 5 min. Solo se cachea un hit sin aviso
- * de reglas; guardar la ficha desde esta pestaña la invalida.
- */
-const busquedaCache = new CacheSesion<ResultadoBusquedaCiudadano>({
-  prefijo: 'siac.busquedaCiudadano.',
-  ttlMs: 5 * 60 * 1000,
-})
-
-export function invalidarBusquedaCiudadano(keyAtus: string) {
-  busquedaCache.delete(keyAtus.trim().toUpperCase())
-}
-
 export async function buscarCiudadano(input: {
   keyAtus?: string
   tipoDoc?: TipoDocumentoAtus
   numero?: string
-  /** true = ignora la caché local (botón Buscar explícito). */
-  forzar?: boolean
 }): Promise<ResultadoBusquedaCiudadano> {
   let key = (input.keyAtus || '').trim().toUpperCase()
   if (!key) {
@@ -155,32 +131,17 @@ export async function buscarCiudadano(input: {
     key = construirKeyAtus(input.tipoDoc, docNorm)
   }
 
-  if (!input.forzar) {
-    const hit = busquedaCache.get(key)
-    if (hit) return hit
-  }
-
   let avisoPadron: string | undefined
   try {
     const enPadron = await getCiudadanoByKey(key)
-    if (enPadron) {
-      const r: ResultadoBusquedaCiudadano = { ciudadano: enPadron, fuente: 'padron' }
-      busquedaCache.set(key, r)
-      return r
-    }
+    if (enPadron) return { ciudadano: enPadron, fuente: 'padron' }
   } catch (err: unknown) {
     if (esFalloReglasPadron(err)) avisoPadron = AVISO_PADRON_NO_DISPONIBLE
   }
 
   const espejo = await getEspejoByKey(key)
   if (!espejo) return { ciudadano: null, fuente: 'ninguno', avisoPadron }
-  const r: ResultadoBusquedaCiudadano = {
-    ciudadano: ciudadanoDesdeEspejo(espejo),
-    fuente: 'espejo',
-    avisoPadron,
-  }
-  if (!avisoPadron) busquedaCache.set(key, r)
-  return r
+  return { ciudadano: ciudadanoDesdeEspejo(espejo), fuente: 'espejo', avisoPadron }
 }
 
 export type ActorFichaAtus = {
@@ -207,12 +168,6 @@ export type UpsertCiudadanoInput = {
   geoId?: string
   direccion?: string
   areaServicio?: string
-  /**
-   * Vínculo con el ATUS legado: true si el visitante se identificó en el espejo ATUS.
-   * Una ficha nueva queda con `origen: 'ATUS_LEGACY'` y no se pierde el vínculo al guardar.
-   * Una ficha existente conserva su origen.
-   */
-  vinculadoAtus?: boolean
 }
 
 /**
@@ -313,7 +268,7 @@ export async function upsertCiudadano(
     geoId,
     direccion,
     areaServicio,
-    origen: prev?.origen || (input.vinculadoAtus ? 'ATUS_LEGACY' : 'SIAC'),
+    origen: prev?.origen || 'SIAC',
     activo: true,
     creadoEn: prev?.creadoEn || ahora,
     actualizadoEn: ahora,
@@ -337,11 +292,10 @@ export async function upsertCiudadano(
       registrado: true,
       nombreCorto: nombreCortoAtus(nombres, apellidos),
       actualizadoEn: ahora,
-      fuente: payload.origen === 'ATUS_LEGACY' ? 'SIAC_ATUS' : 'SIAC',
+      fuente: 'SIAC',
     },
   })
 
-  invalidarBusquedaCiudadano(keyAtus)
   return payload
 }
 

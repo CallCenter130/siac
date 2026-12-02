@@ -179,19 +179,16 @@ export async function upsertListaMaestra(
 }
 
 /**
- * Carga/actualiza listas CallCenter desde la app (sesión ROOT/ADMIN).
+ * Carga/actualiza listas CallCenter inspección desde la app (sesión ROOT/ADMIN).
  * No requiere `npm run seed` ni Google Cloud. Merge: no borra otras categorías.
  */
 export async function cargarListasCallCenterInspeccion(
   actorEmail?: string
 ): Promise<{ escritas: number }> {
-  const {
-    SEED_LISTAS_CALLCENTER_INSPECCION,
-    SEED_LISTAS_CALLCENTER_EMPRESAS,
-  } = await import('../lib/seedListasCallCenter')
+  const { SEED_LISTAS_CALLCENTER_INSPECCION } = await import('../lib/seedListasCallCenter')
   const now = new Date().toISOString()
   let escritas = 0
-  for (const row of [...SEED_LISTAS_CALLCENTER_INSPECCION, ...SEED_LISTAS_CALLCENTER_EMPRESAS]) {
+  for (const row of SEED_LISTAS_CALLCENTER_INSPECCION) {
     const codCategoria = row.codCategoria.trim().toUpperCase()
     const codLista = row.codLista.trim().toUpperCase()
     const id = listaMaestraDocId(codCategoria, codLista)
@@ -201,7 +198,7 @@ export async function cargarListasCallCenterInspeccion(
         codLista,
         lista: row.lista.trim(),
         descripcion: row.descripcion?.trim() || '',
-        valorExtra: row.valorExtra?.trim().toUpperCase() || '',
+        valorExtra: '',
         direccionVinculada: '',
         unidadId: '',
         orden: Number.isFinite(row.orden) ? row.orden : 0,

@@ -96,8 +96,6 @@ export type DatosEmpresaCc = {
   /** NATURAL | JURIDICA */
   personeria?: string
   comercial?: string
-  /** Cód. estable del patrono/empresa (NIT / DUI normalizado, o catálogo equivalente). */
-  empresaCod?: string
   sector?: string
   clasificacion?: string
   /** Legacy / texto libre de lugar. */

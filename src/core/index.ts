@@ -4,6 +4,7 @@ export {
   getFirebaseApp,
   getFirebaseAuth,
   getSiacFirestore,
+  hasFirebaseConfig,
 } from './firebase'
 export {
   AuthProvider,

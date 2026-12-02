@@ -1,0 +1,14 @@
+# GAS / siac — núcleo SIAC
+
+Código del proyecto Apps Script SIAC (scriptId en `.clasp.json`).  
+Menú, CONFIG, Drive, Firestore, listas, citas DTIC, export turnos, **WebApi**, **NotificacionesCc**, **BuzonesSiac** (Gmail asesorialaboral@).
+
+El puente Sheet ATUS → espejo está en [`../atus/`](../atus/).
+
+**NumLookup:** Property `NUM_LOOKUP_API_KEY` vía `configurarNumLookupSiac('…')` · nunca en `VITE_*`.
+
+**Token API (obligatorio):** `configurarSiacApiToken('…')` escribe `SIAC_API_TOKEN` + `SIAC_BUZONES_TOKEN` (mín. 16). El mismo valor va en GitHub secret `VITE_SIAC_BUZONES_TOKEN`. Sin property, `lookupPhone` / `notify*` / `productividadHist` / buzones responden error.
+
+**Buzones:** `BuzonesSiac.js` + actions `listCorreos|syncCorreos|detalleCorreo|pingBuzones`. Web App como `asesorialaboral@mtps.gob.sv` + scopes gmail.* · token obligatorio.
+
+**Correos CC:** `notifyGestion` (kind `oficina`|`cita`) exige el mismo token.

@@ -18,11 +18,24 @@ import {
 import {
   cerrarLlamadaDiaCc,
   cerrarLlamadasAbiertasAgenteCc,
+  fechaSvHoy,
   marcarLlamadaAtendidaCc,
   registrarInicioLlamadaCc,
   vincularGestionALlamadaCc,
   msStaleLlamadaCc,
 } from '../api/llamadasDiaCc'
+import {
+  finalizarPausaCc,
+  subscribePausasDiaAgenteCc,
+} from '../api/pausasCc'
+import {
+  calcularExcedidoSeg,
+  duracionPausaSeg,
+  esPausaBloqueanteCc,
+  fmtDuracionSeg,
+  fmtHoraSv,
+  type PausaRegistroCc,
+} from '../lib/pausasCc'
 import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
 import {
   asegurarAperturaBuzonDia,
@@ -44,6 +57,8 @@ type Vista = 'escritorio' | 'mis' | 'mensajes'
 
 type Props = {
   agenteEmail: string
+  pausasHoy?: PausaRegistroCc[]
+  correoTabToken?: number
 }
 
 function parseAttendEmail(data: unknown): PrefillCorreoCc | null {
@@ -94,7 +109,11 @@ function estadoInicialEscritorio(): {
  * Escritorio 3 columnas — espejo CRM:
  * izq Llamada|Buzones + historial ciudadano · centro captura · der mis registros hoy | alertas.
  */
-export function EscritorioAgenteCc({ agenteEmail }: Props) {
+export function EscritorioAgenteCc({
+  agenteEmail,
+  pausasHoy: pausasHoyProp,
+  correoTabToken = 0,
+}: Props) {
   const auth = useAuth()
   const evidencia = useEvidenciaLlamadaEntrante()
   const puedeBuzones = canAccessBuzonesCc(auth.profile?.roles)
@@ -110,6 +129,8 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const [telefonoCaptura, setTelefonoCaptura] = useState(init.telefonoCaptura)
   const [prefillCorreo, setPrefillCorreo] = useState<PrefillCorreoCc | null>(null)
   const [buzonDia, setBuzonDia] = useState<BuzonDiaCc | null>(null)
+  const [pausasHoyLocal, setPausasHoyLocal] = useState<PausaRegistroCc[]>([])
+  const [nowPausaMs, setNowPausaMs] = useState(() => Date.now())
   const titleBase = useRef(
     typeof document !== 'undefined' ? document.title : 'SIAC Call Center'
   )
@@ -120,6 +141,46 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
   const telefonoCapturaRef = useRef(telefonoCaptura)
   llamadaRef.current = llamada
   telefonoCapturaRef.current = telefonoCaptura
+
+  const pausasHoy = pausasHoyProp ?? pausasHoyLocal
+  const pausaActiva = pausasHoy.find((p) => !p.endedAt) ?? null
+  const pausaBloqueante = esPausaBloqueanteCc(pausaActiva) ? pausaActiva : null
+
+  useEffect(() => {
+    if (pausasHoyProp !== undefined) return
+    const email = agenteEmail.trim().toLowerCase()
+    if (!email) {
+      setPausasHoyLocal([])
+      return
+    }
+    return subscribePausasDiaAgenteCc(
+      email,
+      (rows) => setPausasHoyLocal(rows),
+      undefined,
+      fechaSvHoy()
+    )
+  }, [agenteEmail, pausasHoyProp])
+
+  useEffect(() => {
+    if (correoTabToken > 0 && puedeBuzones) {
+      setOmniTab('buzones')
+      setVista('escritorio')
+    }
+  }, [correoTabToken, puedeBuzones])
+
+  useEffect(() => {
+    if (!pausaActiva) return
+    const id = window.setInterval(() => setNowPausaMs(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [pausaActiva])
+
+  const finalizarPausaActual = useCallback(() => {
+    if (!pausaActiva) return
+    void finalizarPausaCc({
+      pausaId: pausaActiva.id,
+      cerradoPorEmail: agenteEmail,
+    }).catch(() => undefined)
+  }, [pausaActiva, agenteEmail])
 
   const onAplicarAni = useCallback((tel: string) => {
     const n = normalizarTelefonoCc(tel) || tel.trim()
@@ -429,6 +490,43 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
         </div>
       ) : null}
 
+      {pausaBloqueante && vista === 'escritorio' ? (
+        <div
+          role="alert"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 px-4 py-3 ${
+            calcularExcedidoSeg(
+              duracionPausaSeg(pausaBloqueante, nowPausaMs),
+              pausaBloqueante.limiteMin
+            ) > 0
+              ? 'border-rose-400 bg-rose-50 text-rose-950'
+              : 'border-amber-400 bg-amber-50 text-amber-950'
+          }`}
+        >
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide">
+              Pausa activa · {pausaBloqueante.label} ({pausaBloqueante.estadoAgenteActivo})
+            </p>
+            <p className="mt-0.5 text-xs opacity-90">
+              Inicio: {fmtHoraSv(pausaBloqueante.startedAt)} · Tiempo:{' '}
+              <strong className="font-mono tabular-nums">
+                {fmtDuracionSeg(duracionPausaSeg(pausaBloqueante, nowPausaMs))}
+              </strong>
+              {pausaBloqueante.limiteMin != null
+                ? ` / ${String(pausaBloqueante.limiteMin).padStart(2, '0')}:00`
+                : ''}
+              {pausaBloqueante.detalle ? ` · ${pausaBloqueante.detalle}` : ''}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={finalizarPausaActual}
+            className="rounded-md bg-mtps-navy px-4 py-2 text-xs font-semibold text-white hover:bg-mtps-navy-mid"
+          >
+            Finalizar pausa
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap gap-1 border-b border-mtps-line">
         {(
           [
@@ -498,6 +596,8 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               prefillCorreo={prefillCorreo}
               onPrefillConsumido={() => setPrefillCorreo(null)}
               onIdentificado={onIdentificado}
+              bloqueadoPausa={pausaBloqueante}
+              onFinalizarPausa={finalizarPausaActual}
               onRegistrada={(gid, _caso, key) => {
                 evidencia.onGestionCerrada()
                 if (key) setKeyHistorial(key)
@@ -554,6 +654,8 @@ export function EscritorioAgenteCc({ agenteEmail }: Props) {
               <PanelEstadoOperativoCc
                 llamada={llamada}
                 onMarcarAtendiendo={marcarAtendiendo}
+                pausaActiva={pausaActiva}
+                onFinalizarPausa={finalizarPausaActual}
               />
             </div>
             <div

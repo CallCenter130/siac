@@ -13,10 +13,8 @@ import {
   etiquetaAnonimoInspeccion,
   etiquetaSexoInspeccion,
   formatoFechaGestionDa,
-  HEADERS_SOLICITUD_INSPECCION,
   numerarFilasSolicitudInspeccion,
   type FilaSolicitudInspeccion,
-  type HeaderSolicitudInspeccion,
   type InformeSolicitudInspeccion,
 } from '../lib/informeSolicitudInspeccionCc'
 import {
@@ -205,59 +203,6 @@ function aFilaParcial(c: Crudo): Omit<FilaSolicitudInspeccion, 'COR'> {
   }
 }
 
-function filaDesdeSheetRaw(obj: Record<string, unknown>): Omit<FilaSolicitudInspeccion, 'COR'> {
-  const out = {} as Record<HeaderSolicitudInspeccion, string | number>
-  for (const h of HEADERS_SOLICITUD_INSPECCION) {
-    if (h === 'COR') continue
-    const v = obj[h] ?? obj[h === 'gestionId' ? 'GESTION_ID' : h]
-    out[h] = v == null || v === '' ? '' : typeof v === 'number' ? v : String(v)
-  }
-  if (!out.gestionId) {
-    const alt = obj.GESTION_ID ?? obj.gestion_id
-    if (alt != null && alt !== '') out.gestionId = String(alt)
-  }
-  return out
-}
-
-/** Vista previa desde Google Sheet (0 lecturas Firestore de gestiones). */
-export async function generarInformeSolicitudInspeccionDesdeSheet(
-  desde: string,
-  hasta: string
-): Promise<InformeSolicitudInspeccion> {
-  const d0 = String(desde || fechaSvHoy()).slice(0, 10)
-  const d1 = String(hasta || d0).slice(0, 10)
-  if (d1 < d0) throw new Error('El hasta no puede ser anterior al desde')
-  const { siacApiPost, siacGasUrl, siacGasToken } = await import('@/core/siacGasClient')
-  if (!siacGasUrl()) throw new Error('Sin VITE_SIAC_GAS_URL (lectura Sheet)')
-  const token = siacGasToken()
-  const r = await siacApiPost<{
-    ok?: boolean
-    message?: string
-    filas?: Record<string, unknown>[]
-    total?: number
-  }>(
-    {
-      action: 'readSolicitudInspeccion',
-      desde: d0,
-      hasta: d1,
-      ...(token ? { token } : {}),
-    },
-    120_000
-  )
-  if (!r || r.ok === false) {
-    throw new Error(String(r?.message || 'No se pudo leer SolicitudInspeccion desde Sheet'))
-  }
-  const parciales = (r.filas || []).map(filaDesdeSheetRaw)
-  const filas = numerarFilasSolicitudInspeccion(parciales)
-  return {
-    desde: d0,
-    hasta: d1,
-    filas,
-    dashboard: construirDashboardSolicitudInspeccion(filas),
-  }
-}
-
-/** Backfill admin: lee gestiones en Firestore (1 query/día) + ciudadanos. */
 export async function generarInformeSolicitudInspeccion(
   desde: string,
   hasta: string

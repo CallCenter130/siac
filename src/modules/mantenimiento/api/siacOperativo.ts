@@ -10,6 +10,7 @@ import { upsertAuditado } from '@/core/audit'
 import { fechaIso } from '@/core/fechaLegible'
 import { getSiacFirestore } from '@/core/firebase'
 import { pbxAgentesUrl, pbxAgenteUrl, pbxDesempenoUrl, pbxOrigen } from '@/core/pbxEnv'
+import type { ModoMetaDiariaCc } from '@/modules/callcenter/lib/kpiSemanalCc'
 
 export const SIAC_OPERATIVO_DOC = 'current'
 
@@ -41,8 +42,10 @@ export type SiacKpiUmbralesCc = {
   accesibilidadPctMin: number
   /** Ocupación máxima (%). */
   ocupacionPctMax: number
-  /** Gestiones mínimas por agente/día (promedio en el rango). */
+  /** Gestiones mínimas por agente/día (respaldo o modo manual). */
   gestionesDiaMin: number
+  /** Modo de cálculo de la meta diaria: automático desde llamadas recibidas o manual. */
+  gestionesDiaModo?: ModoMetaDiariaCc
 }
 
 export type SiacOperativoConfig = {
@@ -165,6 +168,7 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
     accesibilidadPctMin: 90,
     ocupacionPctMax: 85,
     gestionesDiaMin: 8,
+    gestionesDiaModo: 'AUTO_HIBRIDO_MES',
   },
 }
 
@@ -181,6 +185,20 @@ function numPositivo(raw: unknown, fallback: number, min = 0, max = 1_000_000): 
   return Math.min(max, Math.max(min, Math.round(n)))
 }
 
+function normalizeModoMetaDiaria(raw: unknown): ModoMetaDiariaCc {
+  const v = String(raw || '').trim().toUpperCase()
+  if (
+    v === 'AUTO_HIBRIDO_MES' ||
+    v === 'AUTO_RANGO' ||
+    v === 'AUTO_MES_ACTUAL' ||
+    v === 'AUTO_MES_ANTERIOR' ||
+    v === 'MANUAL'
+  ) {
+    return v
+  }
+  return 'AUTO_HIBRIDO_MES'
+}
+
 export function normalizeKpiUmbralesCc(raw: unknown): SiacKpiUmbralesCc {
   const d = SIAC_OPERATIVO_DEFAULTS.kpiUmbralesCc
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -190,6 +208,7 @@ export function normalizeKpiUmbralesCc(raw: unknown): SiacKpiUmbralesCc {
     accesibilidadPctMin: numPositivo(o.accesibilidadPctMin, d.accesibilidadPctMin, 0, 100),
     ocupacionPctMax: numPositivo(o.ocupacionPctMax, d.ocupacionPctMax, 0, 100),
     gestionesDiaMin: numPositivo(o.gestionesDiaMin, d.gestionesDiaMin, 0, 500),
+    gestionesDiaModo: normalizeModoMetaDiaria(o.gestionesDiaModo ?? d.gestionesDiaModo),
   }
 }
 

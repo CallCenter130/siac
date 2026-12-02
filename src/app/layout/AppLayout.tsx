@@ -72,7 +72,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
   return (
     <AlertasProvider>
       <div className="flex min-h-screen flex-col bg-mtps-mist">
-        <header className="sticky top-0 z-40 border-b border-black/20 bg-mtps-navy text-white shadow-md">
+        <header className="relative z-40 border-b border-black/20 bg-mtps-navy text-white shadow-md">
           <div
             className={`mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 ${shellMax}`}
           >

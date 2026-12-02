@@ -37,6 +37,10 @@ const firebaseConfig = {
 
 const appCheckSiteKey = envStr('VITE_FIREBASE_APPCHECK_KEY')
 
+export function hasFirebaseConfig(): boolean {
+  return Boolean(firebaseConfig.apiKey && firebaseConfig.projectId)
+}
+
 function createFirebaseApp(): FirebaseApp {
   return initializeApp(firebaseConfig)
 }

@@ -27,7 +27,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { SiacUserProfile } from '@/types/siac'
-import { getFirebaseAuth } from '../firebase'
+import { getFirebaseAuth, hasFirebaseConfig } from '../firebase'
 import { resolveStaffProfile } from './claimUserInvite'
 import {
   canAccessModule,
@@ -64,6 +64,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!hasFirebaseConfig()) {
+      setError(
+        'Falta configurar las variables de Firebase (VITE_FIREBASE_API_KEY, VITE_FIREBASE_PROJECT_ID, etc.) en .env / Secrets para vincular con el proyecto mtpssv.'
+      )
+      setReady(true)
+      return
+    }
     const auth = getFirebaseAuth()
     let cancelled = false
 
@@ -144,6 +151,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user, profile, profileReady])
 
   const loginWithGoogle = useCallback(async () => {
+    if (!hasFirebaseConfig()) {
+      setError(
+        'Falta configurar VITE_FIREBASE_API_KEY y VITE_FIREBASE_PROJECT_ID para iniciar sesión con Firebase.'
+      )
+      return
+    }
     setError(null)
     const provider = new GoogleAuthProvider()
     provider.setCustomParameters({ hd: 'mtps.gob.sv', prompt: 'select_account' })
@@ -164,6 +177,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const loginWithPassword = useCallback(async (email: string, password: string) => {
+    if (!hasFirebaseConfig()) {
+      setError(
+        'Falta configurar VITE_FIREBASE_API_KEY y VITE_FIREBASE_PROJECT_ID para iniciar sesión con Firebase.'
+      )
+      return
+    }
     setError(null)
     try {
       const normalized = email.trim().toLowerCase()
@@ -188,6 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     setError(null)
+    if (!hasFirebaseConfig()) return
     // Marca CIERRE_SESION en SICAP (AGENTE_CC); no bloquea si falla/timeout.
     await maybeMarcarCierreSesionSicap({
       user: getFirebaseAuth().currentUser ?? user,

@@ -1,4 +1,4 @@
-﻿# Manual Técnico — Listas maestras (Sheet ↔ Firestore)
+# Manual Técnico — Listas maestras (Sheet ↔ Firestore)
 
 **Tipo:** Técnico  
 **Audiencia:** ROOT técnico, editores de catálogo con apoyo TI  

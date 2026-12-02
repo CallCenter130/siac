@@ -200,109 +200,10 @@ export const SEED_LISTAS_CALLCENTER_INSPECCION: ListaMaestraDoc[] = [
   },
 ]
 
-/**
- * Catálogo mínimo para typeahead de empleadores en Call Center.
- * La homologación completa vive en Activity; estas filas solo evitan un catálogo vacío
- * mientras se publica `LIST_EMPRESA` con los patronos normalizados reales.
- */
-export const SEED_LISTAS_CALLCENTER_EMPRESAS: ListaMaestraDoc[] = [
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'BANCO_AGRICOLA',
-    lista: 'BANCO AGRICOLA',
-    descripcion: 'BANCO AGRICOLA S.A.',
-    orden: 1,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'DIMARTI',
-    lista: 'DIMARTI',
-    descripcion: 'DIMARTI SA DE CV',
-    orden: 2,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'FGR',
-    lista: 'FISCALIA GENERAL DE LA REPUBLICA',
-    descripcion: 'FISCALIA GENERAL DE LA REPUBLICA',
-    orden: 3,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'HPH_EL_SALVADOR',
-    lista: 'ASOCIACION HPH EL SALVADOR',
-    descripcion: 'ASOCIACION HPH EL SALVADOR',
-    orden: 4,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'MEIJO',
-    lista: 'MECANICA INDUSTRIAL JOSUE',
-    descripcion: 'MECANICA INDUSTRIAL JOSUE SA DE CV',
-    orden: 5,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'MIBANCO',
-    lista: 'MULTIINVERSIONES MI BANCO CENTRO FINANCIERO',
-    descripcion: 'MULTIINVERSIONES MI BANCO CENTRO FINANCIERO',
-    orden: 6,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'PAN_GENESIS',
-    lista: 'PAN GENESIS',
-    descripcion: 'PAN GENESIS SA DE CV',
-    orden: 7,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'PLASTICOS_DIVERSOS',
-    lista: 'PLASTICOS DIVERSOS',
-    descripcion: 'PLASTICOS DIVERSOS SA DE CV',
-    orden: 8,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'PREMIER_DISTRIBUTIONS',
-    lista: 'PREMIER DISTRIBUTIONS',
-    descripcion: 'PREMIER DISTRIBUTIONS SA DE CV',
-    orden: 9,
-    activo: true,
-  },
-  {
-    codCategoria: 'LIST_EMPRESA',
-    categoria: 'EMPRESA',
-    codLista: 'CENTRAL_SEGUROS_FIANZAS',
-    lista: 'LA CENTRAL DE SEGUROS Y FIANZAS',
-    descripcion: 'LA CENTRAL DE SEGUROS Y FIANZAS SA',
-    orden: 10,
-    activo: true,
-  },
-]
-
 export const CC_LISTAS_CATEGORIAS = [
   'PERSONERIA',
   'LUGARDENUNCIA',
   'SECTORECONOMICO',
   'CLASIFICACIONEMP',
   'CENTRORECRE',
-  'LIST_EMPRESA',
 ] as const

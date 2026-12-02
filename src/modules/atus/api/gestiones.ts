@@ -14,7 +14,6 @@ import {
 } from '@/modules/casos'
 
 import { comentarioObligatorio } from '../lib/validacionGestion'
-import { invalidarHistorialSiac } from '../lib/cacheHistorialSiac'
 import { esFalloReglasPadron } from '../lib/busquedaPadron'
 import {
   MENSAJE_GESTION_YA_REGISTRADA,
@@ -66,8 +65,6 @@ export type GestionAtusDoc = GestionAtusInput & {
   canal?: string
   estado?: string
   comentarioUsuario?: string
-  /** ROWID del ATUS legado si la gestión fue importada desde la hoja `Gestion`. */
-  legacyRowId?: string
 }
 
 export async function registrarGestion(input: GestionAtusInput): Promise<GestionAtusDoc> {
@@ -194,7 +191,6 @@ export async function registrarGestion(input: GestionAtusInput): Promise<Gestion
     // La gestión ya quedó; el vínculo al caso se puede reparar después.
   }
 
-  invalidarHistorialSiac(payload.keyAtus)
   return { ...input, casoId, gestionId, registradoEn: ahora }
 }
 
@@ -255,7 +251,6 @@ export async function fetchGestionesByKey(
       comentarioUsuario: data.comentarioUsuario
         ? String(data.comentarioUsuario)
         : undefined,
-      legacyRowId: data.legacyRowId ? String(data.legacyRowId) : undefined,
     }
   })
 }

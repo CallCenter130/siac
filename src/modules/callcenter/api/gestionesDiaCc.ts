@@ -56,17 +56,22 @@ export function subscribeGestionesDiaCc(
   )
 }
 
-/** Ranking agregado en rango de fechas (una query por día). */
-export async function fetchGestionesRangoCc(
+/** Ranking agregado en rango de fechas + detalle por día (una query por día). */
+export async function fetchGestionesRangoConDiasCc(
   desde: string,
   hasta: string,
   fechas: string[]
-): Promise<GestionesDiaCc> {
+): Promise<{
+  resumen: GestionesDiaCc
+  porFecha: Record<string, GestionesDiaCc>
+}> {
   let next = gestionesDiaVacio(`${desde}_${hasta}`)
+  const porFecha: Record<string, GestionesDiaCc> = {}
   for (const fecha of fechas) {
     const q = query(collection(db(), 'gestiones'), where('fechaSv', '==', fecha))
     const snap = await getDocs(q)
     const dia = acumularGestionesSnap(fecha, snap.docs)
+    porFecha[fecha] = dia
     for (const row of Object.values(dia.porAgente)) {
       const key = emailDocKey(row.email)
       const prev = next.porAgente[key]
@@ -85,5 +90,15 @@ export async function fetchGestionesRangoCc(
       }
     }
   }
-  return next
+  return { resumen: next, porFecha }
+}
+
+/** Ranking agregado en rango de fechas (una query por día). */
+export async function fetchGestionesRangoCc(
+  desde: string,
+  hasta: string,
+  fechas: string[]
+): Promise<GestionesDiaCc> {
+  const { resumen } = await fetchGestionesRangoConDiasCc(desde, hasta, fechas)
+  return resumen
 }

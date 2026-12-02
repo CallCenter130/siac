@@ -16,6 +16,8 @@ import {
 import { getSiacFirestore } from '@/core'
 import { fechaSvHoy } from './llamadasDiaCc'
 import { folioCc } from './calidadCcConfig'
+import { numeroSemanaIso } from '../lib/informeSemanalCc'
+export { numeroSemanaIso }
 
 const COL = 'ccIncidentes'
 
@@ -75,11 +77,50 @@ export type EventoTimelineInc = {
   por: string
 }
 
+export const CATEGORIAS_COMENTARIO_CC = [
+  { codigo: 'c1', label: 'c1 — Operación / Telefonía / Ausencias de personal', tipoDefault: 'TEL' as TipoIncidenteCc },
+  { codigo: 'c2', label: 'c2 — Casos de usuarios / Sistema de captura SIAC', tipoDefault: 'SIAC' as TipoIncidenteCc },
+  { codigo: 'c3', label: 'c3 — Infraestructura / Energía / Red LAN', tipoDefault: 'INF' as TipoIncidenteCc },
+  { codigo: 'c4', label: 'c4 — Supervisión / Protocolo / Reporte semanal', tipoDefault: 'OPS' as TipoIncidenteCc },
+  { codigo: 'c5', label: 'c5 — Capacitación / Lineamientos / Normativa', tipoDefault: 'NOR' as TipoIncidenteCc },
+] as const
+
+export const KPIS_AFECTADOS_CC = [
+  { codigo: 'kpi1', label: 'kpi1 — Tiempo medio de atención (TMO)' },
+  { codigo: 'kpi2', label: 'kpi2 — Nivel de servicio / Cobertura y asesorías' },
+  { codigo: 'kpi3', label: 'kpi3 — Calidad y protocolo de atención' },
+  { codigo: 'kpi4', label: 'kpi4 — Tasa de abandono de llamadas' },
+  { codigo: 'kpi5', label: 'kpi5 — Productividad y captura SIAC' },
+  { codigo: 'kpi6', label: 'kpi6 — Operación general / Informe semanal' },
+] as const
+
+export const TURNOS_EXTENDIDOS_CC = [
+  { codigo: 'matutino', label: 't1 — Matutino' },
+  { codigo: 'vespertino', label: 't2 — Vespertino' },
+  { codigo: 'nocturno', label: 't3 — Nocturno' },
+  { codigo: 't4', label: 't4 — Semanal / Todos los turnos' },
+] as const
+
+export const ROLES_SUPERVISION_INC_CC = [
+  'Supervisor',
+  'Gerente',
+  'Jefe CC',
+  'Coordinador',
+] as const
+
 export type IncidenteCc = {
   id: string
   folio: string
   fecha: string
   horaDetectado: string
+  semanaNum?: number
+  supervisorNombre?: string
+  rolUsuario?: string
+  categoriaCodigo?: string
+  kpiAfectado?: string
+  impactoMetricas?: string
+  requiereEscalamiento?: 'Si' | 'No'
+  incluirEnInformeSemanal?: boolean
   tipo: TipoIncidenteCc
   severidad: SeveridadIncidenteCc
   descripcion: string
@@ -155,6 +196,14 @@ export const LABEL_SEVERIDAD: Record<SeveridadIncidenteCc, string> = {
 export async function guardarIncidenteCc(input: {
   fecha?: string
   horaDetectado?: string
+  semanaNum?: number
+  supervisorNombre?: string
+  rolUsuario?: string
+  categoriaCodigo?: string
+  kpiAfectado?: string
+  impactoMetricas?: string
+  requiereEscalamiento?: 'Si' | 'No'
+  incluirEnInformeSemanal?: boolean
   tipo: TipoIncidenteCc
   severidad: SeveridadIncidenteCc
   descripcion: string
@@ -182,8 +231,13 @@ export async function guardarIncidenteCc(input: {
   const id = `${fecha}_${input.tipo}_${Date.now()}`
   const folio = folioCc('INC', fecha)
   const sev = input.severidad
+  const reqEsc: 'Si' | 'No' =
+    input.requiereEscalamiento ??
+    (sev <= 2 && String(input.escaladoA || '').trim() ? 'Si' : 'No')
   const estado: EstadoIncidenteCc =
-    sev <= 2 && String(input.escaladoA || '').trim() ? 'escalado' : 'registrado'
+    reqEsc === 'Si' && String(input.escaladoA || '').trim()
+      ? 'escalado'
+      : 'registrado'
   const timeline: EventoTimelineInc[] = [
     { ts: creadoEn, evento: 'Detectado / registrado', por: registradoPor },
   ]
@@ -195,11 +249,24 @@ export async function guardarIncidenteCc(input: {
     })
   }
   const servicioLabel = LABEL_TIPO_INCIDENTE[input.tipo] || input.tipo
+  const semanaNum =
+    typeof input.semanaNum === 'number' && input.semanaNum > 0
+      ? input.semanaNum
+      : numeroSemanaIso(fecha)
+
   const docRow: IncidenteCc = {
     id,
     folio,
     fecha,
     horaDetectado: String(input.horaDetectado || '').trim() || creadoEn.slice(11, 16),
+    semanaNum,
+    supervisorNombre: String(input.supervisorNombre || '').trim().slice(0, 120),
+    rolUsuario: String(input.rolUsuario || 'Supervisor').trim().slice(0, 40),
+    categoriaCodigo: String(input.categoriaCodigo || '').trim().slice(0, 20),
+    kpiAfectado: String(input.kpiAfectado || '').trim().slice(0, 20),
+    impactoMetricas: String(input.impactoMetricas || '').trim().slice(0, 300),
+    requiereEscalamiento: reqEsc,
+    incluirEnInformeSemanal: input.incluirEnInformeSemanal !== false,
     tipo: input.tipo,
     severidad: sev,
     descripcion: descripcion.slice(0, 2000),

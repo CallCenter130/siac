@@ -3,7 +3,7 @@
  * Público (rules: allow read: if true).
  */
 import { collection, getDocs } from 'firebase/firestore'
-import { getSiacFirestore } from '@/core/firebase'
+import { getSiacFirestore, hasFirebaseConfig } from '@/core/firebase'
 import type { UiCopyDoc } from '@/types/cms'
 import { DEFAULT_UI_COPY } from './defaults'
 
@@ -34,6 +34,7 @@ function writeLocalStorageCache(data: Record<string, string>, fetchedAt: number)
 }
 
 async function fetchUiCopyMapFromFirestore(): Promise<Record<string, string>> {
+  if (!hasFirebaseConfig()) return { ...DEFAULT_UI_COPY }
   try {
     const snap = await getDocs(collection(getSiacFirestore(), 'uiCopy'))
     const map: Record<string, string> = { ...DEFAULT_UI_COPY }

@@ -1,4 +1,4 @@
-﻿# Manual Técnico — Instalación y despliegue
+# Manual Técnico — Instalación y despliegue
 
 **Tipo:** Técnico
 **Audiencia:** TI / desarrollo

@@ -7,6 +7,10 @@ import {
   resumirLlamadasDia,
   type ResumenLlamadasDiaCc,
 } from '../api/llamadasDiaCc'
+import {
+  fetchMetaKpiColaboradorCc,
+  type MetaKpiColaboradorLiveCc,
+} from '../api/metaKpiDiaCc'
 import { conteoCeroBuzon } from '../lib/buzonDiaCc'
 import {
   etiquetaFechaRanking,
@@ -101,6 +105,7 @@ export function PanelHistorialAgenteCc({
     perdidas: 0,
     total: 0,
   })
+  const [metaKpi, setMetaKpi] = useState<MetaKpiColaboradorLiveCc | null>(null)
   const [rankingErr, setRankingErr] = useState<string | null>(null)
   const hoy = fechaSvHoy()
   const cero = conteoCeroBuzon()
@@ -135,9 +140,34 @@ export function PanelHistorialAgenteCc({
     )
   }, [hoy])
 
+  useEffect(() => {
+    let cancelled = false
+    void fetchMetaKpiColaboradorCc({
+      hoy,
+      gestionesHoy: ranking,
+    })
+      .then((res) => {
+        if (!cancelled) setMetaKpi(res)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [hoy, ranking])
+
   const filas = useMemo(() => rankingGestionesDia(ranking.porAgente), [ranking.porAgente])
+  const misGestionesHoy = useMemo(
+    () => filas.find((f) => f.email === yo)?.count ?? 0,
+    [filas, yo]
+  )
   const maxCount = filas[0]?.count ?? 0
   const fechaLabel = etiquetaFechaRanking(hoy)
+  const metaDia = metaKpi?.metaPorAgenteDia ?? 0
+  const pctKpi =
+    metaDia > 0 ? Math.min(100, Math.round((misGestionesHoy / metaDia) * 100)) : 0
+  const cumpleKpi = metaDia > 0 && misGestionesHoy >= metaDia
+  const faltanKpi =
+    metaDia > 0 ? Math.max(0, Math.ceil((metaDia - misGestionesHoy) * 10) / 10) : 0
 
   return (
     <div className="flex h-full min-h-0 flex-col border border-mtps-line bg-white">
@@ -148,6 +178,49 @@ export function PanelHistorialAgenteCc({
         <p className="truncate font-mono text-[10px] text-slate-500">
           {agenteEmail || '—'} · {hoy}
         </p>
+      </div>
+
+      {/* KPI exigido al colaborador */}
+      <div className="border-b border-mtps-line bg-mtps-mist/35 px-2.5 py-2">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-wide text-mtps-navy">
+            KPI exigido hoy
+          </span>
+          <span className="text-sm font-bold tabular-nums text-mtps-navy">
+            {metaKpi ? `${metaDia} gest./día` : 'Calculando…'}
+          </span>
+        </div>
+        {metaKpi ? (
+          <>
+            <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums">
+              <span className="text-slate-600">
+                Tu avance:{' '}
+                <strong className={cumpleKpi ? 'text-emerald-800' : 'text-mtps-navy'}>
+                  {misGestionesHoy}
+                </strong>{' '}
+                / {metaDia} ({Math.round((misGestionesHoy / Math.max(1, metaDia)) * 100)}%)
+              </span>
+              <span
+                className={`font-semibold ${
+                  cumpleKpi ? 'text-emerald-700' : 'text-amber-800'
+                }`}
+              >
+                {cumpleKpi ? 'Cumplido' : `Faltan ${faltanKpi}`}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  cumpleKpi ? 'bg-emerald-600' : 'bg-mtps-navy'
+                }`}
+                style={{ width: `${pctKpi}%` }}
+              />
+            </div>
+            <p className="mt-1 truncate text-[9px] text-slate-500" title={metaKpi.etiquetaModo}>
+              {metaKpi.etiquetaModo} · {metaKpi.fuente}
+            </p>
+          </>
+        ) : null}
       </div>
 
       {showCorreos ? (

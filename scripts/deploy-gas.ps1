@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Despliega gas/ (Apps Script SIAC) a la implementación /exec EXISTENTE, sin tocar la copia
     de trabajo principal ni crear una implementación nueva.

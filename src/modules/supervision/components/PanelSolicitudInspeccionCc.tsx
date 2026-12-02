@@ -5,7 +5,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
   generarInformeSolicitudInspeccion,
-  generarInformeSolicitudInspeccionDesdeSheet,
   syncSolicitudInspeccionSheet,
 } from '@/modules/callcenter/api/informeSolicitudInspeccionCc'
 import { descargarExcelSolicitudInspeccion } from '@/modules/callcenter/lib/excelSolicitudInspeccionCc'
@@ -17,7 +16,7 @@ export function PanelSolicitudInspeccionCc() {
   const [desde, setDesde] = useState(hoy)
   const [hasta, setHasta] = useState(hoy)
   const [busy, setBusy] = useState(false)
-  const [fsBusy, setFsBusy] = useState(false)
+  const [syncBusy, setSyncBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [syncMsg, setSyncMsg] = useState<string | null>(null)
   const [informe, setInforme] = useState<InformeSolicitudInspeccion | null>(null)
@@ -28,7 +27,7 @@ export function PanelSolicitudInspeccionCc() {
     setSyncMsg(null)
     setInforme(null)
     try {
-      const inf = await generarInformeSolicitudInspeccionDesdeSheet(desde, hasta)
+      const inf = await generarInformeSolicitudInspeccion(desde, hasta)
       setInforme(inf)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -42,27 +41,20 @@ export function PanelSolicitudInspeccionCc() {
     descargarExcelSolicitudInspeccion(informe)
   }, [informe])
 
-  const regenerarDesdeFirestore = useCallback(async () => {
-    setFsBusy(true)
-    setErr(null)
+  const sincronizar = useCallback(async () => {
+    if (!informe) return
+    setSyncBusy(true)
     setSyncMsg(null)
-    setInforme(null)
     try {
-      const inf = await generarInformeSolicitudInspeccion(desde, hasta)
-      setInforme(inf)
-      const r = await syncSolicitudInspeccionSheet(inf)
-      setSyncMsg(
-        r.ok
-          ? r.message || `Firestore → Sheet · ${r.filas ?? inf.filas.length} filas del periodo`
-          : r.message || 'Informe FS listo; no se pudo sincronizar Sheet'
-      )
-      if (!r.ok) setErr(r.message || 'No se pudo sincronizar el Sheet tras leer Firestore')
+      const r = await syncSolicitudInspeccionSheet(informe)
+      setSyncMsg(r.ok ? r.message || `Sheet actualizado · ${r.filas ?? informe.filas.length} filas` : r.message || 'Error sync')
+      if (!r.ok) setErr(r.message || 'No se pudo sincronizar')
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
-      setFsBusy(false)
+      setSyncBusy(false)
     }
-  }, [desde, hasta])
+  }, [informe])
 
   const d = informe?.dashboard
   const preview = useMemo(() => (informe ? informe.filas.slice(0, 50) : []), [informe])
@@ -75,7 +67,8 @@ export function PanelSolicitudInspeccionCc() {
             Solicitudes de inspección · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Vista previa desde Google Sheet (append diario GAS). Anónimas y especiales incluidas.
+            Solo gestiones con tipo de servicio inspección (anónimas y especiales incluidas). Default:
+            capturas de hoy.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -126,11 +119,11 @@ export function PanelSolicitudInspeccionCc() {
           <button
             type="button"
             className="rounded border border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40"
-            disabled={busy || fsBusy}
-            onClick={() => void regenerarDesdeFirestore()}
-            title="Backfill: lee Firestore del periodo y reemplaza esas fechas en el Sheet"
+            disabled={busy || syncBusy || !informe}
+            onClick={() => void sincronizar()}
+            title="Escribe el periodo en la hoja SolicitudInspeccion"
           >
-            {fsBusy ? 'Regenerando…' : 'Regenerar desde Firestore'}
+            {syncBusy ? 'Sincronizando…' : 'Sincronizar Sheet'}
           </button>
         </div>
       </header>
@@ -146,8 +139,8 @@ export function PanelSolicitudInspeccionCc() {
 
       {!informe ? (
         <p className="rounded border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-          Elija el periodo y pulse <strong>Ver vista previa</strong> (lee el Sheet). Use{' '}
-          <strong>Regenerar desde Firestore</strong> solo para backfill administrativo.
+          Elija el periodo y pulse <strong>Ver vista previa</strong>. Luego puede descargar Excel o
+          sincronizar el Google Sheet.
         </p>
       ) : (
         <>

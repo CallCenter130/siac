@@ -208,7 +208,7 @@ export function ListasPanel({
           l.activo !== false &&
           metaOperativoTram(l).paraguasMotivos === true
       )
-        .slice()
+      .slice()
       .sort(compararListaPorNombre)
   }, [listas])
 
@@ -1018,8 +1018,8 @@ export function ListasPanel({
             onClick={onReload}
             className="pb-1.5 text-sm font-semibold text-mtps-navy hover:underline"
           >
-          Actualizar
-        </button>
+            Actualizar
+          </button>
           {canWrite ? (
             <button
               type="button"
@@ -1110,7 +1110,7 @@ export function ListasPanel({
               {faltanQuejas ? 'Cargar listas quejas' : 'Actualizar listas quejas'}
             </button>
           ) : null}
-      </div>
+        </div>
 
       {faltanListasCc && canWrite ? (
         <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
@@ -1559,7 +1559,7 @@ export function ListasPanel({
                         Paraguas
                       </span>
                     ) : null}
-                </td>
+                  </td>
                   <td className="px-3 py-2 align-top font-mono text-xs">{row.codLista}</td>
                   <td className="px-3 py-2 align-top">
                     <div className={`font-medium ${activo ? 'text-mtps-ink' : 'text-slate-500'}`}>
@@ -1575,8 +1575,8 @@ export function ListasPanel({
                       <div className="mt-0.5 text-[10px] text-slate-500">
                         Dir. {row.direccionVinculada}
                       </div>
-                  ) : null}
-                </td>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-2 align-top text-xs">
                     {esParaguas ? (
                       <div>
@@ -1597,7 +1597,7 @@ export function ListasPanel({
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}
-                </td>
+                  </td>
                   <td className="px-3 py-2 align-top">
                     <div className="text-xs font-medium text-slate-700">
                       {row.categoria || row.codCategoria}
@@ -1614,36 +1614,36 @@ export function ListasPanel({
                     >
                       {activo ? 'Activo' : 'Inactivo'}
                     </span>
-                </td>
-                {canWrite ? (
-                    <td className="space-x-2 whitespace-nowrap px-3 py-2 align-top">
-                    <button
-                      type="button"
-                      className="text-xs text-mtps-navy hover:underline disabled:opacity-50"
-                      disabled={busy}
-                      onClick={() => startEdit(row)}
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="text-xs text-slate-600 hover:underline disabled:opacity-50"
-                      disabled={busy}
-                      onClick={() => void toggleActivo(row)}
-                    >
-                        {activo ? 'Desactivar' : 'Activar'}
-                    </button>
-                    <button
-                      type="button"
-                      className="text-xs text-red-700 hover:underline disabled:opacity-50"
-                      disabled={busy}
-                      onClick={() => void remove(row)}
-                    >
-                      Eliminar
-                    </button>
                   </td>
-                ) : null}
-              </tr>
+                  {canWrite ? (
+                    <td className="space-x-2 whitespace-nowrap px-3 py-2 align-top">
+                      <button
+                        type="button"
+                        className="text-xs text-mtps-navy hover:underline disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => startEdit(row)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs text-slate-600 hover:underline disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => void toggleActivo(row)}
+                      >
+                        {activo ? 'Desactivar' : 'Activar'}
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs text-red-700 hover:underline disabled:opacity-50"
+                        disabled={busy}
+                        onClick={() => void remove(row)}
+                      >
+                        Eliminar
+                      </button>
+                    </td>
+                  ) : null}
+                </tr>
               )
             })}
             {filtradas.length === 0 ? (
