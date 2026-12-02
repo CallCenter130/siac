@@ -30,6 +30,13 @@ import {
   type TurnoEmitido,
 } from '@/modules/presencial/api/turnos'
 import { buscarCiudadano, upsertCiudadano, type ResultadoBusquedaCiudadano } from '../api/ciudadanos'
+import {
+  leerVinculo,
+  olvidarVinculo,
+  recordarVinculo,
+  vinculoAplica,
+  type AmbitoVinculo,
+} from '../lib/vinculoAtus'
 import { partirNombreParaFormulario } from '../lib/fichaVisitante'
 import { PAISES_CA } from '../lib/homologacionAtus'
 import { PAISES_ISO_ES } from '@/modules/mantenimiento/lib/seedPaisesIso'
@@ -213,6 +220,21 @@ export function FormularioAtusSiac({
       `El documento ${etiquetaDoc} no existe. Complete y guarde los datos del visitante.`
     )
   }
+  const ambitoVinculo: AmbitoVinculo = integradoEnVentanilla ? 'ventanilla' : 'atus'
+
+  /** Persiste el vínculo del visitante identificado (sobrevive a recargar y cambiar de pantalla). */
+  function persistirVinculo(r: ResultadoBusquedaCiudadano, turnoId: string | undefined) {
+    if (!r.ciudadano || r.fuente === 'ninguno' || !r.ciudadano.tipoDoc || !r.ciudadano.docNorm) return
+    recordarVinculo(ambitoVinculo, {
+      keyAtus: r.ciudadano.keyAtus,
+      tipoDoc: r.ciudadano.tipoDoc as TipoDocumentoAtus,
+      docNorm: r.ciudadano.docNorm,
+      fuente: r.fuente,
+      enAtus: r.ciudadano.origen === 'ATUS_LEGACY',
+      turnoId,
+    })
+  }
+
   const [comprobante, setComprobante] = useState<ComprobanteAtus | null>(null)
   /** Conserva el turnoId aunque se cierre el comprobante para vincular la bitácora. */
   const [ultimoTurnoId, setUltimoTurnoId] = useState<string | undefined>()
@@ -239,21 +261,29 @@ export function FormularioAtusSiac({
   }, [sedeIdInicial, sedeId, setSedeId, integradoEnVentanilla])
 
   // Al llamar un turno REG: coloca el documento y consulta padrón/espejo automáticamente.
+  // Sin documento en el turno (o sin turno): restaura el visitante ya vinculado en esta pestaña.
   useEffect(() => {
-    if (!turno) return
+    const turnoId = turno?.turnoId
+    const vinculo = leerVinculo(ambitoVinculo)
+    if (!turno && (numero.trim() || ciudadano || !vinculoAplica(vinculo, undefined))) return
     let cancelled = false
-    const tipo = (turno.ciudadanoTipoDoc as TipoDocumentoAtus | undefined) || 'DUI-'
-    const docNorm = turno.ciudadanoDocNorm || turno.ciudadanoDui || ''
+    const tipoTurno = (turno?.ciudadanoTipoDoc as TipoDocumentoAtus | undefined) || 'DUI-'
+    const docTurno = turno ? turno.ciudadanoDocNorm || turno.ciudadanoDui || '' : ''
+    const keyTurno = turno?.ciudadanoKeyAtus || ''
+    const usarVinculo = !keyTurno && !docTurno && vinculoAplica(vinculo, turnoId)
+    const tipo = usarVinculo && vinculo ? vinculo.tipoDoc : tipoTurno
+    const docNorm = usarVinculo && vinculo ? vinculo.docNorm : docTurno
+    const keyConsulta = usarVinculo && vinculo ? vinculo.keyAtus : keyTurno
     setTipoDoc(tipo)
     setNumero(docNorm)
 
-    if (turno.ciudadanoNombre) {
+    if (turno?.ciudadanoNombre) {
       const partes = partirNombreParaFormulario(turno.ciudadanoNombre)
       setNombres(partes.nombres)
       setApellidos(partes.apellidos)
     }
 
-    if (!turno.ciudadanoKeyAtus && !docNorm) {
+    if (turno && !keyConsulta && !docNorm) {
       setCiudadano(null)
       setBuscado(false)
       setOrigenBusqueda(null)
@@ -264,12 +294,8 @@ export function FormularioAtusSiac({
     const gen = ++envioGen.current
     envioRef.current = true
     setBusy(true)
-    avisoWarn('Consultando documento del turno…')
-    void buscarCiudadano(
-      turno.ciudadanoKeyAtus
-        ? { keyAtus: turno.ciudadanoKeyAtus }
-        : { tipoDoc: tipo, numero: docNorm }
-    )
+    avisoWarn(usarVinculo || !turno ? 'Recuperando visitante vinculado…' : 'Consultando documento del turno…')
+    void buscarCiudadano(keyConsulta ? { keyAtus: keyConsulta } : { tipoDoc: tipo, numero: docNorm })
       .then((r) => {
         if (cancelled) return
         setBuscado(true)
@@ -277,11 +303,12 @@ export function FormularioAtusSiac({
         if (r.ciudadano) {
           aplicarCiudadano(r.ciudadano)
           setOrigenBusqueda(r.fuente === 'espejo' ? 'espejo' : 'padron')
+          persistirVinculo(r, turnoId)
         } else {
           setCiudadano(null)
           setOrigenBusqueda(null)
         }
-        anunciarBusqueda(r, docNorm || turno.ciudadanoKeyAtus || '')
+        anunciarBusqueda(r, docNorm || keyConsulta || '')
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -394,6 +421,7 @@ export function FormularioAtusSiac({
   }
 
   function limpiarVisitante() {
+    olvidarVinculo(ambitoVinculo)
     setCiudadano(null)
     setBuscado(false)
     setOrigenBusqueda(null)
@@ -477,6 +505,7 @@ export function FormularioAtusSiac({
       if (result.ciudadano) {
         aplicarCiudadano(result.ciudadano)
         setOrigenBusqueda(result.fuente === 'espejo' ? 'espejo' : 'padron')
+        persistirVinculo(result, turno?.turnoId)
       } else if (!result.avisoPadron) {
         setCiudadano(null)
         setNombres('')
@@ -536,6 +565,7 @@ export function FormularioAtusSiac({
         geoId: geoId || undefined,
         direccion: direccion || undefined,
         areaServicio: areaServicio || undefined,
+        vinculadoAtus: ciudadano?.origen === 'ATUS_LEGACY',
       },
       {
         email: currentEmail,
@@ -675,6 +705,7 @@ export function FormularioAtusSiac({
       const civ = await asegurarCiudadano()
       setCiudadano(civ)
       setOrigenBusqueda('padron')
+      persistirVinculo({ ciudadano: civ, fuente: 'padron' }, turno?.turnoId)
       if (colectivo) {
         avisoOk(
           `Visitante guardado: ${civ.nombreCompleto}. Pulse «Gestión colectiva» para agregarlo al pool.`
@@ -1368,6 +1399,7 @@ export function FormularioAtusSiac({
         {buscado && ciudadano && origenBusqueda === 'padron' ? (
           <p className="mt-3 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-950" role="status">
             Ficha en padrón · {ciudadano.nombreCompleto} ({ciudadano.keyAtus})
+            {ciudadano.origen === 'ATUS_LEGACY' ? ' · Vinculado con ATUS' : ''}
           </p>
         ) : null}
         {buscado && ciudadano && origenBusqueda === 'espejo' ? (
@@ -1700,7 +1732,7 @@ export function FormularioAtusSiac({
             Historial del ciudadano
           </h3>
           <p className="mb-3 text-xs text-slate-500">
-            Turnos STT, gestiones ATUS y casos abiertos unidos por KEY_ATUS (F1.3).
+            Gestiones de ATUS y de SIAC (turnos, gestiones y casos) del mismo documento, de la más reciente a la más antigua.
           </p>
           <TimelineCiudadano keyAtus={ciudadano?.keyAtus} />
         </section>

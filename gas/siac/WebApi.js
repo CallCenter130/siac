@@ -64,6 +64,7 @@ function mensajePublicoApi_(err) {
  * Punto de entrada HTTP del Web App SIAC.
  * ?page=api&action=lookupPhone&phone=+1…
  * ?page=api&action=ping
+ * ?page=api&action=historialAtus&keyAtus=… (HistorialGestionesAtus.js; token + ID token + rol)
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
  * ?page=api&action=marcarPrimerAcceso&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido)
@@ -231,6 +232,26 @@ function doGet(e) {
     }
   }
 
+  // Historial de gestiones del ATUS legado por KEY_ATUS (gas/atus/HistorialGestionesAtus.js).
+  if (page === 'api' && action === 'historialAtus') {
+    try {
+      assertSiacApiToken_(e);
+      if (typeof exigirIdentidadSiac_ !== 'function') throw new Error('No autorizado');
+      exigirIdentidadSiac_(e, 'historialAtus');
+      // Datos personales: el rol se exige siempre, aunque falte App Check en modo dual.
+      exigirRolSiac_(e, 'historialAtus');
+      const keyAtus = (e.parameter && e.parameter.keyAtus) || '';
+      const sinCache = String((e.parameter && e.parameter.sinCache) || '') === '1';
+      return jsonpOrJson_(e, historialGestionesAtus_(keyAtus, { sinCache: sinCache }));
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, {
+        success: false,
+        message: mensajePublicoApi_(err),
+      });
+    }
+  }
+
   if (page === 'api' && action === 'productividadHist') {
     try {
       assertSiacApiToken_(e);
@@ -360,6 +381,7 @@ function siacAccionApiGet_(action) {
     case 'notifyGestion':
     case 'notifyAcceso':
     case 'productividadHist':
+    case 'historialAtus':
     case 'registrarCalculoLiquidacion':
     case 'listarCalculosLiquidacion':
     case 'reporteCalculosLiquidacion':
