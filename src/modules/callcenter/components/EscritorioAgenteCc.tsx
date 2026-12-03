@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CiudadanoDoc } from '@/types/siac'
 import { canAccessBuzonesCc, useAuth } from '@/core'
 import { FormularioCapturaCc } from './FormularioCapturaCc'
+import { TarjetaKpiAgenteCc } from './TarjetaKpiAgenteCc'
 import { PanelHistorialAgenteCc } from './PanelHistorialAgenteCc'
 import { PanelAlertasCc } from './PanelAlertasCc'
 import { ListaGestionesCc } from './ListaGestionesCc'
@@ -53,6 +54,7 @@ import { AvisoExtensionBridge } from './AvisoExtensionBridge'
 import { useEvidenciaLlamadaEntrante } from '../hooks/useEvidenciaLlamadaEntrante'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { useSiacPaneLayoutOptional, type SiacCols } from '../lib/siacPaneLayout'
+import { useKpiAgenteLiveCc } from '../hooks/useKpiAgenteLiveCc'
 
 type Vista = 'escritorio' | 'mis' | 'mensajes'
 
@@ -127,6 +129,7 @@ export function EscritorioAgenteCc({
   const [keyHistorial, setKeyHistorial] = useState('')
   const [refreshHist, setRefreshHist] = useState(0)
   const [refreshLista, setRefreshLista] = useState(0)
+  const kpiAgente = useKpiAgenteLiveCc(agenteEmail, { refreshToken: refreshLista })
   const [telefonoCaptura, setTelefonoCaptura] = useState(init.telefonoCaptura)
   const [prefillCorreo, setPrefillCorreo] = useState<PrefillCorreoCc | null>(null)
   const [buzonDia, setBuzonDia] = useState<BuzonDiaCc | null>(null)
@@ -588,6 +591,9 @@ export function EscritorioAgenteCc({
                   : 'col-span-1 min-h-[32rem]'
             }
           >
+            <div className="flex h-full min-h-0 flex-col gap-2">
+              <TarjetaKpiAgenteCc kpi={kpiAgente} variant="captura" />
+              <div className="min-h-0 min-w-0 flex-1">
             <FormularioCapturaCc
               agenteEmail={agenteEmail}
               telefonoLlamada={telefonoCaptura || llamada.telefono}
@@ -641,6 +647,8 @@ export function EscritorioAgenteCc({
                 }
               }}
             />
+              </div>
+            </div>
           </div>
           <div
             className={
@@ -668,6 +676,7 @@ export function EscritorioAgenteCc({
                 agenteEmail={agenteEmail}
                 refreshToken={refreshLista}
                 buzonDia={buzonDia}
+                kpi={kpiAgente}
               />
             </div>
             <div

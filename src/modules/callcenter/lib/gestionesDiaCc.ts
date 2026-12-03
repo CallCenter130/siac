@@ -2,16 +2,30 @@
  * Ranking diario de gestiones CC por colaborador.
  * Claves de mapa sin `.` ni `@` (Firestore interpreta puntos como ruta anidada).
  */
+import { esCanalCorreos, esCanalLlamada } from './catalogosCc'
+
+export type CanalGestionKpiCc = 'llamadas' | 'correos' | 'otros'
+
+export function clasificarCanalGestionKpiCc(canal: string): CanalGestionKpiCc {
+  if (esCanalCorreos(canal)) return 'correos'
+  if (esCanalLlamada(canal)) return 'llamadas'
+  return 'otros'
+}
+
 
 export type ColaboradorGestionesDia = {
   email: string
   nombre: string
   count: number
+  llamadas: number
+  correos: number
 }
 
 export type GestionesDiaCc = {
   fecha: string
   total: number
+  llamadas: number
+  correos: number
   porAgente: Record<string, ColaboradorGestionesDia>
   actualizadoEn: string
 }
@@ -38,6 +52,8 @@ export function gestionesDiaVacio(fecha: string, actualizadoEn = ''): GestionesD
   return {
     fecha,
     total: 0,
+    llamadas: 0,
+    correos: 0,
     porAgente: {},
     actualizadoEn,
   }
@@ -45,7 +61,7 @@ export function gestionesDiaVacio(fecha: string, actualizadoEn = ''): GestionesD
 
 export function aplicarGestionRanking(
   prev: GestionesDiaCc,
-  opts: { email: string; nombre?: string; actualizadoEn: string }
+  opts: { email: string; nombre?: string; actualizadoEn: string; canal?: string }
 ): GestionesDiaCc {
   const email = opts.email.trim().toLowerCase()
   const key = emailDocKey(email)
@@ -55,15 +71,22 @@ export function aplicarGestionRanking(
     actual?.nombre ||
     nombreRankingColaborador({ email })
   ).toUpperCase()
+  const tipo = clasificarCanalGestionKpiCc(opts.canal || '')
+  const addLlamadas = tipo === 'llamadas' ? 1 : 0
+  const addCorreos = tipo === 'correos' ? 1 : 0
   return {
     fecha: prev.fecha,
     total: prev.total + 1,
+    llamadas: (prev.llamadas || 0) + addLlamadas,
+    correos: (prev.correos || 0) + addCorreos,
     porAgente: {
       ...prev.porAgente,
       [key]: {
         email,
         nombre,
         count: (actual?.count || 0) + 1,
+        llamadas: (actual?.llamadas || 0) + addLlamadas,
+        correos: (actual?.correos || 0) + addCorreos,
       },
     },
     actualizadoEn: opts.actualizadoEn,

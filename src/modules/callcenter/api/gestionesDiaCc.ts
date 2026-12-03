@@ -35,6 +35,7 @@ function acumularGestionesSnap(
         String(data.agenteNombre || '').trim() ||
         nombreRankingColaborador({ email }),
       actualizadoEn: String(data.registradoEn || data.actualizadoEn || ''),
+      canal: String(data.canal || ''),
     })
   }
   return next
@@ -78,6 +79,8 @@ export async function fetchGestionesRangoConDiasCc(
       next = {
         ...next,
         total: next.total + row.count,
+        llamadas: (next.llamadas || 0) + (row.llamadas || 0),
+        correos: (next.correos || 0) + (row.correos || 0),
         actualizadoEn: dia.actualizadoEn || next.actualizadoEn,
         porAgente: {
           ...next.porAgente,
@@ -85,6 +88,8 @@ export async function fetchGestionesRangoConDiasCc(
             email: row.email,
             nombre: row.nombre || prev?.nombre || row.email,
             count: (prev?.count || 0) + row.count,
+            llamadas: (prev?.llamadas || 0) + (row.llamadas || 0),
+            correos: (prev?.correos || 0) + (row.correos || 0),
           },
         },
       }

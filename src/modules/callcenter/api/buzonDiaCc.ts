@@ -124,3 +124,18 @@ export async function registrarGestionBuzonDia(opts: {
     return { ...prev, gestionados, pendientes, actualizadoEn: ahora }
   })
 }
+
+/** Documentos de buzón existentes en un rango (una lectura por fecha). */
+export async function fetchBuzonRangoCc(fechas: string[]): Promise<BuzonDiaCc[]> {
+  const unique = [...new Set(fechas.filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)))]
+  const snaps = await Promise.all(unique.map((fecha) => getDoc(doc(db(), COL, fecha)).catch(() => null)))
+  const out: BuzonDiaCc[] = []
+  unique.forEach((fecha, i) => {
+    const snap = snaps[i]
+    if (snap && snap.exists()) {
+      out.push(mapDoc(fecha, snap.data() as Record<string, unknown>))
+    }
+  })
+  return out
+}
+

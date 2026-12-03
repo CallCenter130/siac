@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  calcularMetaDiariaCorreosCc,
   calcularMetaDiariaLlamadasCc,
   contarDiasHabilesSv,
+  formatearRangoCortoSv,
   diasEfectivosPeriodoCc,
   rangoMesActualSv,
   rangoMesAnteriorSv,
   primerCorteJueMieCalificadoMesSv,
   rangoSemanaJueMieCerrada,
   resolverVentanaMetaKpiCc,
+  resumirAvanceKpiCanalCc,
   semanasJueMieEnRangoSv,
   ultimaSemanaJueMieMesAnteriorSv,
 } from '../src/modules/callcenter/lib/kpiSemanalCc.ts'
@@ -322,4 +325,66 @@ describe('kpiSemanalCc', () => {
     assert.equal(manual.promedioEquipoDia, 140)
     assert.equal(manual.totalRecibidas, 700)
   })
+
+  it('calcula la meta diaria de correos priorizando buzón institucional sobre gestiones', () => {
+    const conBuzon = calcularMetaDiariaCorreosCc({
+      modo: 'AUTO_HIBRIDO_MES',
+      totalCorreosBuzon: 400,
+      totalGestionesCorreo: 200,
+      dias: 5,
+      agentesActivos: 8,
+    })
+    assert.equal(conBuzon.fuente, 'Buzón institucional')
+    assert.equal(conBuzon.totalRecibidas, 400)
+    assert.equal(conBuzon.promedioEquipoDia, 80)
+    assert.equal(conBuzon.metaPorAgenteDia, 10)
+
+    const conGest = calcularMetaDiariaCorreosCc({
+      modo: 'AUTO_MES_ACTUAL',
+      totalCorreosBuzon: 0,
+      totalGestionesCorreo: 210,
+      dias: 7,
+      agentesActivos: 3,
+    })
+    assert.equal(conGest.fuente, 'Gestiones correo')
+    assert.equal(conGest.promedioEquipoDia, 30)
+    assert.equal(conGest.metaPorAgenteDia, 10)
+
+    const vacio = calcularMetaDiariaCorreosCc({
+      modo: 'MANUAL',
+      totalCorreosBuzon: 0,
+      totalGestionesCorreo: 0,
+      dias: 5,
+      agentesActivos: 4,
+    })
+    assert.equal(vacio.fuente, 'Sin datos')
+    assert.equal(vacio.metaPorAgenteDia, 0)
+    assert.equal(vacio.totalRecibidas, 0)
+  })
+
+  it('resume el avance del colaborador frente a la meta del canal', () => {
+    const a = resumirAvanceKpiCanalCc({ avanzado: 12, meta: 18 })
+    assert.equal(a.etiqueta, '12 de 18')
+    assert.equal(a.pct, 67)
+    assert.equal(a.cumple, false)
+    assert.equal(a.faltan, 6)
+
+    const b = resumirAvanceKpiCanalCc({ avanzado: 20, meta: 18.4 })
+    assert.equal(b.cumple, true)
+    assert.equal(b.pct, 100)
+    assert.equal(b.faltan, 0)
+    assert.equal(b.etiqueta, '20 de 18.4')
+
+    const c = resumirAvanceKpiCanalCc({ avanzado: 3, meta: 0 })
+    assert.equal(c.etiqueta, '3 de —')
+    assert.equal(c.pct, 0)
+    assert.equal(c.cumple, false)
+  })
+
+  it('formatea el rango de la ventana en etiqueta corta', () => {
+    assert.equal(formatearRangoCortoSv('2026-11-26', '2026-12-02'), '26 nov–2 dic 2026')
+    assert.equal(formatearRangoCortoSv('2026-12-03', '2026-12-03'), '3 dic 2026')
+    assert.equal(formatearRangoCortoSv('2025-12-25', '2026-01-07'), '25 dic 2025–7 ene 2026')
+  })
+
 })
