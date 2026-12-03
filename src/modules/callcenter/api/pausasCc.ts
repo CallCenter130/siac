@@ -124,6 +124,26 @@ export async function fetchPausasDiaAgenteCc(
     .map((d) => mapPausaDoc(d.id, d.data() as Record<string, unknown>, fecha))
 }
 
+/**
+ * Pausas de un colaborador en un rango de fechas (una consulta por día, reutiliza
+ * el índice `fecha + agenteEmail + startedAt` ya desplegado). Sin fechas futuras.
+ */
+export async function fetchPausasRangoAgenteCc(
+  agenteEmail: string,
+  fechas: string[],
+  maxPorDia = 80
+): Promise<PausaRegistroCc[]> {
+  const unicas = [...new Set(fechas.filter((f) => /^\d{4}-\d{2}-\d{2}$/.test(f)))].sort()
+  if (!unicas.length) return []
+  const lists = await Promise.all(
+    unicas.map((f) => fetchPausasDiaAgenteCc(agenteEmail, f, maxPorDia))
+  )
+  return lists.flat().sort((a, b) => {
+    if (a.fecha !== b.fecha) return b.fecha.localeCompare(a.fecha)
+    return String(b.startedAt).localeCompare(String(a.startedAt))
+  })
+}
+
 export async function finalizarPausaCc(opts: {
   pausaId: string
   cerradoPorEmail?: string
