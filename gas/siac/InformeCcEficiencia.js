@@ -291,52 +291,42 @@ function _plantaSemanalParseSegundos_(raw) {
   return 0;
 }
 
+/** Fecha de un Date, un serial de Sheets o un texto YYYY-MM-DD / DD/MM/YYYY. */
+function _plantaSemanalFechaDeValor_(raw) {
+  if (raw == null || raw === '') return '';
+  if (raw instanceof Date && !isNaN(raw.getTime())) {
+    return Utilities.formatDate(raw, 'America/El_Salvador', 'yyyy-MM-dd');
+  }
+  if (typeof raw === 'number' && isFinite(raw) && raw > 20000 && raw < 80000) {
+    var utc = new Date(Math.round((raw - 25569) * 86400 * 1000));
+    return Utilities.formatDate(utc, 'UTC', 'yyyy-MM-dd');
+  }
+  var sf = String(raw || '').trim();
+  var mf = sf.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mf) return mf[1] + '-' + mf[2] + '-' + mf[3];
+  var mf2 = sf.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (mf2) {
+    return mf2[3] + '-' + ('0' + mf2[2]).slice(-2) + '-' + ('0' + mf2[1]).slice(-2);
+  }
+  return '';
+}
+
 function _plantaSemanalFechaHora_(row, iFecha, iTs, iHora) {
   var fecha = '';
   var hora = null;
   if (iFecha >= 0) {
-    var f = row[iFecha];
-    if (f instanceof Date && !isNaN(f.getTime())) {
-      fecha = Utilities.formatDate(f, 'America/El_Salvador', 'yyyy-MM-dd');
-    } else {
-      var sf = String(f || '').trim();
-      var mf = sf.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (mf) fecha = mf[1] + '-' + mf[2] + '-' + mf[3];
-      else {
-        var mf2 = sf.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-        if (mf2) {
-          fecha =
-            mf2[3] +
-            '-' +
-            ('0' + mf2[2]).slice(-2) +
-            '-' +
-            ('0' + mf2[1]).slice(-2);
-        }
-      }
-    }
+    fecha = _plantaSemanalFechaDeValor_(row[iFecha]);
   }
   if (iTs >= 0) {
     var t = row[iTs];
     if (t instanceof Date && !isNaN(t.getTime())) {
       if (!fecha) fecha = Utilities.formatDate(t, 'America/El_Salvador', 'yyyy-MM-dd');
       hora = Number(Utilities.formatDate(t, 'America/El_Salvador', 'H'));
+    } else if (typeof t === 'number' && isFinite(t) && t > 20000 && t < 80000) {
+      if (!fecha) fecha = _plantaSemanalFechaDeValor_(t);
     } else {
       var st = String(t || '').trim();
-      if (!fecha) {
-        var mt1 = st.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (mt1) fecha = mt1[1] + '-' + mt1[2] + '-' + mt1[3];
-        else {
-          var mt2 = st.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-          if (mt2) {
-            fecha =
-              mt2[3] +
-              '-' +
-              ('0' + mt2[2]).slice(-2) +
-              '-' +
-              ('0' + mt2[1]).slice(-2);
-          }
-        }
-      }
+      if (!fecha) fecha = _plantaSemanalFechaDeValor_(st);
       var mh = st.match(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?/);
       if (mh) hora = Number(mh[1]);
     }
@@ -357,9 +347,42 @@ function _plantaSemanalFechaHora_(row, iFecha, iTs, iHora) {
   return { fecha: fecha, hora: hora };
 }
 
-/**
- * Resumen de Planta Telefónica entre `desde` y `hasta` (YYYY-MM-DD) desde tbl_transacciones.
- */
+function _plantaSemanalLeerColumnas_(sh, lastRow, lastCol, indices) {
+  var needed = [];
+  var seen = {};
+  var i;
+  for (i = 0; i < indices.length; i++) {
+    var idx = indices[i];
+    if (idx >= 0 && !seen[idx]) {
+      seen[idx] = true;
+      needed.push(idx);
+    }
+  }
+  needed.sort(function (a, b) {
+    return a - b;
+  });
+  if (!needed.length || lastRow < 2) return [];
+  if (needed[needed.length - 1] + 1 >= lastCol || needed.length >= lastCol - 1) {
+    return sh.getRange(1, 1, lastRow, lastCol).getValues();
+  }
+  var cols = {};
+  var c;
+  for (c = 0; c < needed.length; c++) {
+    cols[needed[c]] = sh.getRange(1, needed[c] + 1, lastRow, 1).getValues();
+  }
+  var data = [];
+  var r;
+  for (r = 0; r < lastRow; r++) {
+    var row = new Array(lastCol);
+    for (c = 0; c < needed.length; c++) {
+      var colIdx = needed[c];
+      row[colIdx] = cols[colIdx][r][0];
+    }
+    data.push(row);
+  }
+  return data;
+}
+
 function calcularPlantaSemanalCc_(desde, hasta) {
   var vacio = {
     ok: false,
@@ -387,15 +410,39 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       vacio.message = 'No existe hoja ' + INFORME_CC_EFICIENCIA_HOJA;
       return vacio;
     }
+    var started = Date.now();
     var lastRow = sh.getLastRow();
     var lastCol = sh.getLastColumn();
     if (lastRow < 2) {
       vacio.ok = true;
       vacio.message = 'Sin filas en ' + INFORME_CC_EFICIENCIA_HOJA;
+      vacio.elapsedMs = Date.now() - started;
       return vacio;
     }
-    var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
-    var headers = data[0].map(function (h) {
+    var cacheKey =
+      'plantaSemanalCc.v1.' +
+      ssId +
+      '.' +
+      desde +
+      '.' +
+      hasta +
+      '.' +
+      lastRow +
+      'x' +
+      lastCol;
+    try {
+      if (typeof CacheService !== 'undefined') {
+        var cached = CacheService.getScriptCache().get(cacheKey);
+        if (cached) {
+          var parsed = JSON.parse(cached);
+          parsed.cached = true;
+          parsed.elapsedMs = Date.now() - started;
+          return parsed;
+        }
+      }
+    } catch (ignoreCache) {}
+    var headerRow = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var headers = headerRow.map(function (h) {
       return String(h || '')
         .trim()
         .toLowerCase();
@@ -416,8 +463,19 @@ function calcularPlantaSemanalCc_(desde, hasta) {
     var iEspera = idxAny(['espera', 'tiempo_espera', 'wait', 'ringtime', 'holdtime']);
     if (iEvento < 0) {
       vacio.message = INFORME_CC_EFICIENCIA_HOJA + ' sin columna evento';
+      vacio.elapsedMs = Date.now() - started;
       return vacio;
     }
+
+    var data = _plantaSemanalLeerColumnas_(sh, lastRow, lastCol, [
+      iEvento,
+      iFecha,
+      iTs,
+      iHora,
+      iRowid,
+      iDur,
+      iEspera,
+    ]);
 
     var contestadas = 0;
     var noContestadas = 0;
@@ -507,7 +565,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
           ? Math.round((contestadas / total) * 10000) / 100
           : 0;
 
-    return {
+    var out = {
       ok: true,
       desde: desde,
       hasta: hasta,
@@ -519,10 +577,19 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       nivelServicioPct: slPct,
       porDia: porDia,
       porHora: porHora,
+      filasHoja: lastRow - 1,
+      elapsedMs: Date.now() - started,
       message: total > 0 ? 'OK ' + total + ' transacciones' : 'Sin transacciones en el período',
     };
+    try {
+      if (typeof CacheService !== 'undefined') {
+        CacheService.getScriptCache().put(cacheKey, JSON.stringify(out), 60);
+      }
+    } catch (ignorePut) {}
+    return out;
   } catch (e) {
     vacio.message = e && e.message ? e.message : String(e);
+    if (typeof started === 'number') vacio.elapsedMs = Date.now() - started;
     return vacio;
   }
 }
