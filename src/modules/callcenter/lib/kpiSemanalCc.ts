@@ -398,3 +398,126 @@ export function calcularMetaDiariaLlamadasCc(opts: {
     fuente,
   }
 }
+
+export type FuenteMetaCorreosCc =
+  | 'Buzón institucional'
+  | 'Gestiones correo'
+  | 'Manual'
+  | 'Sin datos'
+
+export type ResultadoMetaDiariaCorreosCc = Omit<ResultadoMetaDiariaCc, 'fuente'> & {
+  fuente: FuenteMetaCorreosCc
+}
+
+export type AvanceKpiCanalCc = {
+  avanzado: number
+  meta: number
+  pct: number
+  cumple: boolean
+  faltan: number
+  etiqueta: string
+}
+
+/**
+ * Calcula la meta diaria por agente desde el total real de correos recibidos.
+ * Prioridad de fuente:
+ *  1) Movimiento del buzón institucional (`ccBuzonDia`, sin contar el acarreo dos veces)
+ *  2) Gestiones del equipo con canal correo (`CORREOS` / `EMAIL` / `MEDIOS DIGITALES`)
+ * En modo MANUAL no se usa el umbral de llamadas: si hay demanda de correo se calcula;
+ * si no hay datos, la meta queda en 0 (`Sin datos`).
+ */
+export function calcularMetaDiariaCorreosCc(opts: {
+  modo: ModoMetaDiariaCc
+  totalCorreosBuzon: number
+  totalGestionesCorreo: number
+  dias: number
+  agentesActivos: number
+}): ResultadoMetaDiariaCorreosCc {
+  const dias = Math.max(1, Math.round(opts.dias) || 1)
+  const agentesActivos = Math.max(1, Math.round(opts.agentesActivos) || 1)
+  const buzon = Math.max(0, Number(opts.totalCorreosBuzon) || 0)
+  const gest = Math.max(0, Number(opts.totalGestionesCorreo) || 0)
+
+  let totalRecibidas = 0
+  let fuente: FuenteMetaCorreosCc = 'Sin datos'
+  if (buzon > 0) {
+    totalRecibidas = buzon
+    fuente = 'Buzón institucional'
+  } else if (gest > 0) {
+    totalRecibidas = gest
+    fuente = 'Gestiones correo'
+  }
+
+  if (totalRecibidas <= 0) {
+    return {
+      modo: opts.modo,
+      metaPorAgenteDia: 0,
+      promedioEquipoDia: 0,
+      totalRecibidas: 0,
+      dias,
+      agentesActivos,
+      fuente: 'Sin datos',
+    }
+  }
+
+  const promedioEquipoDia = totalRecibidas / dias
+  const metaPorAgenteDia = promedioEquipoDia / agentesActivos
+  return {
+    modo: opts.modo,
+    metaPorAgenteDia: Math.round(metaPorAgenteDia * 100) / 100,
+    promedioEquipoDia: Math.round(promedioEquipoDia * 100) / 100,
+    totalRecibidas,
+    dias,
+    agentesActivos,
+    fuente,
+  }
+}
+
+/** Avance del colaborador frente a la meta diaria de un canal (llamadas o correos). */
+export function resumirAvanceKpiCanalCc(opts: {
+  avanzado: number
+  meta: number
+}): AvanceKpiCanalCc {
+  const avanzado = Math.max(0, Number(opts.avanzado) || 0)
+  const meta = Math.max(0, Number(opts.meta) || 0)
+  const pct = meta > 0 ? Math.min(100, Math.round((avanzado / meta) * 100)) : 0
+  const cumple = meta > 0 && avanzado >= meta
+  const faltan = meta > 0 ? Math.max(0, Math.ceil((meta - avanzado) * 10) / 10) : 0
+  const metaTxt =
+    meta > 0 ? (Number.isInteger(meta) ? String(meta) : String(meta)) : '—'
+  return {
+    avanzado,
+    meta,
+    pct,
+    cumple,
+    faltan,
+    etiqueta: `${Number.isInteger(avanzado) ? avanzado : avanzado} de ${metaTxt}`,
+  }
+}
+
+const MESES_CORTOS_SV = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+] as const
+
+/** Rango corto para la tarjeta del colaborador, p. ej. «26 nov–2 dic 2026». */
+export function formatearRangoCortoSv(desdeYmd: string, hastaYmd: string): string {
+  const a = String(desdeYmd || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const b = String(hastaYmd || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!a || !b) return [desdeYmd, hastaYmd].filter(Boolean).join('–') || '—'
+  const dia = (m: RegExpMatchArray) => String(Number(m[3]))
+  const mon = (m: RegExpMatchArray) => MESES_CORTOS_SV[Number(m[2]) - 1] || m[2]
+  if (desdeYmd === hastaYmd) return `${dia(a)} ${mon(a)} ${a[1]}`
+  if (a[1] === b[1]) return `${dia(a)} ${mon(a)}–${dia(b)} ${mon(b)} ${a[1]}`
+  return `${dia(a)} ${mon(a)} ${a[1]}–${dia(b)} ${mon(b)} ${b[1]}`
+}

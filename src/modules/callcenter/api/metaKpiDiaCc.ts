@@ -1,17 +1,21 @@
 import { listarSnapshotsDesempenoDiaCc, type DesempenoSnapshotCc } from './desempenoSnapshotsCc'
+import { fetchBuzonRangoCc } from './buzonDiaCc'
 import { fetchGestionesRangoCc } from './gestionesDiaCc'
 import {
   fechaSvHoy,
   fetchLlamadasRangoEquipoCc,
 } from './llamadasDiaCc'
 import type { GestionesDiaCc } from '../lib/gestionesDiaCc'
+import { totalRecibidosBuzonVentanaCc } from '../lib/buzonDiaCc'
 import {
+  calcularMetaDiariaCorreosCc,
   calcularMetaDiariaLlamadasCc,
   diasEfectivosPeriodoCc,
   resolverVentanaMetaKpiCc,
   type FaseVentanaMetaKpiCc,
   type ModoMetaDiariaCc,
   type ResultadoMetaDiariaCc,
+  type ResultadoMetaDiariaCorreosCc,
 } from '../lib/kpiSemanalCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { fechasEntre } from '@/modules/supervision/api/productividad'
@@ -22,6 +26,8 @@ export type MetaKpiColaboradorLiveCc = ResultadoMetaDiariaCc & {
   rangoHasta: string
   faseVentana: FaseVentanaMetaKpiCc
   fallbackUsado: boolean
+  descripcionVentana: string
+  correos: ResultadoMetaDiariaCorreosCc
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -51,10 +57,17 @@ function etiquetaDeModo(
   return 'Automático · demanda del día/rango'
 }
 
+function agentesDesdeGestiones(gest: GestionesDiaCc, into: Set<string>): void {
+  for (const a of Object.values(gest.porAgente)) {
+    if (a.count > 0 && a.email) into.add(a.email.trim().toLowerCase())
+  }
+}
+
 /**
  * Resuelve el valor de KPI diario exigido al colaborador según la configuración
  * vigente en Mantenimiento → Operativo (con caché corta de 5 min para evitar
- * múltiples lecturas de rango mensual).
+ * múltiples lecturas de rango mensual). Incluye la meta de correos análoga
+ * (buzón institucional o gestiones canal correo / agentes activos).
  */
 export async function fetchMetaKpiColaboradorCc(opts?: {
   hoy?: string
@@ -74,9 +87,10 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     rangoDesde: opts?.rangoDesde,
     rangoHasta: opts?.rangoHasta,
   })
+  const etiquetaModo = etiquetaDeModo(modo, ventana.fase)
 
   if (modo === 'MANUAL') {
-    const res = calcularMetaDiariaLlamadasCc({
+    const resLlamadas = calcularMetaDiariaLlamadasCc({
       modo: 'MANUAL',
       manualUmbral,
       totalLlamadasPlanta: 0,
@@ -85,13 +99,31 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
       dias: 1,
       agentesActivos: 1,
     })
+    const targetRange = { desde: ventana.desde, hasta: ventana.hasta }
+    const fechas = fechasEntre(targetRange.desde, targetRange.hasta)
+    const [gestFetched, buzones] = await Promise.all([
+      fetchGestionesRangoCc(targetRange.desde, targetRange.hasta, fechas).catch(() => null),
+      fetchBuzonRangoCc(fechas).catch(() => []),
+    ])
+    const agentesSet = new Set<string>()
+    if (gestFetched) agentesDesdeGestiones(gestFetched, agentesSet)
+    const { diasEfectivos } = diasEfectivosPeriodoCc(fechas, true)
+    const correos = calcularMetaDiariaCorreosCc({
+      modo,
+      totalCorreosBuzon: totalRecibidosBuzonVentanaCc(buzones),
+      totalGestionesCorreo: gestFetched?.correos || 0,
+      dias: diasEfectivos,
+      agentesActivos: Math.max(1, agentesSet.size),
+    })
     return {
-      ...res,
-      etiquetaModo: etiquetaDeModo(modo, ventana.fase),
+      ...resLlamadas,
+      etiquetaModo,
       rangoDesde: hoy,
       rangoHasta: hoy,
       faseVentana: ventana.fase,
       fallbackUsado: false,
+      descripcionVentana: ventana.descripcion,
+      correos,
     }
   }
 
@@ -114,6 +146,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   let totalLlamadasSiac = 0
   let gest: GestionesDiaCc
   const agentesSet = new Set<string>()
+  let buzones: Awaited<ReturnType<typeof fetchBuzonRangoCc>> = []
 
   if (usarGestHoy && opts?.gestionesHoy) {
     gest = opts.gestionesHoy
@@ -122,11 +155,14 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
       totalLlamadasPlanta = hoyHit.totalLlamadasPlanta
       totalLlamadasSiac = hoyHit.totalLlamadasSiac
       for (const em of hoyHit.agentesLlamadas) agentesSet.add(em)
+      buzones = await fetchBuzonRangoCc(fechas).catch(() => [])
     } else {
-      const [llamadas, snapsPorFecha] = await Promise.all([
+      const [llamadas, snapsPorFecha, buzonFetched] = await Promise.all([
         fetchLlamadasRangoEquipoCc(fechas, 120).catch(() => []),
         Promise.all(fechas.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))),
+        fetchBuzonRangoCc(fechas).catch(() => []),
       ])
+      buzones = buzonFetched
       totalLlamadasPlanta = snapsPorFecha.reduce((acc, list) => {
         const u = pickUltimoSnap(list)
         return acc + (u ? Number(u.metricas.totalLlamadas) || 0 : 0)
@@ -148,14 +184,16 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
       })
     }
   } else {
-    const [gestFetched, llamadas, snapsPorFecha] = await Promise.all([
+    const [gestFetched, llamadas, snapsPorFecha, buzonFetched] = await Promise.all([
       fetchGestionesRangoCc(targetRange.desde, targetRange.hasta, fechas),
       fetchLlamadasRangoEquipoCc(fechas, modo === 'AUTO_RANGO' ? 120 : 300).catch(
         () => []
       ),
       Promise.all(fechas.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))),
+      fetchBuzonRangoCc(fechas).catch(() => []),
     ])
     gest = gestFetched
+    buzones = buzonFetched
     totalLlamadasPlanta = snapsPorFecha.reduce((acc, list) => {
       const u = pickUltimoSnap(list)
       return acc + (u ? Number(u.metricas.totalLlamadas) || 0 : 0)
@@ -166,11 +204,10 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     }
   }
 
-  for (const a of Object.values(gest.porAgente)) {
-    if (a.count > 0 && a.email) agentesSet.add(a.email.trim().toLowerCase())
-  }
+  agentesDesdeGestiones(gest, agentesSet)
 
   const { diasEfectivos } = diasEfectivosPeriodoCc(fechas, true)
+  const agentesActivos = Math.max(1, agentesSet.size)
   const res = calcularMetaDiariaLlamadasCc({
     modo,
     manualUmbral,
@@ -178,7 +215,14 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     totalLlamadasSiac,
     totalGestiones: gest.total,
     dias: diasEfectivos,
-    agentesActivos: Math.max(1, agentesSet.size),
+    agentesActivos,
+  })
+  const correos = calcularMetaDiariaCorreosCc({
+    modo,
+    totalCorreosBuzon: totalRecibidosBuzonVentanaCc(buzones),
+    totalGestionesCorreo: gest.correos || 0,
+    dias: diasEfectivos,
+    agentesActivos,
   })
 
   // Si en arranque de jornada aún no hay llamadas ni gestiones, usar referencia manual para no exigir 0.
@@ -188,19 +232,23 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
         ...res,
         metaPorAgenteDia: manualUmbral,
         fuente: 'Manual',
-        etiquetaModo: `${etiquetaDeModo(modo, ventana.fase)} (base inicial)`,
+        etiquetaModo: `${etiquetaModo} (base inicial)`,
         rangoDesde: targetRange.desde,
         rangoHasta: targetRange.hasta,
         faseVentana: ventana.fase,
         fallbackUsado: true,
+        descripcionVentana: ventana.descripcion,
+        correos,
       }
     : {
         ...res,
-        etiquetaModo: etiquetaDeModo(modo, ventana.fase),
+        etiquetaModo,
         rangoDesde: targetRange.desde,
         rangoHasta: targetRange.hasta,
         faseVentana: ventana.fase,
         fallbackUsado: false,
+        descripcionVentana: ventana.descripcion,
+        correos,
       }
 
   cache.set(cacheKey, { at: Date.now(), res: finalRes })

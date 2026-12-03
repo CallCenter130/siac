@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 
 import {
   aplicarGestionRanking,
+  clasificarCanalGestionKpiCc,
   emailDocKey,
   etiquetaFechaRanking,
   gestionesDiaVacio,
@@ -60,4 +61,43 @@ describe('gestionesDiaCc', () => {
     assert.match(label, /31/)
     assert.match(label, /2026/)
   })
+
+  it('clasifica canales de llamada y correo para el KPI', () => {
+    assert.equal(clasificarCanalGestionKpiCc('LLAMADA ENTRANTE'), 'llamadas')
+    assert.equal(clasificarCanalGestionKpiCc('correo de voz'), 'llamadas')
+    assert.equal(clasificarCanalGestionKpiCc('CORREOS'), 'correos')
+    assert.equal(clasificarCanalGestionKpiCc('EMAIL'), 'correos')
+    assert.equal(clasificarCanalGestionKpiCc('MEDIOS DIGITALES'), 'correos')
+    assert.equal(clasificarCanalGestionKpiCc('REDES SOCIALES'), 'otros')
+  })
+
+  it('acumula llamadas y correos por colaborador y en el total del día', () => {
+    let doc = gestionesDiaVacio('2026-12-03')
+    doc = aplicarGestionRanking(doc, {
+      email: 'agente1@dominio.test',
+      nombre: 'ALFA, JUAN',
+      actualizadoEn: 't1',
+      canal: 'LLAMADA ENTRANTE',
+    })
+    doc = aplicarGestionRanking(doc, {
+      email: 'agente1@dominio.test',
+      nombre: 'ALFA, JUAN',
+      actualizadoEn: 't2',
+      canal: 'CORREOS',
+    })
+    doc = aplicarGestionRanking(doc, {
+      email: 'agente2@dominio.test',
+      nombre: 'BETA, ANA',
+      actualizadoEn: 't3',
+      canal: 'EMAIL',
+    })
+    assert.equal(doc.total, 3)
+    assert.equal(doc.llamadas, 1)
+    assert.equal(doc.correos, 2)
+    const yo = doc.porAgente[emailDocKey('agente1@dominio.test')]
+    assert.equal(yo.count, 2)
+    assert.equal(yo.llamadas, 1)
+    assert.equal(yo.correos, 1)
+  })
+
 })

@@ -90,3 +90,33 @@ export function incrementoGestionBuzon(
     buzon: buzon ? 1 : 0,
   }
 }
+
+export type DiaBuzonParaKpiCc = {
+  fecha: string
+  acarreo?: Partial<ConteoBuzonCc> | null
+  nuevos?: Partial<ConteoBuzonCc> | null
+  carga?: Partial<ConteoBuzonCc> | null
+}
+
+/**
+ * Correos recibidos en una ventana, sin contar dos veces el acarreo:
+ * carga del primer día (acarreo inicial + nuevos de ese día) más solo
+ * los `nuevos` de los días siguientes.
+ */
+export function totalRecibidosBuzonVentanaCc(dias: DiaBuzonParaKpiCc[]): number {
+  const sorted = dias
+    .filter((d) => String(d.fecha || '').trim())
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+  if (!sorted.length) return 0
+  const first = sorted[0]
+  const cargaFirst = normalizarConteoBuzon(first.carga)
+  const acarreoFirst = normalizarConteoBuzon(first.acarreo)
+  const nuevosFirst = normalizarConteoBuzon(first.nuevos)
+  let total =
+    cargaFirst.total > 0 ? cargaFirst.total : acarreoFirst.total + nuevosFirst.total
+  for (let i = 1; i < sorted.length; i++) {
+    total += normalizarConteoBuzon(sorted[i].nuevos).total
+  }
+  return total
+}
+

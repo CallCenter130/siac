@@ -6,6 +6,7 @@ import {
   fechaSvAyer,
   incrementoGestionBuzon,
   pendientesBuzonDia,
+  totalRecibidosBuzonVentanaCc,
 } from '../src/modules/callcenter/lib/buzonDiaCc.ts'
 
 describe('buzonDiaCc', () => {
@@ -61,4 +62,25 @@ describe('buzonDiaCc', () => {
     assert.equal(fechaSvAyer('2026-09-01'), '2026-08-31')
     assert.equal(fechaSvAyer('2026-01-01'), '2025-12-31')
   })
+
+  it('en una ventana suma la carga del primer día y solo los nuevos de los siguientes', () => {
+    const total = totalRecibidosBuzonVentanaCc([
+      {
+        fecha: '2026-12-03',
+        acarreo: { total: 5, asesoria: 3, buzon: 2 },
+        nuevos: { total: 10, asesoria: 6, buzon: 4 },
+        carga: { total: 15, asesoria: 9, buzon: 6 },
+      },
+      {
+        fecha: '2026-12-04',
+        acarreo: { total: 3, asesoria: 2, buzon: 1 },
+        nuevos: { total: 8, asesoria: 5, buzon: 3 },
+        carga: { total: 11, asesoria: 7, buzon: 4 },
+      },
+    ])
+    // 15 (carga día 1) + 8 (nuevos día 2) = 23, no 15+11
+    assert.equal(total, 23)
+    assert.equal(totalRecibidosBuzonVentanaCc([]), 0)
+  })
+
 })

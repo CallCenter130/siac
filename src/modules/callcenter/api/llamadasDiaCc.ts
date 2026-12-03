@@ -268,6 +268,39 @@ export async function fetchLlamadasDiaAgente(
     .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
 }
 
+/** Diario de llamadas del agente en vivo (mismo índice que `fetchLlamadasDiaAgente`). */
+export function subscribeLlamadasDiaAgenteCc(
+  agenteEmail: string,
+  onData: (rows: LlamadaDiaCc[]) => void,
+  onError?: (err: Error) => void,
+  fecha = fechaSvHoy(),
+  max = 100
+): () => void {
+  const email = agenteEmail.trim().toLowerCase()
+  if (!email) {
+    onData([])
+    return () => undefined
+  }
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '==', fecha),
+    where('agenteEmail', '==', email),
+    orderBy('startedAt', 'desc'),
+    limit(max)
+  )
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs
+          .filter((d) => d.data().registroTipo !== 'PAUSA_CC')
+          .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
+      )
+    },
+    (err) => onError?.(err)
+  )
+}
+
 function mapLlamadaDia(
   id: string,
   x: Record<string, unknown>,

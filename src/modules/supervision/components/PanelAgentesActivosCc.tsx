@@ -288,6 +288,8 @@ export function PanelAgentesActivosCc() {
           email,
           nombre: nombreColaboradorDesdeEmail(email),
           count: 0,
+          llamadas: 0,
+          correos: 0,
         })
       }
     }
@@ -299,6 +301,8 @@ export function PanelAgentesActivosCc() {
           email,
           nombre: nombreColaboradorDesdeEmail(email),
           count: 0,
+          llamadas: 0,
+          correos: 0,
         })
       }
     }
