@@ -347,7 +347,128 @@ function _plantaSemanalFechaHora_(row, iFecha, iTs, iHora) {
   return { fecha: fecha, hora: hora };
 }
 
-function _plantaSemanalLeerColumnas_(sh, lastRow, lastCol, indices) {
+/** Tamaño del primer bloque que se lee desde el final de la hoja para ubicar el rango de fechas. */
+var PLANTA_SEMANAL_BLOQUE_INICIAL = 4000;
+var PLANTA_SEMANAL_BLOQUE_MAX = 120000;
+
+/** Suma `delta` días a un YYYY-MM-DD (aritmética UTC, sin husos). */
+function _plantaSemanalDiaMas_(ymd, delta) {
+  var p = String(ymd).split('-');
+  var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + delta));
+  return (
+    d.getUTCFullYear() +
+    '-' +
+    ('0' + (d.getUTCMonth() + 1)).slice(-2) +
+    '-' +
+    ('0' + d.getUTCDate()).slice(-2)
+  );
+}
+
+/**
+ * Ubica el bloque de filas de la hoja que puede contener [desde, hasta].
+ * La hoja es cronológica (log PBX): se lee SOLO la columna de fecha desde el final,
+ * en bloques que se duplican, hasta ver una fila anterior a `desde` menos un día.
+ * El margen de un día cubre diferencias de huso entre fecha y timestamp.
+ * Si la columna no es cronológica (inversiones) o no hay fechas, devuelve toda la hoja:
+ * el resultado es el mismo que leyendo todo, solo que más lento.
+ *
+ * @param {function(number, number): Array} leerFechas (filaInicial, cuantas) → valores crudos de la columna
+ * @param {number} lastRow última fila con datos (la 1 es el encabezado)
+ * @returns {{inicio:number, fin:number, modo:string, motivo:string, bloques:number, filasEscaneadas:number}}
+ */
+function _plantaSemanalRangoFilas_(leerFechas, lastRow, desde, hasta, opts) {
+  var o = opts || {};
+  var bloque = o.bloqueInicial || PLANTA_SEMANAL_BLOQUE_INICIAL;
+  var bloqueMax = o.bloqueMax || PLANTA_SEMANAL_BLOQUE_MAX;
+  var corteIni = _plantaSemanalDiaMas_(desde, -1);
+  var corteFin = _plantaSemanalDiaMas_(hasta, 1);
+  var bloques = 0;
+  var escaneadas = 0;
+  var validas = 0;
+  var inversiones = 0;
+  var primeraSobre = 0;
+  var primeraValidaPosterior = '';
+  var fin = lastRow;
+
+  function completo(motivo) {
+    return {
+      inicio: 2,
+      fin: lastRow,
+      modo: 'completo',
+      motivo: motivo,
+      bloques: bloques,
+      filasEscaneadas: escaneadas,
+    };
+  }
+
+  while (fin >= 2) {
+    var ini = Math.max(2, fin - bloque + 1);
+    var n = fin - ini + 1;
+    var vals = leerFechas(ini, n) || [];
+    bloques++;
+    escaneadas += n;
+    var prev = '';
+    var primeraValida = '';
+    var filaAntes = 0;
+    for (var i = 0; i < n; i++) {
+      var f = _plantaSemanalFechaDeValor_(vals[i]);
+      if (!f) continue;
+      validas++;
+      if (!primeraValida) primeraValida = f;
+      if (prev && f < prev) inversiones++;
+      prev = f;
+      var fila = ini + i;
+      if (f < corteIni) filaAntes = fila;
+      if (f > corteFin && (!primeraSobre || fila < primeraSobre)) primeraSobre = fila;
+    }
+    // Orden descendente (o bloques cruzados): la última fecha del bloque es menor que la primera,
+    // o supera a la primera del bloque que sigue. Con fechas de día completo, contar inversiones
+    // sueltas no lo detecta (una por cambio de día), por eso estas dos comprobaciones son definitivas.
+    if (primeraValida && prev && prev < primeraValida) return completo('no_cronologica');
+    if (prev && primeraValidaPosterior && prev > primeraValidaPosterior) return completo('no_cronologica');
+    if (primeraValida) primeraValidaPosterior = primeraValida;
+
+    if (!validas) return completo('sin_fechas');
+    if (inversiones > Math.max(3, validas * 0.005)) return completo('no_cronologica');
+
+    if (filaAntes) {
+      var inicio = filaAntes + 1;
+      var finLectura = lastRow;
+      if (primeraSobre) {
+        if (primeraSobre <= inicio) return completo('inconsistente');
+        finLectura = primeraSobre - 1;
+      }
+      return {
+        inicio: inicio,
+        fin: finLectura,
+        modo: 'cola',
+        motivo: '',
+        bloques: bloques,
+        filasEscaneadas: escaneadas,
+      };
+    }
+    fin = ini - 1;
+    bloque = Math.min(bloque * 2, bloqueMax);
+  }
+  // Ninguna fila anterior a `desde`: el rango empieza en la primera fila.
+  var finTodo = lastRow;
+  if (primeraSobre && primeraSobre > 2) finTodo = primeraSobre - 1;
+  return {
+    inicio: 2,
+    fin: finTodo,
+    modo: 'cola',
+    motivo: 'desde_el_inicio',
+    bloques: bloques,
+    filasEscaneadas: escaneadas,
+  };
+}
+
+/**
+ * Lee solo las columnas necesarias para las filas inicio..fin.
+ * Devuelve [filaEncabezadoVacia, ...filas] para que el bucle principal conserve sus índices.
+ * Columnas cercanas (hueco ≤ 2) se leen en una sola llamada.
+ */
+function _plantaSemanalLeerColumnas_(sh, inicio, fin, lastCol, indices) {
   var needed = [];
   var seen = {};
   var i;
@@ -361,26 +482,30 @@ function _plantaSemanalLeerColumnas_(sh, lastRow, lastCol, indices) {
   needed.sort(function (a, b) {
     return a - b;
   });
-  if (!needed.length || lastRow < 2) return [];
-  if (needed[needed.length - 1] + 1 >= lastCol || needed.length >= lastCol - 1) {
-    return sh.getRange(1, 1, lastRow, lastCol).getValues();
-  }
-  var cols = {};
-  var c;
-  for (c = 0; c < needed.length; c++) {
-    cols[needed[c]] = sh.getRange(1, needed[c] + 1, lastRow, 1).getValues();
-  }
-  var data = [];
-  var r;
-  for (r = 0; r < lastRow; r++) {
-    var row = new Array(lastCol);
-    for (c = 0; c < needed.length; c++) {
-      var colIdx = needed[c];
-      row[colIdx] = cols[colIdx][r][0];
+  var n = fin - inicio + 1;
+  if (!needed.length || n < 1) return [new Array(lastCol)];
+  var runs = [];
+  var cur = null;
+  for (i = 0; i < needed.length; i++) {
+    if (cur && needed[i] - cur.hasta <= 3) cur.hasta = needed[i];
+    else {
+      cur = { desde: needed[i], hasta: needed[i] };
+      runs.push(cur);
     }
-    data.push(row);
   }
-  return data;
+  var rows = [];
+  var r;
+  for (r = 0; r < n; r++) rows.push(new Array(lastCol));
+  for (i = 0; i < runs.length; i++) {
+    var run = runs[i];
+    var vals = sh.getRange(inicio, run.desde + 1, n, run.hasta - run.desde + 1).getValues();
+    for (r = 0; r < n; r++) {
+      for (var c = run.desde; c <= run.hasta; c++) {
+        rows[r][c] = vals[r][c - run.desde];
+      }
+    }
+  }
+  return [new Array(lastCol)].concat(rows);
 }
 
 function calcularPlantaSemanalCc_(desde, hasta) {
@@ -420,7 +545,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       return vacio;
     }
     var cacheKey =
-      'plantaSemanalCc.v1.' +
+      'plantaSemanalCc.v2.' +
       ssId +
       '.' +
       desde +
@@ -467,7 +592,23 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       return vacio;
     }
 
-    var data = _plantaSemanalLeerColumnas_(sh, lastRow, lastCol, [
+    var iColFecha = iFecha >= 0 ? iFecha : iTs;
+    var rango =
+      iColFecha >= 0
+        ? _plantaSemanalRangoFilas_(
+            function (filaIni, cuantas) {
+              var col = sh.getRange(filaIni, iColFecha + 1, cuantas, 1).getValues();
+              var plano = new Array(col.length);
+              for (var k = 0; k < col.length; k++) plano[k] = col[k][0];
+              return plano;
+            },
+            lastRow,
+            desde,
+            hasta
+          )
+        : { inicio: 2, fin: lastRow, modo: 'completo', motivo: 'sin_columna_fecha', bloques: 0, filasEscaneadas: 0 };
+
+    var data = _plantaSemanalLeerColumnas_(sh, rango.inicio, rango.fin, lastCol, [
       iEvento,
       iFecha,
       iTs,
@@ -578,6 +719,9 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       porDia: porDia,
       porHora: porHora,
       filasHoja: lastRow - 1,
+      filasLeidas: rango.fin - rango.inicio + 1,
+      filaInicial: rango.inicio,
+      modoLectura: rango.modo + (rango.motivo ? ':' + rango.motivo : ''),
       elapsedMs: Date.now() - started,
       message: total > 0 ? 'OK ' + total + ' transacciones' : 'Sin transacciones en el período',
     };
@@ -604,3 +748,37 @@ function handlePlantaSemanalCcPost_(body) {
   return calcularPlantaSemanalCc_(desde, hasta);
 }
 
+/**
+ * Diagnóstico para ejecutar a mano desde el editor de Apps Script
+ * (archivo siac/InformeCcEficiencia.js, función diagnosticoPlantaSemanalCc).
+ * Solo lee: registra filas/columnas de tbl_transacciones, encabezados reconocidos
+ * y cuánto tarda la consulta de los últimos 7 días. Ver en Ver → Registros.
+ */
+function diagnosticoPlantaSemanalCc() {
+  var t0 = Date.now();
+  var ssId = _informeCcEficienciaSsId_();
+  var ss = SpreadsheetApp.openById(ssId);
+  var sh = ss.getSheetByName(INFORME_CC_EFICIENCIA_HOJA);
+  var t1 = Date.now();
+  Logger.log('Spreadsheet: ' + ssId + ' (abrir: ' + (t1 - t0) + ' ms)');
+  if (!sh) {
+    Logger.log('No existe la hoja ' + INFORME_CC_EFICIENCIA_HOJA);
+    return;
+  }
+  var lastRow = sh.getLastRow();
+  var lastCol = sh.getLastColumn();
+  Logger.log('Filas: ' + lastRow + ' · Columnas: ' + lastCol);
+  Logger.log('Encabezados: ' + JSON.stringify(sh.getRange(1, 1, 1, lastCol).getValues()[0]));
+  if (lastRow >= 2) {
+    Logger.log('Primera fila de datos: ' + JSON.stringify(sh.getRange(2, 1, 1, lastCol).getValues()[0]));
+    Logger.log('Última fila: ' + JSON.stringify(sh.getRange(lastRow, 1, 1, lastCol).getValues()[0]));
+  }
+  var hoy = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy-MM-dd');
+  var hace7 = _plantaSemanalDiaMas_(hoy, -7);
+  var t2 = Date.now();
+  var r = calcularPlantaSemanalCc_(hace7, hoy);
+  Logger.log(
+    'plantaSemanal ' + hace7 + '..' + hoy + ': ' + (Date.now() - t2) + ' ms · total=' + r.totalLlamadas +
+      ' · modo=' + r.modoLectura + ' · filasLeidas=' + r.filasLeidas + ' · ' + r.message
+  );
+}
