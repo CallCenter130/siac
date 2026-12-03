@@ -14,7 +14,7 @@ function mk(over = {}) {
   return {
     id: over.id || 'p1',
     fecha: '2026-12-03',
-    agenteEmail: over.agenteEmail || 'ana.lopez@mtps.gob.sv',
+    agenteEmail: over.agenteEmail || 'ana.lopez@dominio.test',
     tipo: def.codigo,
     label: def.label,
     categoria: def.categoria,
@@ -93,7 +93,7 @@ test('El badge suma alertas no leídas y solicitudes pendientes (estas no se ocu
 })
 
 test('Nombre del agente, tiempo de espera y atajo a Supervisión → Agente activo', () => {
-  const p = mk({ agenteEmail: 'ana.lopez@mtps.gob.sv' })
+  const p = mk({ agenteEmail: 'ana.lopez@dominio.test' })
   assert.equal(nombreAgenteSolicitudPausa(p), 'ANA LOPEZ')
   const now = Date.parse('2026-12-03T15:03:42.000Z')
   assert.equal(textoEsperaSolicitudPausa(p.solicitadoEn, now), 'hace 03:42')
