@@ -560,6 +560,16 @@ function toConteoPctList(
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'))
 }
 
+/** Hora de la última consulta, en zona America/El_Salvador. */
+export function formatearHoraActualizacionSv(ts: Date): string {
+  const texto = ts.toLocaleString('es-SV', {
+    timeZone: 'America/El_Salvador',
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  })
+  return `${texto} (hora de El Salvador)`
+}
+
 export function plantaVacia(
   fuente: FuentePlantaSemanal = 'sin_datos',
   detalleFuente?: string
