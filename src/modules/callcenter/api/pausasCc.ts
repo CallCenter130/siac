@@ -25,6 +25,8 @@ import {
   esTipoPausaCcValido,
   getDefinicionPausaCc,
   puedeIniciarPausaCc,
+  requiereAutorizacionPausaCc,
+  type AuthEstadoPausaCc,
   type PausaRegistroCc,
   type TipoPausaCc,
 } from '../lib/pausasCc'
@@ -87,6 +89,17 @@ function mapPausaDoc(
     maxPorDia,
     excedidoSeg: typeof x.excedidoSeg === 'number' ? x.excedidoSeg : undefined,
     cerradoPorEmail: x.cerradoPorEmail ? String(x.cerradoPorEmail) : undefined,
+    authEstado:
+      x.authEstado === 'PENDIENTE' ||
+      x.authEstado === 'AUTORIZADA' ||
+      x.authEstado === 'RECHAZADA' ||
+      x.authEstado === 'CANCELADA'
+        ? (x.authEstado as AuthEstadoPausaCc)
+        : undefined,
+    solicitadoEn: x.solicitadoEn ? String(x.solicitadoEn) : undefined,
+    autorizadoPorEmail: x.autorizadoPorEmail ? String(x.autorizadoPorEmail) : undefined,
+    autorizadoEn: x.autorizadoEn ? String(x.autorizadoEn) : undefined,
+    rechazoMotivo: x.rechazoMotivo ? String(x.rechazoMotivo) : undefined,
   }
 }
 
@@ -122,6 +135,22 @@ export async function finalizarPausaCc(opts: {
   const raw = snap.data() as Record<string, unknown>
   if (raw.endedAt) {
     return mapPausaDoc(snap.id, raw, fechaSvHoy())
+  }
+  if (raw.authEstado === 'PENDIENTE') {
+    // Solicitud sin autorizar: se cancela, no cuenta tiempo de pausa.
+    const ahora = new Date().toISOString()
+    const patchCancel = {
+      endedAt: ahora,
+      duracionSeg: 0,
+      excedidoSeg: 0,
+      authEstado: 'CANCELADA',
+      ...(opts.cerradoPorEmail
+        ? { cerradoPorEmail: opts.cerradoPorEmail.trim().toLowerCase() }
+        : {}),
+      actualizadoEn: ahora,
+    }
+    await updateDoc(ref, patchCancel)
+    return mapPausaDoc(snap.id, { ...raw, ...patchCancel }, fechaSvHoy())
   }
   const startedMs = Date.parse(String(raw.startedAt || ''))
   const endedMs = Date.now()
@@ -175,6 +204,11 @@ export async function iniciarPausaCc(input: {
   tipo: TipoPausaCc
   detalle?: string
   startedAtMs?: number
+  /**
+   * Quien inicia es supervisor/encargado/jefe (`puedeAutorizarPausaCc`): no necesita pedir
+   * autorización a otra persona; la pausa inicia y queda autorizada por sí mismo.
+   */
+  autoAutoriza?: boolean
 }): Promise<PausaRegistroCc> {
   if (!hasFirebaseConfig()) {
     throw new Error('Firebase no está configurado para registrar pausas.')
@@ -199,9 +233,21 @@ export async function iniciarPausaCc(input: {
     throw new Error(check.motivo || 'Límite diario alcanzado para esta pausa.')
   }
 
+  const pideAutorizacion = requiereAutorizacionPausaCc(input.tipo) && !input.autoAutoriza
+  if (
+    pideAutorizacion &&
+    hoyRows.some((r) => r.tipo === input.tipo && r.authEstado === 'PENDIENTE' && !r.endedAt)
+  ) {
+    throw new Error(`Ya tienes una solicitud de ${def.label} pendiente de autorización.`)
+  }
+
   // Cerrar cualquier pausa o calificación abierta previa del mismo agente.
-  for (const abierta of hoyRows.filter((r) => !r.endedAt)) {
-    await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: email }).catch(() => undefined)
+  // Una solicitud pendiente NO cierra lo que el agente tiene en curso (sigue igual hasta que autoricen);
+  // y al iniciar otra cosa se cancelan las solicitudes pendientes anteriores.
+  if (!pideAutorizacion) {
+    for (const abierta of hoyRows.filter((r) => !r.endedAt)) {
+      await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: email }).catch(() => undefined)
+    }
   }
 
   const startedAtMs = input.startedAtMs || Date.now()
@@ -230,6 +276,22 @@ export async function iniciarPausaCc(input: {
     limiteMin: def.duracionMaxMin,
     maxPorDia: def.maxPorDia,
     actualizadoEn: startedAt,
+    ...(pideAutorizacion
+      ? {
+          // startedAt = momento de la solicitud; se reinicia al autorizar (inicia la pausa real).
+          authEstado: 'PENDIENTE',
+          solicitadoEn: startedAt,
+          autorizadoPorEmail: null,
+          autorizadoEn: null,
+        }
+      : requiereAutorizacionPausaCc(input.tipo)
+        ? {
+            authEstado: 'AUTORIZADA',
+            solicitadoEn: startedAt,
+            autorizadoPorEmail: email,
+            autorizadoEn: startedAt,
+          }
+        : {}),
   }
 
   await setDoc(doc(db(), COL, id), payload)
@@ -270,10 +332,15 @@ export function subscribePausasDiaAgenteCc(
   )
 }
 
+/**
+ * Pausas abiertas del equipo (mismo listener de siempre). Por defecto solo las vigentes
+ * (autorizadas); `incluirPendientes` agrega las solicitudes pendientes de autorización.
+ */
 export function subscribePausasAbiertasEquipoCc(
   onData: (rows: PausaRegistroCc[]) => void,
   onError?: (err: Error) => void,
-  fecha = fechaSvHoy()
+  fecha = fechaSvHoy(),
+  opts?: { incluirPendientes?: boolean }
 ): Unsubscribe {
   if (!hasFirebaseConfig()) {
     onData([])
@@ -292,6 +359,7 @@ export function subscribePausasAbiertasEquipoCc(
         .filter((d) => d.data().registroTipo === 'PAUSA_CC')
         .map((d) => mapPausaDoc(d.id, d.data() as Record<string, unknown>, fecha))
         .filter((p) => !p.endedAt)
+        .filter((p) => opts?.incluirPendientes || p.authEstado !== 'PENDIENTE')
         .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
       onData(rows)
     },
@@ -325,4 +393,63 @@ export async function fetchPausasRangoEquipoCc(
   return lists
     .flat()
     .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
+}
+
+/**
+ * Supervisor / encargado / jefe resuelve una solicitud pendiente.
+ * - Autorizar: la pausa inicia ahora (startedAt = ahora) y se cierra lo que el agente tuviera abierto.
+ * - Rechazar: se cierra la solicitud sin tiempo de pausa; el agente lo ve en su panel.
+ * Las reglas de Firestore solo permiten esta transición a roles supervisores.
+ */
+export async function resolverSolicitudPausaCc(opts: {
+  pausaId: string
+  decision: 'AUTORIZAR' | 'RECHAZAR'
+  supervisorEmail: string
+  motivo?: string
+}): Promise<PausaRegistroCc | null> {
+  if (!hasFirebaseConfig() || !opts.pausaId) return null
+  const sup = opts.supervisorEmail.trim().toLowerCase()
+  if (!sup) throw new Error('Falta el correo del supervisor.')
+  const ref = doc(db(), COL, opts.pausaId)
+  const snap = await getDoc(ref)
+  if (!snap.exists()) return null
+  const raw = snap.data() as Record<string, unknown>
+  if (raw.authEstado !== 'PENDIENTE' || raw.endedAt) {
+    throw new Error('La solicitud ya fue resuelta o cancelada por el colaborador.')
+  }
+  const ahora = new Date().toISOString()
+  const agente = String(raw.agenteEmail || '').trim().toLowerCase()
+
+  if (opts.decision === 'RECHAZAR') {
+    const patch = {
+      authEstado: 'RECHAZADA',
+      autorizadoPorEmail: sup,
+      autorizadoEn: ahora,
+      rechazoMotivo: String(opts.motivo || '').trim() || null,
+      endedAt: ahora,
+      duracionSeg: 0,
+      excedidoSeg: 0,
+      actualizadoEn: ahora,
+    }
+    await updateDoc(ref, patch)
+    return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())
+  }
+
+  // Autorizar: cierra lo que el agente tenga en curso y arranca el reloj de la pausa.
+  if (agente) {
+    const rows = await fetchPausasDiaAgenteCc(agente, String(raw.fecha || fechaSvHoy()), 100)
+    for (const abierta of rows.filter((r) => !r.endedAt && r.id !== snap.id)) {
+      if (abierta.authEstado === 'PENDIENTE') continue
+      await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: sup }).catch(() => undefined)
+    }
+  }
+  const patch = {
+    authEstado: 'AUTORIZADA',
+    autorizadoPorEmail: sup,
+    autorizadoEn: ahora,
+    startedAt: ahora,
+    actualizadoEn: ahora,
+  }
+  await updateDoc(ref, patch)
+  return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())
 }

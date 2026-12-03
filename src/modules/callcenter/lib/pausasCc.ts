@@ -43,6 +43,11 @@ export type DefinicionPausaCc = {
   estadoAgenteActivo: string
   descripcion: string
   tone: TonePausaCc
+  /**
+   * La pausa no inicia al instante: crea una solicitud PENDIENTE que debe autorizar un
+   * supervisor / encargado / jefe. Mantener sincronizado con `pausaAuthTipos` en firestore.rules.
+   */
+  requiereAutorizacion?: boolean
 }
 
 export const CATALOGO_PAUSAS_CC: readonly DefinicionPausaCc[] = [
@@ -73,8 +78,10 @@ export const CATALOGO_PAUSAS_CC: readonly DefinicionPausaCc[] = [
     requiereDetalle: false,
     permiteDetalleOpcional: false,
     estadoAgenteActivo: 'En descanso',
-    descripcion: 'Hasta 2 pausas diarias de 15 minutos cada una.',
+    descripcion:
+      'Hasta 2 pausas diarias de 15 minutos cada una. Requiere autorización del supervisor.',
     tone: 'amber',
+    requiereAutorizacion: true,
   },
   {
     codigo: 'BANO',
@@ -178,6 +185,15 @@ export const CATALOGO_PAUSAS_CC: readonly DefinicionPausaCc[] = [
   },
 ] as const
 
+/** Estado de la autorización de una pausa. Ausente = no requería autorización (o registro anterior). */
+export type AuthEstadoPausaCc = 'PENDIENTE' | 'AUTORIZADA' | 'RECHAZADA' | 'CANCELADA'
+
+/**
+ * Roles que autorizan pausas (supervisor / encargado / jefe). Igual que quienes ya pueden
+ * cerrar pausas del equipo en firestore.rules (`ccLlamadasDia`).
+ */
+export const ROLES_AUTORIZA_PAUSA_CC = ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'] as const
+
 export type PausaRegistroCc = {
   id: string
   fecha: string
@@ -196,6 +212,12 @@ export type PausaRegistroCc = {
   maxPorDia: number | null
   excedidoSeg?: number
   cerradoPorEmail?: string
+  authEstado?: AuthEstadoPausaCc
+  /** Momento en que el colaborador pidió la autorización. */
+  solicitadoEn?: string
+  autorizadoPorEmail?: string
+  autorizadoEn?: string
+  rechazoMotivo?: string
 }
 
 export function getDefinicionPausaCc(tipo: string): DefinicionPausaCc {
@@ -210,6 +232,52 @@ export function esTipoPausaCcValido(tipo: string): tipo is TipoPausaCc {
 export function esPausaBloqueanteCc(pausa: Pick<PausaRegistroCc, 'bloqueaFormulario' | 'modoFormulario'> | null | undefined): boolean {
   if (!pausa) return false
   return pausa.bloqueaFormulario === true || pausa.modoFormulario === 'BLOQUEA'
+}
+
+export function requiereAutorizacionPausaCc(tipo: string): boolean {
+  return getDefinicionPausaCc(tipo).requiereAutorizacion === true && esTipoPausaCcValido(tipo)
+}
+
+export function esPausaPendienteCc(p: Pick<PausaRegistroCc, 'authEstado' | 'endedAt'> | null | undefined): boolean {
+  return !!p && p.authEstado === 'PENDIENTE' && !p.endedAt
+}
+
+/** Pausa que realmente ocurrió: excluye solicitudes pendientes, rechazadas y canceladas. */
+export function esPausaEfectivaCc(p: Pick<PausaRegistroCc, 'authEstado'>): boolean {
+  return p.authEstado !== 'PENDIENTE' && p.authEstado !== 'RECHAZADA' && p.authEstado !== 'CANCELADA'
+}
+
+/** Pausa vigente (abierta y autorizada): la que bloquea / cuenta tiempo. */
+export function pausaVigenteCc(rows: PausaRegistroCc[]): PausaRegistroCc | null {
+  return rows.find((p) => !p.endedAt && esPausaEfectivaCc(p)) ?? null
+}
+
+/** Solicitud abierta esperando autorización. */
+export function pausaPendienteCc(rows: PausaRegistroCc[]): PausaRegistroCc | null {
+  return rows.find((p) => esPausaPendienteCc(p)) ?? null
+}
+
+export function puedeAutorizarPausaCc(roles: readonly string[] | null | undefined): boolean {
+  if (!roles) return false
+  return roles.some((r) => (ROLES_AUTORIZA_PAUSA_CC as readonly string[]).includes(r))
+}
+
+/** Texto para reportes / tablas ('' si la pausa no pasó por autorización). */
+export function etiquetaAutorizacionPausaCc(
+  p: Pick<PausaRegistroCc, 'authEstado' | 'autorizadoPorEmail' | 'endedAt'>
+): string {
+  switch (p.authEstado) {
+    case 'PENDIENTE':
+      return p.endedAt ? 'Solicitud cancelada' : 'Pendiente de autorización'
+    case 'AUTORIZADA':
+      return `Autorizada por ${p.autorizadoPorEmail || '—'}`
+    case 'RECHAZADA':
+      return `Rechazada por ${p.autorizadoPorEmail || '—'}`
+    case 'CANCELADA':
+      return 'Solicitud cancelada'
+    default:
+      return ''
+  }
 }
 
 export function duracionPausaSeg(pausa: Pick<PausaRegistroCc, 'startedAt' | 'endedAt' | 'duracionSeg'>, nowMs = Date.now()): number {
@@ -254,7 +322,10 @@ export function fmtHoraSv(iso?: string): string {
 }
 
 export function contarUsosPorTipo(registros: PausaRegistroCc[], tipo: TipoPausaCc): number {
-  return registros.filter((r) => r.tipo === tipo).length
+  // Rechazadas / canceladas no consumen el cupo diario; las pendientes sí (evita pedir dos veces).
+  return registros.filter(
+    (r) => r.tipo === tipo && r.authEstado !== 'RECHAZADA' && r.authEstado !== 'CANCELADA'
+  ).length
 }
 
 export function puedeIniciarPausaCc(
@@ -328,6 +399,9 @@ export function resumirPausasCc(
 
   const colMap = new Map<string, ResumenPausasColaboradorCc>()
   const tipoMap = new Map<TipoPausaCc, ResumenPausasPorTipoCc>()
+
+  // Solo cuentan las pausas que ocurrieron (no solicitudes pendientes/rechazadas/canceladas).
+  registros = registros.filter(esPausaEfectivaCc)
 
   for (const r of registros) {
     const dur = duracionPausaSeg(r, nowMs)

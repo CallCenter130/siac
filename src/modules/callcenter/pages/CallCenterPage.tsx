@@ -6,7 +6,7 @@ import { EscritorioSplitPlantaCc } from '../components/EscritorioSplitPlantaCc'
 import { ControlPausasCc } from '../components/ControlPausasCc'
 import { fechaSvHoy } from '../api/llamadasDiaCc'
 import { subscribePausasDiaAgenteCc } from '../api/pausasCc'
-import type { PausaRegistroCc } from '../lib/pausasCc'
+import { pausaVigenteCc, type PausaRegistroCc } from '../lib/pausasCc'
 
 /** Call Center canal 130 — pantalla agente. Detalle técnico: docs/manuales/tecnicos/07-INTEGRACIONES.md */
 export function CallCenterPage() {
@@ -29,7 +29,7 @@ export function CallCenterPage() {
     )
   }, [email])
 
-  const pausaActiva = pausasHoy.find((p) => !p.endedAt) ?? null
+  const pausaActiva = pausaVigenteCc(pausasHoy)
 
   return (
     <MaintenanceGate>

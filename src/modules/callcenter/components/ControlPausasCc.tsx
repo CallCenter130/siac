@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '@/core'
 import {
   CATALOGO_PAUSAS_CC,
   calcularExcedidoSeg,
@@ -8,7 +9,12 @@ import {
   fmtDuracionSeg,
   fmtHoraSv,
   getDefinicionPausaCc,
+  esPausaEfectivaCc,
+  etiquetaAutorizacionPausaCc,
+  pausaPendienteCc,
+  puedeAutorizarPausaCc,
   puedeIniciarPausaCc,
+  requiereAutorizacionPausaCc,
   type DefinicionPausaCc,
   type PausaRegistroCc,
   type TipoPausaCc,
@@ -39,6 +45,38 @@ export function ControlPausasCc({
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const auth = useAuth()
+  const esSupervisor = puedeAutorizarPausaCc(auth.profile?.roles)
+  const pendiente = useMemo(() => pausaPendienteCc(pausasHoy), [pausasHoy])
+  const [aviso, setAviso] = useState<{ tono: 'ok' | 'error'; texto: string } | null>(null)
+  // Solicitudes que este navegador vio pendientes: al resolverse (mismo listener) avisamos el resultado.
+  const vistasPendientes = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (pendiente) vistasPendientes.current.add(pendiente.id)
+    for (const r of pausasHoy) {
+      if (!vistasPendientes.current.has(r.id) || (r.authEstado === 'PENDIENTE' && !r.endedAt)) {
+        continue
+      }
+      if (r.authEstado === 'AUTORIZADA') {
+        vistasPendientes.current.delete(r.id)
+        setAviso({
+          tono: 'ok',
+          texto: `${r.label} autorizado por ${r.autorizadoPorEmail || 'tu supervisor'}. La pausa ya inició.`,
+        })
+      } else if (r.authEstado === 'RECHAZADA') {
+        vistasPendientes.current.delete(r.id)
+        setAviso({
+          tono: 'error',
+          texto: `${r.label} rechazado por ${r.autorizadoPorEmail || 'tu supervisor'}${
+            r.rechazoMotivo ? `: ${r.rechazoMotivo}` : '.'
+          }`,
+        })
+      } else if (r.authEstado === 'CANCELADA') {
+        vistasPendientes.current.delete(r.id)
+      }
+    }
+  }, [pausasHoy, pendiente])
 
   useEffect(() => {
     if (!pausaActiva && !abierto) return
@@ -94,11 +132,19 @@ export function ControlPausasCc({
         agenteEmail,
         tipo: def.codigo as TipoPausaCc,
         detalle: textoDetalle,
+        autoAutoriza: esSupervisor,
       })
       setAbierto(false)
       setSeleccionada(null)
       setDetalle('')
-      onIniciada?.(creada)
+      if (creada.authEstado === 'PENDIENTE') {
+        setAviso({
+          tono: 'ok',
+          texto: `${creada.label}: solicitud enviada. Pendiente de autorización del supervisor.`,
+        })
+      } else {
+        onIniciada?.(creada)
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'No se pudo activar la pausa.')
     } finally {
@@ -124,14 +170,67 @@ export function ControlPausasCc({
     }
   }
 
+  async function cancelarSolicitud() {
+    if (!pendiente) return
+    setErr(null)
+    setBusy(true)
+    try {
+      await finalizarPausaCc({ pausaId: pendiente.id, cerradoPorEmail: agenteEmail })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'No se pudo cancelar la solicitud.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const tiempoTotalHoySeg = useMemo(
-    () => pausasHoy.reduce((acc, r) => acc + duracionPausaSeg(r, nowMs), 0),
+    () =>
+      pausasHoy
+        .filter(esPausaEfectivaCc)
+        .reduce((acc, r) => acc + duracionPausaSeg(r, nowMs), 0),
     [pausasHoy, nowMs]
   )
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
+        {pendiente ? (
+          <span
+            role="status"
+            className="inline-flex animate-pulse items-center gap-1.5 rounded border border-amber-400 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-950"
+            title="Tu supervisor debe autorizar esta pausa antes de que inicie. Puedes seguir trabajando."
+          >
+            ⏳ {pendiente.label}: pendiente de autorización
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void cancelarSolicitud()}
+              className="rounded border border-amber-500 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-50"
+            >
+              Cancelar solicitud
+            </button>
+          </span>
+        ) : null}
+        {aviso ? (
+          <span
+            role="status"
+            className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold ${
+              aviso.tono === 'ok'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                : 'border-rose-300 bg-rose-50 text-rose-900'
+            }`}
+          >
+            {aviso.texto}
+            <button
+              type="button"
+              onClick={() => setAviso(null)}
+              className="text-[10px] underline"
+              aria-label="Cerrar aviso"
+            >
+              Entendido
+            </button>
+          </span>
+        ) : null}
         {pausaActiva ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span
@@ -333,11 +432,13 @@ export function ControlPausasCc({
                       {pausasOperativas.map((def) => {
                         const cuota = puedeIniciarPausaCc(pausasHoy, def.codigo)
                         const esMismaActiva = pausaActiva?.tipo === def.codigo
+                        const pideAuth = requiereAutorizacionPausaCc(def.codigo) && !esSupervisor
+                        const yaPendiente = pendiente?.tipo === def.codigo
                         return (
                           <button
                             key={def.codigo}
                             type="button"
-                            disabled={busy || !cuota.ok || esMismaActiva}
+                            disabled={busy || !cuota.ok || esMismaActiva || yaPendiente}
                             onClick={() => {
                               setErr(null)
                               if (def.requiereDetalle || def.permiteDetalleOpcional) {
@@ -365,6 +466,13 @@ export function ControlPausasCc({
                             <p className="mt-1 text-[11px] leading-snug text-slate-600">
                               {!cuota.ok ? cuota.motivo : def.descripcion}
                             </p>
+                            {pideAuth && cuota.ok ? (
+                              <p className="mt-1 text-[10px] font-semibold text-amber-800">
+                                {yaPendiente
+                                  ? '⏳ Pendiente de autorización'
+                                  : 'Se envía como solicitud: inicia cuando el supervisor la autorice.'}
+                              </p>
+                            ) : null}
                           </button>
                         )
                       })}
@@ -440,6 +548,11 @@ export function ControlPausasCc({
                             <tr key={r.id} className="border-t border-mtps-line/60">
                               <td className="px-2 py-1 font-medium text-mtps-navy">
                                 {r.label || def.label}
+                                {r.authEstado ? (
+                                  <span className="block text-[10px] font-normal text-slate-500">
+                                    {etiquetaAutorizacionPausaCc(r)}
+                                  </span>
+                                ) : null}
                               </td>
                               <td className="max-w-[10rem] truncate px-2 py-1 text-slate-600">
                                 {r.detalle || '—'}

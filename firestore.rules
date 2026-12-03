@@ -149,6 +149,54 @@ service cloud.firestore {
         ]);
     }
 
+    // Autorización de pausas CC (Descanso): el agente solo crea la solicitud PENDIENTE y puede
+    // cancelarla; AUTORIZADA/RECHAZADA y quién/cuándo los fija únicamente un supervisor.
+    // Mantener la lista de tipos sincronizada con `requiereAutorizacion` en lib/pausasCc.ts
+    // (lo vigila tests/pausaAutorizacion.test.mjs).
+    function supervisorPausaCc() {
+      return canOperarCC()
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+    }
+
+    function pausaAuthCreateOk() {
+      let d = request.resource.data;
+      return !(d.get('pausaTipo', '') in ['DESCANSO'])
+        || (
+          d.get('authEstado', '') == 'PENDIENTE'
+          && d.get('autorizadoPorEmail', null) == null
+          && d.get('endedAt', null) == null
+        )
+        || (
+          supervisorPausaCc()
+          && d.get('authEstado', '') == 'AUTORIZADA'
+          && d.get('autorizadoPorEmail', '').lower() == email().lower()
+        );
+    }
+
+    function pausaAuthAgenteOk() {
+      let a = resource.data.get('authEstado', '');
+      let b = request.resource.data.get('authEstado', '');
+      return (a == b || (a == 'PENDIENTE' && b == 'CANCELADA'))
+        && request.resource.data.get('autorizadoPorEmail', null)
+          == resource.data.get('autorizadoPorEmail', null)
+        && request.resource.data.get('autorizadoEn', null)
+          == resource.data.get('autorizadoEn', null)
+        && (a != 'PENDIENTE'
+          || request.resource.data.get('startedAt', '') == resource.data.get('startedAt', ''));
+    }
+
+    function pausaAuthSupervisorOk() {
+      let a = resource.data.get('authEstado', '');
+      let b = request.resource.data.get('authEstado', '');
+      return a == b
+        || b == 'CANCELADA'
+        || (
+          a == 'PENDIENTE'
+          && b in ['AUTORIZADA', 'RECHAZADA']
+          && request.resource.data.get('autorizadoPorEmail', '').lower() == email().lower()
+        );
+    }
+
     function isStaff() {
       return isMtps() && hasStaffRole();
     }
@@ -792,15 +840,17 @@ service cloud.firestore {
           'fecha', 'agenteEmail', 'telefono', 'startedAt', 'estadoLlamada'
         ])
         && request.resource.data.agenteEmail is string
-        && request.resource.data.agenteEmail.lower() == email().lower();
+        && request.resource.data.agenteEmail.lower() == email().lower()
+        && pausaAuthCreateOk();
       // Agente cierra la suya; SUPERVISOR/JEFE/ADMIN pueden cerrar fantasmas del equipo.
+      // Pausas que requieren autorización (Descanso): solo un supervisor las autoriza/rechaza.
       allow update: if
         canOperarCC()
         && resource.data.agenteEmail is string
         && request.resource.data.agenteEmail == resource.data.agenteEmail
         && (
-          resource.data.agenteEmail.lower() == email().lower()
-          || userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+          (resource.data.agenteEmail.lower() == email().lower() && pausaAuthAgenteOk())
+          || (supervisorPausaCc() && pausaAuthSupervisorOk())
         );
       allow delete: if isMtps() && isRoot();
     }

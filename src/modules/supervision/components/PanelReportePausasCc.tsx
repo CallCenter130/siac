@@ -11,6 +11,7 @@ import {
   clasesBadgePausaCc,
   duracionPausaSeg,
   esPausaBloqueanteCc,
+  etiquetaAutorizacionPausaCc,
   fmtDuracionSeg,
   fmtHoraSv,
   getDefinicionPausaCc,
@@ -535,6 +536,11 @@ export function PanelReportePausasCc() {
                         <span className="mt-0.5 block text-[10px] text-slate-500">
                           {r.estadoAgenteActivo}
                         </span>
+                        {r.authEstado ? (
+                          <span className="mt-0.5 block text-[10px] font-semibold text-amber-800">
+                            {etiquetaAutorizacionPausaCc(r)}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="max-w-[16rem] px-3 py-2 text-slate-700">
                         {r.detalle || '—'}

@@ -15,6 +15,7 @@ import {
 } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
   finalizarPausaCc,
+  resolverSolicitudPausaCc,
   subscribePausasAbiertasEquipoCc,
 } from '@/modules/callcenter/api/pausasCc'
 import {
@@ -24,7 +25,9 @@ import {
   esPausaBloqueanteCc,
   fmtDuracionSeg,
   fmtHoraSv,
+  esPausaPendienteCc,
   nombreColaboradorDesdeEmail,
+  puedeAutorizarPausaCc,
   type PausaRegistroCc,
 } from '@/modules/callcenter/lib/pausasCc'
 import {
@@ -116,7 +119,8 @@ export function PanelAgentesActivosCc() {
         setErr(null)
       },
       (e) => setErr(e.message),
-      hoy
+      hoy,
+      { incluirPendientes: true }
     )
   }, [hoy])
 
@@ -133,9 +137,19 @@ export function PanelAgentesActivosCc() {
   }, [abiertasRaw, nowMs, staleMs])
 
   const pausasActivas = useMemo(
-    () => dedupePausasPorAgente(pausasAbiertasRaw),
+    () => dedupePausasPorAgente(pausasAbiertasRaw.filter((p) => !esPausaPendienteCc(p))),
     [pausasAbiertasRaw]
   )
+
+  // Solicitudes de pausa (p. ej. Descanso) esperando autorización: mismo listener, sin consultas extra.
+  const solicitudesPendientes = useMemo(
+    () =>
+      pausasAbiertasRaw
+        .filter((p) => esPausaPendienteCc(p))
+        .sort((a, b) => ((a.solicitadoEn || a.startedAt) < (b.solicitadoEn || b.startedAt) ? -1 : 1)),
+    [pausasAbiertasRaw]
+  )
+  const puedeAutorizar = puedeAutorizarPausaCc(auth.profile?.roles)
 
   const pausaPorAgente = useMemo(() => {
     const map = new Map<string, PausaRegistroCc>()
@@ -210,6 +224,30 @@ export function PanelAgentesActivosCc() {
         cerradoPorEmail: auth.user?.email || undefined,
       })
       setMsg(`Estado «${p.estadoAgenteActivo}» finalizado para ${p.agenteEmail}.`)
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCerrando(false)
+    }
+  }
+
+  const resolverSolicitud = async (p: PausaRegistroCc, decision: 'AUTORIZAR' | 'RECHAZAR') => {
+    const supervisorEmail = auth.user?.email || auth.profile?.email || ''
+    let motivo: string | undefined
+    if (decision === 'RECHAZAR') {
+      const m = window.prompt(`Motivo del rechazo para ${p.agenteEmail} (opcional):`, '')
+      if (m === null) return
+      motivo = m
+    }
+    setCerrando(true)
+    setErr(null)
+    try {
+      await resolverSolicitudPausaCc({ pausaId: p.id, decision, supervisorEmail, motivo })
+      setMsg(
+        decision === 'AUTORIZAR'
+          ? `«${p.label}» autorizada para ${p.agenteEmail}: la pausa inició.`
+          : `«${p.label}» rechazada para ${p.agenteEmail}.`
+      )
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -335,6 +373,50 @@ export function PanelAgentesActivosCc() {
         <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           {msg}
         </p>
+      ) : null}
+
+      {solicitudesPendientes.length > 0 ? (
+        <section className="border border-amber-400 bg-amber-50/60" aria-live="polite">
+          <div className="border-b border-amber-300 bg-amber-100 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-amber-950">
+            Solicitudes de pausa pendientes de autorización ({solicitudesPendientes.length})
+          </div>
+          <ul className="divide-y divide-amber-200">
+            {solicitudesPendientes.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <div className="text-sm">
+                  <span className="font-semibold text-mtps-navy">{p.agenteEmail}</span>
+                  <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs font-semibold text-amber-950">
+                    {p.label}
+                  </span>
+                  <span className="ml-2 text-xs text-slate-600">
+                    solicitada {fmtHoraSv(p.solicitadoEn || p.startedAt)} · hace{' '}
+                    {fmtElapsed(p.solicitadoEn || p.startedAt, nowMs)}
+                  </span>
+                </div>
+                {puedeAutorizar ? (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={cerrando}
+                      onClick={() => void resolverSolicitud(p, 'AUTORIZAR')}
+                      className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                    >
+                      Autorizar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cerrando}
+                      onClick={() => void resolverSolicitud(p, 'RECHAZAR')}
+                      className="rounded border border-rose-400 bg-white px-2.5 py-1 text-xs font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      Rechazar
+                    </button>
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <section className="border border-mtps-line bg-white">

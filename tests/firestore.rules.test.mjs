@@ -2273,6 +2273,120 @@ const E4_SOLO = new Set([
   'testF0SegGestionHistorial',
 ])
 
+async function testPausaDescansoAutorizacion() {
+  await seedStaff('pa-ag', ['AGENTE_CC'], 'agente04@mtps.gob.sv')
+  await seedStaff('pa-ag2', ['AGENTE_CC'], 'agente05@mtps.gob.sv')
+  await seedStaff('pa-sup', ['SUPERVISOR_CC'], 'agente06@mtps.gob.sv')
+  const ag = ctxStaff('pa-ag', 'agente04@mtps.gob.sv')
+  const sup = ctxStaff('pa-sup', 'agente06@mtps.gob.sv')
+  const ahora = '2026-12-03T15:00:00.000Z'
+  const base = (id) => ({
+    fecha: '2026-12-03',
+    agenteEmail: 'agente04@mtps.gob.sv',
+    telefono: 'PAUSA:DESCANSO',
+    startedAt: ahora,
+    estadoLlamada: 'CONTESTADA',
+    registroTipo: 'PAUSA_CC',
+    pausaTipo: 'DESCANSO',
+    endedAt: null,
+    actualizadoEn: ahora,
+    id,
+  })
+  const ref = (c, id) => doc(db(c), `ccLlamadasDia/${id}`)
+
+  // El agente NO puede iniciar Descanso directo ni autoautorizarse al crear.
+  await assertFails(setDoc(ref(ag, 'pa-directo'), base('pa-directo')))
+  await assertFails(
+    setDoc(ref(ag, 'pa-auto'), {
+      ...base('pa-auto'),
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente04@mtps.gob.sv',
+    })
+  )
+  // Solicitud PENDIENTE sí.
+  await assertSucceeds(
+    setDoc(ref(ag, 'pa-1'), {
+      ...base('pa-1'),
+      authEstado: 'PENDIENTE',
+      solicitadoEn: ahora,
+      autorizadoPorEmail: null,
+      autorizadoEn: null,
+    })
+  )
+  // El agente no puede autorizarse ni cambiar la hora de inicio de la solicitud.
+  await assertFails(
+    updateDoc(ref(ag, 'pa-1'), {
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente04@mtps.gob.sv',
+    })
+  )
+  await assertFails(updateDoc(ref(ag, 'pa-1'), { startedAt: '2026-12-03T15:30:00.000Z' }))
+  // Otro agente tampoco.
+  const ag2 = ctxStaff('pa-ag2', 'agente05@mtps.gob.sv')
+  await assertFails(updateDoc(ref(ag2, 'pa-1'), { authEstado: 'AUTORIZADA' }))
+  // El supervisor autoriza dejando su correo; no puede firmar con el correo de otro.
+  await assertFails(
+    updateDoc(ref(sup, 'pa-1'), {
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente07@mtps.gob.sv',
+    })
+  )
+  await assertSucceeds(
+    updateDoc(ref(sup, 'pa-1'), {
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente06@mtps.gob.sv',
+      autorizadoEn: ahora,
+      startedAt: ahora,
+    })
+  )
+  // Una vez autorizada el agente sí puede finalizarla (campos de cierre) sin tocar la autorización.
+  await assertSucceeds(updateDoc(ref(ag, 'pa-1'), { endedAt: ahora, duracionSeg: 60 }))
+  await assertFails(updateDoc(ref(ag, 'pa-1'), { authEstado: 'RECHAZADA' }))
+
+  // El agente puede cancelar su propia solicitud pendiente; el supervisor puede rechazar otra.
+  await assertSucceeds(
+    setDoc(ref(ag, 'pa-2'), {
+      ...base('pa-2'),
+      authEstado: 'PENDIENTE',
+      autorizadoPorEmail: null,
+    })
+  )
+  await assertSucceeds(
+    updateDoc(ref(ag, 'pa-2'), { authEstado: 'CANCELADA', endedAt: ahora, duracionSeg: 0 })
+  )
+  await assertSucceeds(
+    setDoc(ref(ag, 'pa-3'), {
+      ...base('pa-3'),
+      authEstado: 'PENDIENTE',
+      autorizadoPorEmail: null,
+    })
+  )
+  await assertSucceeds(
+    updateDoc(ref(sup, 'pa-3'), {
+      authEstado: 'RECHAZADA',
+      autorizadoPorEmail: 'agente06@mtps.gob.sv',
+      endedAt: ahora,
+    })
+  )
+  // Un supervisor puede iniciar su propio Descanso ya autorizado por él mismo.
+  await assertSucceeds(
+    setDoc(ref(sup, 'pa-sup'), {
+      ...base('pa-sup'),
+      agenteEmail: 'agente06@mtps.gob.sv',
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente06@mtps.gob.sv',
+    })
+  )
+  // Otros tipos de pausa siguen iniciando al instante.
+  await assertSucceeds(
+    setDoc(ref(ag, 'pa-bano'), {
+      ...base('pa-bano'),
+      pausaTipo: 'BANO',
+      telefono: 'PAUSA:BANO',
+    })
+  )
+}
+
 const PRUEBAS = {
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
@@ -2322,6 +2436,7 @@ const PRUEBAS = {
   testManualesTecnicosSoloRoot,
   testManualesTecnicosRootSinCorreoVerificado,
   testManualesTecnicosEnReglasE2,
+  testPausaDescansoAutorizacion,
 }
 
 async function correrContra(archivo) {

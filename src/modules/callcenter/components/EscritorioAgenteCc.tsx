@@ -34,6 +34,7 @@ import {
   esPausaBloqueanteCc,
   fmtDuracionSeg,
   fmtHoraSv,
+  pausaVigenteCc,
   type PausaRegistroCc,
 } from '../lib/pausasCc'
 import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
@@ -143,7 +144,7 @@ export function EscritorioAgenteCc({
   telefonoCapturaRef.current = telefonoCaptura
 
   const pausasHoy = pausasHoyProp ?? pausasHoyLocal
-  const pausaActiva = pausasHoy.find((p) => !p.endedAt) ?? null
+  const pausaActiva = pausaVigenteCc(pausasHoy)
   const pausaBloqueante = esPausaBloqueanteCc(pausaActiva) ? pausaActiva : null
 
   useEffect(() => {

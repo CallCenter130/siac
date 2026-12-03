@@ -7,6 +7,7 @@ import {
   calcularExcedidoSeg,
   duracionPausaSeg,
   esPausaBloqueanteCc,
+  etiquetaAutorizacionPausaCc,
   fmtDuracionSeg,
   fmtHoraSv,
   nombreColaboradorDesdeEmail,
@@ -120,6 +121,7 @@ export function exportarExcelPausasCc(opts: {
     'Límite (min)',
     'Exceso',
     'Estado',
+    'Autorización',
   ]
   const detRows = opts.registros.map((r) => {
     const dur = duracionPausaSeg(r, nowMs)
@@ -138,6 +140,7 @@ export function exportarExcelPausasCc(opts: {
       r.limiteMin != null ? r.limiteMin : 'Sin límite',
       exc > 0 ? `+${fmtDuracionSeg(exc)}` : 'En tiempo',
       r.endedAt ? 'Finalizada' : 'En curso',
+      etiquetaAutorizacionPausaCc(r),
     ]
   })
   XLSX.utils.book_append_sheet(
