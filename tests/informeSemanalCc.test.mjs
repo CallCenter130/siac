@@ -12,7 +12,9 @@ import {
   rangoSemanaJueMieOffset,
   resumirPromediosColaboradorCc,
   unificarComentariosInformeSemanalCc,
+  formatearHoraActualizacionSv,
 } from '../src/modules/callcenter/lib/informeSemanalCc.ts'
+import { esAvisoTransporteGas } from '../src/core/siacGasClient.ts'
 
 describe('informeSemanalCc', () => {
   it('normaliza departamentos de El Salvador desde nombre, ISO o label legacy', () => {
@@ -477,4 +479,21 @@ describe('informeSemanalCc', () => {
     assert.equal(vacio.masBajo, null)
     assert.equal(vacio.promedioEquipo, 0)
   })
+
+  it('formatea la hora de actualización en zona America/El_Salvador',
+    () => {
+      const ts = new Date('2026-12-03T19:05:00Z')
+      const texto = formatearHoraActualizacionSv(ts)
+      assert.match(texto, /hora de El Salvador/)
+      assert.match(texto, /1:05:00/)
+      assert.match(texto, /3\/12\/26/)
+    }
+  )
+
+  it('no trata un aviso de sheet vacío como fallo de transporte',
+    () => {
+      assert.equal(esAvisoTransporteGas('Sin transacciones en el período'), false)
+      assert.equal(esAvisoTransporteGas('Se agotó el tiempo de espera al consultar el Web App de GAS SIAC. Pulse Actualizar.'), true)
+    }
+  )
 })

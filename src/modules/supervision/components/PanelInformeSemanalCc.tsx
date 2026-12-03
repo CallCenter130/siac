@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
   cargarPlantaManualLocal,
+  esAvisoTransporteGas,
   fetchBaseInformeSemanalCc,
   guardarPlantaManualLocal,
   limpiarPlantaManualLocal,
@@ -12,6 +13,7 @@ import {
   construirInformeSemanalCc,
   etiquetaDiaCompleto,
   etiquetaDiaCorto,
+  formatearHoraActualizacionSv,
   rangoSemanaJueMieActual,
   rangoSemanaJueMieCerrada,
   rangoSemanaJueMieOffset,
@@ -209,6 +211,7 @@ export function PanelInformeSemanalCc() {
   )
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [actualizadoEn, setActualizadoEn] = useState<Date | null>(null)
 
   // Modal de captura manual / revisión de Planta Telefónica
   const [modalPlantaOpen, setModalPlantaOpen] = useState(false)
@@ -242,6 +245,7 @@ export function PanelInformeSemanalCc() {
         const data = await fetchBaseInformeSemanalCc(rango)
         setBase(data)
         setPlantaManual(cargarPlantaManualLocal(rango.desde, rango.hasta))
+        setActualizadoEn(new Date())
       } catch (e) {
         setErr(e instanceof Error ? e.message : String(e))
       } finally {
@@ -597,23 +601,71 @@ export function PanelInformeSemanalCc() {
                         : kpiPlanta.fuente)}
                   </strong>
                 </p>
+                {actualizadoEn ? (
+                  <p className="text-[11px] text-slate-400">
+                    Última actualización: {formatearHoraActualizacionSv(actualizadoEn)}
+                  </p>
+                ) : null}
               </div>
-              <button
-                type="button"
-                onClick={abrirModalPlanta}
-                className="whitespace-nowrap shrink-0 rounded-lg border border-mtps-line bg-slate-50 px-3 py-1 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
-              >
-                {plantaManual ? 'Editar ingreso manual' : 'Completar / ajustar datos'}
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => void cargar()}
+                  disabled={busy}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-mtps-navy bg-mtps-navy px-3 py-1 text-xs font-semibold text-white hover:bg-mtps-navy/90 disabled:cursor-wait disabled:opacity-70"
+                >
+                  {busy ? (
+                    <span
+                      className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white"
+                      aria-hidden
+                    />
+                  ) : null}
+                  {busy ? 'Actualizando…' : 'Actualizar'}
+                </button>
+                <button
+                  type="button"
+                  onClick={abrirModalPlanta}
+                  className="whitespace-nowrap shrink-0 rounded-lg border border-mtps-line bg-slate-50 px-3 py-1 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
+                >
+                  {plantaManual ? 'Editar ingreso manual' : 'Completar / ajustar datos'}
+                </button>
+              </div>
             </div>
 
             {kpiPlanta.fuente === 'sin_datos' && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
-                No se encontraron filas de Planta Telefónica en el Google Sheet (
-                <code>tbl_transacciones</code>) ni snapshots de planta para estas
-                fechas. Puedes ingresar los datos manualmente desde Looker/Planta con
-                el botón <strong>Completar / ajustar datos</strong> mientras subes la
-                hoja al Sheet.
+              <div
+                className={
+                  esAvisoTransporteGas(base?.plantaAviso || kpiPlanta.detalleFuente)
+                    ? 'rounded-lg border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-xs text-rose-950'
+                    : 'rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950'
+                }
+              >
+                {esAvisoTransporteGas(base?.plantaAviso || kpiPlanta.detalleFuente) ? (
+                  <>
+                    <p className="font-semibold">
+                      No se pudo consultar la Planta Telefónica en este momento.
+                    </p>
+                    <p className="mt-1">
+                      {base?.plantaAviso || kpiPlanta.detalleFuente}
+                    </p>
+                    <p className="mt-1">
+                      Pulse <strong>Actualizar</strong> para volver a consultar el
+                      Google Sheet. Mientras tanto puede ingresar los datos
+                      manualmente con <strong>Completar / ajustar datos</strong>.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    {base?.plantaAviso ? (
+                      <p className="mb-1">{base.plantaAviso}</p>
+                    ) : null}
+                    No se encontraron filas de Planta Telefónica en el Google Sheet (
+                    <code>tbl_transacciones</code>) ni snapshots de planta para estas
+                    fechas. Puedes ingresar los datos manualmente desde Looker/Planta con
+                    el botón <strong>Completar / ajustar datos</strong> mientras subes la
+                    hoja al Sheet.
+                  </>
+                )}
               </div>
             )}
 

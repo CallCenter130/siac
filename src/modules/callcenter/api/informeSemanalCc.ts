@@ -28,6 +28,12 @@ import {
   type FilaCapturaSemanalCc,
 } from '../lib/informeSemanalCc'
 import type { PausaRegistroCc } from '../lib/pausasCc'
+import {
+  esAvisoTransporteGas,
+  mensajeFalloTransporteGas,
+} from '@/core/siacGasClient'
+
+export { esAvisoTransporteGas }
 
 const STORAGE_PLANTA_PREFIX = 'siac.cc.plantaSemanal.'
 
@@ -325,7 +331,9 @@ async function fetchPlantaDesdeGas(
   } catch (e) {
     return {
       planta: null,
-      aviso: e instanceof Error ? e.message : 'No se pudo consultar Google Sheet PBX.',
+      aviso: mensajeFalloTransporteGas(
+        e instanceof Error ? e : new Error('No se pudo consultar Google Sheet PBX.')
+      ),
     }
   }
 }

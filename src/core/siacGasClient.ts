@@ -91,6 +91,44 @@ export function siacGasMissingConfigMessage(): string {
   return 'API GAS SIAC no configurada'
 }
 
+/** Tope práctico de URL para el Web App (idToken + App Check en el query). */
+export const SIAC_GAS_JSONP_MAX_URL = 7500
+
+export function urlJsonpExcedeTope(url: string, maxLen = SIAC_GAS_JSONP_MAX_URL): boolean {
+  return String(url || '').length > maxLen
+}
+
+/**
+ * Traduce fallos de transporte (POST/JSONP, timeout, HTML de error) a un mensaje
+ * accionable. No cambia errores de negocio (rol, rango, hoja).
+ */
+export function mensajeFalloTransporteGas(err: unknown): string {
+  const raw = (err instanceof Error ? err.message : String(err || '')).trim()
+  if (!raw) {
+    return 'No se pudo consultar el Web App de GAS SIAC. Pulse Actualizar para reintentar.'
+  }
+  if (/timeout/i.test(raw)) {
+    return 'Se agotó el tiempo de espera al consultar el Web App de GAS SIAC. Pulse Actualizar. Si persiste, el Sheet de planta puede estar tardando demasiado en leerse.'
+  }
+  if (/Fallo de red JSONP|Fallo de red hacia GAS|Failed to fetch|NetworkError|Network request failed/i.test(raw)) {
+    return 'No se pudo consultar el Web App de GAS SIAC (falló la conexión). Pulse Actualizar. Si continúa, revise su red o que el despliegue del Web App esté activo.'
+  }
+  if (/Respuesta no JSON|no es JSON|página de error/i.test(raw)) {
+    return 'El Web App de GAS SIAC no devolvió datos válidos (recibió una página de error). Pulse Actualizar. Si continúa, puede que la lectura del Sheet haya fallado o expirado.'
+  }
+  if (/URL demasiado larga|excede el tope/i.test(raw)) {
+    return 'No se pudo usar el respaldo JSONP porque la URL del Web App quedó demasiado larga. Pulse Actualizar para reintentar por POST.'
+  }
+  return raw
+}
+
+export function esAvisoTransporteGas(aviso?: string | null): boolean {
+  const s = String(aviso || '')
+  return /GAS SIAC|JSONP|tiempo de espera al consultar el Web App|Fallo de red|no devolvió datos válidos|URL demasiado larga|página de error/i.test(
+    s
+  )
+}
+
 export type SiacGasJsonpOptions = {
   /** Parámetros de query (sin callback). */
   params?: Record<string, string>
@@ -167,8 +205,16 @@ export function siacGasJsonp<T = unknown>(
     if (withSharedToken) applySiacGasAuth(u)
     if (options.withIdentity !== false) await adjuntarIdentidadSiac(u)
 
+    const src = u.toString()
+    if (urlJsonpExcedeTope(src)) {
+      finish(() =>
+        reject(new Error('URL demasiado larga para JSONP hacia GAS SIAC'))
+      )
+      return
+    }
+
     script.async = true
-    script.src = u.toString()
+    script.src = src
     document.body.appendChild(script)
     } catch (err) {
       reject(err instanceof Error ? err : new Error(String(err)))
@@ -290,6 +336,26 @@ export async function siacApiPost<T = unknown>(
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
   const id = await leerIdentidadCliente_()
   const payload = conIdentidadSiac({ page: 'api', ...body }, id)
+  const intentarJsonp = async (causa: Error): Promise<T> => {
+    const action = String(body.action || '').trim()
+    const src =
+      payload && typeof payload === 'object' && !Array.isArray(payload)
+        ? (payload as Record<string, unknown>)
+        : body
+    const params = scalarParamsParaJsonp_(src)
+    if (!action || !params) throw causa
+    try {
+      return await siacGasJsonp<T>(action, {
+        params,
+        timeoutMs,
+        withSharedToken: !('token' in params),
+        withIdentity: !params.idToken,
+      })
+    } catch (jsonpErr) {
+      throw new Error(mensajeFalloTransporteGas(jsonpErr))
+    }
+  }
+
   try {
     let text = ''
     try {
@@ -301,31 +367,28 @@ export async function siacApiPost<T = unknown>(
         if (proxied != null) {
           text = proxied
         } else {
-          const action = String(body.action || '').trim()
-          const params = scalarParamsParaJsonp_(body)
-          if (action && params) {
-            return await siacGasJsonp<T>(action, {
-              params,
-              timeoutMs,
-              withSharedToken: !('token' in params),
-            })
-          }
-          throw directErr
+          return await intentarJsonp(
+            directErr instanceof Error ? directErr : new Error('Fallo de red hacia GAS SIAC')
+          )
         }
       } else {
         throw directErr
       }
     }
     if (!text || text.startsWith('<')) {
-      throw new Error('Respuesta no JSON del Web App')
+      return await intentarJsonp(new Error('Respuesta no JSON del Web App'))
     }
-    return JSON.parse(text) as T
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      return await intentarJsonp(new Error('Respuesta no JSON del Web App'))
+    }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Timeout hacia GAS SIAC')
+      throw new Error(mensajeFalloTransporteGas(new Error('Timeout hacia GAS SIAC')))
     }
     if (err instanceof TypeError) {
-      throw new Error('Fallo de red hacia GAS SIAC')
+      throw new Error(mensajeFalloTransporteGas(new Error('Fallo de red hacia GAS SIAC')))
     }
     throw err
   } finally {
