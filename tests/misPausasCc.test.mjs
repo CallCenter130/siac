@@ -72,7 +72,7 @@ test('Filas del modal: autorización, inicio/fin y duración (pendiente no cuent
   const autorizada = mk({
     id: 'ok',
     authEstado: 'AUTORIZADA',
-    autorizadoPorEmail: 'jefe@mtps.gob.sv',
+    autorizadoPorEmail: 'jefe@dominio.test',
     startedAt: '2026-12-03T18:00:00.000Z',
     endedAt: '2026-12-03T18:10:00.000Z',
     duracionSeg: 600,
@@ -80,7 +80,7 @@ test('Filas del modal: autorización, inicio/fin y duración (pendiente no cuent
   const rechazada = mk({
     id: 'no',
     authEstado: 'RECHAZADA',
-    autorizadoPorEmail: 'jefe@mtps.gob.sv',
+    autorizadoPorEmail: 'jefe@dominio.test',
     rechazoMotivo: 'Alta demanda',
     startedAt: '2026-12-03T16:00:00.000Z',
     endedAt: '2026-12-03T16:01:00.000Z',
@@ -99,8 +99,8 @@ test('Filas del modal: autorización, inicio/fin y duración (pendiente no cuent
   assert.equal(textoFinPausaFila(pendiente), 'Pendiente')
   assert.match(textoInicioPausaFila(pendiente), /\d{2}:\d{2}:\d{2}/)
   assert.equal(etiquetaAutorizacionPausaCc(pendiente), 'Pendiente de autorización')
-  assert.equal(etiquetaAutorizacionPausaCc(autorizada), 'Autorizada por jefe@mtps.gob.sv')
-  assert.equal(etiquetaAutorizacionPausaCc(rechazada), 'Rechazada por jefe@mtps.gob.sv')
+  assert.equal(etiquetaAutorizacionPausaCc(autorizada), 'Autorizada por jefe@dominio.test')
+  assert.equal(etiquetaAutorizacionPausaCc(rechazada), 'Rechazada por jefe@dominio.test')
   assert.equal(duracionMostradaPausaFila(autorizada).texto, '10:00')
   assert.equal(duracionMostradaPausaFila(bano).texto, '06:00')
 
