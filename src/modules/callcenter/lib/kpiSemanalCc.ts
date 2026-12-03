@@ -108,6 +108,8 @@ export function rangoMesAnteriorSv(hoyYmd: string): { desde: string; hasta: stri
 /**
  * Devuelve la última semana institucional (Jueves a Miércoles) contenida
  * íntegramente en el mes anterior respecto a `hoyYmd`.
+ * Ya no se usa en la regla híbrida AUTO_HIBRIDO_MES (esa toma el último
+ * corte Jue–Mié cerrado, aunque cruce de mes). Se conserva por compatibilidad.
  * Ej.: para 2026-12-02 (fin nov = lun 2026-11-30) -> 2026-11-19 (Jue) a 2026-11-25 (Mié).
  */
 export function ultimaSemanaJueMieMesAnteriorSv(hoyYmd: string): {
@@ -126,6 +128,51 @@ export function ultimaSemanaJueMieMesAnteriorSv(hoyYmd: string): {
   return { desde, hasta }
 }
 
+/**
+ * Ciclo semanal institucional Jueves a Miércoles ya cerrado (corte el miércoles
+ * a las 23:59; el informe se genera el jueves). Si `hoyYmd` es jueves, retorna
+ * la semana que acaba de cerrar. Si es miércoles, esa fecha aún no ha cerrado.
+ * Ej.: el jueves 2026-12-03 retorna { desde: '2026-11-26', hasta: '2026-12-02' }.
+ */
+export function rangoSemanaJueMieCerrada(hoyYmd: string): { desde: string; hasta: string } {
+  const d = new Date(`${hoyYmd}T12:00:00Z`)
+  const day = d.getUTCDay() // 0=Dom .. 3=Mie, 4=Jue .. 6=Sab
+  const diasHastaUltimoMiercolesCerrado = (day - 3 + 7) % 7 || 7
+  const hasta = restarDiasYmd(hoyYmd, diasHastaUltimoMiercolesCerrado)
+  const desde = restarDiasYmd(hasta, 6)
+  return { desde, hasta }
+}
+
+/**
+ * Primer corte Jue–Mié del mes de `hoyYmd` cuyo tramo dentro del mes
+ * (del 1.º a ese miércoles, inclusive) tiene al menos `umbralDiasCalendario`
+ * días calendario. El corte cierra ese miércoles a las 23:59.
+ * Con el umbral por defecto (5), el jueves de cambio cae entre el día 6 y el 12.
+ */
+export function primerCorteJueMieCalificadoMesSv(
+  hoyYmd: string,
+  umbralDiasCalendario = 5
+): { desde: string; hasta: string } | null {
+  const m = String(hoyYmd || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return null
+  const umbral = Math.max(1, Math.round(umbralDiasCalendario) || 5)
+  const primerDia = `${m[1]}-${m[2]}-01`
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)).getUTCDay()
+  const diasHastaMiercoles = (3 - day + 7) % 7
+  let hasta = sumarDiasYmd(primerDia, diasHastaMiercoles)
+  const prefijoMes = `${m[1]}-${m[2]}`
+  let guard = 0
+  while (hasta.startsWith(prefijoMes) && guard < 6) {
+    const diasEnMes = listarFechasYmd(primerDia, hasta).length
+    if (diasEnMes >= umbral) {
+      return { desde: restarDiasYmd(hasta, 6), hasta }
+    }
+    hasta = sumarDiasYmd(hasta, 7)
+    guard += 1
+  }
+  return null
+}
+
 export type FaseVentanaMetaKpiCc =
   | 'ULTIMA_SEMANA_MES_ANTERIOR'
   | 'MES_ACTUAL_TIEMPO_REAL'
@@ -142,12 +189,16 @@ export type VentanaMetaKpiResueltaCc = {
 }
 
 /**
- * Regla institucional híbrida de arranque de mes:
- * - Durante los primeros 5 días hábiles L–V del mes actual (primera semana operativa),
- *   pondera con la última semana Jue–Mié cerrada del mes anterior para evitar
- *   distorsiones por arranque de mes con pocos días.
- * - A partir de la segunda semana (> 5 días hábiles del mes), pondera en tiempo real
- *   desde el 1.º del mes actual hasta `hoyYmd`.
+ * Regla institucional híbrida de arranque de mes (semanas Jueves a Miércoles,
+ * con corte el miércoles a las 23:59):
+ * - Se toma el primer corte Jue–Mié del mes vigente cuyo tramo dentro del mes
+ *   (del 1.º a ese miércoles) tiene al menos `diasCalendarioUmbral` días
+ *   calendario (5 por defecto).
+ * - Mientras ese corte no haya cerrado (`hoyYmd` ≤ ese miércoles), pondera con
+ *   el último corte Jue–Mié cerrado (puede incluir días del mes nuevo).
+ * - Desde el jueves siguiente a ese corte, pondera en tiempo real desde el 1.º
+ *   del mes actual hasta `hoyYmd`. El cambio ocurre siempre un jueves de corte,
+ *   entre el día 6 y el 12 del mes (con umbral 5).
  */
 export function resolverVentanaMetaKpiCc(
   hoyYmd: string,
@@ -155,11 +206,17 @@ export function resolverVentanaMetaKpiCc(
     modo?: ModoMetaDiariaCc
     rangoDesde?: string
     rangoHasta?: string
+    /** Días calendario del mes (del 1.º al miércoles del corte) para calificar el primer corte. */
+    diasCalendarioUmbral?: number
+    /** Alias de `diasCalendarioUmbral` (nombre legado; ya no cuenta días hábiles L–V). */
     diasHabilesUmbral?: number
   }
 ): VentanaMetaKpiResueltaCc {
   const modo = opts?.modo || 'AUTO_HIBRIDO_MES'
-  const umbralHabiles = Math.max(1, Math.round(opts?.diasHabilesUmbral ?? 5))
+  const umbralDiasCalendario = Math.max(
+    1,
+    Math.round(opts?.diasCalendarioUmbral ?? opts?.diasHabilesUmbral ?? 5)
+  )
   const mesActual = rangoMesActualSv(hoyYmd)
   const fechasMes = listarFechasYmd(mesActual.desde, mesActual.hasta)
   const diasHabilesMesTranscurridos = contarDiasHabilesSv(fechasMes)
@@ -208,14 +265,15 @@ export function resolverVentanaMetaKpiCc(
   }
 
   // AUTO_HIBRIDO_MES
-  if (diasHabilesMesTranscurridos <= umbralHabiles) {
-    const semPrev = ultimaSemanaJueMieMesAnteriorSv(hoyYmd)
+  const corteCalificado = primerCorteJueMieCalificadoMesSv(hoyYmd, umbralDiasCalendario)
+  if (!corteCalificado || hoyYmd <= corteCalificado.hasta) {
+    const ultimoCerrado = rangoSemanaJueMieCerrada(hoyYmd)
     return {
-      desde: semPrev.desde,
-      hasta: semPrev.hasta,
+      desde: ultimoCerrado.desde,
+      hasta: ultimoCerrado.hasta,
       fase: 'ULTIMA_SEMANA_MES_ANTERIOR',
       diasHabilesMesTranscurridos,
-      descripcion: `Primeros ${umbralHabiles} días hábiles (${diasHabilesMesTranscurridos}/${umbralHabiles}): última semana Jue–Mié del mes anterior (${semPrev.desde} a ${semPrev.hasta})`,
+      descripcion: `Antes del primer corte Jue–Mié del mes con ≥ ${umbralDiasCalendario} días calendario (cierra ${corteCalificado?.hasta || '—'}): último corte cerrado (${ultimoCerrado.desde} a ${ultimoCerrado.hasta})`,
     }
   }
 
@@ -224,7 +282,7 @@ export function resolverVentanaMetaKpiCc(
     hasta: mesActual.hasta,
     fase: 'MES_ACTUAL_TIEMPO_REAL',
     diasHabilesMesTranscurridos,
-    descripcion: `2.ª semana+ del mes (${diasHabilesMesTranscurridos} días hábiles): tiempo real desde el 1.º del mes (${mesActual.desde} a ${mesActual.hasta})`,
+    descripcion: `Tras el corte del ${corteCalificado.hasta}: tiempo real desde el 1.º del mes (${mesActual.desde} a ${mesActual.hasta})`,
   }
 }
 
