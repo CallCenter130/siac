@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ListaMaestraDoc } from '@/types/siac'
+import { armarPatronoNoRegistrado } from '../lib/validacionEmpresaInspeccionCc'
 
 const fieldDefault =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -20,6 +21,7 @@ export type EmpresaCcValue = {
   nombre?: string
   comercial?: string
   empresaCod?: string
+  patronoNoRegistrado?: boolean
 }
 
 type Props = {
@@ -34,7 +36,8 @@ type Props = {
  * Typeahead de empleador/patrono para inspección.
  * - Busca por nombre y por código estable (NIT/DUI / codLista).
  * - Al seleccionar una opción, normaliza patrono + nombre canónico.
- * - Permite un escape provisional con texto digitado solo si la ficha ya tiene patrono y nombre.
+ * - Si no está en el catálogo, permite el alta manual (patrono no registrado):
+ *   el nombre es obligatorio; el DUI/NIT es opcional.
  */
 export function SelectEmpresaCc({
   value,
@@ -53,6 +56,7 @@ export function SelectEmpresaCc({
   const nombreActual = String(value?.nombre || '').trim()
   const empresaCodActual = normalizarTexto(value?.empresaCod || patronoActual)
   const comercialActual = String(value?.comercial || '').trim()
+  const noRegistrado = Boolean(value?.patronoNoRegistrado)
   const tieneValor = Boolean(patronoActual || nombreActual)
 
   useEffect(() => {
@@ -89,7 +93,8 @@ export function SelectEmpresaCc({
     return base.slice(0, 80)
   }, [opciones, q, seleccionados])
 
-  const placeholder = personeria && personeria.toUpperCase().includes('NATURAL')
+  const esNatural = Boolean(personeria && personeria.toUpperCase().includes('NATURAL'))
+  const placeholder = esNatural
     ? 'Posicione para ver la lista o escriba nombre / DUI…'
     : 'Posicione para ver la lista o escriba razón social / NIT…'
 
@@ -111,21 +116,21 @@ export function SelectEmpresaCc({
       nombre,
       comercial: comercial || undefined,
       empresaCod: patrono,
+      patronoNoRegistrado: false,
     })
     setQ('')
     cerrarLista()
   }
 
-  function usarTextoDigitado() {
+  function registrarNoRegistrado() {
     if (!q.trim() || disabled) return
-    if (!tieneValor) return
-    const texto = normalizarTexto(q)
-    onChange({
-      patrono: texto,
-      nombre: texto,
-      comercial: comercialActual || undefined,
-      empresaCod: empresaCodActual || texto,
-    })
+    onChange(
+      armarPatronoNoRegistrado({
+        texto: q,
+        comercial: comercialActual,
+        personeria,
+      })
+    )
     setQ('')
     cerrarLista()
   }
@@ -137,20 +142,33 @@ export function SelectEmpresaCc({
   }
 
   const mostrarLista = focused && !disabled
-  const puedeUsarTextoDigitado = Boolean(q.trim()) && tieneValor
+  const puedeRegistrarManual = Boolean(q.trim()) && !disabled
+
+  const botonManual = puedeRegistrarManual ? (
+    <button
+      type="button"
+      className="rounded border border-mtps-navy px-2.5 py-1 text-[11px] font-semibold text-mtps-navy hover:bg-mtps-mist/50"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={registrarNoRegistrado}
+    >
+      Registrar como patrono no registrado
+    </button>
+  ) : null
 
   return (
     <div className="space-y-1.5 text-sm">
       <span className="siac-field-label">
-        {personeria && personeria.toUpperCase().includes('NATURAL')
-          ? 'Patrono / razón social / DUI *'
-          : 'Patrono / razón social / NIT *'}
+        {esNatural ? 'Patrono / razón social / DUI *' : 'Patrono / razón social / NIT *'}
       </span>
       {tieneValor && !focused ? (
         <div className="mt-1 flex flex-wrap items-start gap-2">
           <span
-            className="inline-flex max-w-full flex-col gap-0.5 rounded-full border border-mtps-navy/30 bg-mtps-mist/40 px-2.5 py-1 text-xs font-medium text-mtps-navy"
-            title={empresaCodActual || patronoActual}
+            className={`inline-flex max-w-full flex-col gap-0.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+              noRegistrado
+                ? 'border-amber-400 bg-amber-50 text-amber-950'
+                : 'border-mtps-navy/30 bg-mtps-mist/40 text-mtps-navy'
+            }`}
+            title={empresaCodActual || patronoActual || nombreActual}
           >
             <span className="flex items-center gap-1">
               <span className="max-w-[18rem] truncate">{nombreActual || patronoActual}</span>
@@ -165,11 +183,20 @@ export function SelectEmpresaCc({
                 </button>
               ) : null}
             </span>
-            <span className="text-[10px] font-normal leading-tight text-slate-600">
-              {personeria && personeria.toUpperCase().includes('NATURAL')
-                ? `DUI: ${patronoActual}`
-                : `NIT: ${patronoActual}`}
-            </span>
+            {noRegistrado ? (
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                Patrono no registrado
+              </span>
+            ) : null}
+            {patronoActual ? (
+              <span className="text-[10px] font-normal leading-tight text-slate-600">
+                {esNatural ? `DUI: ${patronoActual}` : `NIT: ${patronoActual}`}
+              </span>
+            ) : noRegistrado ? (
+              <span className="text-[10px] font-normal leading-tight text-slate-600">
+                {esNatural ? 'DUI no indicado' : 'NIT no indicado'}
+              </span>
+            ) : null}
             {comercialActual ? (
               <span className="text-[10px] font-normal leading-tight text-slate-600">
                 Comercial: {comercialActual}
@@ -210,8 +237,8 @@ export function SelectEmpresaCc({
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault()
-                if (puedeUsarTextoDigitado) {
-                  usarTextoDigitado()
+                if (puedeRegistrarManual && filtradas.length === 0) {
+                  registrarNoRegistrado()
                   return
                 }
                 setQ('')
@@ -223,11 +250,11 @@ export function SelectEmpresaCc({
                   emitir(filtradas[0])
                   return
                 }
-                if (puedeUsarTextoDigitado) usarTextoDigitado()
+                if (puedeRegistrarManual) registrarNoRegistrado()
               }
             }}
             placeholder={placeholder}
-            disabled={disabled || opciones.length === 0}
+            disabled={disabled}
             autoComplete="off"
           />
           {mostrarLista && filtradas.length > 0 ? (
@@ -261,25 +288,20 @@ export function SelectEmpresaCc({
             <div className="space-y-1">
               <p className="text-[11px] text-slate-500">
                 {opciones.length === 0
-                  ? 'Catálogo sin opciones. No se puede agregar texto libre.'
+                  ? 'Catálogo sin opciones. Puede registrar el patrono a mano.'
                   : q.trim()
                     ? 'Sin coincidencias en el catálogo.'
                     : 'No hay más opciones disponibles.'}
               </p>
-              {puedeUsarTextoDigitado ? (
-                <button
-                  type="button"
-                  className="rounded border border-mtps-navy px-2.5 py-1 text-[11px] font-semibold text-mtps-navy hover:bg-mtps-mist/50"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={usarTextoDigitado}
-                >
-                  Usar texto digitado
-                </button>
-              ) : q.trim() ? (
-                <p className="text-[11px] text-amber-800">
-                  Para guardar texto libre primero debe existir una alta provisional con patrono y nombre.
-                </p>
-              ) : null}
+              {botonManual}
+            </div>
+          ) : null}
+          {mostrarLista && filtradas.length > 0 && botonManual ? (
+            <div className="space-y-1">
+              <p className="text-[11px] text-slate-500">
+                Si el empleador no aparece en la lista, regístrelo como patrono no registrado.
+              </p>
+              {botonManual}
             </div>
           ) : null}
         </>
