@@ -187,6 +187,8 @@ function cargarGasHistorial({ props = {}, filas = [] } = {}) {
 describe('GAS historialGestionesAtus_', () => {
   it('sin ATUS_GESTION_SHEET_ID responde no configurado', () => {
     const { ctx } = cargarGasHistorial()
+    // El código trae un ID por defecto (9b328b4); se anula para probar la rama "no configurado".
+    vm.runInContext("ATUS_HIST.DEFAULT_SHEET_ID = ''", ctx)
     const r = ctx.historialGestionesAtus_(KEY)
     assert.equal(r.success, false)
     assert.equal(r.configurado, false)

@@ -83,6 +83,11 @@ import {
   esAsesoriaInspeccion,
   partirMotivosInspeccion,
 } from '../lib/inspeccionCc'
+import {
+  esPausaBloqueanteCc,
+  fmtHoraSv,
+  type PausaRegistroCc,
+} from '../lib/pausasCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -132,6 +137,9 @@ type Props = {
   onPrefillConsumido?: () => void
   onIdentificado?: (ciudadano: CiudadanoDoc | null) => void
   onRegistrada?: (gestionId: string, casoId?: string, keyAtus?: string) => void
+  /** Pausa operativa en curso que bloquea el formulario hasta finalizar. */
+  bloqueadoPausa?: PausaRegistroCc | null
+  onFinalizarPausa?: () => void
 }
 
 function buzonASubcanal(buzon?: string, badge?: string): string {
@@ -155,6 +163,8 @@ export function FormularioCapturaCc({
   onPrefillConsumido,
   onIdentificado,
   onRegistrada,
+  bloqueadoPausa = null,
+  onFinalizarPausa,
 }: Props) {
   const auth = useAuth()
   const [modoId, setModoId] = useState<ModoId>('telefono')
@@ -1031,6 +1041,15 @@ export function FormularioCapturaCc({
     setErr(null)
     setMsg(null)
 
+    if (bloqueadoPausa && esPausaBloqueanteCc(bloqueadoPausa)) {
+      setErr(
+        `Formulario bloqueado: ${bloqueadoPausa.label} en curso desde ${fmtHoraSv(
+          bloqueadoPausa.startedAt
+        )}. Finaliza la pausa para registrar gestiones.`
+      )
+      return
+    }
+
     if (!agenteEmail.trim()) {
       setErr('Sesión de agente no disponible. Vuelva a iniciar sesión.')
       return
@@ -1381,6 +1400,10 @@ export function FormularioCapturaCc({
   const canalesOpciones = esModoBuzones ? CC_CANALES_BUZONES : CC_CANALES_LLAMADA
   const telEsLocal = esTelefonoLocalSv(telMostrado)
 
+  const estaBloqueadoPorPausa = Boolean(
+    bloqueadoPausa && esPausaBloqueanteCc(bloqueadoPausa)
+  )
+
   return (
     <form
       ref={formRef}
@@ -1403,6 +1426,36 @@ export function FormularioCapturaCc({
         />
       ) : null}
 
+      {estaBloqueadoPorPausa && bloqueadoPausa ? (
+        <div
+          role="alert"
+          className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 shadow-sm"
+        >
+          <div>
+            <p className="font-bold uppercase tracking-wide">
+              Formulario bloqueado · {bloqueadoPausa.label} ({bloqueadoPausa.estadoAgenteActivo})
+            </p>
+            <p className="mt-0.5 text-[11px] opacity-90">
+              Inicio: {fmtHoraSv(bloqueadoPausa.startedAt)}
+              {bloqueadoPausa.limiteMin != null
+                ? ` · Límite: ${bloqueadoPausa.limiteMin} min`
+                : ''}
+              {bloqueadoPausa.detalle ? ` · ${bloqueadoPausa.detalle}` : ''}
+            </p>
+          </div>
+          {onFinalizarPausa ? (
+            <button
+              type="button"
+              onClick={onFinalizarPausa}
+              className="rounded-md bg-mtps-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-mtps-navy-mid"
+            >
+              Finalizar pausa y desbloquear
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <fieldset disabled={estaBloqueadoPorPausa} className="contents">
       <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
         Formulario de captura de datos
       </p>
@@ -2106,13 +2159,18 @@ export function FormularioCapturaCc({
         ) : null}
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || estaBloqueadoPorPausa}
           aria-busy={busy}
-          className="w-full rounded-lg bg-mtps-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-mtps-navy-mid disabled:cursor-wait disabled:opacity-70"
+          className="w-full rounded-lg bg-mtps-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-mtps-navy-mid disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {busy ? 'Registrando gestión…' : 'Finalizar gestión'}
+          {estaBloqueadoPorPausa
+            ? 'Formulario bloqueado por pausa activa'
+            : busy
+              ? 'Registrando gestión…'
+              : 'Finalizar gestión'}
         </button>
       </div>
+      </fieldset>
     </form>
   )
 }

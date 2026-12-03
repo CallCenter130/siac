@@ -14,22 +14,28 @@ import {
 import { getSiacFirestore } from '@/core'
 import { fechaSvHoy } from './llamadasDiaCc'
 import {
+  SLOTS_DESEMPENO_CC,
+  horaSvAhora,
+  minutoSvAhora,
   parseDesempenoHtmlCc,
+  slotActivoAhora,
+  slotParaCapturaManual,
+  slotPendienteParaCapturarAhora,
   type MetricasDesempenoCc,
+  type SlotDesempenoId,
 } from '../lib/desempenoPlantaCc'
 
+export {
+  SLOTS_DESEMPENO_CC,
+  horaSvAhora,
+  minutoSvAhora,
+  slotActivoAhora,
+  slotParaCapturaManual,
+  slotPendienteParaCapturarAhora,
+  type SlotDesempenoId,
+}
+
 const COL = 'ccDesempenoSnapshots'
-
-/** Slots oficiales (hora America/El_Salvador). */
-export const SLOTS_DESEMPENO_CC = [
-  { id: '06', hour: 6, label: '06:00' },
-  { id: '09', hour: 9, label: '09:00' },
-  { id: '13', hour: 13, label: '13:00' },
-  { id: '15', hour: 15, label: '15:00' },
-  { id: '18', hour: 18, label: '18:00' },
-] as const
-
-export type SlotDesempenoId = (typeof SLOTS_DESEMPENO_CC)[number]['id']
 
 export type FuenteDesempenoCc = 'bridge' | 'fetch' | 'manual'
 
@@ -52,38 +58,6 @@ function db() {
 
 export function idSnapshotDesempenoCc(fecha: string, slot: SlotDesempenoId): string {
   return `${fecha}_${slot}`
-}
-
-/** Hora actual en El Salvador (0–23). */
-export function horaSvAhora(d = new Date()): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/El_Salvador',
-    hour: 'numeric',
-    hour12: false,
-  }).formatToParts(d)
-  return Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
-}
-
-export function minutoSvAhora(d = new Date()): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/El_Salvador',
-    minute: 'numeric',
-  }).formatToParts(d)
-  return Number(parts.find((p) => p.type === 'minute')?.value ?? '0')
-}
-
-/**
- * Slot activo si estamos en esa hora y dentro de los primeros `ventanaMin` minutos
- * (evita reintentos inútiles todo el día).
- */
-export function slotActivoAhora(
-  ventanaMin = 12,
-  d = new Date()
-): (typeof SLOTS_DESEMPENO_CC)[number] | null {
-  const h = horaSvAhora(d)
-  const m = minutoSvAhora(d)
-  if (m >= ventanaMin) return null
-  return SLOTS_DESEMPENO_CC.find((s) => s.hour === h) ?? null
 }
 
 export async function existeSnapshotDesempenoCc(
@@ -121,15 +95,16 @@ export async function guardarSnapshotDesempenoCc(input: {
   }
 
   let metricas = input.metricas
-  let rangoDatos = input.rangoDatos
+  let rangoDatos = String(input.rangoDatos || '').trim()
   if (!metricas && input.html) {
     const parsed = parseDesempenoHtmlCc(input.html)
     if (!parsed) throw new Error('No se pudieron leer métricas del HTML de planta')
     metricas = parsed.metricas
-    rangoDatos = parsed.rangoDatos
+    if (!rangoDatos && parsed.rangoDatos) rangoDatos = String(parsed.rangoDatos).trim()
   }
   if (!metricas) throw new Error('Faltan métricas de desempeño')
 
+  const urlFuente = String(input.urlFuente || '').trim() || 'bridge:cmstat'
   const snapshot: DesempenoSnapshotCc = {
     id,
     fecha,
@@ -138,8 +113,8 @@ export async function guardarSnapshotDesempenoCc(input: {
     capturadoEn: new Date().toISOString(),
     capturadoPor: input.capturadoPor.trim().toLowerCase(),
     fuente: input.fuente,
-    urlFuente: input.urlFuente,
-    rangoDatos: rangoDatos || undefined,
+    urlFuente,
+    ...(rangoDatos ? { rangoDatos } : {}),
     metricas,
   }
 

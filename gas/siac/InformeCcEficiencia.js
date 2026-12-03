@@ -234,8 +234,35 @@ function handleEficienciaCcMesPost_(body) {
   if (!anio || anio < 2020 || anio > 2100 || !mes || mes < 1 || mes > 12) {
     throw new Error('Año/mes inválidos');
   }
-  var mesData = calcularEficienciaCcMes_(anio, mes);
   var anioData = calcularEficienciaCcAnio_(anio);
+  var mesData = {
+    ok: !!(anioData && anioData.ok),
+    anio: anio,
+    mes: mes,
+    mesNombre: INFORME_CC_EFICIENCIA_MES[mes] || String(mes),
+    completadas: 0,
+    total: 0,
+    eficiencia: 0,
+    message: anioData && anioData.ok ? 'Sin transacciones en el mes' : (anioData && anioData.message) || 'Sin datos de eficiencia',
+  };
+  if (anioData && anioData.ok) {
+    for (var i = 0; i < (anioData.filas || []).length; i++) {
+      var f = anioData.filas[i];
+      if (f && f.mes === mes) {
+        mesData = {
+          ok: true,
+          anio: anio,
+          mes: mes,
+          mesNombre: f.mesNombre,
+          completadas: f.completadas,
+          total: f.total,
+          eficiencia: f.eficiencia,
+          message: '',
+        };
+        break;
+      }
+    }
+  }
   return {
     ok: !!(mesData && mesData.ok),
     anio: anio,
@@ -248,3 +275,265 @@ function handleEficienciaCcMesPost_(body) {
     eficienciaAnio: anioData || null,
   };
 }
+
+function _plantaSemanalParseSegundos_(raw) {
+  if (raw == null || raw === '') return 0;
+  if (typeof raw === 'number' && !isNaN(raw)) {
+    return raw >= 0 ? raw : 0;
+  }
+  var s = String(raw).trim();
+  if (!s) return 0;
+  if (/^\d+(\.\d+)?$/.test(s)) return Number(s) || 0;
+  var m = s.match(/^(\d{1,3}):(\d{1,2}):(\d{1,2})$/);
+  if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  var m2 = s.match(/^(\d{1,3}):(\d{1,2})$/);
+  if (m2) return Number(m2[1]) * 60 + Number(m2[2]);
+  return 0;
+}
+
+function _plantaSemanalFechaHora_(row, iFecha, iTs, iHora) {
+  var fecha = '';
+  var hora = null;
+  if (iFecha >= 0) {
+    var f = row[iFecha];
+    if (f instanceof Date && !isNaN(f.getTime())) {
+      fecha = Utilities.formatDate(f, 'America/El_Salvador', 'yyyy-MM-dd');
+    } else {
+      var sf = String(f || '').trim();
+      var mf = sf.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (mf) fecha = mf[1] + '-' + mf[2] + '-' + mf[3];
+      else {
+        var mf2 = sf.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (mf2) {
+          fecha =
+            mf2[3] +
+            '-' +
+            ('0' + mf2[2]).slice(-2) +
+            '-' +
+            ('0' + mf2[1]).slice(-2);
+        }
+      }
+    }
+  }
+  if (iTs >= 0) {
+    var t = row[iTs];
+    if (t instanceof Date && !isNaN(t.getTime())) {
+      if (!fecha) fecha = Utilities.formatDate(t, 'America/El_Salvador', 'yyyy-MM-dd');
+      hora = Number(Utilities.formatDate(t, 'America/El_Salvador', 'H'));
+    } else {
+      var st = String(t || '').trim();
+      if (!fecha) {
+        var mt1 = st.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (mt1) fecha = mt1[1] + '-' + mt1[2] + '-' + mt1[3];
+        else {
+          var mt2 = st.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+          if (mt2) {
+            fecha =
+              mt2[3] +
+              '-' +
+              ('0' + mt2[2]).slice(-2) +
+              '-' +
+              ('0' + mt2[1]).slice(-2);
+          }
+        }
+      }
+      var mh = st.match(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+      if (mh) hora = Number(mh[1]);
+    }
+  }
+  if (hora == null && iHora >= 0) {
+    var hv = row[iHora];
+    if (typeof hv === 'number' && !isNaN(hv) && hv >= 0 && hv <= 23) {
+      hora = Math.floor(hv);
+    } else {
+      var shv = String(hv || '').trim();
+      var mhv = shv.match(/^(\d{1,2})/);
+      if (mhv) {
+        var hn = Number(mhv[1]);
+        if (hn >= 0 && hn <= 23) hora = hn;
+      }
+    }
+  }
+  return { fecha: fecha, hora: hora };
+}
+
+/**
+ * Resumen de Planta Telefónica entre `desde` y `hasta` (YYYY-MM-DD) desde tbl_transacciones.
+ */
+function calcularPlantaSemanalCc_(desde, hasta) {
+  var vacio = {
+    ok: false,
+    desde: desde,
+    hasta: hasta,
+    contestadas: 0,
+    noContestadas: 0,
+    totalLlamadas: 0,
+    duracionPromedioSeg: 0,
+    totalOperacionHoras: 0,
+    nivelServicioPct: 0,
+    porDia: [],
+    porHora: [],
+    message: '',
+  };
+  var ssId = _informeCcEficienciaSsId_();
+  if (!ssId) {
+    vacio.message = 'Falta idFileTransaccionesCc en configOperativo o ID_FILE_TRANSACCIONES_CC.';
+    return vacio;
+  }
+  try {
+    var ss = SpreadsheetApp.openById(ssId);
+    var sh = ss.getSheetByName(INFORME_CC_EFICIENCIA_HOJA);
+    if (!sh) {
+      vacio.message = 'No existe hoja ' + INFORME_CC_EFICIENCIA_HOJA;
+      return vacio;
+    }
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    if (lastRow < 2) {
+      vacio.ok = true;
+      vacio.message = 'Sin filas en ' + INFORME_CC_EFICIENCIA_HOJA;
+      return vacio;
+    }
+    var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+    var headers = data[0].map(function (h) {
+      return String(h || '')
+        .trim()
+        .toLowerCase();
+    });
+    function idxAny(names) {
+      for (var n = 0; n < names.length; n++) {
+        var pos = headers.indexOf(names[n]);
+        if (pos >= 0) return pos;
+      }
+      return -1;
+    }
+    var iEvento = idxAny(['evento', 'estado', 'event', 'estado_llamada', 'disposition']);
+    var iFecha = idxAny(['fecha', 'date', 'fecha_llamada', 'fecha_transaccion', 'calldate']);
+    var iTs = idxAny(['timestamp', 'fecha_hora', 'datetime', 'fechahora', 'fecha_registro', 'calldate']);
+    var iHora = idxAny(['hora', 'hour', 'hora_llamada']);
+    var iRowid = idxAny(['rowid', 'id', 'callid', 'uniqueid']);
+    var iDur = idxAny(['duracion', 'duracion_seg', 'duracion_llamada', 'segundos', 'billsec', 'tiempo_llamada', 'duration', 'talk_time']);
+    var iEspera = idxAny(['espera', 'tiempo_espera', 'wait', 'ringtime', 'holdtime']);
+    if (iEvento < 0) {
+      vacio.message = INFORME_CC_EFICIENCIA_HOJA + ' sin columna evento';
+      return vacio;
+    }
+
+    var contestadas = 0;
+    var noContestadas = 0;
+    var sumDurSeg = 0;
+    var countDur = 0;
+    var dentroSl = 0;
+    var conEspera = 0;
+    var byDia = {};
+    var byHora = {};
+
+    for (var r = 1; r < data.length; r++) {
+      var row = data[r];
+      if (iRowid >= 0 && !String(row[iRowid] || '').trim() && !String(row[iEvento] || '').trim()) {
+        continue;
+      }
+      var fh = _plantaSemanalFechaHora_(row, iFecha, iTs, iHora);
+      if (!fh.fecha || fh.fecha < desde || fh.fecha > hasta) continue;
+
+      var ev = String(row[iEvento] || '')
+        .trim()
+        .toUpperCase();
+      var esCompletada = ev === 'COMPLETADA' || ev === 'CONTESTADA' || ev === 'ANSWERED';
+      if (esCompletada) contestadas++;
+      else noContestadas++;
+
+      if (!byDia[fh.fecha]) byDia[fh.fecha] = { completadas: 0, abandonadas: 0 };
+      if (esCompletada) byDia[fh.fecha].completadas++;
+      else byDia[fh.fecha].abandonadas++;
+
+      if (fh.hora != null) {
+        if (!byHora[fh.hora]) byHora[fh.hora] = { completadas: 0, abandonadas: 0 };
+        if (esCompletada) byHora[fh.hora].completadas++;
+        else byHora[fh.hora].abandonadas++;
+      }
+
+      if (iDur >= 0) {
+        var seg = _plantaSemanalParseSegundos_(row[iDur]);
+        if (seg > 0) {
+          sumDurSeg += seg;
+          countDur++;
+        }
+      }
+      if (iEspera >= 0 && esCompletada) {
+        var esp = _plantaSemanalParseSegundos_(row[iEspera]);
+        conEspera++;
+        if (esp <= 20) dentroSl++;
+      }
+    }
+
+    var total = contestadas + noContestadas;
+    var porDia = Object.keys(byDia)
+      .sort()
+      .map(function (f) {
+        var b = byDia[f];
+        return {
+          fecha: f,
+          label: f,
+          completadas: b.completadas,
+          abandonadas: b.abandonadas,
+          total: b.completadas + b.abandonadas,
+        };
+      });
+    var porHora = Object.keys(byHora)
+      .map(function (k) {
+        return Number(k);
+      })
+      .sort(function (a, b) {
+        return a - b;
+      })
+      .map(function (h) {
+        var b = byHora[h];
+        return {
+          hora: h,
+          label: ('0' + h).slice(-2) + ':00',
+          completadas: b.completadas,
+          abandonadas: b.abandonadas,
+          total: b.completadas + b.abandonadas,
+        };
+      });
+
+    var durProm = countDur > 0 ? Math.round((sumDurSeg / countDur) * 100) / 100 : 0;
+    var opHoras = sumDurSeg > 0 ? Math.round((sumDurSeg / 3600) * 100) / 100 : 0;
+    var slPct =
+      conEspera > 0
+        ? Math.round((dentroSl / conEspera) * 10000) / 100
+        : total > 0
+          ? Math.round((contestadas / total) * 10000) / 100
+          : 0;
+
+    return {
+      ok: true,
+      desde: desde,
+      hasta: hasta,
+      contestadas: contestadas,
+      noContestadas: noContestadas,
+      totalLlamadas: total,
+      duracionPromedioSeg: durProm,
+      totalOperacionHoras: opHoras,
+      nivelServicioPct: slPct,
+      porDia: porDia,
+      porHora: porHora,
+      message: total > 0 ? 'OK ' + total + ' transacciones' : 'Sin transacciones en el período',
+    };
+  } catch (e) {
+    vacio.message = e && e.message ? e.message : String(e);
+    return vacio;
+  }
+}
+
+function handlePlantaSemanalCcPost_(body) {
+  var b = body || {};
+  var desde = String(b.desde || '').trim();
+  var hasta = String(b.hasta || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) {
+    throw new Error('Rango desde/hasta inválido');
+  }
+  return calcularPlantaSemanalCc_(desde, hasta);
+}
+

@@ -7,11 +7,14 @@ import {
 import { subscribeGestionesDiaCc } from '../api/gestionesDiaCc'
 import {
   SLOTS_DESEMPENO_CC,
-  horaSvAhora,
+  slotParaCapturaManual,
   type SlotDesempenoId,
 } from '../api/desempenoSnapshotsCc'
 import { fechaSvHoy } from '../api/llamadasDiaCc'
-import { useDesempenoSnapshotSchedulerCc } from '../hooks/useDesempenoSnapshotSchedulerCc'
+import {
+  useDesempenoSnapshotSchedulerCc,
+  type DesempenoSnapshotSchedulerState,
+} from '../hooks/useDesempenoSnapshotSchedulerCc'
 import {
   etiquetaFechaRanking,
   gestionesDiaVacio,
@@ -50,15 +53,6 @@ function tonoCount(count: number, max: number): string {
   if (r >= 0.55) return 'bg-emerald-500 text-white'
   if (r >= 0.3) return 'bg-emerald-200 text-emerald-950'
   return 'bg-emerald-50 text-emerald-950'
-}
-
-function slotParaCapturaManual(): (typeof SLOTS_DESEMPENO_CC)[number] {
-  const h = horaSvAhora()
-  let best: (typeof SLOTS_DESEMPENO_CC)[number] = SLOTS_DESEMPENO_CC[0]
-  for (const s of SLOTS_DESEMPENO_CC) {
-    if (s.hour <= h) best = s
-  }
-  return best
 }
 
 function defaultsPlanta(): PlantaUrlsResueltas {
@@ -123,7 +117,9 @@ function PanelPlantaExterna({
  * Tablero híbrido supervisión CC: KPI planta + ranking SIAC + agentes.
  * Snapshots desempeño 06/09/13/15/18 vía bridge (LAN) → Firestore.
  */
-export function PanelTableroHibridoCc() {
+export function PanelTableroHibridoCc(props?: {
+  snapshotScheduler?: DesempenoSnapshotSchedulerState
+}) {
   const auth = useAuth()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
@@ -140,12 +136,13 @@ export function PanelTableroHibridoCc() {
   const desempenoRef = useRef<HTMLIFrameElement>(null)
   const agentesRef = useRef<HTMLIFrameElement>(null)
 
+  const localScheduler = useDesempenoSnapshotSchedulerCc({
+    enabled: !props?.snapshotScheduler && !loadingCfg,
+    urlDesempeno: urlDesempenoLan,
+    capturadoPor: yo,
+  })
   const { hoySnaps, status: snapStatus, busy: snapBusy, capturar } =
-    useDesempenoSnapshotSchedulerCc({
-      enabled: !loadingCfg && !!urlDesempenoLan,
-      urlDesempeno: urlDesempenoLan,
-      capturadoPor: yo,
-    })
+    props?.snapshotScheduler ?? localScheduler
 
   useEffect(() => {
     let cancelled = false

@@ -59,7 +59,7 @@ const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   'manuales/usuarios/10-NC-AC.md': { modules: ['MANTENIMIENTO'] },
   'manuales/usuarios/11-CANAL-ETICO.md': { roles: ['ETICA'] },
   'manuales/usuarios/12-INFORMES-USUARIO.md': { modules: ['SUPERVISION', 'CALLCENTER', 'MANTENIMIENTO'] },
-  'manuales/usuarios/13-SUPERVISION.md': { modules: ['SUPERVISION'] },
+  'manuales/usuarios/13-SUPERVISION.md': { modules: ['SUPERVISION', 'MANTENIMIENTO'] },
   'manuales/usuarios/14-FILA-VIRTUAL.md': { modules: ['VENTANILLA', 'MANTENIMIENTO'] },
   'manuales/usuarios/15-NORMATIVA.md': { modules: ['NORMATIVA'] },
   'manuales/usuarios/16-CATALOGO-CONOCIMIENTO.md': { modules: ['CONOCIMIENTO'] },
@@ -81,6 +81,9 @@ const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   },
   'manuales/usuarios/23-OPS-MAN-CC.md': {
     modules: ['CALLCENTER', 'SUPERVISION', 'MANTENIMIENTO'],
+  },
+  'manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md': {
+    modules: ['SUPERVISION', 'MANTENIMIENTO'],
   },
 }
 
@@ -110,6 +113,7 @@ export const MANUALES_PUBLICOS = [
   'manuales/usuarios/21-CC-REQUISITOS-SERVICIO.md',
   'manuales/usuarios/22-SUP-PISO-CC.md',
   'manuales/usuarios/23-OPS-MAN-CC.md',
+  'manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md',
 ] as const
 
 export function esManualPublico(id: string): boolean {
@@ -238,6 +242,11 @@ const rawDocs = {
     eager: true,
   }),
   ...import.meta.glob('../../../../docs/manuales/usuarios/23-OPS-MAN-CC.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md', {
     query: '?raw',
     import: 'default',
     eager: true,

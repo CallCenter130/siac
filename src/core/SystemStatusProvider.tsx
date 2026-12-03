@@ -4,7 +4,7 @@
  */
 import { doc, onSnapshot } from 'firebase/firestore'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { getSiacFirestore } from './firebase'
+import { getSiacFirestore, hasFirebaseConfig } from './firebase'
 import {
   DEFAULT_SYSTEM_STATUS,
   mapSystemStatus,
@@ -17,6 +17,11 @@ export function SystemStatusProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    if (!hasFirebaseConfig()) {
+      setStatus(DEFAULT_SYSTEM_STATUS)
+      setLoading(false)
+      return
+    }
     const ref = doc(getSiacFirestore(), 'config', 'systemStatus')
     const unsub = onSnapshot(
       ref,

@@ -8,8 +8,14 @@ import {
 } from '@/core'
 import { MaintenanceGate } from '@/modules/shared-ui'
 import { PanelTableroHibridoCc } from '@/modules/callcenter'
+import { useDesempenoSnapshotSchedulerCc } from '@/modules/callcenter/hooks/useDesempenoSnapshotSchedulerCc'
+import {
+  SIAC_OPERATIVO_DEFAULTS,
+  loadSiacOperativo,
+} from '@/modules/mantenimiento/api/siacOperativo'
 import { PanelAgentesActivosCc } from '../components/PanelAgentesActivosCc'
 import { PanelProductividadCc } from '../components/PanelProductividadCc'
+import { PanelInformeSemanalCc } from '../components/PanelInformeSemanalCc'
 import { PanelInformeEstadisticoCc } from '../components/PanelInformeEstadisticoCc'
 import { PanelSolicitudInspeccionCc } from '../components/PanelSolicitudInspeccionCc'
 import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
@@ -21,6 +27,7 @@ import { PanelIncidentesCc } from '../components/PanelIncidentesCc'
 import { PanelPipCc } from '../components/PanelPipCc'
 import { PanelEvalSupervisorCc } from '../components/PanelEvalSupervisorCc'
 import { PanelCumplimientoCc } from '../components/PanelCumplimientoCc'
+import { PanelReportePausasCc } from '../components/PanelReportePausasCc'
 import {
   useDireccionesSede,
   useSedesActivas,
@@ -57,7 +64,9 @@ type TabTt = 'dashboard' | 'agentes' | 'productividad' | 'atencion-usuario'
 type TabCc =
   | 'tablero'
   | 'agentes'
+  | 'pausas'
   | 'productividad'
+  | 'informe-semanal'
   | 'informe-da'
   | 'solicitud-inspeccion'
   | 'kpi'
@@ -78,7 +87,9 @@ const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
 
 const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'agentes', label: 'Agente activo' },
+  { id: 'pausas', label: 'Reporte de pausas' },
   { id: 'productividad', label: 'Productividad' },
+  { id: 'informe-semanal', label: 'Informe Semanal' },
   { id: 'informe-da', label: 'Informe estadístico DA' },
   { id: 'solicitud-inspeccion', label: 'Solicitudes de inspección' },
   { id: 'kpi', label: 'KPI semanal' },
@@ -222,6 +233,38 @@ export function SupervisionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when area or visible tabs change
   }, [areaActiva, tabsCallCenter, puedeEvalSupervisor, tabCc])
 
+  const puedeCapturarSnapshots =
+    esCallCenter &&
+    puedeCallCenter &&
+    hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+  const [urlDesempenoLan, setUrlDesempenoLan] = useState(
+    SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl
+  )
+  const [cfgDesempenoCargada, setCfgDesempenoCargada] = useState(false)
+
+  useEffect(() => {
+    if (!puedeCapturarSnapshots) return
+    let cancelled = false
+    void loadSiacOperativo()
+      .then((cfg) => {
+        if (!cancelled) setUrlDesempenoLan(cfg.tableroDesempenoUrl)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setCfgDesempenoCargada(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [puedeCapturarSnapshots])
+
+  const yoEmail = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
+  const snapshotScheduler = useDesempenoSnapshotSchedulerCc({
+    enabled: puedeCapturarSnapshots && cfgDesempenoCargada,
+    urlDesempeno: urlDesempenoLan,
+    capturadoPor: yoEmail,
+  })
+
   return (
     <MaintenanceGate bypassRoot>
       <div className="space-y-4">
@@ -310,6 +353,10 @@ export function SupervisionPage() {
         {esCallCenter && puedeCallCenter ? (
           subTab === 'agentes' ? (
             <PanelAgentesActivosCc />
+          ) : subTab === 'pausas' ? (
+            <PanelReportePausasCc />
+          ) : subTab === 'informe-semanal' ? (
+            <PanelInformeSemanalCc />
           ) : subTab === 'informe-da' ? (
             <PanelInformeEstadisticoCc />
           ) : subTab === 'solicitud-inspeccion' ? (
@@ -331,7 +378,7 @@ export function SupervisionPage() {
           ) : subTab === 'eva-sup' && puedeEvalSupervisor ? (
             <PanelEvalSupervisorCc />
           ) : subTab === 'tablero' ? (
-            <PanelTableroHibridoCc />
+            <PanelTableroHibridoCc snapshotScheduler={snapshotScheduler} />
           ) : (
             <PanelProductividadCc />
           )

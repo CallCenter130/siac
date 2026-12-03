@@ -19,6 +19,11 @@ import {
   type ManualSectionId,
 } from '../lib/manualesCatalog'
 import { renderManualHtml } from '../lib/manualesMarkdown'
+import { descargarManualPdf } from '../lib/pdfManuales'
+import { descargarManualWord } from '../lib/wordManuales'
+
+const ID_MANUAL_SUPERVISION = 'manuales/usuarios/13-SUPERVISION.md'
+const ID_MANUAL_SUP_DETALLE = 'manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md'
 
 type ManualesPanelProps = {
   /** Sincroniza `?seccion=` y `?doc=` (ruta `/manuales`). En el tab de Mantenimiento va apagado. */
@@ -76,6 +81,8 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
   const [localDocId, setLocalDocId] = useState<string | null>(null)
   const [tecnicos, setTecnicos] = useState<ManualArticle[]>([])
   const [accesoTecnico, setAccesoTecnico] = useState<AccesoTecnico>('no')
+  const [pdfGenerandoId, setPdfGenerandoId] = useState<string | null>(null)
+  const [wordGenerandoId, setWordGenerandoId] = useState<string | null>(null)
 
   const roles = auth.profile?.roles
   const esRoot = profileHasRoot(roles)
@@ -166,6 +173,68 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
     () => (article ? renderManualHtml(article.source, article.id) : ''),
     [article],
   )
+
+  const manualesSupPdf = useMemo(
+    () =>
+      [ID_MANUAL_SUPERVISION, ID_MANUAL_SUP_DETALLE]
+        .map((id) => visible.find((a) => a.id === id))
+        .filter((a): a is ManualArticle => Boolean(a)),
+    [visible],
+  )
+
+  async function manejarDescargaPdf(target: ManualArticle) {
+    if (pdfGenerandoId || wordGenerandoId) return
+    setPdfGenerandoId(target.id)
+    try {
+      await descargarManualPdf({
+        docId: target.id,
+        title: target.title,
+        source: target.source,
+        emisor: auth.profile
+          ? {
+              agenteNombre:
+                [auth.profile.nombres, auth.profile.apellidos].filter(Boolean).join(' ') ||
+                auth.profile.email ||
+                'Usuario SIAC',
+              sedeNombre:
+                auth.profile.sedeFichaId ||
+                auth.profile.sedeIds?.[0] ||
+                'Nivel Central / Call Center',
+              direccionNombre: 'SIAC · Ministerio de Trabajo',
+            }
+          : undefined,
+      })
+    } finally {
+      setPdfGenerandoId(null)
+    }
+  }
+
+  async function manejarDescargaWord(target: ManualArticle) {
+    if (pdfGenerandoId || wordGenerandoId) return
+    setWordGenerandoId(target.id)
+    try {
+      await descargarManualWord({
+        docId: target.id,
+        title: target.title,
+        source: target.source,
+        emisor: auth.profile
+          ? {
+              agenteNombre:
+                [auth.profile.nombres, auth.profile.apellidos].filter(Boolean).join(' ') ||
+                auth.profile.email ||
+                'Usuario SIAC',
+              sedeNombre:
+                auth.profile.sedeFichaId ||
+                auth.profile.sedeIds?.[0] ||
+                'Nivel Central / Call Center',
+              direccionNombre: 'SIAC · Ministerio de Trabajo',
+            }
+          : undefined,
+      })
+    } finally {
+      setWordGenerandoId(null)
+    }
+  }
 
   const filtered = useMemo(
     () => filterManualsCatalog(query, sectionArticles),
@@ -343,9 +412,81 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
       </aside>
 
       <div className="min-w-0 flex-1 px-4 py-4 sm:px-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-mtps-navy/70">
-          {section ? MANUAL_SECTION_LABELS[section] : 'Manuales'}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-mtps-navy/70">
+            {section ? MANUAL_SECTION_LABELS[section] : 'Manuales'}
+          </p>
+          {article && !restringido && !cargandoTecnico ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={pdfGenerandoId !== null || wordGenerandoId !== null}
+                onClick={() => void manejarDescargaWord(article)}
+                className="inline-flex items-center gap-1.5 rounded border border-mtps-navy bg-white px-3 py-1.5 text-xs font-semibold text-mtps-navy transition hover:bg-mtps-mist disabled:opacity-60"
+              >
+                {wordGenerandoId === article.id ? 'Generando Word…' : 'Descargar Word (.docx)'}
+              </button>
+              <button
+                type="button"
+                disabled={pdfGenerandoId !== null || wordGenerandoId !== null}
+                onClick={() => void manejarDescargaPdf(article)}
+                className="inline-flex items-center gap-1.5 rounded border border-mtps-navy bg-mtps-navy px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-mtps-navy-mid disabled:opacity-60"
+              >
+                {pdfGenerandoId === article.id ? 'Generando PDF…' : 'Descargar PDF'}
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {manualesSupPdf.length > 0 ? (
+          <div className="mt-3 rounded border border-mtps-line bg-mtps-mist/40 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-mtps-navy">
+                Manuales de Supervisión disponibles en lectura, PDF y Word editable (.docx):
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {manualesSupPdf.map((supDoc) => {
+                  const corto =
+                    supDoc.id === ID_MANUAL_SUPERVISION
+                      ? 'Supervisión General'
+                      : '7 Módulos CC (QA · Coaching · Cumplimiento · PIP · Piso · Incidentes · Eval.)'
+                  return (
+                    <div key={supDoc.id} className="inline-flex items-center overflow-hidden rounded border border-mtps-line bg-white text-xs">
+                      <button
+                        type="button"
+                        onClick={() => selectArticle(supDoc)}
+                        className={`px-2.5 py-1 font-medium hover:bg-mtps-mist ${
+                          docId === supDoc.id ? 'bg-mtps-navy/10 font-semibold text-mtps-navy' : 'text-mtps-ink'
+                        }`}
+                      >
+                        {corto}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfGenerandoId !== null || wordGenerandoId !== null}
+                        onClick={() => void manejarDescargaPdf(supDoc)}
+                        className="border-l border-mtps-line bg-mtps-mist/60 px-2 py-1 font-semibold text-mtps-navy hover:bg-mtps-navy hover:text-white disabled:opacity-60"
+                        title={`Descargar PDF: ${supDoc.title}`}
+                      >
+                        {pdfGenerandoId === supDoc.id ? '…' : 'PDF'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pdfGenerandoId !== null || wordGenerandoId !== null}
+                        onClick={() => void manejarDescargaWord(supDoc)}
+                        className="border-l border-mtps-line bg-white px-2 py-1 font-semibold text-sky-900 hover:bg-sky-800 hover:text-white disabled:opacity-60"
+                        title={`Descargar Word editable (.docx): ${supDoc.title}`}
+                      >
+                        {wordGenerandoId === supDoc.id ? '…' : 'Word (.docx)'}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         {restringido ? (
           <div className="mt-4 rounded border border-mtps-line bg-mtps-mist/40 p-4 text-sm text-slate-700">
             Documento restringido

@@ -258,12 +258,14 @@ function _informeDaAgregar_(filas) {
     var fila = filas[i] || {};
     var sexo = _informeDaSexo_(fila.sexo);
     var tipo = _informeDaFold_(fila.tipoServicio);
-    bump(1, sexo);
-    var g = _informeDaCanalGrupo_(fila.canal);
-    if (g === 'llamadas') bump(2, sexo);
-    else if (g === 'correos') bump(3, sexo);
-    else if (g === 'grabaciones') bump(4, sexo);
-    if (tipo === 'CONMUTADOR') bump(5, sexo);
+    if (tipo === 'CONMUTADOR') {
+      bump(5, sexo);
+    } else {
+      var g = _informeDaCanalGrupo_(fila.canal);
+      if (g === 'correos') bump(3, sexo);
+      else if (g === 'grabaciones') bump(4, sexo);
+      else bump(2, sexo);
+    }
 
     if (tipo === 'ASESORIA' || tipo === 'SOLICITUD DE TRAMITE') {
       bump(29, sexo);
@@ -308,8 +310,8 @@ function _informeDaAgregar_(filas) {
     return { h: ((b && b.h) || 0) + aH, m: ((b && b.m) || 0) + aM, s: 0 };
   }
 
-  // 1) Reparte sin sexo en desgloses; 2) totales 34/40/62 = suma repartida.
-  var derivados = { 34: 1, 40: 1, 62: 1 };
+  // 1) Reparte sin sexo en desgloses; 2) totales 1/34/40/62 = suma repartida.
+  var derivados = { 1: 1, 34: 1, 40: 1, 62: 1 };
   for (var k = 0; k < cat.length; k++) {
     var nn = cat[k].n;
     if (derivados[nn]) continue;
@@ -326,6 +328,7 @@ function _informeDaAgregar_(filas) {
     }
     return o;
   }
+  buckets[1] = sumRango(2, 5);
   buckets[34] = sumRango(30, 33);
   buckets[40] = sumRango(35, 39);
   buckets[62] = sumRango(41, 61);

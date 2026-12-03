@@ -24,7 +24,7 @@ En la app: menú **Manuales**.
 | 10 | [No conformes / AC](10-NC-AC.md) | Escalamiento y cierre | Borrador |
 | 11 | [Canal ético](11-CANAL-ETICO.md) | Denuncias integridad | Borrador |
 | 12 | [Consultar e imprimir informes](12-INFORMES-USUARIO.md) | Generar PDF / abrir tableros | Borrador |
-| 13 | [Supervisión](13-SUPERVISION.md) | Métricas del día y asignación de ventanillas | **Vigente** |
+| 13 | [Supervisión](13-SUPERVISION.md) | Toma Turno (4 pestañas) y Call Center 130 (15 pestañas) | **Vigente** |
 | 14 | [Fila virtual en el móvil](14-FILA-VIRTUAL.md) | Seguimiento del turno por QR (ciudadano) | **Vigente** |
 | 15 | [Normativa](15-NORMATIVA.md) | Calculadora laboral (asesoría 130 / ventanilla) | **Vigente** |
 | 16 | [Catálogo de conocimiento](16-CATALOGO-CONOCIMIENTO.md) | Fichas DG para 130/correo; kiosco solo nombre (F8) | En construcción (F8.3) |
@@ -33,6 +33,7 @@ En la app: menú **Manuales**.
 | 19 | [Informe mensual Looker](19-INFORME-MENSUAL-LOOKER.md) | `DB_InformeCCSIAC` consolidado PDF → Looker Studio | **Vigente** |
 | 24 | [Informe estadístico DA CC](24-INFORME-ESTADISTICO-DA-CC.md) | Excel DA cuadros 1–5 desde SIAC / `DB_DatosCCSIAC` | **Vigente** |
 | 25 | [Solicitudes de inspección CC](25-SOLICITUDES-INSPECCION-CC.md) | Detalle + dashboard periodo → Sheet `SolicitudInspeccion` | **Vigente** |
+| 26 | [Operación detallada CC (7 módulos)](26-SUPERVISION-OPERACION-CC-DETALLE.md) | QA/Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes y Eval. Supervisor | **Vigente** |
 | 20 | [Manual de calidad CC](20-CC-MAN-CAL.md) | KPI / monitoreo / coaching ISO 9001·37001 (canal 130) | **Vigente** |
 | 21 | [Requisitos del servicio CC](21-CC-REQUISITOS-SERVICIO.md) | Criterios ISO 8.2 asesoría, inspección, buzón | **Vigente** |
 | 22 | [Kit supervisor piso CC](22-SUP-PISO-CC.md) | Checklist, huddle, semáforo intradía, empoderamiento MTPS | **Vigente** |

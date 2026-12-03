@@ -197,7 +197,7 @@ export function PanelProductividadCc() {
         <Kpi label="No cont. / perdidas" value={totLl.noContestadas + totLl.perdidas} tone="warn" />
       </div>
 
-      {mismoDia ? (
+      {mismoDia && snaps.length > 0 ? (
         <section className="border border-mtps-line bg-white">
           <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
             Snapshots desempeño planta · {rangoAplicado.desde}
@@ -205,32 +205,20 @@ export function PanelProductividadCc() {
           <div className="flex flex-wrap gap-1.5 px-3 py-2">
             {SLOTS_DESEMPENO_CC.map((s) => {
               const snap = snapBySlot.get(s.id)
+              if (!snap) return null
               return (
                 <span
                   key={s.id}
-                  className={`rounded px-2 py-1 text-xs font-semibold tabular-nums ${
-                    snap
-                      ? 'bg-emerald-100 text-emerald-900'
-                      : 'bg-slate-100 text-slate-500'
-                  }`}
-                  title={
-                    snap
-                      ? `${snap.metricas.totalLlamadas} ll · TMO ${snap.metricas.tmoSeg}s`
-                      : 'Sin captura'
-                  }
+                  className="rounded bg-emerald-100 px-2 py-1 text-xs font-semibold tabular-nums text-emerald-900"
+                  title={`${snap.metricas.totalLlamadas} ll · TMO ${snap.metricas.tmoSeg}s`}
                 >
-                  {s.label}
-                  {snap ? ` · ${snap.metricas.totalLlamadas}` : ''}
+                  {s.label} · {snap.metricas.totalLlamadas}
                 </span>
               )
             })}
           </div>
         </section>
-      ) : (
-        <p className="text-[11px] text-slate-500">
-          Snapshots de planta se muestran solo cuando Desde = Hasta (un día).
-        </p>
-      )}
+      ) : null}
 
       <section className="border border-mtps-line bg-white">
         <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">

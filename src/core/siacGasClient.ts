@@ -196,6 +196,39 @@ export function siacGasPostInit(body: unknown): RequestInit {
   }
 }
 
+async function postViaDevProxy_(
+  payload: unknown,
+  signal: AbortSignal
+): Promise<string | null> {
+  if (!import.meta.env?.DEV) return null
+  const res = await fetch('/api/siac-gas', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    signal,
+  })
+  const ct = (res.headers.get('content-type') || '').toLowerCase()
+  if (ct.includes('text/html')) return null
+  const text = (await res.text()).trim()
+  if (!text || text.startsWith('<')) return null
+  return text
+}
+
+function scalarParamsParaJsonp_(body: Record<string, unknown>): Record<string, string> | null {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(body)) {
+    if (k === 'action' || k === 'page' || k === 'callback') continue
+    if (v == null) continue
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      const s = String(v)
+      if (s) out[k] = s
+      continue
+    }
+    return null
+  }
+  return out
+}
+
 export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000): Promise<T> {
   const base = siacGasUrl()
   if (!base) throw new Error('Sin VITE_SIAC_GAS_URL')
@@ -207,9 +240,19 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
     payload = conIdentidadSiac(payload as Record<string, unknown>, id)
   }
   try {
-    const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
-    const text = await res.text()
-    const trimmed = text.trim()
+    let trimmed = ''
+    try {
+      const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
+      trimmed = (await res.text()).trim()
+    } catch (directErr) {
+      if (directErr instanceof TypeError) {
+        const proxied = await postViaDevProxy_(payload, ctrl.signal).catch(() => null)
+        if (proxied != null) trimmed = proxied
+        else throw directErr
+      } else {
+        throw directErr
+      }
+    }
     if (!trimmed || trimmed.startsWith('<')) {
       throw new Error('Puede que la captura ya se haya enviado; revise el chat antes de reintentar.')
     }
@@ -248,8 +291,31 @@ export async function siacApiPost<T = unknown>(
   const id = await leerIdentidadCliente_()
   const payload = conIdentidadSiac({ page: 'api', ...body }, id)
   try {
-    const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
-    const text = (await res.text()).trim()
+    let text = ''
+    try {
+      const res = await fetch(base, { ...siacGasPostInit(payload), signal: ctrl.signal })
+      text = (await res.text()).trim()
+    } catch (directErr) {
+      if (directErr instanceof TypeError) {
+        const proxied = await postViaDevProxy_(payload, ctrl.signal).catch(() => null)
+        if (proxied != null) {
+          text = proxied
+        } else {
+          const action = String(body.action || '').trim()
+          const params = scalarParamsParaJsonp_(body)
+          if (action && params) {
+            return await siacGasJsonp<T>(action, {
+              params,
+              timeoutMs,
+              withSharedToken: !('token' in params),
+            })
+          }
+          throw directErr
+        }
+      } else {
+        throw directErr
+      }
+    }
     if (!text || text.startsWith('<')) {
       throw new Error('Respuesta no JSON del Web App')
     }

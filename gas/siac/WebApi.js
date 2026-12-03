@@ -277,6 +277,40 @@ function doGet(e) {
     }
   }
 
+  if (page === 'api' && action === 'eficienciaCcMes' && typeof handleEficienciaCcMesPost_ === 'function') {
+    try {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(e, 'eficienciaCcMes');
+      return jsonpOrJson_(e, handleEficienciaCcMesPost_(e.parameter || {}));
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, {
+        ok: false,
+        success: false,
+        message: mensajePublicoApi_(err),
+      });
+    }
+  }
+
+  if (page === 'api' && action === 'plantaSemanalCc' && typeof handlePlantaSemanalCcPost_ === 'function') {
+    try {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(e, 'plantaSemanalCc');
+      return jsonpOrJson_(e, handlePlantaSemanalCcPost_(e.parameter || {}));
+    } catch (err) {
+      if (siacErrorEsTokenApi_(err)) return respuestaNoAutorizado_(e);
+      return jsonpOrJson_(e, {
+        ok: false,
+        success: false,
+        message: mensajePublicoApi_(err),
+      });
+    }
+  }
+
   return respuestaNoAutorizado_(e);
 }
 
@@ -383,6 +417,8 @@ function siacAccionApiGet_(action) {
     case 'notifyGestion':
     case 'notifyAcceso':
     case 'productividadHist':
+    case 'eficienciaCcMes':
+    case 'plantaSemanalCc':
     case 'historialAtus':
     case 'registrarCalculoLiquidacion':
     case 'listarCalculosLiquidacion':
@@ -511,6 +547,21 @@ function doPost(e) {
         action
       );
       return siacWebJson_(handleEficienciaCcMesPost_(body));
+    }
+    if (action === 'plantaSemanalCc' && typeof handlePlantaSemanalCcPost_ === 'function') {
+      if (typeof exigirIdentidadSiac_ !== 'function') {
+        throw new Error('No autorizado');
+      }
+      exigirIdentidadSiac_(
+        {
+          parameter: {
+            idToken: body.idToken,
+            appCheckToken: body.appCheckToken || body.appCheck || '',
+          },
+        },
+        action
+      );
+      return siacWebJson_(handlePlantaSemanalCcPost_(body));
     }
     if (
       action === 'syncSolicitudInspeccion' &&

@@ -201,6 +201,7 @@ export async function listarLlamadasAbiertasAgenteCc(
   )
   const snap = await getDocs(q)
   return snap.docs
+    .filter((d) => d.data().registroTipo !== 'PAUSA_CC')
     .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
     .filter((l) => !l.endedAt)
 }
@@ -262,7 +263,9 @@ export async function fetchLlamadasDiaAgente(
     limit(max)
   )
   const snap = await getDocs(q)
-  return snap.docs.map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
+  return snap.docs
+    .filter((d) => d.data().registroTipo !== 'PAUSA_CC')
+    .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
 }
 
 function mapLlamadaDia(
@@ -303,9 +306,9 @@ export function subscribeLlamadasDiaEquipoCc(
     q,
     (snap) => {
       onData(
-        snap.docs.map((d) =>
-          mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha)
-        )
+        snap.docs
+          .filter((d) => d.data().registroTipo !== 'PAUSA_CC')
+          .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
       )
     },
     (err) => onError?.(err)
@@ -331,6 +334,7 @@ export function subscribeLlamadasAbiertasEquipoCc(
     q,
     (snap) => {
       const rows = snap.docs
+        .filter((d) => d.data().registroTipo !== 'PAUSA_CC')
         .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
         .filter((l) => !l.endedAt)
         .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
@@ -387,9 +391,9 @@ export async function fetchLlamadasDiaEquipoCc(
     limit(max)
   )
   const snap = await getDocs(q)
-  return snap.docs.map((d) =>
-    mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha)
-  )
+  return snap.docs
+    .filter((d) => d.data().registroTipo !== 'PAUSA_CC')
+    .map((d) => mapLlamadaDia(d.id, d.data() as Record<string, unknown>, fecha))
 }
 
 /** Llamadas del equipo en un rango de fechas (una query por día). */

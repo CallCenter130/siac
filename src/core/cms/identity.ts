@@ -9,7 +9,7 @@
  * o `onSnapshot`), compartido entre consumidores.
  */
 import { doc, getDoc, onSnapshot } from 'firebase/firestore'
-import { getSiacFirestore } from '@/core/firebase'
+import { getSiacFirestore, hasFirebaseConfig } from '@/core/firebase'
 import type { IdentityDoc } from '@/types/cms'
 import { DEFAULT_IDENTITY } from './defaults'
 import {
@@ -130,6 +130,7 @@ function writeLocalStorageCache(data: IdentityDoc, fetchedAt: number) {
 }
 
 async function fetchIdentityFromFirestore(): Promise<IdentityDoc> {
+  if (!hasFirebaseConfig()) return DEFAULT_IDENTITY
   try {
     const snap = await getDoc(doc(getSiacFirestore(), 'identity', 'current'))
     const data = snap.exists() ? (snap.data() as Partial<IdentityDoc>) : undefined
@@ -242,6 +243,10 @@ function startStaticRefresh() {
 
 function startFirestoreSubscribe() {
   if (unsubscribeSnapshot) return
+  if (!hasFirebaseConfig()) {
+    emitir(DEFAULT_IDENTITY)
+    return
+  }
   unsubscribeSnapshot = onSnapshot(
     doc(getSiacFirestore(), 'identity', 'current'),
     (snap) => {

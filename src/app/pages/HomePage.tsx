@@ -1,6 +1,7 @@
 import { Link, Navigate } from 'react-router-dom'
 import { hasAnyRole, roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
 import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
+import { DashboardWidgets } from '@/app/components/DashboardWidgets'
 
 export function HomePage() {
   const auth = useAuth()
@@ -40,6 +41,8 @@ export function HomePage() {
           ) : null}
         </p>
       </section>
+
+      <DashboardWidgets />
 
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">

@@ -144,6 +144,7 @@ export async function fetchFilasDatosCcMes(anio: number, mes: number): Promise<F
 
 type EfiGasResp = {
   ok?: boolean
+  success?: boolean
   anio?: number
   mes?: number
   mesNombre?: string
@@ -187,7 +188,11 @@ async function fetchEficienciaCc(
     )
     if (!r) return {}
     // Errores de auth llegan como message sin ok
-    if (r.ok === false || String(r.message || '').toLowerCase().includes('no autorizado')) {
+    if (
+      r.ok === false ||
+      (r.success === false && r.ok !== true) ||
+      String(r.message || '').toLowerCase().includes('no autorizado')
+    ) {
       return {
         eficienciaMes: {
           ok: false,

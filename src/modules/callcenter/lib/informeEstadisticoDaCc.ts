@@ -274,9 +274,10 @@ function esTipoInspeccionMotivo(nombre: string): boolean {
 function mapCanalGestion(canal: string): 'llamadas' | 'correos' | 'grabaciones' | '' {
   const f = fold(canal)
   if (!f) return ''
-  if (f.includes('GRABACION') || f.includes('VOICEMAIL')) return 'grabaciones'
-  // Correo de voz / teléfono → llamadas (criterio PDF / consolidado)
-  if (f.includes('LLAMADA') || f.includes('CORREO DE VOZ') || f.includes('TELEFON')) {
+  if (f.includes('GRABACION') || f.includes('VOICEMAIL') || f.includes('CORREO DE VOZ')) {
+    return 'grabaciones'
+  }
+  if (f.includes('LLAMADA') || f.includes('TELEFON')) {
     return 'llamadas'
   }
   if (f.includes('CORREO') || f === 'EMAIL' || f.includes('BUZON') || f.includes('REDES')) {
@@ -418,14 +419,14 @@ export function agregarInformeEstadisticoDa(
     const tipo = String(fila.tipoServicio || '')
     const canal = String(fila.canal || '')
 
-    bumpN(1, sexo)
-
-    const grupo = mapCanalGestion(canal)
-    if (grupo === 'llamadas') bumpN(2, sexo)
-    else if (grupo === 'correos') bumpN(3, sexo)
-    else if (grupo === 'grabaciones') bumpN(4, sexo)
-
-    if (esConmutador(tipo)) bumpN(5, sexo)
+    if (esConmutador(tipo)) {
+      bumpN(5, sexo)
+    } else {
+      const grupo = mapCanalGestion(canal)
+      if (grupo === 'correos') bumpN(3, sexo)
+      else if (grupo === 'grabaciones') bumpN(4, sexo)
+      else bumpN(2, sexo)
+    }
 
     if (esAsesoria(tipo)) {
       bumpN(29, sexo)
@@ -465,9 +466,9 @@ export function agregarInformeEstadisticoDa(
     if (esQueja(tipo)) bumpN(63, sexo)
   }
 
-  // 1) Reparte sin sexo en cada fila de desglose (y totales propios 1/29/63).
-  // 2) Totales 34/40/62 = suma ya repartida → cuadra fila y columna.
-  const TOTALES_DERIVADOS = new Set([34, 40, 62])
+  // 1) Reparte sin sexo en cada fila de desglose (y totales propios 29/63).
+  // 2) Totales 1/34/40/62 = suma ya repartida → cuadra fila y columna.
+  const TOTALES_DERIVADOS = new Set([1, 34, 40, 62])
   for (const ind of INDICADORES_DA) {
     if (TOTALES_DERIVADOS.has(ind.n)) continue
     buckets.set(ind.n, distribuirSinDatoHm(buckets.get(ind.n) || vacioHm()))
@@ -483,6 +484,7 @@ export function agregarInformeEstadisticoDa(
     }
     return o
   }
+  buckets.set(1, sumRango(2, 5))
   buckets.set(34, sumRango(30, 33))
   buckets.set(40, sumRango(35, 39))
   buckets.set(62, sumRango(41, 61))

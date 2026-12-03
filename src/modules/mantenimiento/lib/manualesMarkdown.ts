@@ -1,5 +1,6 @@
 import { MANUALES_ROUTE, MANUALS_BY_ID, manualsHref } from './manualesCatalog'
 import { hrefSeguro } from './hrefSeguro'
+import { resolverImagenManual } from './manualesImagenes'
 
 function slugify(text: string): string {
   return text
@@ -68,9 +69,15 @@ function renderInline(text: string, fromId: string): string {
   let t = escapeHtml(text)
   t = t.replace(/`([^`]+)`/g, '<code>$1</code>')
   t = t.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_full, alt: string, href: string) => {
-    const src = hrefSeguro(rewriteManualHref(fromId, href.replace(/&amp;/g, '&')))
+    const rawHref = href.replace(/&amp;/g, '&').trim()
+    const semanticImg = resolverImagenManual(rawHref)
+    if (semanticImg) {
+      const caption = alt.trim() || semanticImg.titulo
+      return `<figure class="docs-figure"><img src="${escapeAttr(semanticImg.url)}" alt="${escapeAttr(caption)}" referrerpolicy="no-referrer" loading="lazy"><figcaption>${escapeHtml(caption)}</figcaption></figure>`
+    }
+    const src = hrefSeguro(rewriteManualHref(fromId, rawHref))
     if (!src || /^(javascript|data|vbscript):/i.test(src)) return escapeHtml(alt)
-    return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`
+    return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}" referrerpolicy="no-referrer" loading="lazy">`
   })
   t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_full, label: string, href: string) => {
     const dest = hrefSeguro(rewriteManualHref(fromId, href.replace(/&amp;/g, '&')))
@@ -278,7 +285,12 @@ export function renderManualHtml(markdown: string, fromId: string): string {
       buf.push(lines[i])
       i++
     }
-    out.push(`<p>${renderInline(buf.join(' '), fromId)}</p>`)
+    const joined = buf.join(' ').trim()
+    if (/^!\[[^\]]*\]\([^)]+\)$/.test(joined)) {
+      out.push(renderInline(joined, fromId))
+    } else {
+      out.push(`<p>${renderInline(joined, fromId)}</p>`)
+    }
   }
 
   return decorateExternalLinks(out.join('\n'))
