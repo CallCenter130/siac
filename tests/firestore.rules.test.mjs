@@ -2387,6 +2387,41 @@ async function testPausaDescansoAutorizacion() {
   )
 }
 
+
+async function testAgenteLeeSusPausasCc() {
+  await seedStaff('mp-ag', ['AGENTE_CC'], 'agente08@mtps.gob.sv')
+  const ag = ctxStaff('mp-ag', 'agente08@mtps.gob.sv')
+  const ahora = '2026-12-03T15:00:00.000Z'
+  await assertSucceeds(
+    setDoc(doc(db(ag), 'ccLlamadasDia/mp-bano'), {
+      fecha: '2026-12-03',
+      agenteEmail: 'agente08@mtps.gob.sv',
+      telefono: 'PAUSA:BANO',
+      startedAt: ahora,
+      estadoLlamada: 'CONTESTADA',
+      registroTipo: 'PAUSA_CC',
+      pausaTipo: 'BANO',
+      endedAt: '2026-12-03T15:06:00.000Z',
+      duracionSeg: 360,
+      actualizadoEn: ahora,
+    })
+  )
+  // Lectura propia (get y list por fecha + agenteEmail), la consulta del modal «Mis pausas».
+  await assertSucceeds(getDoc(doc(db(ag), 'ccLlamadasDia/mp-bano')))
+  const snap = await assertSucceeds(
+    getDocs(
+      query(
+        collection(db(ag), 'ccLlamadasDia'),
+        where('fecha', '==', '2026-12-03'),
+        where('agenteEmail', '==', 'agente08@mtps.gob.sv')
+      )
+    )
+  )
+  if (!snap.docs.some((d) => d.id === 'mp-bano')) {
+    throw new Error('El agente no obtuvo su propia pausa al listar por fecha y correo')
+  }
+}
+
 const PRUEBAS = {
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
@@ -2437,6 +2472,7 @@ const PRUEBAS = {
   testManualesTecnicosRootSinCorreoVerificado,
   testManualesTecnicosEnReglasE2,
   testPausaDescansoAutorizacion,
+  testAgenteLeeSusPausasCc,
 }
 
 async function correrContra(archivo) {
