@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
   cargarPlantaManualLocal,
   esAvisoTransporteGas,
   fetchBaseInformeSemanalCc,
+  fetchPlantaInformeSemanalCc,
   guardarPlantaManualLocal,
+  PLANTA_TIMEOUT_MS,
   limpiarPlantaManualLocal,
   type BaseInformeSemanalCc,
   type PlantaManualInputCc,
@@ -212,6 +214,10 @@ export function PanelInformeSemanalCc() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [actualizadoEn, setActualizadoEn] = useState<Date | null>(null)
+  // La planta se consulta aparte: el GAS puede tardar y no debe bloquear el resto del informe.
+  const [plantaCargando, setPlantaCargando] = useState(false)
+  const [plantaSegundos, setPlantaSegundos] = useState(0)
+  const cargaIdRef = useRef(0)
 
   // Modal de captura manual / revisión de Planta Telefónica
   const [modalPlantaOpen, setModalPlantaOpen] = useState(false)
@@ -232,6 +238,7 @@ export function PanelInformeSemanalCc() {
       )
       setDesde(rango.desde)
       setHasta(rango.hasta)
+      const cargaId = ++cargaIdRef.current
       setBusy(true)
       setErr(null)
       setPaginaComentarios(1)
@@ -242,14 +249,35 @@ export function PanelInformeSemanalCc() {
             `El período máximo permitido es de ${MAX_DIAS_SEMANAL} días (seleccionó ${fechas.length}).`
           )
         }
-        const data = await fetchBaseInformeSemanalCc(rango)
+        const data = await fetchBaseInformeSemanalCc({ ...rango, plantaDiferida: true })
+        if (cargaId !== cargaIdRef.current) return
         setBase(data)
         setPlantaManual(cargarPlantaManualLocal(rango.desde, rango.hasta))
         setActualizadoEn(new Date())
-      } catch (e) {
-        setErr(e instanceof Error ? e.message : String(e))
-      } finally {
         setBusy(false)
+
+        setPlantaSegundos(0)
+        setPlantaCargando(true)
+        const planta = await fetchPlantaInformeSemanalCc(rango)
+        if (cargaId !== cargaIdRef.current) return
+        setBase((prev) =>
+          prev && prev.desde === rango.desde && prev.hasta === rango.hasta
+            ? {
+                ...prev,
+                plantaAuto: planta.plantaAuto,
+                plantaAviso: planta.plantaAviso,
+                plantaPendiente: false,
+              }
+            : prev
+        )
+        setActualizadoEn(new Date())
+      } catch (e) {
+        if (cargaId === cargaIdRef.current) setErr(e instanceof Error ? e.message : String(e))
+      } finally {
+        if (cargaId === cargaIdRef.current) {
+          setBusy(false)
+          setPlantaCargando(false)
+        }
       }
     },
     [desde, hasta, hoy]
@@ -263,6 +291,14 @@ export function PanelInformeSemanalCc() {
     // Carga inicial de últimos 7 días.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (!plantaCargando) return undefined
+    const id = window.setInterval(() => setPlantaSegundos((s) => s + 1), 1000)
+    return () => window.clearInterval(id)
+  }, [plantaCargando])
+
+  const trabajando = busy || plantaCargando
 
   const informe = useMemo(() => {
     if (!base) return null
@@ -444,7 +480,7 @@ export function PanelInformeSemanalCc() {
             <button
               type="button"
               onClick={abrirModalPlanta}
-              disabled={!informe || busy}
+              disabled={!informe || trabajando}
               className="whitespace-nowrap shrink-0 rounded-lg border border-mtps-line bg-white px-3 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist disabled:opacity-50"
             >
               Planta Telefónica (Manual / Sheet)
@@ -452,7 +488,7 @@ export function PanelInformeSemanalCc() {
             <button
               type="button"
               onClick={() => informe && exportarExcelInformeSemanalCc(informe)}
-              disabled={!informe || busy}
+              disabled={!informe || trabajando}
               className="whitespace-nowrap shrink-0 rounded-lg border border-emerald-700/30 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
             >
               Descargar Excel
@@ -475,7 +511,7 @@ export function PanelInformeSemanalCc() {
                     : null,
                 })
               }
-              disabled={!informe || busy}
+              disabled={!informe || trabajando}
               className="whitespace-nowrap shrink-0 rounded-lg border border-mtps-navy/30 bg-mtps-mist px-3 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-blue-100 disabled:opacity-50"
             >
               Descargar PDF
@@ -611,16 +647,16 @@ export function PanelInformeSemanalCc() {
                 <button
                   type="button"
                   onClick={() => void cargar()}
-                  disabled={busy}
+                  disabled={trabajando}
                   className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-mtps-navy bg-mtps-navy px-3 py-1 text-xs font-semibold text-white hover:bg-mtps-navy/90 disabled:cursor-wait disabled:opacity-70"
                 >
-                  {busy ? (
+                  {trabajando ? (
                     <span
                       className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white"
                       aria-hidden
                     />
                   ) : null}
-                  {busy ? 'Actualizando…' : 'Actualizar'}
+                  {trabajando ? 'Actualizando…' : 'Actualizar'}
                 </button>
                 <button
                   type="button"
@@ -632,7 +668,25 @@ export function PanelInformeSemanalCc() {
               </div>
             </div>
 
-            {kpiPlanta.fuente === 'sin_datos' && (
+            {plantaCargando && (
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-950"
+              >
+                <span
+                  className="h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-sky-300 border-t-sky-700"
+                  aria-hidden
+                />
+                <span>
+                  Consultando la Planta Telefónica en el Google Sheet… {plantaSegundos} s
+                  {plantaSegundos >= 10
+                    ? ` (puede tardar hasta ${Math.round(PLANTA_TIMEOUT_MS / 1000)} s). El resto del informe ya está disponible.`
+                    : '.'}
+                </span>
+              </div>
+            )}
+
+            {!plantaCargando && kpiPlanta.fuente === 'sin_datos' && (
               <div
                 className={
                   esAvisoTransporteGas(base?.plantaAviso || kpiPlanta.detalleFuente)

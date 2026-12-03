@@ -336,6 +336,7 @@ export async function siacApiPost<T = unknown>(
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs)
   const id = await leerIdentidadCliente_()
   const payload = conIdentidadSiac({ page: 'api', ...body }, id)
+  const inicioMs = Date.now()
   const intentarJsonp = async (causa: Error): Promise<T> => {
     const action = String(body.action || '').trim()
     const src =
@@ -347,7 +348,8 @@ export async function siacApiPost<T = unknown>(
     try {
       return await siacGasJsonp<T>(action, {
         params,
-        timeoutMs,
+        // El respaldo no suma otra espera completa: usa el tiempo que queda (mínimo 8 s).
+        timeoutMs: Math.max(8_000, timeoutMs - (Date.now() - inicioMs)),
         withSharedToken: !('token' in params),
         withIdentity: !params.idToken,
       })

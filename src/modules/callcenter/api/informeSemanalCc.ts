@@ -57,7 +57,12 @@ export type BaseInformeSemanalCc = {
   flashesPiso: FlashTurnoCc[]
   plantaAuto: DatosPlantaSemanalCc
   plantaAviso?: string
+  /** true si la planta se consulta aparte (fetchPlantaInformeSemanalCc) y aún no llegó. */
+  plantaPendiente?: boolean
 }
+
+/** Espera máxima de la consulta de planta al GAS (POST; el respaldo JSONP usa el tiempo restante). */
+export const PLANTA_TIMEOUT_MS = 60_000
 
 function db() {
   return getSiacFirestore()
@@ -283,7 +288,7 @@ async function fetchPlantaDesdeGas(
         hasta,
         ...(token ? { token } : {}),
       },
-      90_000
+      PLANTA_TIMEOUT_MS
     )
     if (!r || r.ok === false || (r.success === false && r.ok !== true)) {
       return {
@@ -460,9 +465,29 @@ export function limpiarPlantaManualLocal(desde: string, hasta: string): void {
   }
 }
 
+/**
+ * Planta Telefónica del período: Sheet vía GAS y, si no hay, snapshots.
+ * No lanza: devuelve el aviso para mostrarlo.
+ */
+export async function fetchPlantaInformeSemanalCc(opts: {
+  desde: string
+  hasta: string
+}): Promise<{ plantaAuto: DatosPlantaSemanalCc; plantaAviso?: string }> {
+  const gasRes = await fetchPlantaDesdeGas(opts.desde, opts.hasta)
+  if (gasRes.planta) return { plantaAuto: gasRes.planta, plantaAviso: gasRes.aviso }
+  const snapPlanta = await fetchPlantaDesdeSnapshots(fechasEntre(opts.desde, opts.hasta))
+  if (snapPlanta) return { plantaAuto: snapPlanta, plantaAviso: gasRes.aviso }
+  return { plantaAuto: plantaVacia('sin_datos', gasRes.aviso), plantaAviso: gasRes.aviso }
+}
+
 export async function fetchBaseInformeSemanalCc(opts: {
   desde: string
   hasta: string
+  /**
+   * true: no espera a la planta (el GAS puede tardar). Devuelve el informe sin ella y
+   * `plantaPendiente`; quien llama la consulta con fetchPlantaInformeSemanalCc.
+   */
+  plantaDiferida?: boolean
 }): Promise<BaseInformeSemanalCc> {
   const fechas = fechasEntre(opts.desde, opts.hasta)
   const [
@@ -472,7 +497,7 @@ export async function fetchBaseInformeSemanalCc(opts: {
     checklistsPiso,
     huddlesPiso,
     flashesPiso,
-    gasRes,
+    planta,
   ] = await Promise.all([
     fetchFilasCapturaRango(fechas),
     fetchPausasRangoEquipoCc(fechas),
@@ -488,20 +513,10 @@ export async function fetchBaseInformeSemanalCc(opts: {
     listarFlashTurnoCc({ desde: opts.desde, hasta: opts.hasta, max: 100 }).catch(
       () => [] as FlashTurnoCc[]
     ),
-    fetchPlantaDesdeGas(opts.desde, opts.hasta),
+    opts.plantaDiferida
+      ? Promise.resolve(null)
+      : fetchPlantaInformeSemanalCc({ desde: opts.desde, hasta: opts.hasta }),
   ])
-
-  let plantaAuto = gasRes.planta
-  let plantaAviso = gasRes.aviso
-  if (!plantaAuto) {
-    const snapPlanta = await fetchPlantaDesdeSnapshots(fechas)
-    if (snapPlanta) {
-      plantaAuto = snapPlanta
-      plantaAviso = gasRes.aviso
-    } else {
-      plantaAuto = plantaVacia('sin_datos', gasRes.aviso)
-    }
-  }
 
   return {
     desde: opts.desde,
@@ -513,7 +528,8 @@ export async function fetchBaseInformeSemanalCc(opts: {
     checklistsPiso,
     huddlesPiso,
     flashesPiso,
-    plantaAuto,
-    plantaAviso,
+    plantaAuto: planta ? planta.plantaAuto : plantaVacia('sin_datos'),
+    plantaAviso: planta?.plantaAviso,
+    plantaPendiente: planta ? false : true,
   }
 }
