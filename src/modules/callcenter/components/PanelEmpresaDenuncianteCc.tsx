@@ -4,9 +4,10 @@ import type {
   DatosEmpresaCc,
   SeccionServicioCc,
 } from '../api/gestionesCc'
-import { CC_CAT_EMPRESA } from '../lib/catalogosCc'
 import type { OpcionLista } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import { SEED_LISTAS_CALLCENTER_EMPRESAS } from '@/modules/mantenimiento/lib/seedListasCallCenter'
+import { CC_CAT_EMPRESA, labelIdPatrono, labelNombrePatrono } from '../lib/catalogosCc'
+import { normalizarIdPatrono } from '../lib/validacionEmpresaInspeccionCc'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
 import { SelectEmpresaCc } from './SelectEmpresaCc'
 
@@ -110,6 +111,7 @@ export function PanelEmpresaDenuncianteCc({
                       nombre: emp.nombre || '',
                       comercial: emp.comercial || '',
                       empresaCod: emp.empresaCod || emp.patrono || '',
+                      patronoNoRegistrado: Boolean(emp.patronoNoRegistrado),
                     }
                   : null
               }
@@ -117,7 +119,13 @@ export function PanelEmpresaDenuncianteCc({
               personeria={emp.personeria}
               onChange={(empresa) => {
                 if (!empresa) {
-                  patchEmp({ patrono: '', nombre: '', comercial: '', empresaCod: '' })
+                  patchEmp({
+                    patrono: '',
+                    nombre: '',
+                    comercial: '',
+                    empresaCod: '',
+                    patronoNoRegistrado: false,
+                  })
                   return
                 }
                 patchEmp({
@@ -125,10 +133,57 @@ export function PanelEmpresaDenuncianteCc({
                   nombre: empresa.nombre || '',
                   comercial: empresa.comercial || '',
                   empresaCod: empresa.empresaCod || empresa.patrono || '',
+                  patronoNoRegistrado: Boolean(empresa.patronoNoRegistrado),
                 })
               }}
             />
           </div>
+          {emp.patronoNoRegistrado ? (
+            <>
+              <p className="sm:col-span-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-950">
+                <strong>Patrono no registrado.</strong> El empleador no está en el
+                catálogo. El nombre es obligatorio; el DUI o NIT es opcional y solo
+                se valida si se indica.
+              </p>
+              <label className="text-sm sm:col-span-2">
+                <span className="siac-field-label">{labelNombrePatrono(emp.personeria || '')}</span>
+                <input
+                  id="panelempresadenunciantecc-nombre-manual"
+                  name="panelempresadenunciantecc-nombre-manual"
+                  className={field}
+                  value={emp.nombre || ''}
+                  onChange={(e) => patchEmp({ nombre: e.target.value.toUpperCase() })}
+                />
+              </label>
+              <label className="text-sm sm:col-span-2">
+                <span className="siac-field-label">{labelIdPatrono(emp.personeria || '', false)}</span>
+                <input
+                  id="panelempresadenunciantecc-id-manual"
+                  name="panelempresadenunciantecc-id-manual"
+                  className={field}
+                  value={emp.patrono || ''}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    patchEmp({ patrono: raw, empresaCod: raw.trim() })
+                  }}
+                  onBlur={(e) => {
+                    const raw = e.target.value.trim()
+                    if (!raw) {
+                      patchEmp({ patrono: '', empresaCod: '' })
+                      return
+                    }
+                    const norm = normalizarIdPatrono(raw, emp.personeria)
+                    patchEmp({ patrono: norm || raw, empresaCod: norm || raw })
+                  }}
+                  placeholder={
+                    (emp.personeria || '').toUpperCase().includes('NATURAL')
+                      ? '00000000-0'
+                      : '0000-000000-000-0'
+                  }
+                />
+              </label>
+            </>
+          ) : null}
           <label className="text-sm">
             <span className="siac-field-label">Personería *</span>
             <select id="panelempresadenunciantecc-personeria" name="panelempresadenunciantecc-personeria"

@@ -35,6 +35,7 @@ import {
   esConmutadorNoContesta,
   panelRequiereTramitesMotivos,
 } from '../lib/validacionCapturaCc'
+import { validarEmpresaInspeccionCc } from '../lib/validacionEmpresaInspeccionCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 import {
   analizarTelefonoCc,
@@ -947,38 +948,11 @@ export function FormularioCapturaCc({
     }
 
     if (panel === 'inspeccion') {
-      if (!datosEmpresa?.personeria?.trim()) {
-        return 'Inspección: seleccione personería (NATURAL / JURÍDICA)'
-      }
-      if (!datosEmpresa?.patrono?.trim()) {
-        return datosEmpresa.personeria.toUpperCase().includes('NATURAL')
-          ? 'Inspección: indique el DUI del patrono'
-          : 'Inspección: indique el NIT del patrono'
-      }
-      if (!datosEmpresa?.nombre?.trim() || !datosEmpresa?.direccion?.trim()) {
-        return 'Inspección: nombre y dirección de empresa (casa matriz) son obligatorios'
-      }
-      if (!(datosEmpresa.tipoLugarDenuncia || datosEmpresa.lugarDenuncia)?.trim()) {
-        return 'Inspección: seleccione lugar denunciado (CASA MATRIZ / SUCURSAL)'
-      }
-      if (!datosEmpresa.distritoDenuncia?.trim()) {
-        return 'Inspección: seleccione el distrito del lugar de denuncia'
-      }
-      if (!seccion?.denunciaAnonima) {
-        const du = seccion?.datosUsuario
-        if (!du?.nombre?.trim()) {
-          return 'Inspección: nombre del denunciante obligatorio (o marque denuncia anónima)'
-        }
-        if (!du?.dui?.trim()) {
-          return 'Inspección: DUI/documento del denunciante obligatorio (o marque denuncia anónima)'
-        }
-        if (!du?.celular?.trim() && !du?.fijo?.trim()) {
-          return 'Inspección: teléfono del denunciante obligatorio (o marque denuncia anónima)'
-        }
-        if (!du?.distritoResidencia?.trim()) {
-          return 'Inspección: distrito de residencia del denunciante obligatorio (o marque denuncia anónima)'
-        }
-      }
+      const empErr = validarEmpresaInspeccionCc(datosEmpresa, {
+        denunciaAnonima: Boolean(seccion?.denunciaAnonima),
+        datosUsuario: seccion?.datosUsuario,
+      })
+      if (empErr) return empErr
     }
     if (panel === 'conmutador') {
       const tipo = (seccion?.tipoLlamada || '').toUpperCase()

@@ -104,6 +104,8 @@ export type DatosEmpresaCc = {
   lugarDenuncia?: string
   /** ID patrono: DUI (natural) o NIT (jurídica). */
   patrono?: string
+  /** true cuando el empleador no está en LIST_EMPRESA y se digitó a mano. */
+  patronoNoRegistrado?: boolean
   telefonoEmpresa?: string
   emailEmpresa?: string
   /** Dirección distinta a casa matriz (si aplica). */

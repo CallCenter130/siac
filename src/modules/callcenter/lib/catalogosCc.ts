@@ -139,8 +139,9 @@ export function esPersoneriaNatural(personeria: string): boolean {
   return personeria.trim().toUpperCase().includes('NATURAL')
 }
 
-export function labelIdPatrono(personeria: string): string {
-  return esPersoneriaNatural(personeria) ? 'ID patrono (DUI) *' : 'ID patrono (NIT) *'
+export function labelIdPatrono(personeria: string, requerido = true): string {
+  const base = esPersoneriaNatural(personeria) ? 'ID patrono (DUI)' : 'ID patrono (NIT)'
+  return requerido ? `${base} *` : `${base} (opcional)`
 }
 
 export function labelNombrePatrono(personeria: string): string {
