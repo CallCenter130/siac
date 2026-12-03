@@ -19,8 +19,15 @@ import {
   mergeAlertas,
   saveAcusesLocales,
 } from '../lib/alertasLogic'
+import { resolverSolicitudPausaCc, subscribePausasAbiertasEquipoCc } from '@/modules/callcenter/api/pausasCc'
+import { puedeAutorizarPausaCc, type PausaRegistroCc } from '@/modules/callcenter/lib/pausasCc'
+import { solicitudesPausaParaCampanita } from '../lib/solicitudesPausaCampanita'
 import type { SiacAlertaManual } from '../types'
-import { AlertasContext, type AlertasContextValue } from './alertasContext'
+import {
+  AlertasContext,
+  type AlertasContextValue,
+  type DecisionSolicitudPausaCampanita,
+} from './alertasContext'
 import { MensajeCcAckModal } from '../components/MensajeCcAckModal'
 
 export function AlertasProvider({ children }: { children: ReactNode }) {
@@ -35,7 +42,14 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
   const [vistasTick, setVistasTick] = useState(0)
   const [ready, setReady] = useState(false)
   const [ackBusy, setAckBusy] = useState(false)
+  const [solicitudesPausaPendientes, setSolicitudesPausaPendientes] = useState<PausaRegistroCc[]>(
+    []
+  )
+  const [solicitudPausaBusy, setSolicitudPausaBusy] = useState(false)
+  const [solicitudPausaError, setSolicitudPausaError] = useState<string | null>(null)
   const ackFetchGen = useRef(0)
+  const rolesKey = (auth.profile?.roles || []).join('|')
+  const puedeVerSolicitudesPausa = puedeAutorizarPausaCc(auth.profile?.roles)
 
   useEffect(() => {
     if (!auth.isStaffRegistered) {
@@ -57,6 +71,23 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
     )
     return () => unsub()
   }, [auth.isStaffRegistered])
+
+  useEffect(() => {
+    if (!auth.isStaffRegistered || !puedeVerSolicitudesPausa) {
+      setSolicitudesPausaPendientes([])
+      setSolicitudPausaError(null)
+      return
+    }
+    const roles = rolesKey ? rolesKey.split('|').filter(Boolean) : []
+    return subscribePausasAbiertasEquipoCc(
+      (rows) => {
+        setSolicitudesPausaPendientes(solicitudesPausaParaCampanita(rows, roles))
+      },
+      () => setSolicitudesPausaPendientes([]),
+      undefined,
+      { incluirPendientes: true }
+    )
+  }, [auth.isStaffRegistered, puedeVerSolicitudesPausa, rolesKey])
 
   const actor = useMemo(
     () => ({
@@ -192,6 +223,37 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
     setAckFocusId(id)
   }, [])
 
+  const resolverSolicitudPausa = useCallback(
+    async (
+      pausa: PausaRegistroCc,
+      decision: DecisionSolicitudPausaCampanita,
+      motivo?: string
+    ) => {
+      const supervisorEmail = actor.email
+      if (!supervisorEmail) {
+        setSolicitudPausaError('Falta el correo del supervisor para resolver la solicitud.')
+        throw new Error('Falta el correo del supervisor.')
+      }
+      setSolicitudPausaBusy(true)
+      setSolicitudPausaError(null)
+      try {
+        await resolverSolicitudPausaCc({
+          pausaId: pausa.id,
+          decision,
+          supervisorEmail,
+          motivo,
+        })
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e)
+        setSolicitudPausaError(msg)
+        throw e
+      } finally {
+        setSolicitudPausaBusy(false)
+      }
+    },
+    [actor.email]
+  )
+
   const value = useMemo<AlertasContextValue>(
     () => ({
       alertas,
@@ -200,6 +262,10 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
       ready,
       pendientesAck,
       ackFocusId,
+      solicitudesPausaPendientes,
+      solicitudPausaBusy,
+      solicitudPausaError,
+      resolverSolicitudPausa,
       refreshVistas: () => setVistasTick((n) => n + 1),
       markAllVistas: () => {
         const ids = alertas.filter((a) => !a.requireAck).map((a) => a.id)
@@ -265,6 +331,10 @@ export function AlertasProvider({ children }: { children: ReactNode }) {
       ready,
       pendientesAck,
       ackFocusId,
+      solicitudesPausaPendientes,
+      solicitudPausaBusy,
+      solicitudPausaError,
+      resolverSolicitudPausa,
       actor,
       confirmLectura,
       solicitarConfirmacion,

@@ -2385,6 +2385,35 @@ async function testPausaDescansoAutorizacion() {
       telefono: 'PAUSA:BANO',
     })
   )
+
+  // Campanita / Supervisión: la consulta de pausas abiertas del día (endedAt == null)
+  // es legible para supervisor, jefe y también para el agente (isStaff). Anónimo no.
+  await seedStaff('pa-jefe', ['JEFE_CC'], 'agente07@mtps.gob.sv')
+  const jefe = ctxStaff('pa-jefe', 'agente07@mtps.gob.sv')
+  await assertSucceeds(
+    setDoc(ref(ag, 'pa-campana'), {
+      ...base('pa-campana'),
+      authEstado: 'PENDIENTE',
+      solicitadoEn: ahora,
+      autorizadoPorEmail: null,
+      autorizadoEn: null,
+    })
+  )
+  const qAbiertas = (c) =>
+    getDocs(
+      query(
+        collection(db(c), 'ccLlamadasDia'),
+        where('fecha', '==', '2026-12-03'),
+        where('endedAt', '==', null)
+      )
+    )
+  await assertSucceeds(qAbiertas(sup))
+  await assertSucceeds(qAbiertas(jefe))
+  await assertSucceeds(qAbiertas(ag))
+  await assertSucceeds(getDoc(ref(sup, 'pa-campana')))
+  const anon = testEnv.unauthenticatedContext()
+  await assertFails(qAbiertas(anon))
+  await assertFails(getDoc(ref(anon, 'pa-campana')))
 }
 
 const PRUEBAS = {
