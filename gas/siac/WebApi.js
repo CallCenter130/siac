@@ -85,7 +85,7 @@ function mensajePublicoApi_(err) {
  *   SupervisionSicap.js — SOLO LECTURA, token propio SICAP_SERVICE_TOKEN (sin idToken/App
  *   Check, independiente de SIAC_AUTH_MODE). Ver gas/docs/API-SUPERVISION-SICAP.md.
  */
-function doGet(e) {
+function siacDoGetRutas_(e) {
   const page = e && e.parameter && e.parameter.page;
   const action = e && e.parameter && e.parameter.action;
 
@@ -450,7 +450,7 @@ function siacEventoApiDesdeCuerpo_(body) {
   return { parameter: parameter };
 }
 
-function doPost(e) {
+function siacDoPostRutas_(e) {
   siacDoPostActivo_ = true;
   var traza = null;
   try {
@@ -491,7 +491,8 @@ function doPost(e) {
     }
     var action = String(body.action || '').trim();
     if (siacAccionApiGet_(action)) {
-      return doGet(siacEventoApiDesdeCuerpo_(body));
+      siacEtapaWebApp_('reenvio-get');
+      return siacDoGetRutas_(siacEventoApiDesdeCuerpo_(body));
     }
     if (action === 'enviarCapturaPantalla' || action === 'enviarCapturaPantallaAutomatica') {
       if (typeof exigirIdentidadSiac_ !== 'function') {
@@ -712,4 +713,159 @@ function responderPostCaptura_(traza, obj) {
     }
   } catch (ignoreRet) {}
   return salida;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Envoltura de doGet/doPost: ninguna excepción sale sin respuesta JSON/JSONP.
+ * Registra la acción, la etapa y el tiempo con console.log / console.error
+ * (panel Ejecuciones) y guarda los últimos errores en la Script Property
+ * SIAC_WEBAPP_ERRORES (ver verErroresWebAppSiac en el editor).
+ * ------------------------------------------------------------------------- */
+var SIAC_WEBAPP_ERRORES_PROP_ = 'SIAC_WEBAPP_ERRORES';
+var SIAC_WEBAPP_ERRORES_MAX_ = 20;
+var SIAC_WEBAPP_ERRORES_MAX_JSON_ = 8500;
+/** Acciones de las que siempre se registra la duración. El resto, solo si pasa de 3 s. */
+var SIAC_WEBAPP_LOG_SIEMPRE_ = { plantaSemanalCc: true, eficienciaCcMes: true };
+var siacWebAppCtx_ = null;
+
+function doGet(e) {
+  return siacEjecutarWebApp_('GET', e, siacDoGetRutas_);
+}
+
+function doPost(e) {
+  return siacEjecutarWebApp_('POST', e, siacDoPostRutas_);
+}
+
+/** Marca la etapa actual de la ejecución del Web App (no lanza nunca). */
+function siacEtapaWebApp_(etapa) {
+  try {
+    if (!siacWebAppCtx_) return;
+    var ms = Date.now() - siacWebAppCtx_.t0;
+    siacWebAppCtx_.etapa = String(etapa || '').substring(0, 40);
+    siacWebAppCtx_.etapas.push(siacWebAppCtx_.etapa + '@' + ms);
+    if (siacWebAppCtx_.etapas.length > 30) siacWebAppCtx_.etapas.shift();
+  } catch (ignore) {}
+}
+
+function siacAccionWebApp_(metodo, e) {
+  try {
+    if (metodo === 'GET') {
+      return String((e && e.parameter && e.parameter.action) || '').substring(0, 60);
+    }
+    var raw = e && e.postData && e.postData.contents ? String(e.postData.contents) : '';
+    var m = /"action"\s*:\s*"([A-Za-z0-9_]{1,60})"/.exec(raw.substring(0, 4000));
+    return m ? m[1] : '';
+  } catch (ignore) {
+    return '';
+  }
+}
+
+function siacEjecutarWebApp_(metodo, e, rutas) {
+  var accion = siacAccionWebApp_(metodo, e);
+  var ctx = { metodo: metodo, accion: accion, t0: Date.now(), etapa: 'inicio', etapas: [] };
+  siacWebAppCtx_ = ctx;
+  try {
+    var out = rutas(e);
+    siacEtapaWebApp_('fin');
+    var ms = Date.now() - ctx.t0;
+    if (SIAC_WEBAPP_LOG_SIEMPRE_[accion] || ms > 3000) {
+      try {
+        console.log('[SIAC WebApp] ' + metodo + ' ' + (accion || '-') + ' OK ' + ms + ' ms · ' + ctx.etapas.join(' '));
+      } catch (ignoreLog) {}
+    }
+    if (!out) throw new Error('La ruta no devolvió respuesta');
+    return out;
+  } catch (err) {
+    var etapa = ctx.etapa || 'desconocida';
+    var detalle = String(err && err.message ? err.message : err).substring(0, 300);
+    try {
+      console.error(
+        '[SIAC WebApp] ' + metodo + ' ' + (accion || '-') + ' ERROR etapa=' + etapa + ' ' +
+          (Date.now() - ctx.t0) + ' ms: ' + detalle + '\n' + String((err && err.stack) || '') +
+          '\netapas: ' + ctx.etapas.join(' ')
+      );
+    } catch (ignoreConsole) {}
+    registrarErrorWebAppSiac_(metodo, accion, etapa, err, Date.now() - ctx.t0);
+    var publico = 'Error interno';
+    try {
+      publico = mensajePublicoApi_(err);
+    } catch (ignoreMsg) {}
+    var cuerpo = {
+      success: false,
+      ok: false,
+      message: String(publico).substring(0, 200) + ' (etapa: ' + etapa + ')',
+      stage: etapa,
+      action: accion,
+    };
+    try {
+      if (metodo === 'GET') return jsonpOrJson_(e, cuerpo);
+      return siacWebJson_(cuerpo);
+    } catch (errSalida) {
+      return ContentService.createTextOutput(
+        '{"success":false,"ok":false,"message":"Error al responder.","stage":"respuesta"}'
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+  } finally {
+    siacWebAppCtx_ = null;
+  }
+}
+
+/** Guarda el error en Script Properties (últimos 20, < 9 KB). Nunca lanza. */
+function registrarErrorWebAppSiac_(metodo, accion, etapa, err, ms) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var lista = [];
+    try {
+      lista = JSON.parse(props.getProperty(SIAC_WEBAPP_ERRORES_PROP_) || '[]');
+      if (!Array.isArray(lista)) lista = [];
+    } catch (ignoreParse) {
+      lista = [];
+    }
+    var msg = String(err && err.message ? err.message : err)
+      .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[jwt]')
+      .substring(0, 200);
+    var stack = String((err && err.stack) || '')
+      .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[jwt]')
+      .substring(0, 300);
+    lista.push({
+      t: new Date().toISOString(),
+      m: metodo,
+      a: accion,
+      etapa: etapa,
+      ms: ms,
+      msg: msg,
+      stack: stack,
+    });
+    lista = lista.slice(-SIAC_WEBAPP_ERRORES_MAX_);
+    var json = JSON.stringify(lista);
+    while (lista.length > 1 && json.length > SIAC_WEBAPP_ERRORES_MAX_JSON_) {
+      lista.shift();
+      json = JSON.stringify(lista);
+    }
+    props.setProperty(SIAC_WEBAPP_ERRORES_PROP_, json);
+  } catch (ignore) {}
+}
+
+/** Editor GAS (archivo siac/WebApi.js): muestra los últimos errores capturados del Web App. */
+function verErroresWebAppSiac() {
+  var raw = PropertiesService.getScriptProperties().getProperty(SIAC_WEBAPP_ERRORES_PROP_) || '[]';
+  var lista = [];
+  try {
+    lista = JSON.parse(raw);
+  } catch (ignore) {}
+  if (!lista.length) {
+    Logger.log('Sin errores registrados del Web App.');
+    return lista;
+  }
+  for (var i = 0; i < lista.length; i++) {
+    var x = lista[i];
+    Logger.log(x.t + ' ' + x.m + ' ' + x.a + ' etapa=' + x.etapa + ' ' + x.ms + ' ms · ' + x.msg + (x.stack ? '\n  ' + x.stack : ''));
+  }
+  return lista;
+}
+
+/** Editor GAS (archivo siac/WebApi.js): borra el registro de errores del Web App. */
+function limpiarErroresWebAppSiac() {
+  PropertiesService.getScriptProperties().deleteProperty(SIAC_WEBAPP_ERRORES_PROP_);
+  return { success: true };
 }

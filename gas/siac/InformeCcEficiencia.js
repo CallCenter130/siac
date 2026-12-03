@@ -47,6 +47,75 @@ function _informeCcEficienciaSsId_() {
   return id;
 }
 
+/** Caché (10 min) del id del Sheet: evita una consulta a Firestore en cada llamada del Web App. */
+var INFORME_CC_SSID_CACHE_KEY_ = 'siac.ccTransacciones.ssId.v1';
+var INFORME_CC_ACCESO_CACHE_PREFIX_ = 'siac.ccTransacciones.acceso.v1.';
+var INFORME_CC_CACHE_MAX_CHARS_ = 90000;
+
+function _informeCcCache_() {
+  try {
+    if (typeof CacheService !== 'undefined' && CacheService) return CacheService.getScriptCache();
+  } catch (ignore) {}
+  return null;
+}
+
+function _informeCcEtapa_(etapa) {
+  try {
+    if (typeof siacEtapaWebApp_ === 'function') siacEtapaWebApp_(etapa);
+  } catch (ignore) {}
+}
+
+function _informeCcEficienciaSsIdRapido_() {
+  var cache = _informeCcCache_();
+  try {
+    var c = cache ? cache.get(INFORME_CC_SSID_CACHE_KEY_) : null;
+    if (c) return c;
+  } catch (ignoreGet) {}
+  var id = _informeCcEficienciaSsId_();
+  try {
+    if (cache && id) cache.put(INFORME_CC_SSID_CACHE_KEY_, id, 600);
+  } catch (ignorePut) {}
+  return id;
+}
+
+/**
+ * Comprueba con Drive que la cuenta que ejecuta el Web App ve el Sheet ANTES de
+ * SpreadsheetApp.openById: un openById sin permiso puede terminar la ejecución
+ * aunque esté dentro de try/catch (ver Config.js, registrarLogAction_).
+ * Devuelve '' si hay acceso o un mensaje de error. Resultado positivo en caché 10 min.
+ */
+function _informeCcVerificarAccesoSheet_(ssId) {
+  if (typeof DriveApp === 'undefined' || !DriveApp || typeof DriveApp.getFileById !== 'function') return '';
+  var cache = _informeCcCache_();
+  var key = INFORME_CC_ACCESO_CACHE_PREFIX_ + ssId;
+  try {
+    if (cache && cache.get(key) === 'ok') return '';
+  } catch (ignoreGet) {}
+  try {
+    DriveApp.getFileById(ssId).getName();
+  } catch (sinAcceso) {
+    var detalle = sinAcceso && sinAcceso.message ? sinAcceso.message : String(sinAcceso);
+    try {
+      console.error('[SIAC planta] Sin acceso al Sheet ' + ssId + ': ' + detalle);
+    } catch (ignoreLog) {}
+    return 'La cuenta que ejecuta el Web App SIAC no puede abrir el Google Sheet de planta (tbl_transacciones). Revise que esté compartido con ella.';
+  }
+  try {
+    if (cache) cache.put(key, 'ok', 600);
+  } catch (ignorePut) {}
+  return '';
+}
+
+function _informeCcCachePut_(key, obj, seg) {
+  try {
+    var cache = _informeCcCache_();
+    if (!cache) return;
+    var json = JSON.stringify(obj);
+    if (json.length > INFORME_CC_CACHE_MAX_CHARS_) return;
+    cache.put(key, json, seg);
+  } catch (ignore) {}
+}
+
 /**
  * @param {number} anio
  * @returns {{ok:boolean, message?:string, anio:number, filas:Array<{mes:number,mesNombre:string,completadas:number,total:number,eficiencia:number}>, total:{completadas:number,total:number,eficiencia:number}}}
@@ -59,13 +128,21 @@ function calcularEficienciaCcAnio_(anio) {
     filas: [],
     total: { completadas: 0, total: 0, eficiencia: 0 },
   };
-  var ssId = _informeCcEficienciaSsId_();
+  _informeCcEtapa_('eficiencia:ssId');
+  var ssId = _informeCcEficienciaSsIdRapido_();
   if (!ssId) {
     vacio.message =
       'Falta idFileTransaccionesCc en Mantenimiento → CONFIG (configOperativo) o property ID_FILE_TRANSACCIONES_CC.';
     return vacio;
   }
+  _informeCcEtapa_('eficiencia:acceso');
+  var sinAccesoEf = _informeCcVerificarAccesoSheet_(ssId);
+  if (sinAccesoEf) {
+    vacio.message = sinAccesoEf;
+    return vacio;
+  }
   try {
+    _informeCcEtapa_('eficiencia:abrir');
     var ss = SpreadsheetApp.openById(ssId);
     var sh = ss.getSheetByName(INFORME_CC_EFICIENCIA_HOJA);
     if (!sh) {
@@ -523,12 +600,27 @@ function calcularPlantaSemanalCc_(desde, hasta) {
     porHora: [],
     message: '',
   };
-  var ssId = _informeCcEficienciaSsId_();
+  var t0Planta = Date.now();
+  var tiempos = {};
+  function marca(etapa) {
+    tiempos[etapa] = Date.now() - t0Planta;
+    _informeCcEtapa_('planta:' + etapa);
+  }
+  vacio.tiempos = tiempos;
+  marca('ssId');
+  var ssId = _informeCcEficienciaSsIdRapido_();
   if (!ssId) {
     vacio.message = 'Falta idFileTransaccionesCc en configOperativo o ID_FILE_TRANSACCIONES_CC.';
     return vacio;
   }
+  marca('acceso');
+  var sinAcceso = _informeCcVerificarAccesoSheet_(ssId);
+  if (sinAcceso) {
+    vacio.message = sinAcceso;
+    return vacio;
+  }
   try {
+    marca('abrir');
     var ss = SpreadsheetApp.openById(ssId);
     var sh = ss.getSheetByName(INFORME_CC_EFICIENCIA_HOJA);
     if (!sh) {
@@ -555,6 +647,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       lastRow +
       'x' +
       lastCol;
+    marca('cache');
     try {
       if (typeof CacheService !== 'undefined') {
         var cached = CacheService.getScriptCache().get(cacheKey);
@@ -566,6 +659,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
         }
       }
     } catch (ignoreCache) {}
+    marca('encabezados');
     var headerRow = sh.getRange(1, 1, 1, lastCol).getValues()[0];
     var headers = headerRow.map(function (h) {
       return String(h || '')
@@ -592,6 +686,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       return vacio;
     }
 
+    marca('rango');
     var iColFecha = iFecha >= 0 ? iFecha : iTs;
     var rango =
       iColFecha >= 0
@@ -608,6 +703,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
           )
         : { inicio: 2, fin: lastRow, modo: 'completo', motivo: 'sin_columna_fecha', bloques: 0, filasEscaneadas: 0 };
 
+    marca('leer');
     var data = _plantaSemanalLeerColumnas_(sh, rango.inicio, rango.fin, lastCol, [
       iEvento,
       iFecha,
@@ -666,6 +762,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       }
     }
 
+    marca('agregar');
     var total = contestadas + noContestadas;
     var porDia = Object.keys(byDia)
       .sort()
@@ -725,11 +822,16 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       elapsedMs: Date.now() - started,
       message: total > 0 ? 'OK ' + total + ' transacciones' : 'Sin transacciones en el período',
     };
+    marca('cachePut');
+    _informeCcCachePut_(cacheKey, out, 60);
+    marca('listo');
+    out.tiempos = tiempos;
     try {
-      if (typeof CacheService !== 'undefined') {
-        CacheService.getScriptCache().put(cacheKey, JSON.stringify(out), 60);
-      }
-    } catch (ignorePut) {}
+      console.log(
+        '[SIAC planta] ' + desde + '..' + hasta + ' total=' + total + ' filasLeidas=' + out.filasLeidas +
+          ' modo=' + out.modoLectura + ' tiempos=' + JSON.stringify(tiempos)
+      );
+    } catch (ignoreLog) {}
     return out;
   } catch (e) {
     vacio.message = e && e.message ? e.message : String(e);
