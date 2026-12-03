@@ -1,13 +1,16 @@
 import { useState } from 'react'
+import { conteoCampanita } from '../lib/solicitudesPausaCampanita'
 import { useAlertasSiac } from '../hooks/useAlertasSiac'
 import { AlertasModalLista } from './AlertasModalLista'
 
-/** Campana en header: blanca; con alertas no leídas → color cintillo + contador. */
+/** Campana en header: blanca; con alertas no leídas o solicitudes de pausa → color cintillo + contador. */
 export function HeaderAlertasBell() {
-  const { alertas, noVistas, markAllVistas } = useAlertasSiac()
+  const { alertas, noVistas, markAllVistas, solicitudesPausaPendientes } = useAlertasSiac()
   const [open, setOpen] = useState(false)
-  const hasUnread = noVistas > 0
-  const hasAny = alertas.length > 0
+  const pendientesPausa = solicitudesPausaPendientes.length
+  const badge = conteoCampanita(noVistas, pendientesPausa)
+  const hasUnread = badge > 0
+  const hasAny = alertas.length > 0 || pendientesPausa > 0
 
   function toggle() {
     setOpen((v) => {
@@ -16,6 +19,13 @@ export function HeaderAlertasBell() {
       return next
     })
   }
+
+  const aria =
+    pendientesPausa > 0
+      ? `Alertas (${pendientesPausa} solicitud${pendientesPausa === 1 ? '' : 'es'} de pausa pendiente${pendientesPausa === 1 ? '' : 's'}${noVistas > 0 ? `, ${noVistas} sin leer` : ''})`
+      : hasAny
+        ? `Alertas (${noVistas} sin leer)`
+        : 'Alertas'
 
   return (
     <div className="relative flex shrink-0 items-center">
@@ -27,9 +37,13 @@ export function HeaderAlertasBell() {
             ? 'bg-amber-500 text-amber-950 hover:bg-amber-400'
             : 'text-white hover:bg-white/15'
         }`}
-        aria-label={hasAny ? `Alertas (${noVistas} sin leer)` : 'Alertas'}
+        aria-label={aria}
         aria-expanded={open}
-        title="Alertas"
+        title={
+          pendientesPausa > 0
+            ? `${pendientesPausa} solicitud${pendientesPausa === 1 ? '' : 'es'} de pausa pendiente${pendientesPausa === 1 ? '' : 's'}`
+            : 'Alertas'
+        }
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -42,7 +56,7 @@ export function HeaderAlertasBell() {
         </svg>
         {hasUnread ? (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
-            {noVistas > 99 ? '99+' : noVistas}
+            {badge > 99 ? '99+' : badge}
           </span>
         ) : null}
       </button>

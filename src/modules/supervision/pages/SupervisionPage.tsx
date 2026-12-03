@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   useAuth,
   filtrarSedesPorAlcance,
@@ -187,6 +188,30 @@ export function SupervisionPage() {
     'supervision.sede',
     auth.profile?.sedeIds?.[0] || ''
   )
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  useEffect(() => {
+    const areaParam = searchParams.get('area')
+    const tabParam = searchParams.get('tab')
+    if (!areaParam && !tabParam) return
+    if (areaParam === 'call-center' || areaParam === 'toma-turno') {
+      setArea(areaParam)
+    }
+    if (tabParam) {
+      if (
+        (areaParam === 'toma-turno' || (!areaParam && !puedeCallCenter)) &&
+        TABS_TOMA_TURNO.some((x) => x.id === tabParam)
+      ) {
+        setTabTt(tabParam)
+      } else if (TABS_CALL_CENTER_BASE.some((x) => x.id === tabParam)) {
+        setTabCc(tabParam)
+      }
+    }
+    const next = new URLSearchParams(searchParams)
+    next.delete('area')
+    next.delete('tab')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setArea, setTabCc, setTabTt, setSearchParams, puedeCallCenter])
 
   const { sedes } = useSedesActivas()
   const sedesVisibles = filtrarSedesPorAlcance(

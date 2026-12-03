@@ -20,6 +20,7 @@ import {
   type TipoPausaCc,
 } from '../lib/pausasCc'
 import { finalizarPausaCc, iniciarPausaCc } from '../api/pausasCc'
+import { ModalMisPausasCc } from './ModalMisPausasCc'
 
 type Props = {
   agenteEmail: string
@@ -49,6 +50,7 @@ export function ControlPausasCc({
   const esSupervisor = puedeAutorizarPausaCc(auth.profile?.roles)
   const pendiente = useMemo(() => pausaPendienteCc(pausasHoy), [pausasHoy])
   const [aviso, setAviso] = useState<{ tono: 'ok' | 'error'; texto: string } | null>(null)
+  const [historialAbierto, setHistorialAbierto] = useState(false)
   // Solicitudes que este navegador vio pendientes: al resolverse (mismo listener) avisamos el resultado.
   const vistasPendientes = useRef<Set<string>>(new Set())
 
@@ -275,8 +277,16 @@ export function ControlPausasCc({
             >
               Cambiar / Ver hoy
             </button>
+            <button
+              type="button"
+              onClick={() => setHistorialAbierto(true)}
+              className="rounded border border-mtps-line bg-white px-2.5 py-1 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
+            >
+              Mis pausas
+            </button>
           </div>
         ) : (
+          <>
           <button
             type="button"
             onClick={() => {
@@ -294,6 +304,14 @@ export function ControlPausasCc({
               </span>
             ) : null}
           </button>
+          <button
+            type="button"
+            onClick={() => setHistorialAbierto(true)}
+            className="inline-flex items-center gap-1.5 rounded border border-mtps-line bg-white px-3 py-1.5 text-xs font-semibold text-mtps-navy transition hover:bg-mtps-mist"
+          >
+            Mis pausas
+          </button>
+          </>
         )}
       </div>
 
@@ -582,6 +600,14 @@ export function ControlPausasCc({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {historialAbierto ? (
+        <ModalMisPausasCc
+          agenteEmail={agenteEmail}
+          pausasHoy={pausasHoy}
+          onCerrar={() => setHistorialAbierto(false)}
+        />
       ) : null}
     </>
   )
