@@ -3,8 +3,10 @@
  * Reutiliza snapshots planta + gestiones + llamadas (sin scrapear iframe).
  * Muestra el acumulado desde el 1.º del mes (con cortes semanales Jueves→Miércoles)
  * y aplica la meta híbrida mensual:
- *  - Primeros 5 días hábiles del mes: pondera última semana Jue–Mié del mes anterior.
- *  - A partir de la 2.ª semana: pondera en tiempo real desde el 1.º del mes actual.
+ *  - Hasta que cierre el primer corte Jue–Mié del mes con ≥ 5 días calendario
+ *    dentro del mes (del 1.º a ese miércoles): pondera el último corte Jue–Mié
+ *    cerrado (puede incluir días del mes nuevo).
+ *  - Desde el jueves siguiente a ese corte: pondera en tiempo real desde el 1.º del mes.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchGestionesRangoConDiasCc } from '@/modules/callcenter/api/gestionesDiaCc'
@@ -187,7 +189,7 @@ export function PanelKpiSemanalCc() {
     [hoy, modoMeta, rango.desde, rango.hasta]
   )
 
-  // Carga bajo demanda de referencia mensual o última semana Jue–Mié del mes anterior
+  // Carga bajo demanda de referencia mensual o último corte Jue–Mié cerrado
   useEffect(() => {
     if (
       modoMeta !== 'AUTO_HIBRIDO_MES' &&
@@ -645,7 +647,7 @@ export function PanelKpiSemanalCc() {
               }}
             >
               <option value="AUTO_HIBRIDO_MES">
-                Automático · Jue–Mié ant. (5d) → Mes actual
+                Automático · último corte Jue–Mié → Mes actual
               </option>
               <option value="AUTO_MES_ACTUAL">Automático · mes actual (desde día 1)</option>
               <option value="AUTO_MES_ANTERIOR">Automático · mes anterior</option>

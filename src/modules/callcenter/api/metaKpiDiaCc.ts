@@ -42,7 +42,7 @@ function etiquetaDeModo(
 ): string {
   if (modo === 'AUTO_HIBRIDO_MES') {
     return fase === 'ULTIMA_SEMANA_MES_ANTERIOR'
-      ? 'Automático · Últ. sem. Jue–Mié mes ant. (días 1–5)'
+      ? 'Automático · Último corte Jue–Mié cerrado'
       : 'Automático · Mes actual desde día 1'
   }
   if (modo === 'AUTO_MES_ACTUAL') return 'Automático · mes actual'

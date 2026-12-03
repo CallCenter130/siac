@@ -12,11 +12,14 @@ import {
   type ResumenGeneralPausasCc,
 } from './pausasCc'
 import { foldDeptNombre, parseLabelGeoLegacy } from './regionIsoSv'
-import { diasEfectivosPeriodoCc } from './kpiSemanalCc'
+import { diasEfectivosPeriodoCc, rangoSemanaJueMieCerrada } from './kpiSemanalCc'
 import type { IncidenteCc } from '../api/incidentesCc'
 import type { ChecklistTurnoCc } from '../api/checklistTurnoCc'
 import type { HuddleCc } from '../api/huddleCc'
 import type { FlashTurnoCc } from '../api/flashTurnoCc'
+
+/** Último corte Jue–Mié cerrado. Definido en kpiSemanalCc para compartir la regla con el KPI. */
+export { rangoSemanaJueMieCerrada }
 
 const LABEL_TIPO_INCIDENTE_PURE: Record<string, string> = {
   TEL: 'Telefonía / planta',
@@ -469,20 +472,6 @@ function restarDiasUtc(fechaYmd: string, dias: number): string {
   const d = new Date(`${fechaYmd}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() - dias)
   return d.toISOString().slice(0, 10)
-}
-
-/**
- * Ciclo semanal institucional del Informe Semanal:
- * Jueves a Miércoles de la semana siguiente (para generar el reporte el jueves).
- * Ej.: el jueves 2026-11-26 retorna { desde: '2026-11-19', hasta: '2026-11-25' }.
- */
-export function rangoSemanaJueMieCerrada(hoyYmd: string): { desde: string; hasta: string } {
-  const d = new Date(`${hoyYmd}T12:00:00Z`)
-  const day = d.getUTCDay() // 0=Dom .. 3=Mie, 4=Jue .. 6=Sab
-  const diasHastaUltimoMiercolesCerrado = (day - 3 + 7) % 7 || 7
-  const hasta = restarDiasUtc(hoyYmd, diasHastaUltimoMiercolesCerrado)
-  const desde = restarDiasUtc(hasta, 6)
-  return { desde, hasta }
 }
 
 /** Ventana Jueves→hoy de la semana operativa en curso. */

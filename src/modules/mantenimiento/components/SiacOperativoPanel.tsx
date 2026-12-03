@@ -295,7 +295,7 @@ export function SiacOperativoPanel({
               }
             >
               <option value="AUTO_HIBRIDO_MES">
-                Automático · Jue–Mié mes ant. (5d) → Mes actual (recomendado)
+                Automático · último corte Jue–Mié → Mes actual (recomendado)
               </option>
               <option value="AUTO_RANGO">Automático · llamadas del rango</option>
               <option value="AUTO_MES_ACTUAL">Automático · acumulado mes actual</option>
