@@ -101,21 +101,40 @@ export function subscribePausasDiaAgentePresencial(
   )
 }
 
-/** Pausas abiertas del día (vigentes, pendientes e impuestas) — Supervisión. */
+/**
+ * Pausas abiertas del día de UN área y de las sedes indicadas (siempre filtradas: nunca se mezclan
+ * Ventanilla con Toma Turno ni oficinas distintas). `sedeIds = null` solo para ROOT/ADMIN («todas»).
+ * Una consulta por sede (las reglas exigen `sedeId ==` en la consulta del supervisor de sede).
+ */
 export function subscribePausasAbiertasPresencial(
+  area: AreaPresencial,
+  sedeIds: readonly string[] | null,
   onData: (rows: PausaPresencial[]) => void,
   onError?: (err: Error) => void,
   fecha = fechaSvHoy()
 ): Unsubscribe {
-  if (!hasFirebaseConfig()) {
+  if (!hasFirebaseConfig() || (sedeIds !== null && sedeIds.length === 0)) {
     onData([])
     return () => undefined
   }
-  return onSnapshot(
-    query(collection(db(), COL_PAUSAS_PRESENCIAL), where('fecha', '==', fecha), where('endedAt', '==', null)),
-    (snap) => onData(ordenar(snap.docs.map((d) => mapPausaPresencial(d.id, d.data())))),
-    (err) => onError?.(err)
+  const filtros = [where('fecha', '==', fecha), where('endedAt', '==', null), where('area', '==', area)]
+  const consultas =
+    sedeIds === null
+      ? [query(collection(db(), COL_PAUSAS_PRESENCIAL), ...filtros)]
+      : sedeIds.map((sede) => query(collection(db(), COL_PAUSAS_PRESENCIAL), ...filtros, where('sedeId', '==', sede)))
+  const porConsulta = consultas.map(() => [] as PausaPresencial[])
+  const emitir = () => onData(ordenar(porConsulta.flat().filter((p) => p.area === area)))
+  const unsubs = consultas.map((q, i) =>
+    onSnapshot(
+      q,
+      (snap) => {
+        porConsulta[i] = snap.docs.map((d) => mapPausaPresencial(d.id, d.data()))
+        emitir()
+      },
+      (err) => onError?.(err)
+    )
   )
+  return () => unsubs.forEach((u) => u())
 }
 
 export async function iniciarPausaPresencial(input: {
@@ -138,7 +157,7 @@ export async function iniciarPausaPresencial(input: {
   if (t.requiereDetalle && !detalle) throw new Error(`Ingresa el detalle de «${t.label}».`)
   const fecha = fechaSvHoy()
   const hoy = await fetchPausasDiaAgentePresencial(input.uid, fecha)
-  const check = puedeIniciarPausaPresencial(hoy, t)
+  const check = puedeIniciarPausaPresencial(hoy, t, input.area)
   if (!check.ok) throw new Error(check.motivo || 'No se puede iniciar la pausa.')
   const pide = t.requiereAutorizacion && !input.autoAutoriza
   if (pide && hoy.some((r) => r.tipo === t.codigo && r.authEstado === 'PENDIENTE' && !r.endedAt)) {
@@ -314,17 +333,20 @@ export async function imponerPausaPresencial(input: {
   }).catch(() => undefined)
 }
 
-/** «Iniciar atención» de Supervisión: cierra todo lo abierto del agente (impuesta incluida). */
+/**
+ * «Iniciar atención» de Supervisión: cierra todo lo abierto del agente (impuesta incluida).
+ * La disponibilidad del agente es compartida por Ventanilla y Toma Turno; la auditoría se
+ * registra en el área de CADA pausa cerrada.
+ */
 export async function reactivarAgentePresencial(input: {
   uid: string
   email: string
-  area: AreaPresencial
-  sedeId: string
   supervisorEmail: string
 }): Promise<number> {
   if (!hasFirebaseConfig() || !input.uid) return 0
   const hoy = await fetchPausasDiaAgentePresencial(input.uid)
   let n = 0
+  const porArea = new Map<string, { area: AreaPresencial; sedeId: string; n: number }>()
   for (const r of hoy.filter((x) => !x.endedAt)) {
     await finalizarPausaPresencial({
       pausaId: r.id,
@@ -332,14 +354,18 @@ export async function reactivarAgentePresencial(input: {
       ...(r.impuesta ? {} : { forzado: { motivo: 'Reactivado por Supervisión' } }),
     })
     n += 1
+    const k = `${r.area}|${r.sedeId}`
+    const g = porArea.get(k) || { area: r.area, sedeId: r.sedeId, n: 0 }
+    g.n += 1
+    porArea.set(k, g)
   }
-  if (n > 0) {
+  for (const g of porArea.values()) {
     await registrarEventoPausa({
-      area: input.area,
+      area: g.area,
       accion: 'IMPUESTA_FIN',
       agenteEmail: input.email,
-      sedeId: input.sedeId,
-      detalle: `${n} pausa(s) cerrada(s) al reactivar`,
+      sedeId: g.sedeId,
+      detalle: `${g.n} pausa(s) cerrada(s) al reactivar`,
     }).catch(() => undefined)
   }
   return n

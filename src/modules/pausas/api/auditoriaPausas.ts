@@ -78,20 +78,42 @@ export async function registrarEventoPausa(input: {
   if (input.agenteEmail?.trim()) data.agenteEmail = input.agenteEmail.trim().toLowerCase()
   if (input.pausaId?.trim()) data.pausaId = input.pausaId.trim().slice(0, 200)
   if (input.tipo?.trim()) data.tipo = input.tipo.trim().slice(0, 40)
-  if (input.sedeId?.trim()) data.sedeId = input.sedeId.trim().slice(0, 60)
+  // Ventanilla / Toma Turno: todo evento lleva sede (los de configuración, la marca global).
+  const sede = input.sedeId?.trim() || (input.area === 'CC' ? '' : SEDE_EVENTO_GLOBAL)
+  if (sede) data.sedeId = sede.slice(0, 60)
   await setDoc(doc(getSiacFirestore(), COL_AUDITORIA_PAUSAS, id), data)
 }
 
-export async function fetchEventosPausa(area: AreaPausa, max = 150): Promise<EventoPausa[]> {
+/** Marca de sede de los eventos de configuración (globales para todas las oficinas del área). */
+export const SEDE_EVENTO_GLOBAL = '*'
+
+/**
+ * Eventos de un área. En Ventanilla / Toma Turno se filtran por sede (una consulta por sede + los
+ * eventos globales de configuración); `sedeIds = null` solo para ROOT/ADMIN («todas»).
+ * Call Center no lleva sede.
+ */
+export async function fetchEventosPausa(
+  area: AreaPausa,
+  sedeIds: readonly string[] | null = null,
+  max = 150
+): Promise<EventoPausa[]> {
   if (!hasFirebaseConfig()) return []
-  const q = query(
-    collection(getSiacFirestore(), COL_AUDITORIA_PAUSAS),
-    where('area', '==', area),
-    orderBy('ts', 'desc'),
-    limit(max)
-  )
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => {
+  const col = collection(getSiacFirestore(), COL_AUDITORIA_PAUSAS)
+  let docs: { id: string; data: () => Record<string, unknown> }[] = []
+  if (area === 'CC' || sedeIds === null) {
+    docs = (await getDocs(query(col, where('area', '==', area), orderBy('ts', 'desc'), limit(max)))).docs
+  } else {
+    const sedes = [...new Set([...sedeIds, SEDE_EVENTO_GLOBAL])]
+    const lotes = await Promise.all(
+      sedes.map((sede) =>
+        getDocs(query(col, where('area', '==', area), where('sedeId', '==', sede), orderBy('ts', 'desc'), limit(max)))
+      )
+    )
+    docs = lotes.flatMap((l) => l.docs)
+    docs.sort((a, b) => String(b.data().tsIso || '').localeCompare(String(a.data().tsIso || '')))
+    docs = docs.slice(0, max)
+  }
+  return docs.map((d) => {
     const x = d.data() as Record<string, unknown>
     return {
       id: d.id,

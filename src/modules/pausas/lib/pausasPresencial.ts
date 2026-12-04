@@ -6,6 +6,7 @@
  * - La pausa vigente se refleja en `agentAssignments/{uid}.disponibilidad` (PAUSADO/ACTIVO).
  */
 import type { AgentAssignment } from '@/types/turnos'
+import { normalizarModoAtencionCola } from '../../../core/auth/alcance'
 import type { AuthEstadoPausaCc } from '../../callcenter/lib/pausasCc'
 import type { TipoPausaConfig } from './configPausas'
 
@@ -44,9 +45,21 @@ export type PausaPresencial = {
   cierreMotivo?: string
 }
 
-/** La cola de Registro / Atención al Usuario es «Ventanilla»; las demás colas, «Toma Turno». */
-export function areaPresencialDeCola(esColaRegistro: boolean): AreaPresencial {
-  return esColaRegistro ? 'VENTANILLA' : 'TOMA_TURNO'
+/**
+ * Área de una pausa presencial según CÓMO opera el agente, no por el nombre de la cola:
+ * - Atiende varias colas a la vez (integral de sede / de dirección) → TOMA_TURNO.
+ * - Atiende una sola cola → según el `modoAtencion` de esa cola (Mantenimiento → Organización → Colas):
+ *   `COLAB_INTEGRAL` (solo integral) → TOMA_TURNO; `VENTANILLA` (personal directo) o `MIXTO`
+ *   (ventanilla propia + overflow) → VENTANILLA.
+ * - Cola desconocida (`modoAtencion` null/undefined): TOMA_TURNO, el módulo desde el que supervisa Supervisión.
+ */
+export function areaPausaPresencial(input: {
+  multiCola: boolean
+  modoAtencion: string | null | undefined
+}): AreaPresencial {
+  if (input.multiCola) return 'TOMA_TURNO'
+  if (input.modoAtencion === null || input.modoAtencion === undefined) return 'TOMA_TURNO'
+  return normalizarModoAtencionCola(input.modoAtencion) === 'COLAB_INTEGRAL' ? 'TOMA_TURNO' : 'VENTANILLA'
 }
 
 export function esPendientePresencial(p: Pick<PausaPresencial, 'authEstado' | 'endedAt'>): boolean {
@@ -65,17 +78,23 @@ export function pausaPendientePresencial(rows: readonly PausaPresencial[]): Paus
   return rows.find((p) => esPendientePresencial(p)) ?? null
 }
 
-export function usosHoyPresencial(rows: readonly PausaPresencial[], tipo: string): number {
+/** Cupo diario por área: lo usado en Ventanilla no gasta el cupo de Toma Turno (y al revés). */
+export function usosHoyPresencial(rows: readonly PausaPresencial[], tipo: string, area?: AreaPresencial): number {
   return rows.filter(
-    (r) => r.tipo === tipo && r.authEstado !== 'RECHAZADA' && r.authEstado !== 'CANCELADA'
+    (r) =>
+      r.tipo === tipo &&
+      (!area || r.area === area) &&
+      r.authEstado !== 'RECHAZADA' &&
+      r.authEstado !== 'CANCELADA'
   ).length
 }
 
 export function puedeIniciarPausaPresencial(
   rowsHoy: readonly PausaPresencial[],
-  tipo: Pick<TipoPausaConfig, 'codigo' | 'label' | 'maxPorDia' | 'activo'>
+  tipo: Pick<TipoPausaConfig, 'codigo' | 'label' | 'maxPorDia' | 'activo'>,
+  area?: AreaPresencial
 ): { ok: boolean; motivo?: string; usados: number; maximo: number | null } {
-  const usados = usosHoyPresencial(rowsHoy, tipo.codigo)
+  const usados = usosHoyPresencial(rowsHoy, tipo.codigo, area)
   if (!tipo.activo) return { ok: false, motivo: `${tipo.label} está desactivada.`, usados, maximo: tipo.maxPorDia }
   if (rowsHoy.some((r) => r.impuesta && !r.endedAt)) {
     return { ok: false, motivo: 'Supervisión pausó su atención.', usados, maximo: tipo.maxPorDia }
