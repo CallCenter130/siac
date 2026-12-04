@@ -82,6 +82,7 @@ describe('validacionEmpresaInspeccionCc', () => {
     assert.equal(porNombre.nombre, 'TALLER EL ROBLE')
     assert.equal(porNombre.patrono, '')
     assert.equal(porNombre.patronoNoRegistrado, true)
+    assert.match(porNombre.patronoRowId, /^\d{18}$/)
 
     const porDui = armarPatronoNoRegistrado({
       texto: DUI_FICTICIO,
@@ -92,39 +93,46 @@ describe('validacionEmpresaInspeccionCc', () => {
     assert.equal(porDui.patronoNoRegistrado, true)
   })
 
-  it('bloquea un patrono de catálogo sin identificador, pero permite el no registrado', () => {
+  it('el NIT/DUI nunca es obligatorio: catálogo, texto libre o dueño sin identificador', () => {
+    const o = { denunciaAnonima: true }
+    // Catálogo sin identificador.
+    assert.equal(validarEmpresaInspeccionCc(empresaBase({ patrono: '', empresaCod: '' }), o), null)
+    // Texto libre (razón social) sin identificador.
     assert.equal(
-      validarEmpresaInspeccionCc(empresaBase(), {
-        denunciaAnonima: true,
-      }),
+      validarEmpresaInspeccionCc(
+        empresaBase({ patrono: '', empresaCod: '', patronoNoRegistrado: true }),
+        o
+      ),
       null
     )
-    assert.equal(
-      validarEmpresaInspeccionCc(empresaBase({ patrono: '', empresaCod: '' }), {
-        denunciaAnonima: true,
-      }),
-      'Inspección: indique el NIT del patrono'
-    )
+    // Solo el nombre del dueño.
     assert.equal(
       validarEmpresaInspeccionCc(
         empresaBase({
+          nombre: '',
+          nombreDueno: 'JUAN DEMO',
           patrono: '',
           empresaCod: '',
           patronoNoRegistrado: true,
         }),
-        { denunciaAnonima: true }
+        o
       ),
+      null
+    )
+    // Natural y jurídica, con o sin identificador.
+    assert.equal(
+      validarEmpresaInspeccionCc(empresaBase({ personeria: 'NATURAL', patrono: '' }), o),
       null
     )
   })
 
-  it('exige nombre y el resto del mínimo legal aunque el patrono no esté registrado', () => {
-    assert.equal(
+  it('exige patrono (razón social o dueño) y el resto del mínimo', () => {
+    assert.match(
       validarEmpresaInspeccionCc(
-        empresaBase({ nombre: '', patrono: '', patronoNoRegistrado: true }),
+        empresaBase({ nombre: '', nombreDueno: '  ', patrono: '', patronoNoRegistrado: true }),
         { denunciaAnonima: true }
       ),
-      'Inspección: el nombre del patrono / razón social es obligatorio'
+      /indique el patrono \(razón social o nombre del dueño\)/
     )
     assert.equal(
       validarEmpresaInspeccionCc(
@@ -139,39 +147,27 @@ describe('validacionEmpresaInspeccionCc', () => {
     )
   })
 
-  it('si el no registrado trae DUI o NIT, exige formato válido', () => {
-    assert.match(
-      validarEmpresaInspeccionCc(
-        empresaBase({
-          personeria: 'NATURAL',
-          patrono: '123',
-          patronoNoRegistrado: true,
-        }),
-        { denunciaAnonima: true }
-      ),
-      /DUI del patrono no tiene un formato válido/
-    )
-    assert.equal(
-      validarEmpresaInspeccionCc(
-        empresaBase({
-          personeria: 'NATURAL',
-          patrono: DUI_FICTICIO,
-          patronoNoRegistrado: true,
-        }),
-        { denunciaAnonima: true }
-      ),
-      null
-    )
-    assert.equal(
-      validarEmpresaInspeccionCc(
-        empresaBase({
-          patrono: NIT_FICTICIO,
-          patronoNoRegistrado: true,
-        }),
-        { denunciaAnonima: true }
-      ),
-      null
-    )
+  it('un DUI/NIT escrito a medias o con otro formato no bloquea la solicitud', () => {
+    for (const patrono of ['123', DUI_FICTICIO, NIT_FICTICIO, 'S/N']) {
+      for (const personeria of ['NATURAL', 'JURIDICA']) {
+        assert.equal(
+          validarEmpresaInspeccionCc(
+            empresaBase({ personeria, patrono, patronoNoRegistrado: true }),
+            { denunciaAnonima: true }
+          ),
+          null
+        )
+      }
+    }
+  })
+
+  it('el patrono no registrado recibe ROWID único y se conserva al editar', () => {
+    const a = armarPatronoNoRegistrado({ texto: 'Taller El Roble' })
+    const b = armarPatronoNoRegistrado({ texto: 'Taller El Roble' })
+    assert.match(a.patronoRowId, /^\d{18}$/)
+    assert.notEqual(a.patronoRowId, b.patronoRowId)
+    const c = armarPatronoNoRegistrado({ texto: 'Taller El Roble S', patronoRowId: a.patronoRowId })
+    assert.equal(c.patronoRowId, a.patronoRowId)
   })
 
   it('en denuncia no anónima sigue exigiendo los datos del denunciante', () => {

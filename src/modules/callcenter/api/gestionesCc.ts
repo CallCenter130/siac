@@ -106,6 +106,13 @@ export type DatosEmpresaCc = {
   patrono?: string
   /** true cuando el empleador no está en LIST_EMPRESA y se digitó a mano. */
   patronoNoRegistrado?: boolean
+  /**
+   * ROWID único (18 dígitos, convención ATUS) del patrono no registrado.
+   * Referencia `ccPatronos/{patronoRowId}`; se conserva en cada edición posterior.
+   */
+  patronoRowId?: string
+  /** Nombre del dueño / propietario: sustituye a la razón social si se desconoce. */
+  nombreDueno?: string
   telefonoEmpresa?: string
   emailEmpresa?: string
   /** Dirección distinta a casa matriz (si aplica). */

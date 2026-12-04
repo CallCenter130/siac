@@ -1,13 +1,15 @@
 /**
  * Validación de empresa / patrono en Solicitud de Inspección.
  *
- * Mínimo legal de la captura: personería, nombre del empleador, dirección de
- * casa matriz, lugar denunciado y distrito. El DUI (natural) o NIT (jurídica)
- * se pide si el patrono sale del catálogo; si no está registrado, el identificador
- * es opcional y solo se valida el formato cuando se indica.
+ * Mínimo de la captura: personería, patrono, dirección de casa matriz, lugar
+ * denunciado y distrito. El patrono se satisface con UNA de estas opciones:
+ * una empresa del catálogo, la razón social escrita a mano o el nombre del
+ * dueño / propietario. El DUI y el NIT NUNCA son obligatorios ni se validan
+ * por formato: el denunciante (trabajador) normalmente los desconoce.
  */
 import type { DatosDenuncianteCc, DatosEmpresaCc } from '../api/gestionesCc'
 import { esPersoneriaNatural } from './catalogosCc'
+import { esRowIdPatronoValido, generarRowIdPatronoCc } from './patronoRowIdCc'
 
 export function soloDigitosIdPatrono(raw: string): string {
   return String(raw || '').replace(/\D/g, '')
@@ -41,7 +43,12 @@ export function normalizarIdPatrono(raw: string, personeria?: string): string {
 
 export type PatronoManualArmado = Pick<
   DatosEmpresaCc,
-  'nombre' | 'patrono' | 'comercial' | 'empresaCod' | 'patronoNoRegistrado'
+  | 'nombre'
+  | 'patrono'
+  | 'comercial'
+  | 'empresaCod'
+  | 'patronoNoRegistrado'
+  | 'patronoRowId'
 >
 
 /** Arma el alta manual de un empleador que no está en LIST_EMPRESA. */
@@ -51,6 +58,8 @@ export function armarPatronoNoRegistrado(input: {
   patrono?: string
   comercial?: string
   personeria?: string
+  /** ROWID ya asignado: se conserva; si falta, se genera uno. */
+  patronoRowId?: string
 }): PatronoManualArmado {
   const texto = String(input.texto || '').trim()
   let nombre = String(input.nombre || '').trim()
@@ -70,6 +79,9 @@ export function armarPatronoNoRegistrado(input: {
     comercial: comercial ? comercial.toUpperCase() : undefined,
     empresaCod: patrono,
     patronoNoRegistrado: true,
+    patronoRowId: esRowIdPatronoValido(input.patronoRowId)
+      ? String(input.patronoRowId).trim()
+      : generarRowIdPatronoCc(),
   }
 }
 
@@ -101,8 +113,8 @@ export function validarIdPatronoCc(
 
 /**
  * Reglas del bloque Empresa / Denunciante al finalizar una Solicitud de Inspección.
- * El DUI/NIT del catálogo no se valida por formato (puede ser un código LIST_EMPRESA).
- * En un patrono no registrado, el identificador es opcional; si se llena, sí se valida.
+ * El patrono se acepta con empresa del catálogo, razón social escrita o nombre
+ * del dueño. El DUI/NIT no se exige ni se valida en ningún caso.
  */
 export function validarEmpresaInspeccionCc(
   datosEmpresa: DatosEmpresaCc | null | undefined,
@@ -111,19 +123,12 @@ export function validarEmpresaInspeccionCc(
   if (!datosEmpresa?.personeria?.trim()) {
     return 'Inspección: seleccione personería (NATURAL / JURÍDICA)'
   }
-  if (!datosEmpresa?.nombre?.trim()) {
-    return 'Inspección: el nombre del patrono / razón social es obligatorio'
+  if (!datosEmpresa?.nombre?.trim() && !datosEmpresa?.nombreDueno?.trim()) {
+    return 'Inspección: indique el patrono (razón social o nombre del dueño); el NIT/DUI no es obligatorio'
   }
   if (!datosEmpresa?.direccion?.trim()) {
     return 'Inspección: la dirección de la empresa (casa matriz) es obligatoria'
   }
-  const noRegistrado = Boolean(datosEmpresa.patronoNoRegistrado)
-  const idErr = validarIdPatronoCc(
-    datosEmpresa.personeria,
-    datosEmpresa.patrono || '',
-    { requerido: !noRegistrado, validarFormato: noRegistrado }
-  )
-  if (idErr) return idErr
   if (!(datosEmpresa.tipoLugarDenuncia || datosEmpresa.lugarDenuncia)?.trim()) {
     return 'Inspección: seleccione lugar denunciado (CASA MATRIZ / SUCURSAL)'
   }

@@ -36,6 +36,8 @@ import {
   panelRequiereTramitesMotivos,
 } from '../lib/validacionCapturaCc'
 import { validarEmpresaInspeccionCc } from '../lib/validacionEmpresaInspeccionCc'
+import { normalizarEmpresaParaGuardarCc } from '../lib/patronoRowIdCc'
+import { guardarPatronoNoRegistradoCc } from '../api/patronosCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 import {
   analizarTelefonoCc,
@@ -1177,6 +1179,9 @@ export function FormularioCapturaCc({
         ? respuestaColaborador
         : `Conmutador · ${textoConmutador}`
 
+      // Patrono no registrado: ROWID único y nombre (razón social o dueño) listos para guardar.
+      const empresaFinal = normalizarEmpresaParaGuardarCc(datosEmpresa)
+
       const docG = await registrarGestionCc({
         keyAtus: civ.keyAtus,
         canal,
@@ -1212,7 +1217,7 @@ export function FormularioCapturaCc({
         citaEstado: citaPayload.citaEstado,
         citaNotas: citaPayload.citaNotas,
         cierreMotivo: estado === 'CERRADA' ? 'CERRADO_AGENTE' : undefined,
-        datosEmpresa,
+        datosEmpresa: empresaFinal,
         datosExtra: {
           seccionServicio: seccionFinal,
           anonimo,
@@ -1249,6 +1254,9 @@ export function FormularioCapturaCc({
           motivosJustificanCod: seccionFinal.motivosJustificanCod,
         },
       })
+
+      // Crea o actualiza (por ROWID) el patrono no registrado; no bloquea la solicitud.
+      void guardarPatronoNoRegistradoCc(empresaFinal, agenteEmail)
 
       let notifyNote = ''
       if (estado === 'DERIVADA_PRESENCIAL' && citaPayload.token && citaPayload.citaProgramadaAt) {

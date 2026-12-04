@@ -36,6 +36,11 @@ import type {
 } from '../api/gestionesCc'
 import { SelectTramitesCc } from './SelectTramitesCc'
 import { SelectEmpresaCc } from './SelectEmpresaCc'
+import {
+  listarPatronosNoRegistradosCc,
+  type PatronoRegistradoCc,
+} from '../api/patronosCc'
+import { normalizarIdPatrono } from '../lib/validacionEmpresaInspeccionCc'
 import { SelectGeografiaCc } from './SelectGeografiaCc'
 import {
   distritosPorMunicipioAlcaldia,
@@ -110,6 +115,7 @@ export function SeccionServicioCcForm({
   onDenuncianteIdentificado,
 }: Props) {
   const { data: listas } = useListasMaestras(true)
+  const [patronosRegistrados, setPatronosRegistrados] = useState<PatronoRegistradoCc[]>([])
   const opcionesTramBase = useMemo(() => tramitesAtus(listas || []), [listas])
   const opcionesTram = useTramitesCatalogoCc(opcionesTramBase)
   const opcionesMotBase = useMemo(
@@ -211,6 +217,17 @@ export function SeccionServicioCcForm({
   const esTransferencia =
     (sec.tipoLlamada || '').toUpperCase() === 'TRANSFERENCIA INTERNA'
   const mostrarDatosInspeccion = inspeccionFormal
+
+  useEffect(() => {
+    if (!mostrarDatosInspeccion) return
+    let cancelado = false
+    void listarPatronosNoRegistradosCc().then((rows) => {
+      if (!cancelado) setPatronosRegistrados(rows)
+    })
+    return () => {
+      cancelado = true
+    }
+  }, [mostrarDatosInspeccion])
 
   useEffect(() => {
     if (!inspeccionFormal) return
@@ -498,25 +515,85 @@ export function SeccionServicioCcForm({
                           nombre: emp.nombre || '',
                           comercial: emp.comercial || '',
                           empresaCod: emp.empresaCod || emp.patrono || '',
+                          patronoNoRegistrado: Boolean(emp.patronoNoRegistrado),
+                          patronoRowId: emp.patronoRowId || '',
                         }
                       : null
                   }
                   opciones={opcEmpresas}
+                  registrados={patronosRegistrados}
                   personeria={emp.personeria}
                   onChange={(empresa) => {
                     if (!empresa) {
-                      patchEmp({ patrono: '', nombre: '', comercial: '', empresaCod: '' })
+                      patchEmp({
+                        patrono: '',
+                        nombre: '',
+                        comercial: '',
+                        empresaCod: '',
+                        patronoNoRegistrado: false,
+                        patronoRowId: '',
+                      })
                       return
                     }
+                    const pf = empresa.prefill
                     patchEmp({
                       patrono: empresa.patrono || '',
                       nombre: empresa.nombre || '',
-                      comercial: empresa.comercial || '',
+                      comercial: empresa.comercial || emp.comercial || '',
                       empresaCod: empresa.empresaCod || empresa.patrono || '',
+                      patronoNoRegistrado: Boolean(empresa.patronoNoRegistrado),
+                      patronoRowId: empresa.patronoNoRegistrado
+                        ? empresa.patronoRowId || ''
+                        : '',
+                      ...(pf?.nombreDueno ? { nombreDueno: pf.nombreDueno } : {}),
+                      ...(pf?.personeria && !emp.personeria ? { personeria: pf.personeria } : {}),
+                      ...(pf?.direccion && !emp.direccion ? { direccion: pf.direccion } : {}),
+                      ...(pf?.sector && !emp.sector ? { sector: pf.sector } : {}),
+                      ...(pf?.clasificacion && !emp.clasificacion
+                        ? { clasificacion: pf.clasificacion }
+                        : {}),
+                      ...(pf?.telefonoEmpresa && !emp.telefonoEmpresa
+                        ? { telefonoEmpresa: pf.telefonoEmpresa }
+                        : {}),
+                      ...(pf?.emailEmpresa && !emp.emailEmpresa
+                        ? { emailEmpresa: pf.emailEmpresa }
+                        : {}),
                     })
                   }}
                 />
               </div>
+              <label className="text-sm">
+                <span className="siac-field-label">
+                  Nombre del dueño / propietario{' '}
+                  <span className="font-normal text-slate-500">(si no conoce la razón social)</span>
+                </span>
+                <input id="seccionservicioccform-nombredueno" name="seccionservicioccform-nombredueno"
+                  className={field}
+                  value={emp.nombreDueno || ''}
+                  onChange={(e) => patchEmp({ nombreDueno: e.target.value.toUpperCase() })}
+                />
+              </label>
+              {emp.patronoNoRegistrado ? (
+                <label className="text-sm">
+                  <span className="siac-field-label">
+                    NIT / DUI del patrono{' '}
+                    <span className="font-normal text-slate-500">(opcional)</span>
+                  </span>
+                  <input id="seccionservicioccform-nitdui" name="seccionservicioccform-nitdui"
+                    className={field}
+                    inputMode="numeric"
+                    value={emp.patrono || ''}
+                    onChange={(e) => {
+                      const v = e.target.value.toUpperCase()
+                      patchEmp({ patrono: v, empresaCod: v })
+                    }}
+                    onBlur={(e) => {
+                      const v = normalizarIdPatrono(e.target.value, emp.personeria)
+                      if (v !== (emp.patrono || '')) patchEmp({ patrono: v, empresaCod: v })
+                    }}
+                  />
+                </label>
+              ) : null}
               <label className="text-sm">
                 <span className="siac-field-label">Personería *</span>
                 <select id="seccionservicioccform-personeria" name="seccionservicioccform-personeria"
