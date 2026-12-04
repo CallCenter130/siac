@@ -189,7 +189,7 @@ export function ControlPausasPresencial(props: Props) {
       {abierto && !vigente && !pausas.pendiente ? (
         <ul className="mt-2 grid gap-1 sm:grid-cols-2">
           {tipos.map((t) => {
-            const cuota = puedeIniciarPausaPresencial(pausas.rows, t)
+            const cuota = puedeIniciarPausaPresencial(pausas.rows, t, area)
             return (
               <li key={t.codigo} className="rounded border border-mtps-line p-1.5">
                 <button

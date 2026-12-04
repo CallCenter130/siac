@@ -20,7 +20,7 @@ import { colaTieneTvAnuncio, esTvRecepcion } from '@/modules/mantenimiento/lib/t
 import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignment'
 import { ControlPausasPresencial } from '@/modules/pausas/components/ControlPausasPresencial'
 import { usePausasPresencialAgente } from '@/modules/pausas/hooks/usePausasPresencialAgente'
-import { areaPresencialDeCola } from '@/modules/pausas/lib/pausasPresencial'
+import { areaPausaPresencial } from '@/modules/pausas/lib/pausasPresencial'
 import { usePresenceHeartbeat } from '@/modules/supervision/hooks/usePresenceHeartbeat'
 import { subscribeMetricsDaily } from '@/modules/supervision/api/metrics'
 import { MaintenanceGate } from '@/modules/shared-ui'
@@ -885,7 +885,10 @@ export function VentanillaPage() {
                   uid={auth.user.uid}
                   email={auth.user.email || ''}
                   roles={auth.profile?.roles}
-                  area={areaPresencialDeCola(esRuOperando)}
+                  area={areaPausaPresencial({
+                    multiCola: mixto,
+                    modoAtencion: colaRuMeta ? colaRuMeta.modoAtencion || '' : null,
+                  })}
                   sedeId={sedeId}
                   colaId={colaIdUnica || colaSel || ''}
                   puestoEtiqueta={puestoEtiqueta || ''}

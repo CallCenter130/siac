@@ -27,7 +27,7 @@ import {
   validarConfigPausas,
 } from '../src/modules/pausas/lib/configPausas'
 import {
-  areaPresencialDeCola,
+  areaPausaPresencial,
   pausaVigentePresencial,
   puedeIniciarPausaPresencial,
   sincronizacionDisponibilidad,
@@ -57,8 +57,29 @@ test('Ventanilla / Toma Turno parten de las pausas operativas (sin calificacione
     assert.ok(cfg.tipos.some((t) => t.codigo === 'DESCANSO' && t.requiereAutorizacion))
     assert.deepEqual(cfg.autorizanRoles, ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'])
   }
-  assert.equal(areaPresencialDeCola(true), 'VENTANILLA')
-  assert.equal(areaPresencialDeCola(false), 'TOMA_TURNO')
+})
+
+test('El área de pausa sale de la cola/modo de atención, no del nombre de la cola', () => {
+  // Atención directa en ventanilla propia (o mixta): Ventanilla.
+  assert.equal(areaPausaPresencial({ multiCola: false, modoAtencion: 'VENTANILLA' }), 'VENTANILLA')
+  assert.equal(areaPausaPresencial({ multiCola: false, modoAtencion: 'MIXTO' }), 'VENTANILLA')
+  assert.equal(areaPausaPresencial({ multiCola: false, modoAtencion: '' }), 'VENTANILLA')
+  // Cola solo integral / toma de turno, o vista multicola: Toma Turno.
+  assert.equal(areaPausaPresencial({ multiCola: false, modoAtencion: 'COLAB_INTEGRAL' }), 'TOMA_TURNO')
+  assert.equal(areaPausaPresencial({ multiCola: true, modoAtencion: 'VENTANILLA' }), 'TOMA_TURNO')
+  // Sin información de la cola: Toma Turno (nunca se mezcla con Ventanilla por defecto).
+  assert.equal(areaPausaPresencial({ multiCola: false, modoAtencion: null }), 'TOMA_TURNO')
+  assert.equal(areaPausaPresencial({ multiCola: false, modoAtencion: undefined }), 'TOMA_TURNO')
+})
+
+test('El cupo diario de una pausa se cuenta por área (Ventanilla no gasta el de Toma Turno)', () => {
+  const hoy = (area) => ({
+    area, tipo: 'BANO', limiteMin: 7, maxPorDia: 1, startedAt: '2026-12-04T15:00:00.000Z',
+    endedAt: '2026-12-04T15:05:00.000Z', impuesta: false,
+  })
+  const rows = [hoy('VENTANILLA')]
+  assert.equal(puedeIniciarPausaPresencial(rows, { codigo: 'BANO', label: 'Baño', maxPorDia: 1, activo: true }, 'VENTANILLA').ok, false)
+  assert.equal(puedeIniciarPausaPresencial(rows, { codigo: 'BANO', label: 'Baño', maxPorDia: 1, activo: true }, 'TOMA_TURNO').ok, true)
 })
 
 test('normalizarConfigPausas descarta lo inválido y conserva los tipos de fábrica', () => {
