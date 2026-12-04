@@ -390,8 +390,8 @@ function PanelBody({
         titulo: `AFP ${TASAS.afpTrabajador}%`,
         formula: `${fmtMoney(v.total)} × ${TASAS.afpTrabajador}% = ${fmtMoney(v.afp)}`,
         valor: fmtMoney(v.afp),
-        explicacion: 'La cotización de pensión se calcula sobre todo el pago de vacaciones. En esta calculadora no hay tope equivalente al del ISSS.',
-        articulo: 'Ley Integral del Sistema de Pensiones, Art. 14 (el período de vacaciones entra en el ingreso base de cotización) y Art. 16 (7.25% del trabajador).',
+        explicacion: 'La cotización de pensión se calcula sobre todo el pago de vacaciones. El Art. 14 no fija un salario máximo cotizable, solo un piso (salario mínimo); el 7.25% del Art. 16 se aplica sobre el total.',
+        articulo: 'Ley Integral del Sistema de Pensiones (D.L. N.º 614), Art. 14 (el período de vacaciones entra en el ingreso base de cotización; no hay techo) y Art. 16 (7.25% del trabajador).',
       },
       {
         titulo: 'Tope ISSS del mes',
@@ -461,7 +461,7 @@ function PanelBody({
             no lo es. El tope de {fmtMoney(TASAS.isssSalarioMaximo)} es mensual: si en la misma planilla
             se reportan el salario ordinario y el pago de vacaciones (Art. 185 CT: se paga antes de
             gozarlas), se suman y solo se cotiza hasta ese tope (Acuerdo CD #2015-0907JUL; INS-A-032;
-            Reglamento, Art. 4). La AFP no tiene ese tope en esta calculadora. El ISR depende de todo lo
+            Reglamento, Art. 4). La Ley Integral del Sistema de Pensiones no establece un salario máximo cotizable para la AFP (Arts. 14 y 16): el 7.25% del trabajador se aplica sobre todo el pago. El ISR depende de todo lo
             gravado en el mes (D.E. N.º 10 de 2025, Art. 1 literales a y g). Son las mismas reglas de la
             pestaña Aportaciones.
           </p>
@@ -1467,10 +1467,11 @@ const NORMATIVA_VACACIONES: { titulo: string; resumen: string; fuente: string }[
       'Reglamento, Art. 4 (se cotiza solo hasta el límite). Acuerdo de Consejo Directivo #2015-0907JUL del 27 de julio de 2015, vigente desde las planillas de agosto de 2015, documentado en el Instructivo ISSS INS-A-032 (pestaña Marco institucional). La compilación ISSS v.2019 aún publica el monto histórico en colones; el monto actual se toma del Acuerdo y del instructivo.',
   },
   {
-    titulo: 'AFP 7.25% — Ley Integral del Sistema de Pensiones',
+    titulo: 'AFP 7.25% — Ley Integral del Sistema de Pensiones, Arts. 14 y 16',
     resumen:
-      'El trabajador cotiza el 7.25%. El período de vacaciones forma parte del ingreso base de cotización. En esta calculadora no se aplica un tope equivalente al del ISSS.',
-    fuente: 'Ley Integral del Sistema de Pensiones, Art. 14 (ingreso base de cotización, inclusive el período de vacaciones) y Art. 16 (cotización del trabajador).',
+      'El trabajador cotiza el 7.25% y el empleador el 8.75% (tasa total 16%). El período de vacaciones forma parte del ingreso base de cotización; el aguinaldo no. A diferencia del ISSS, esta ley no establece un salario máximo cotizable: el Art. 14 solo fija un piso (el salario mínimo legal, con las excepciones que indica), no un techo. La pensión máxima de US$ 3,000.00 es un tope del beneficio, no de la base de cotización.',
+    fuente:
+      'Ley Integral del Sistema de Pensiones (D.L. N.º 614, 20 de diciembre de 2022; vigente, con reformas D.L. 461/2025 y D.L. 672/2026 que no tocaron estos artículos). Art. 14 (ingreso base, inclusive el período de vacaciones; no hay techo) y Art. 16 (7.25% del trabajador). Texto completo en Marco institucional, «Ley Integral Pensiones».',
   },
   {
     titulo: 'Impuesto sobre la Renta — D.E. N.º 10 de 2025',
@@ -1488,7 +1489,7 @@ function NormativaAsesoriaVacaciones() {
       </h3>
       <p className="mt-1 text-xs leading-relaxed text-slate-600">
         Textos verificados para explicar el derecho y los descuentos. El articulado completo está
-        en Normativa (Código de Trabajo y Marco institucional, incluida la ficha INS-A-032).
+        en Normativa (Código de Trabajo y Marco institucional, incluidas la ficha INS-A-032 y la Ley Integral del Sistema de Pensiones).
       </p>
       <ul className="mt-3 space-y-3">
         {NORMATIVA_VACACIONES.map((item) => (

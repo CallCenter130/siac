@@ -25,6 +25,7 @@ export type NormaFuente =
   | 'dl499'
   | 'inst012026'
   | 'insA032'
+  | 'lisp'
   | 'dl761'
   | 'de11'
   | 'dl669'
@@ -360,6 +361,7 @@ export function etiquetaFuente(fuente?: NormaFuente): string {
   if (fuente === 'dl499') return 'LEQ25'
   if (fuente === 'inst012026') return 'Inst. 01/2026'
   if (fuente === 'insA032') return 'INS-A-032'
+  if (fuente === 'lisp') return 'Ley Integral Pensiones'
   if (fuente === 'dl761') return 'D.L. 761'
   if (fuente === 'de11') return 'D.E. 11'
   if (fuente === 'dl669') return 'D.L. 669'
@@ -423,6 +425,7 @@ export const FILTROS_BUSCADOR: { id: FuenteFiltro; label: string }[] = [
   { id: 'dl499', label: 'LEQ25' },
   { id: 'inst012026', label: 'Inst. 01/2026' },
   { id: 'insA032', label: 'INS-A-032' },
+  { id: 'lisp', label: 'Ley Integral Pensiones' },
   { id: 'dl761', label: 'D.L. 761' },
   { id: 'de11', label: 'D.E. 11' },
   { id: 'dl669', label: 'D.L. 669' },

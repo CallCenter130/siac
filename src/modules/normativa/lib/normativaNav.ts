@@ -13,7 +13,7 @@ export const SECCIONES_NORMATIVA = [
     id: 'institucional',
     tab: 'Institucional',
     titulo: 'Marco institucional',
-    sub: 'Constitución, ISSS, LPA, Quincena 25 e INS-A-032',
+    sub: 'Constitución, ISSS, Ley Integral de Pensiones, LPA, Quincena 25 e INS-A-032',
   },
   { id: 'calculadora', tab: 'Calculadora Laboral', titulo: 'Calculadora Laboral', sub: 'Vacaciones, aguinaldo, ISSS, AFP e ISR' },
 ] as const

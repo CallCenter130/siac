@@ -145,6 +145,12 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     tab: 'institucional',
   },
   {
+    id: 'lisp',
+    label: 'Ley Integral Pensiones',
+    titulo: 'Ley Integral del Sistema de Pensiones (D.L. 614)',
+    tab: 'institucional',
+  },
+  {
     id: 'dl761',
     label: 'D.L. 761',
     titulo: 'Ley sobre la Compensación Adicional en Efectivo',

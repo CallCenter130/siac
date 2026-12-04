@@ -112,6 +112,16 @@ test('ISSS: tope mensual de $1,000 (Acuerdo CD #2015-0907JUL / INS-A-032)', () =
   cerca(p.isssCombinado, 105)
 })
 
+test('AFP: 7.25% sobre el total, sin tope de cotización (Ley Integral Arts. 14 y 16)', () => {
+  assert.equal(TASAS.afpTrabajador, 7.25)
+  assert.equal(TASAS.afpEmpleador, 8.75)
+  const alto = calcularVacacionAnual(3000)
+  cerca(alto.total, 1950)
+  cerca(alto.afp, 1950 * 0.0725)
+  const bajo = calcularVacacionAnual(500)
+  cerca(bajo.afp, 325 * 0.0725)
+})
+
 test('vacación: salario de $3,000 no suma ISSS adicional (el mes ya cubrió el tope)', () => {
   const v = calcularVacacionAnual(3000)
   cerca(v.diario, 100)

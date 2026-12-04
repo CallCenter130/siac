@@ -4,6 +4,7 @@
  */
 
 export const TASAS = {
+  /** Ley Integral del Sistema de Pensiones, Art. 16: 7.25% el trabajador, 8.75% el empleador. */
   afpTrabajador: 7.25,
   afpEmpleador: 8.75,
   isssTrabajador: 3,
@@ -654,7 +655,7 @@ export type VacacionAnual = {
   recargo: number
   /** Total a recibir antes de descuentos: salario de 15 días + 30%. */
   total: number
-  /** AFP del trabajador (7.25%) sobre el total. Ley SAP Art. 14 incluye el período de vacaciones. */
+  /** AFP del trabajador (7.25%) sobre el total. Ley Integral Arts. 14 y 16; no hay salario máximo cotizable. */
   afp: number
   /** ISSS del trabajador (3%) sobre la porción de la vacación que cabe bajo el tope mensual. */
   isss: number
