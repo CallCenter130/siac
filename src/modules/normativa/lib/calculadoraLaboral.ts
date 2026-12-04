@@ -4,10 +4,18 @@
  */
 
 export const TASAS = {
+  /** Ley Integral del Sistema de Pensiones, Art. 16: 7.25% el trabajador, 8.75% el empleador. */
   afpTrabajador: 7.25,
   afpEmpleador: 8.75,
   isssTrabajador: 3,
   isssEmpleador: 7.5,
+  /**
+   * Salario máximo de cotización ISSS (régimen de salud).
+   * Acuerdo de Consejo Directivo #2015-0907JUL (27 de julio de 2015),
+   * vigente desde las planillas de agosto de 2015. Documentado en INS-A-032.
+   * El trabajador cotiza 3% sobre esa base (máx. $30) y el empleador 7.5% (máx. $75).
+   */
+  isssSalarioMaximo: 1000,
   /** Tope del salario nominal. Instructivo 01/2026, 4.6.b y 4.10.a; Art. 1 de la Ley Especial. */
   quincena25Tope: 1500,
   quincena25Pct: 50,
@@ -596,8 +604,14 @@ export function diarioParaPrestacion(
   return { diario: rubro.diario, piso: true, minimo: rubro.mensual, etiqueta: rubro.label }
 }
 
+/**
+ * Tabla mensual de retención del ISR. Decreto Ejecutivo N.º 10 (30/04/2025, vigente desde mayo de 2025),
+ * Art. 1, literal a). Deroga el D.E. N.º 95 de 2015, cuyo tramo exento era $472.00.
+ * El tramo I subió a $550.00 por la reforma al Art. 37 de la Ley de Impuesto sobre la Renta (D.L. N.º 293).
+ * Base: remuneración gravada = remuneraciones − no gravadas − cotizaciones laborales (literal d).
+ */
 export const ISR_TRAMOS = {
-  t1Max: 472,
+  t1Max: 550,
   t2Max: 895.24,
   t3Max: 2038.1,
   t2Base: 17.67,
@@ -624,6 +638,79 @@ export type Quincena25Result = {
   publico: TarjetaQuincena25[]
 }
 
+/** Art. 177 Código de Trabajo: quince días de vacación anual. */
+export const DIAS_VACACION_ANUAL = 15
+/** Art. 177 Código de Trabajo: recargo del 30% sobre el salario ordinario de esos días. */
+export const RECARGO_VACACION_PCT = 30
+
+export type VacacionAnual = {
+  salarioMensual: number
+  /** Salario mensual / 30. O el diario mínimo del D.E. 11, Art. 7, si el salario está por debajo. */
+  diario: number
+  dias: number
+  /** Salario ordinario de los 15 días (diario × 15). */
+  salarioDias: number
+  recargoPct: number
+  /** 30% del salario de los 15 días. */
+  recargo: number
+  /** Total a recibir antes de descuentos: salario de 15 días + 30%. */
+  total: number
+  /** AFP del trabajador (7.25%) sobre el total. Ley Integral Arts. 14 y 16; no hay salario máximo cotizable. */
+  afp: number
+  /** ISSS del trabajador (3%) sobre la porción de la vacación que cabe bajo el tope mensual. */
+  isss: number
+  /** Base ISSS de la vacación: min(total, max(0, tope − salario del mes)). */
+  isssBase: number
+  /** Salario máximo de cotización del mes ($1,000). */
+  isssTope: number
+  /** Saldo del tope mensual luego de descontar el salario ordinario. */
+  isssSaldoTope: number
+  /** true si el tope redujo la base ISSS de la vacación. */
+  isssTopeAplicado: boolean
+  /** Total menos AFP e ISSS. El ISR no se calcula: depende de lo gravado en el mes. */
+  netoSinRenta: number
+}
+
+/**
+ * Vacación anual. Art. 177 CT: 15 días con salario ordinario más 30% de ese salario.
+ * Art. 183 CT: salario básico a la fecha en que se gozan, si el salario es por unidad de tiempo.
+ * No hay escala por antigüedad: son 15 días desde el primer año hasta el último.
+ */
+export function calcularVacacionAnual(
+  salarioMensual: number,
+  diarioOverride?: number,
+): VacacionAnual {
+  const s = Math.max(0, Number(salarioMensual) || 0)
+  const diario = diarioOverride ?? s / 30
+  const salarioDias = diario * DIAS_VACACION_ANUAL
+  const recargo = pct(salarioDias, RECARGO_VACACION_PCT)
+  const total = salarioDias + recargo
+  const afp = pct(total, TASAS.afpTrabajador)
+  // El tope ISSS es mensual (planilla del mes). Si en el mismo mes se reportan
+  // el salario ordinario y el pago de vacaciones (Art. 185: se paga antes de gozarlas),
+  // la remuneración afecta se suma y solo se cotiza hasta $1,000.
+  const isssTope = TASAS.isssSalarioMaximo
+  const isssSaldoTope = Math.max(0, isssTope - s)
+  const isssBase = Math.min(total, isssSaldoTope)
+  const isss = pct(isssBase, TASAS.isssTrabajador)
+  return {
+    salarioMensual: s,
+    diario,
+    dias: DIAS_VACACION_ANUAL,
+    salarioDias,
+    recargoPct: RECARGO_VACACION_PCT,
+    recargo,
+    total,
+    afp,
+    isss,
+    isssBase,
+    isssTope,
+    isssSaldoTope,
+    isssTopeAplicado: isssBase < total,
+    netoSinRenta: total - afp - isss,
+  }
+}
+
 export type RentaResult = {
   monto: number
   tramo: 1 | 2 | 3 | 4
@@ -641,6 +728,10 @@ export type PrestacionesResult = {
   horaExtraNocturna: number
   afpTrabajador: number
   isssTrabajador: number
+  /** min(salario, $1,000). Base sobre la que se calcula la cuota ISSS del mes. */
+  isssBase: number
+  /** true si el salario supera el salario máximo de cotización. */
+  isssTopeAplicado: boolean
   descAfpIsss: number
   renta: RentaResult
   totalDescuentos: number
@@ -654,11 +745,7 @@ export type PrestacionesResult = {
   costoReal: number
   asueto: number
   descanso: number
-  vacaciones: {
-    unAno: number
-    dosAnos: number
-    tresAnos: number
-  }
+  vacaciones: VacacionAnual
   aguinaldo: {
     unoATres: number
     tresADiez: number
@@ -701,6 +788,12 @@ export function fmtMoney(v: number): string {
 
 function pct(base: number, p: number): number {
   return (base * p) / 100
+}
+
+/** Remuneración afecta al ISSS, limitada al salario máximo de cotización del mes. */
+export function baseCotizableIsss(remuneracionAfecta: number): number {
+  const r = Math.max(0, Number(remuneracionAfecta) || 0)
+  return Math.min(r, TASAS.isssSalarioMaximo)
 }
 
 const ART_Q25_PROPORCIONAL_PRIVADO =
@@ -800,17 +893,19 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
   const q = (v: number) => v / 2
 
   const afpT = pct(s, TASAS.afpTrabajador)
-  const isssT = pct(s, TASAS.isssTrabajador)
+  const isssBase = baseCotizableIsss(s)
+  const isssTopeAplicado = isssBase < s
+  const isssT = pct(isssBase, TASAS.isssTrabajador)
   const descT = afpT + isssT
   const renta = calcRenta(s - descT)
   const totalDesc = descT + renta.monto
   const recibir = s - totalDesc
 
   const afpE = pct(s, TASAS.afpEmpleador)
-  const isssE = pct(s, TASAS.isssEmpleador)
+  const isssE = pct(isssBase, TASAS.isssEmpleador)
   const totalE = afpE + isssE
   const afpComb = pct(s, TASAS.afpTrabajador + TASAS.afpEmpleador)
-  const isssComb = pct(s, TASAS.isssTrabajador + TASAS.isssEmpleador)
+  const isssComb = pct(isssBase, TASAS.isssTrabajador + TASAS.isssEmpleador)
   const totalComb = afpComb + isssComb
   const costoReal = s + totalE
 
@@ -820,9 +915,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
   const horaExtra = hora * 2
   const horaExtraNoc = horaExtra * 1.25
 
-  const vac1 = diario * 15
-  const vac2 = diario * 20
-  const vac3 = diario * 21
+  const vacaciones = calcularVacacionAnual(s)
   const ag1 = diario * 15
   const ag2 = diario * 19
   const ag3 = diario * 21
@@ -859,6 +952,8 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
     horaExtraNocturna: horaExtraNoc,
     afpTrabajador: afpT,
     isssTrabajador: isssT,
+    isssBase,
+    isssTopeAplicado,
     descAfpIsss: descT,
     renta,
     totalDescuentos: totalDesc,
@@ -872,7 +967,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
     costoReal,
     asueto: diario,
     descanso: diario * 1.5,
-    vacaciones: { unAno: vac1, dosAnos: vac2, tresAnos: vac3 },
+    vacaciones,
     aguinaldo: { unoATres: ag1, tresADiez: ag2, diezMas: ag3 },
     aguinaldoAnio,
     aguinaldoProporcional,
@@ -897,7 +992,7 @@ export const PANEL_META = [
   { id: 'aportaciones', title: 'Aportaciones', sub: 'AFP, ISSS e Impuesto sobre la Renta' },
   { id: 'empleador', title: 'Empleador', sub: 'Contribuciones patronales' },
   { id: 'extras', title: 'Horas extra', sub: 'Extras, nocturnas y días especiales' },
-  { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177–181 Código de Trabajo' },
+  { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177 y 183 Código de Trabajo' },
   { id: 'aguinaldo', title: 'Aguinaldo', sub: 'Art. 196–202 Código de Trabajo' },
   { id: 'quincena25', title: 'Quincena 25', sub: 'LEQ25 · Instructivo 01/2026' },
   {

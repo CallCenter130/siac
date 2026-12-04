@@ -7,6 +7,8 @@ import { loadLcam } from './lcam'
 import { loadIsss2019 } from './isss2019'
 import { loadDl499 } from './dl499'
 import { loadInstructivo012026 } from './instructivo012026'
+import { loadInsA032 } from './insA032'
+import { loadLisp } from './lisp'
 import { loadLof682 } from './lof682'
 import {
   loadDe11,
@@ -96,6 +98,16 @@ export async function loadCorpusNormativa(filtro: FuenteFiltro = 'todos'): Promi
     cache.set(clave, nodos)
     return nodos
   }
+  if (filtro === 'insA032') {
+    const nodos = await loadInsA032()
+    cache.set(clave, nodos)
+    return nodos
+  }
+  if (filtro === 'lisp') {
+    const nodos = await loadLisp()
+    cache.set(clave, nodos)
+    return nodos
+  }
   if (filtro === 'dl761') {
     const nodos = await loadDl761()
     cache.set(clave, nodos)
@@ -131,6 +143,8 @@ export async function loadCorpusNormativa(filtro: FuenteFiltro = 'todos'): Promi
     ...(await loadLof682()),
     ...(await loadDl499()),
     ...(await loadInstructivo012026()),
+    ...(await loadInsA032()),
+    ...(await loadLisp()),
     ...(await loadDl761()),
     ...(await loadDe11()),
     ...(await loadDl669()),

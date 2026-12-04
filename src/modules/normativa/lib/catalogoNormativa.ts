@@ -139,6 +139,18 @@ export const CATALOGO_NORMATIVA: NormaCatalogoItem[] = [
     tab: 'institucional',
   },
   {
+    id: 'insA032',
+    label: 'INS-A-032',
+    titulo: 'Instructivo ISSS INS-A-032 — salario máximo cotizable ($1,000)',
+    tab: 'institucional',
+  },
+  {
+    id: 'lisp',
+    label: 'Ley Integral Pensiones',
+    titulo: 'Ley Integral del Sistema de Pensiones (D.L. 614)',
+    tab: 'institucional',
+  },
+  {
     id: 'dl761',
     label: 'D.L. 761',
     titulo: 'Ley sobre la Compensación Adicional en Efectivo',
