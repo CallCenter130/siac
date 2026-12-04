@@ -624,6 +624,61 @@ export type Quincena25Result = {
   publico: TarjetaQuincena25[]
 }
 
+/** Art. 177 Código de Trabajo: quince días de vacación anual. */
+export const DIAS_VACACION_ANUAL = 15
+/** Art. 177 Código de Trabajo: recargo del 30% sobre el salario ordinario de esos días. */
+export const RECARGO_VACACION_PCT = 30
+
+export type VacacionAnual = {
+  salarioMensual: number
+  /** Salario mensual / 30. O el diario mínimo del D.E. 11, Art. 7, si el salario está por debajo. */
+  diario: number
+  dias: number
+  /** Salario ordinario de los 15 días (diario × 15). */
+  salarioDias: number
+  recargoPct: number
+  /** 30% del salario de los 15 días. */
+  recargo: number
+  /** Total a recibir antes de descuentos: salario de 15 días + 30%. */
+  total: number
+  /** AFP del trabajador (7.25%) sobre el total. Ley SAP Art. 14 incluye el período de vacaciones. */
+  afp: number
+  /** ISSS del trabajador (3%) sobre el total. Reglamento ISSS Art. 3: remuneración afecta. */
+  isss: number
+  /** Total menos AFP e ISSS. El ISR no se calcula: depende de lo gravado en el mes. */
+  netoSinRenta: number
+}
+
+/**
+ * Vacación anual. Art. 177 CT: 15 días con salario ordinario más 30% de ese salario.
+ * Art. 183 CT: salario básico a la fecha en que se gozan, si el salario es por unidad de tiempo.
+ * No hay escala por antigüedad: son 15 días desde el primer año hasta el último.
+ */
+export function calcularVacacionAnual(
+  salarioMensual: number,
+  diarioOverride?: number,
+): VacacionAnual {
+  const s = Math.max(0, Number(salarioMensual) || 0)
+  const diario = diarioOverride ?? s / 30
+  const salarioDias = diario * DIAS_VACACION_ANUAL
+  const recargo = pct(salarioDias, RECARGO_VACACION_PCT)
+  const total = salarioDias + recargo
+  const afp = pct(total, TASAS.afpTrabajador)
+  const isss = pct(total, TASAS.isssTrabajador)
+  return {
+    salarioMensual: s,
+    diario,
+    dias: DIAS_VACACION_ANUAL,
+    salarioDias,
+    recargoPct: RECARGO_VACACION_PCT,
+    recargo,
+    total,
+    afp,
+    isss,
+    netoSinRenta: total - afp - isss,
+  }
+}
+
 export type RentaResult = {
   monto: number
   tramo: 1 | 2 | 3 | 4
@@ -654,11 +709,7 @@ export type PrestacionesResult = {
   costoReal: number
   asueto: number
   descanso: number
-  vacaciones: {
-    unAno: number
-    dosAnos: number
-    tresAnos: number
-  }
+  vacaciones: VacacionAnual
   aguinaldo: {
     unoATres: number
     tresADiez: number
@@ -820,9 +871,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
   const horaExtra = hora * 2
   const horaExtraNoc = horaExtra * 1.25
 
-  const vac1 = diario * 15
-  const vac2 = diario * 20
-  const vac3 = diario * 21
+  const vacaciones = calcularVacacionAnual(s)
   const ag1 = diario * 15
   const ag2 = diario * 19
   const ag3 = diario * 21
@@ -872,7 +921,7 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
     costoReal,
     asueto: diario,
     descanso: diario * 1.5,
-    vacaciones: { unAno: vac1, dosAnos: vac2, tresAnos: vac3 },
+    vacaciones,
     aguinaldo: { unoATres: ag1, tresADiez: ag2, diezMas: ag3 },
     aguinaldoAnio,
     aguinaldoProporcional,
@@ -897,7 +946,7 @@ export const PANEL_META = [
   { id: 'aportaciones', title: 'Aportaciones', sub: 'AFP, ISSS e Impuesto sobre la Renta' },
   { id: 'empleador', title: 'Empleador', sub: 'Contribuciones patronales' },
   { id: 'extras', title: 'Horas extra', sub: 'Extras, nocturnas y días especiales' },
-  { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177–181 Código de Trabajo' },
+  { id: 'vacaciones', title: 'Vacaciones', sub: 'Art. 177 y 183 Código de Trabajo' },
   { id: 'aguinaldo', title: 'Aguinaldo', sub: 'Art. 196–202 Código de Trabajo' },
   { id: 'quincena25', title: 'Quincena 25', sub: 'LEQ25 · Instructivo 01/2026' },
   {

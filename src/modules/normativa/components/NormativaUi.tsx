@@ -113,3 +113,63 @@ export function kpiResumen(p: PrestacionesResult): Kpi[] {
     },
   ]
 }
+
+export type PasoCalculo = {
+  titulo: string
+  /** Fórmula con números, lista para leer en voz alta. */
+  formula: string
+  valor: string
+  /** Frase en lenguaje sencillo para explicar al usuario. */
+  explicacion?: string
+  /** Fundamento legal. */
+  articulo?: string
+  destacado?: boolean
+}
+
+/** Desglose paso a paso: cada fila muestra la fórmula, el valor y su fundamento. */
+export function PasosCalculo({ pasos }: { pasos: PasoCalculo[] }) {
+  return (
+    <ol className="space-y-2" aria-label="Desglose del cálculo">
+      {pasos.map((paso, i) => (
+        <li
+          key={paso.titulo}
+          className={`flex items-start justify-between gap-3 border px-4 py-3 ${
+            paso.destacado
+              ? 'border-mtps-navy bg-mtps-navy text-white'
+              : 'border-mtps-line bg-white'
+          }`}
+        >
+          <div className="min-w-0">
+            <p
+              className={`text-[10px] font-semibold uppercase tracking-wider ${
+                paso.destacado ? 'text-white/70' : 'text-mtps-navy/60'
+              }`}
+            >
+              Paso {i + 1} · {paso.titulo}
+            </p>
+            <p className={`mt-0.5 font-mono text-sm ${paso.destacado ? '' : 'text-mtps-ink'}`}>
+              {paso.formula}
+            </p>
+            {paso.explicacion ? (
+              <p className={`mt-1 text-sm ${paso.destacado ? 'text-white/90' : 'text-slate-700'}`}>
+                {paso.explicacion}
+              </p>
+            ) : null}
+            {paso.articulo ? (
+              <p className={`mt-0.5 text-xs ${paso.destacado ? 'text-white/70' : 'text-slate-500'}`}>
+                {paso.articulo}
+              </p>
+            ) : null}
+          </div>
+          <p
+            className={`shrink-0 font-mono text-xl font-bold tabular-nums ${
+              paso.destacado ? '' : 'text-mtps-navy'
+            }`}
+          >
+            {paso.valor}
+          </p>
+        </li>
+      ))}
+    </ol>
+  )
+}

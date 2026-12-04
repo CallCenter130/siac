@@ -8,6 +8,7 @@ import {
   calcularCompensacionPublica,
   calcularCompensacionPublicaPorIngreso,
   calcularPrestaciones,
+  calcularVacacionAnual,
   calcularQuincena25PorIngreso,
   pagosQuincena25Privada,
   pagosQuincena25Publica,
@@ -19,7 +20,15 @@ import {
   type RubroMinimoId,
   type SectorLaboral,
 } from '../lib/calculadoraLaboral'
-import { DisclaimerQ25, KpiGrid, TablaConceptos, kpiResumen, q } from './NormativaUi'
+import {
+  DisclaimerQ25,
+  KpiGrid,
+  PasosCalculo,
+  TablaConceptos,
+  kpiResumen,
+  q,
+  type PasoCalculo,
+} from './NormativaUi'
 import { CalculoLiquidacionPanel } from './CalculoLiquidacionPanel'
 
 function PanelBody({
@@ -276,52 +285,108 @@ function PanelBody({
   }
 
   if (panel === 'vacaciones') {
-    const unAno = diarioCt * 15
-    const dosAnos = diarioCt * 20
-    const tresAnos = diarioCt * 21
+    const v = calcularVacacionAnual(salario, sector === 'privado' && prestacion.piso ? prestacion.diario : undefined)
+    const pasos: PasoCalculo[] = [
+      {
+        titulo: 'Salario mensual',
+        formula: `${fmtMoney(v.salarioMensual)}`,
+        valor: fmtMoney(v.salarioMensual),
+        explicacion: 'Es el salario ordinario que la persona tiene pactado al mes.',
+        articulo: 'Art. 183 Código de Trabajo: se toma el salario básico a la fecha en que goza la vacación.',
+      },
+      {
+        titulo: 'Salario diario',
+        formula: `${fmtMoney(v.salarioMensual)} ÷ 30 = ${fmtMoney(v.diario)}`,
+        valor: fmtMoney(v.diario),
+        explicacion: 'Se divide el salario del mes entre 30 días para saber cuánto vale un día.',
+        articulo:
+          prestacion.piso && sector === 'privado'
+            ? `D.E. 11, Art. 7: el salario está bajo el mínimo de ${prestacion.etiqueta}; se usa el diario mínimo.`
+            : 'Salario mensual ÷ 30, como en el resto de la calculadora.',
+      },
+      {
+        titulo: 'Días de vacación',
+        formula: `${v.dias} días`,
+        valor: `${v.dias} días`,
+        explicacion:
+          'Después de un año de trabajo continuo corresponden 15 días. Son 15 días siempre: no aumentan con más años de servicio.',
+        articulo: 'Art. 177 Código de Trabajo. Art. 180: se requieren al menos 200 días trabajados en el año.',
+      },
+      {
+        titulo: 'Salario de los 15 días',
+        formula: `${fmtMoney(v.diario)} × ${v.dias} = ${fmtMoney(v.salarioDias)}`,
+        valor: fmtMoney(v.salarioDias),
+        explicacion: 'Lo que ganaría en esos 15 días con su salario ordinario.',
+        articulo: 'Art. 177: prestación equivalente al salario ordinario de ese lapso.',
+      },
+      {
+        titulo: `Recargo del ${v.recargoPct}%`,
+        formula: `${fmtMoney(v.salarioDias)} × ${v.recargoPct}% = ${fmtMoney(v.recargo)}`,
+        valor: fmtMoney(v.recargo),
+        explicacion: 'La ley suma un 30% extra sobre el salario de esos 15 días.',
+        articulo: 'Art. 177: más un 30% del mismo.',
+      },
+      {
+        titulo: 'Total a recibir por vacaciones',
+        formula: `${fmtMoney(v.salarioDias)} + ${fmtMoney(v.recargo)} = ${fmtMoney(v.total)}`,
+        valor: fmtMoney(v.total),
+        explicacion: 'Es el pago bruto, antes de descuentos. Se paga antes de que empiece a gozar la vacación.',
+        articulo: 'Art. 177 y Art. 185 Código de Trabajo.',
+        destacado: true,
+      },
+    ]
     return (
       <div className="space-y-4">
+        {sector === 'publico' ? (
+          <p className="border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Este desglose es el del Código de Trabajo (Art. 177). La Ley de Asuetos, Vacaciones y
+            Licencias de los Empleados Públicos (Decreto N.º 17, Art. 1) regula otro régimen para los
+            empleados públicos: licencia a título de vacaciones en tres períodos al año (8 días en
+            Semana Santa, 6 del 1 al 6 de agosto y 10 del 24 de diciembre al 2 de enero), sin el
+            recargo del 30% de ese Art. 177.
+          </p>
+        ) : null}
         <KpiGrid
           items={[
-            { label: '1 año (15 días)', value: fmtMoney(unAno), sub: `Por período: ${fmtMoney(unAno)}` },
-            {
-              label: '2 años (20 días)',
-              value: fmtMoney(dosAnos),
-              sub: `Por período: ${fmtMoney(dosAnos / 2)}`,
-            },
-            {
-              label: '3+ años (21 días)',
-              value: fmtMoney(tresAnos),
-              sub: `Por período: ${fmtMoney(tresAnos / 3)}`,
-              accent: true,
-            },
+            { label: 'Días de vacación', value: `${v.dias} días`, sub: 'Art. 177' },
+            { label: 'Salario de 15 días', value: fmtMoney(v.salarioDias), sub: `${fmtMoney(v.diario)} × ${v.dias}` },
+            { label: `Recargo ${v.recargoPct}%`, value: fmtMoney(v.recargo), sub: 'Art. 177' },
+            { label: 'Total a recibir', value: fmtMoney(v.total), sub: 'Antes de descuentos', accent: true },
           ]}
         />
-        <TablaConceptos
-          rows={[
-            {
-              concepto: '1 año · 15 días',
-              mensual: fmtMoney(unAno),
-              quincenal: q(unAno),
-              nota: `Por período: ${fmtMoney(unAno)}`,
-            },
-            {
-              concepto: '2 años · 20 días',
-              mensual: fmtMoney(dosAnos),
-              quincenal: q(dosAnos / 2),
-              nota: `Por período: ${fmtMoney(dosAnos / 2)}`,
-            },
-            {
-              concepto: '3+ años · 21 días',
-              mensual: fmtMoney(tresAnos),
-              quincenal: q(tresAnos / 3),
-              nota: `Por período: ${fmtMoney(tresAnos / 3)}`,
-              strong: true,
-            },
-          ]}
-        />
-        <p className="text-xs text-slate-500">
-          Art. 177–181 Código de Trabajo · base: salario diario × días.
+        <PasosCalculo pasos={pasos} />
+        <div className="border border-mtps-line bg-white px-4 py-3 text-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/60">
+            Descuentos sobre el pago de vacaciones
+          </p>
+          <ul className="mt-1 space-y-0.5 font-mono text-sm text-mtps-ink">
+            <li>
+              AFP {TASAS.afpTrabajador}%: {fmtMoney(v.total)} × {TASAS.afpTrabajador}% = {fmtMoney(v.afp)}
+            </li>
+            <li>
+              ISSS {TASAS.isssTrabajador}%: {fmtMoney(v.total)} × {TASAS.isssTrabajador}% = {fmtMoney(v.isss)}
+            </li>
+            <li className="font-semibold text-mtps-navy">
+              Total menos AFP e ISSS: {fmtMoney(v.netoSinRenta)}
+            </li>
+          </ul>
+          <p className="mt-2 text-xs text-slate-500">
+            La vacación es remuneración: la Ley Integral del Sistema de Pensiones (Art. 14) incluye
+            «el período de vacaciones» en el ingreso base de cotización, y el ISSS cotiza sobre la
+            remuneración afecta (Reglamento de aplicación del Régimen del Seguro Social, Art. 3). El
+            Impuesto sobre la Renta no se calcula aquí porque depende de todo lo gravado en el mes de pago.
+            Son porcentajes de la misma calculadora (pestaña Aportaciones).
+          </p>
+        </div>
+        <p className="text-xs leading-relaxed text-slate-500">
+          Art. 177 Código de Trabajo: 15 días con salario ordinario más 30%. Art. 183: si el salario
+          no es por unidad de tiempo, el diario sale de dividir los salarios ordinarios de los seis
+          meses anteriores entre los días laborables. Art. 184: si el patrono da alojamiento o
+          alimentación y se interrumpen durante la vacación, la remuneración sube 25% por cada uno.
+          Art. 187: al terminar el contrato con responsabilidad del patrono (o despido de hecho sin
+          causa legal) se paga la vacación proporcional al tiempo trabajado; si ya se cumplió el año
+          continuo, se paga aunque no haya responsabilidad del patrono. Esa proporcional se calcula en
+          la pestaña Cálculo. Art. 188: se prohíbe compensar las vacaciones en dinero.
           {prestacion.piso && sector === 'privado'
             ? ` El salario está bajo el mínimo de ${prestacion.etiqueta} (${fmtMoney(prestacion.minimo)}). El día se toma del D.E. 11, Art. 7: ${fmtMoney(prestacion.diario)}.`
             : ''}
@@ -399,6 +464,38 @@ function PanelBody({
             )
           })}
         </ul>
+        <PasosCalculo
+          pasos={[
+            {
+              titulo: 'Salario diario',
+              formula: `${fmtMoney(salario)} ÷ 30 = ${fmtMoney(diarioCt)}`,
+              valor: fmtMoney(diarioCt),
+              explicacion: 'Se divide el salario del mes entre 30 días.',
+              articulo: 'Art. 198 Código de Trabajo: el aguinaldo se paga en días de salario.',
+            },
+            {
+              titulo: '1 año y menos de 3 años de servicio',
+              formula: `${fmtMoney(diarioCt)} × 15 = ${fmtMoney(unoATres)}`,
+              valor: fmtMoney(unoATres),
+              explicacion: 'Quince días de salario.',
+              articulo: 'Art. 198, numeral 1.º',
+            },
+            {
+              titulo: '3 años o más y menos de 10 años de servicio',
+              formula: `${fmtMoney(diarioCt)} × 19 = ${fmtMoney(tresADiez)}`,
+              valor: fmtMoney(tresADiez),
+              explicacion: 'Diecinueve días de salario.',
+              articulo: 'Art. 198, numeral 2.º',
+            },
+            {
+              titulo: '10 años o más de servicio',
+              formula: `${fmtMoney(diarioCt)} × 21 = ${fmtMoney(diezMas)}`,
+              valor: fmtMoney(diezMas),
+              explicacion: 'Veintiún días de salario.',
+              articulo: 'Art. 198, numeral 3.º. La antigüedad se cuenta al 12 de diciembre (Art. 200, D.L. 669).',
+            },
+          ]}
+        />
         <div>
           <h3 className="mb-1 text-sm font-semibold text-mtps-navy">Aguinaldo proporcional</h3>
           <p className="mb-2 text-[11px] text-slate-500">
