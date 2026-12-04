@@ -68,6 +68,7 @@ export function mapAssignment(data: Record<string, unknown>): AgentAssignment {
     disponibilidadPorEmail: data.disponibilidadPorEmail
       ? String(data.disponibilidadPorEmail)
       : undefined,
+    pausaPresencialId: data.pausaPresencialId ? String(data.pausaPresencialId) : undefined,
   }
 }
 

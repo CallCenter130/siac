@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/core'
+import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
 import {
-  CATALOGO_PAUSAS_CC,
+  catalogoActivoPausasCc,
   calcularExcedidoSeg,
   clasesBadgePausaCc,
   duracionPausaSeg,
@@ -47,6 +48,8 @@ export function ControlPausasCc({
   const [err, setErr] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const auth = useAuth()
+  // Catálogo del Administrador de pausas (configPausas/CC); sin documento = catálogo de fábrica.
+  const versionCatalogo = useCatalogoPausasCc()
   const esSupervisor = puedeAutorizarPausaCc(auth.profile?.roles)
   const pendiente = useMemo(() => pausaPendienteCc(pausasHoy), [pausasHoy])
   const [aviso, setAviso] = useState<{ tono: 'ok' | 'error'; texto: string } | null>(null)
@@ -110,12 +113,18 @@ export function ControlPausasCc({
   )
 
   const pausasOperativas = useMemo(
-    () => CATALOGO_PAUSAS_CC.filter((d) => d.categoria === 'PAUSA'),
-    []
+    () => {
+      void versionCatalogo // se recalcula cuando cambia configPausas/CC
+      return catalogoActivoPausasCc().filter((d) => d.categoria === 'PAUSA')
+    },
+    [versionCatalogo]
   )
   const calificaciones = useMemo(
-    () => CATALOGO_PAUSAS_CC.filter((d) => d.categoria === 'CALIFICACION'),
-    []
+    () => {
+      void versionCatalogo // se recalcula cuando cambia configPausas/CC
+      return catalogoActivoPausasCc().filter((d) => d.categoria === 'CALIFICACION')
+    },
+    [versionCatalogo]
   )
 
   async function activar(def: DefinicionPausaCc, textoDetalle?: string) {
@@ -124,7 +133,9 @@ export function ControlPausasCc({
       setErr(
         def.codigo === 'CAPACITACION'
           ? 'Indica el tema de la capacitación.'
-          : 'Indica la descripción de la misión oficial.'
+          : def.codigo === 'MISION_OFICIAL'
+            ? 'Indica la descripción de la misión oficial.'
+            : `Indica el detalle de «${def.label}».`
       )
       return
     }

@@ -18,6 +18,9 @@ import { FormularioAtusSiac } from '@/modules/atus'
 import { useDevices } from '@/modules/mantenimiento/hooks/useUsersDevices'
 import { colaTieneTvAnuncio, esTvRecepcion } from '@/modules/mantenimiento/lib/tvAnuncio'
 import { useAgentAssignment } from '@/modules/supervision/hooks/useAgentAssignment'
+import { ControlPausasPresencial } from '@/modules/pausas/components/ControlPausasPresencial'
+import { usePausasPresencialAgente } from '@/modules/pausas/hooks/usePausasPresencialAgente'
+import { areaPresencialDeCola } from '@/modules/pausas/lib/pausasPresencial'
 import { usePresenceHeartbeat } from '@/modules/supervision/hooks/usePresenceHeartbeat'
 import { subscribeMetricsDaily } from '@/modules/supervision/api/metrics'
 import { MaintenanceGate } from '@/modules/shared-ui'
@@ -86,8 +89,15 @@ export function VentanillaPage() {
     auth.user?.uid ? `ventanilla.puesto.${auth.user.uid}` : 'ventanilla.puesto'
   )
   const [editandoPuesto, setEditandoPuesto] = useState(false)
-  const { assignment: asignacionRemota, remota: tieneAsignacionRemota, pausado: pausadoPorSupervisor } =
-    useAgentAssignment(auth.user?.uid)
+  const {
+    assignment: asignacionRemota,
+    remota: tieneAsignacionRemota,
+    pausadoPorOtro: pausadoPorSupervisorAsig,
+  } = useAgentAssignment(auth.user?.uid)
+  // Pausas tipificadas del agente (Administrador de pausas). La impuesta por Supervisión también bloquea.
+  const pausasAgente = usePausasPresencialAgente(auth.user?.uid)
+  const pausadoPorSupervisor = pausadoPorSupervisorAsig || Boolean(pausasAgente.impuesta)
+  const enPausaPropia = Boolean(pausasAgente.propia)
   const [reencolarAbierto, setReencolarAbierto] = useState(false)
   const [dirDestino, setDirDestino] = useState('')
   const [colaDestino, setColaDestino] = useState('')
@@ -870,14 +880,31 @@ export function VentanillaPage() {
                 </p>
               )}
 
+              {sedeId && auth.user?.uid ? (
+                <ControlPausasPresencial
+                  uid={auth.user.uid}
+                  email={auth.user.email || ''}
+                  roles={auth.profile?.roles}
+                  area={areaPresencialDeCola(esRuOperando)}
+                  sedeId={sedeId}
+                  colaId={colaIdUnica || colaSel || ''}
+                  puestoEtiqueta={puestoEtiqueta || ''}
+                  assignment={asignacionRemota}
+                  pausas={pausasAgente}
+                  turnoEnMano={turnoEnMano}
+                />
+              ) : null}
+
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
-                  disabled={busy || turnoEnMano || pausadoPorSupervisor}
+                  disabled={busy || turnoEnMano || pausadoPorSupervisor || enPausaPropia}
                   title={
                     pausadoPorSupervisor
                       ? 'Supervisión pausó su atención. Espere a que lo reactiven.'
-                      : turnoEnMano
+                      : enPausaPropia
+                        ? 'Está en pausa. Finalícela para llamar al siguiente.'
+                        : turnoEnMano
                         ? 'Finaliza, reencola o marca no presentado antes de llamar al siguiente'
                         : undefined
                   }

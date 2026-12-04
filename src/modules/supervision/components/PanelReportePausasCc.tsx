@@ -1,3 +1,4 @@
+import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { fetchPausasRangoEquipoCc } from '@/modules/callcenter/api/pausasCc'
@@ -6,7 +7,7 @@ import {
   exportarPdfPausasCc,
 } from '@/modules/callcenter/lib/exportarReportePausasCc'
 import {
-  CATALOGO_PAUSAS_CC,
+  getCatalogoPausasCc,
   calcularExcedidoSeg,
   clasesBadgePausaCc,
   duracionPausaSeg,
@@ -51,6 +52,7 @@ function normalizarRango(
  * y exporta a Excel y PDF.
  */
 export function PanelReportePausasCc() {
+  useCatalogoPausasCc()
   const hoy = fechaSvHoy()
   const [desde, setDesde] = useState(hoy)
   const [hasta, setHasta] = useState(hoy)
@@ -248,7 +250,7 @@ export function PanelReportePausasCc() {
               className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm"
             >
               <option value="TODAS">Todas las pausas y calificaciones</option>
-              {CATALOGO_PAUSAS_CC.map((d) => (
+              {getCatalogoPausasCc().map((d) => (
                 <option key={d.codigo} value={d.codigo}>
                   {d.label} ({d.estadoAgenteActivo})
                 </option>

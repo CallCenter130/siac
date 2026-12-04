@@ -240,6 +240,8 @@ export interface AgentAssignment {
   disponibilidadAt?: string
   disponibilidadPorUid?: string
   disponibilidadPorEmail?: string
+  /** Pausa propia del agente (`pausasPresencial`) que dejó la asignación en PAUSADO. */
+  pausaPresencialId?: string
 }
 
 /** Turno en anuncio / recién atendido, tal como lo muestra la TV. */

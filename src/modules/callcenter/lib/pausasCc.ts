@@ -6,7 +6,8 @@
  *   y muestran "En Correo" / "En Buzon" en Agente activo.
  */
 
-export type TipoPausaCc =
+/** Códigos de fábrica. El Administrador de pausas puede agregar otros (A-Z, 0-9, _). */
+export type TipoPausaCcBase =
   | 'ALIMENTACION'
   | 'BANO'
   | 'CAPACITACION'
@@ -15,6 +16,8 @@ export type TipoPausaCc =
   | 'CLINICA'
   | 'CALIFICACION_CORREO'
   | 'CALIFICACION_BUZON_VOZ'
+
+export type TipoPausaCc = TipoPausaCcBase | (string & Record<never, never>)
 
 export type CategoriaPausaCc = 'PAUSA' | 'CALIFICACION'
 
@@ -48,6 +51,10 @@ export type DefinicionPausaCc = {
    * supervisor / encargado / jefe. Mantener sincronizado con `pausaAuthTipos` en firestore.rules.
    */
   requiereAutorizacion?: boolean
+  /** false = desactivada en el Administrador de pausas (no se ofrece; el historial sigue legible). */
+  activo?: boolean
+  /** Marcador informativo (fase 3: KPI). No cambia cálculos todavía. */
+  cuentaComoProductiva?: boolean
 }
 
 export const CATALOGO_PAUSAS_CC: readonly DefinicionPausaCc[] = [
@@ -212,6 +219,9 @@ export type PausaRegistroCc = {
   maxPorDia: number | null
   excedidoSeg?: number
   cerradoPorEmail?: string
+  /** Cerrada por Supervisión desde el Administrador de pausas. */
+  cierreForzado?: boolean
+  cierreMotivo?: string
   authEstado?: AuthEstadoPausaCc
   /** Momento en que el colaborador pidió la autorización. */
   solicitadoEn?: string
@@ -220,13 +230,67 @@ export type PausaRegistroCc = {
   rechazoMotivo?: string
 }
 
+// ── Catálogo vigente (Administrador de pausas) ─────────────────────────────
+// Sin documento `configPausas/CC` el catálogo vigente es CATALOGO_PAUSAS_CC: igual que antes.
+let catalogoVigenteCc: readonly DefinicionPausaCc[] = CATALOGO_PAUSAS_CC
+let rolesAutorizaVigentesCc: readonly string[] = ROLES_AUTORIZA_PAUSA_CC
+let versionCatalogoCc = 0
+const oyentesCatalogoCc = new Set<() => void>()
+
+/** Catálogo vigente (incluye tipos desactivados, para leer historial). */
+export function getCatalogoPausasCc(): readonly DefinicionPausaCc[] {
+  return catalogoVigenteCc
+}
+
+/** Tipos que hoy se ofrecen al colaborador. */
+export function catalogoActivoPausasCc(): DefinicionPausaCc[] {
+  return catalogoVigenteCc.filter((d) => d.activo !== false)
+}
+
+export function getRolesAutorizaPausaCc(): readonly string[] {
+  return rolesAutorizaVigentesCc
+}
+
+export function versionCatalogoPausasCc(): number {
+  return versionCatalogoCc
+}
+
+/**
+ * Aplica el catálogo y los roles que autorizan leídos de `configPausas/CC`.
+ * `null` restablece los valores de fábrica.
+ */
+export function aplicarCatalogoPausasCc(
+  defs: readonly DefinicionPausaCc[] | null,
+  rolesAutoriza?: readonly string[] | null
+): void {
+  catalogoVigenteCc = defs && defs.length ? defs : CATALOGO_PAUSAS_CC
+  rolesAutorizaVigentesCc =
+    rolesAutoriza && rolesAutoriza.length
+      ? rolesAutoriza.filter((r) => (ROLES_AUTORIZA_PAUSA_CC as readonly string[]).includes(r))
+      : ROLES_AUTORIZA_PAUSA_CC
+  versionCatalogoCc += 1
+  for (const fn of oyentesCatalogoCc) fn()
+}
+
+export function suscribirCatalogoPausasCc(fn: () => void): () => void {
+  oyentesCatalogoCc.add(fn)
+  return () => {
+    oyentesCatalogoCc.delete(fn)
+  }
+}
+
 export function getDefinicionPausaCc(tipo: string): DefinicionPausaCc {
-  const found = CATALOGO_PAUSAS_CC.find((d) => d.codigo === tipo)
+  const found =
+    catalogoVigenteCc.find((d) => d.codigo === tipo) ??
+    CATALOGO_PAUSAS_CC.find((d) => d.codigo === tipo)
   return found ?? CATALOGO_PAUSAS_CC[0]
 }
 
 export function esTipoPausaCcValido(tipo: string): tipo is TipoPausaCc {
-  return CATALOGO_PAUSAS_CC.some((d) => d.codigo === tipo)
+  return (
+    catalogoVigenteCc.some((d) => d.codigo === tipo) ||
+    CATALOGO_PAUSAS_CC.some((d) => d.codigo === tipo)
+  )
 }
 
 export function esPausaBloqueanteCc(pausa: Pick<PausaRegistroCc, 'bloqueaFormulario' | 'modoFormulario'> | null | undefined): boolean {
@@ -259,7 +323,7 @@ export function pausaPendienteCc(rows: PausaRegistroCc[]): PausaRegistroCc | nul
 
 export function puedeAutorizarPausaCc(roles: readonly string[] | null | undefined): boolean {
   if (!roles) return false
-  return roles.some((r) => (ROLES_AUTORIZA_PAUSA_CC as readonly string[]).includes(r))
+  return roles.some((r) => rolesAutorizaVigentesCc.includes(r))
 }
 
 /** Texto para reportes / tablas ('' si la pausa no pasó por autorización). */

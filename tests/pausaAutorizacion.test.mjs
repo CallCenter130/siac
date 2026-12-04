@@ -47,8 +47,10 @@ test('firestore.rules y .e2 exigen autorización para los mismos tipos del catá
   const tipos = CATALOGO_PAUSAS_CC.filter((d) => d.requiereAutorizacion).map((d) => d.codigo)
   for (const f of ['firestore.rules', 'firestore.rules.e2']) {
     const txt = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
-    const m = txt.match(/d\.get\('pausaTipo', ''\) in \[([^\]]*)\]/)
-    assert.ok(m, `${f}: falta pausaAuthCreateOk`)
+    // Sin configPausas/CC rige la lista de fábrica de `tiposAuthPausa` (rama «:» del ternario).
+    const m = txt.match(/function tiposAuthPausa\(area\) \{[\s\S]*?:\s*\[([^\]]*)\];/)
+    assert.ok(m, `${f}: falta tiposAuthPausa`)
+    assert.ok(txt.includes("!(d.get('pausaTipo', '') in tiposAuthPausa('CC'))"), `${f}: pausaAuthCreateOk`)
     const enRules = [...m[1].matchAll(/'([A-Z_]+)'/g)].map((x) => x[1])
     assert.deepEqual(enRules, tipos, f)
     assert.ok(txt.includes('pausaAuthAgenteOk()') && txt.includes('pausaAuthSupervisorOk()'), f)

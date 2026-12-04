@@ -1,3 +1,4 @@
+import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
 import { useEffect, useState } from 'react'
 import { normalizarTelefonoCc } from '../lib/identidadCc'
 import { metaFaseLlamada, type EstadoLlamadaCc } from '../lib/faseLlamadaCc'
@@ -31,6 +32,7 @@ export function PanelEstadoOperativoCc({
   pausaActiva = null,
   onFinalizarPausa,
 }: Props) {
+  useCatalogoPausasCc()
   const fase = metaFaseLlamada(llamada.fase || 'DISPONIBLE')
   const tel =
     normalizarTelefonoCc(llamada.telefono) || llamada.telefono.trim() || ''

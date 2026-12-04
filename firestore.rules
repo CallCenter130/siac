@@ -158,9 +158,73 @@ service cloud.firestore {
         && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
     }
 
+    // Administrador de pausas: `configPausas/{CC|VENTANILLA|TOMA_TURNO}`. Sin documento rigen los
+    // valores de fábrica (los mismos de antes). Defaults sincronizados con lib/configPausas.ts y
+    // CATALOGO_PAUSAS_CC (tests/pausaAutorizacion.test.mjs y tests/configPausas.test.mjs).
+    function cfgPausasPath(area) {
+      return /databases/$(database)/documents/configPausas/$(area);
+    }
+
+    function tiposAuthPausa(area) {
+      return exists(cfgPausasPath(area))
+        ? get(cfgPausasPath(area)).data.get('tiposAutorizacion', [])
+        : ['DESCANSO'];
+    }
+
+    function rolesAutorizaPausaBase(area) {
+      return area == 'CC'
+        ? ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']
+        : ['ROOT', 'ADMIN', 'ADMIN_SEDE', 'SUPERVISOR'];
+    }
+
+    // Quién puede autorizar (o autoautorizarse) en el área. ROOT siempre.
+    function autorizaPausaArea(area) {
+      let base = rolesAutorizaPausaBase(area);
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(
+          exists(cfgPausasPath(area))
+            ? get(cfgPausasPath(area)).data.get('autorizanRoles', ['ROOT'])
+            : base
+        );
+    }
+
+    // Supervisión presencial (Ventanilla / Toma Turno): mismo criterio que agentAssignments.
+    function supervisaPresencial() {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && (isAdmin() || hasRole('SUPERVISOR'));
+    }
+
+    // Editan catálogo y reglas: ROOT/ADMIN en todas; JEFE_CC solo Call Center.
+    function editorPausas(area) {
+      return isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && (
+          userDoc().roles.hasAny(['ROOT', 'ADMIN'])
+          || (area == 'CC' && userDoc().roles.hasAny(['JEFE_CC']))
+        );
+    }
+
+    function configPausasValida(area) {
+      let d = request.resource.data;
+      return area in ['CC', 'VENTANILLA', 'TOMA_TURNO']
+        && d.area == area
+        && d.tipos is list && d.tipos.size() > 0 && d.tipos.size() <= 30
+        && d.tiposAutorizacion is list && d.tiposAutorizacion.size() <= 30
+        && d.autorizanRoles is list
+        && d.autorizanRoles.hasAll(['ROOT'])
+        && d.autorizanRoles.hasOnly(rolesAutorizaPausaBase(area))
+        && d.alertaExcesoMin is int && d.alertaExcesoMin >= 0 && d.alertaExcesoMin <= 120;
+    }
+
     function pausaAuthCreateOk() {
       let d = request.resource.data;
-      return !(d.get('pausaTipo', '') in ['DESCANSO'])
+      return d.get('pausaTipo', '') == ''
+        || !(d.get('pausaTipo', '') in tiposAuthPausa('CC'))
         || (
           d.get('authEstado', '') == 'PENDIENTE'
           && d.get('autorizadoPorEmail', null) == null
@@ -168,6 +232,7 @@ service cloud.firestore {
         )
         || (
           supervisorPausaCc()
+          && autorizaPausaArea('CC')
           && d.get('authEstado', '') == 'AUTORIZADA'
           && d.get('autorizadoPorEmail', '').lower() == email().lower()
         );
@@ -194,6 +259,7 @@ service cloud.firestore {
           a == 'PENDIENTE'
           && b in ['AUTORIZADA', 'RECHAZADA']
           && request.resource.data.get('autorizadoPorEmail', '').lower() == email().lower()
+          && autorizaPausaArea('CC')
         );
     }
 
@@ -1190,6 +1256,18 @@ service cloud.firestore {
       allow delete: if adminNacional() && bajaAuditada('configOperativo', docId);
     }
 
+    // Administrador de pausas — catálogo y reglas por área (escritura auditada).
+    match /configPausas/{areaId} {
+      allow read: if isStaff();
+      allow create: if editorPausas(areaId)
+        && configPausasValida(areaId)
+        && docAuditadoCrear('configPausas', areaId);
+      allow update: if editorPausas(areaId)
+        && configPausasValida(areaId)
+        && docAuditadoActualizar('configPausas', areaId);
+      allow delete: if isMtps() && isRoot() && bajaAuditada('configPausas', areaId);
+    }
+
     // Consecutivo del ticket SIAC-AAAA-MM-NNNN. Un documento por mes. Solo sube de uno en uno.
     match /contadoresTickets/{periodo} {
       allow read: if isMtps() && hasUserDoc() && userDoc().activo != false;
@@ -1846,10 +1924,139 @@ service cloud.firestore {
         && userDoc().activo != false
         && (isAdmin() || hasRole('SUPERVISOR'))
         && assignmentValido(uid);
+      // Pausa propia del agente (Administrador de pausas): solo los campos de disponibilidad, y
+      // nunca sobre una pausa que impuso Supervisión.
+      allow update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'disponibilidad', 'disponibilidadAt', 'disponibilidadPorUid',
+          'disponibilidadPorEmail', 'pausaPresencialId'
+        ])
+        && request.resource.data.disponibilidad in ['ACTIVO', 'PAUSADO']
+        && request.resource.data.disponibilidadPorUid == request.auth.uid
+        && request.resource.data.disponibilidadAt is string
+        && (
+          resource.data.get('disponibilidad', 'ACTIVO') != 'PAUSADO'
+          || resource.data.get('disponibilidadPorUid', '') == request.auth.uid
+        );
       allow delete: if isMtps()
         && hasUserDoc()
         && userDoc().activo != false
         && (isAdmin() || hasRole('SUPERVISOR'));
+    }
+
+    // Pausas tipificadas de Ventanilla / Toma Turno (Administrador de pausas).
+    function pausaPresencialAgenteCreaOk() {
+      let d = request.resource.data;
+      return canOperar()
+        && d.uid == request.auth.uid
+        && d.email is string && d.email.lower() == email().lower()
+        && d.area in ['VENTANILLA', 'TOMA_TURNO']
+        && d.fecha is string
+        && d.tipo is string && d.tipo.size() > 0 && d.tipo.size() <= 40 && d.tipo != 'IMPUESTA'
+        && d.get('impuesta', false) == false
+        && d.startedAt is string
+        && d.get('endedAt', null) == null
+        && (
+          !(d.tipo in tiposAuthPausa(d.area))
+          || (
+            d.get('authEstado', '') == 'PENDIENTE'
+            && d.get('autorizadoPorEmail', null) == null
+          )
+          || (
+            d.get('authEstado', '') == 'AUTORIZADA'
+            && autorizaPausaArea(d.area)
+            && d.get('autorizadoPorEmail', '').lower() == email().lower()
+          )
+        );
+    }
+
+    function pausaPresencialImpuestaOk() {
+      let d = request.resource.data;
+      return supervisaPresencial()
+        && d.get('impuesta', false) == true
+        && d.tipo == 'IMPUESTA'
+        && d.impuestaPorEmail == email().lower()
+        && d.area in ['VENTANILLA', 'TOMA_TURNO']
+        && d.uid is string && d.uid.size() > 0
+        && d.fecha is string
+        && d.startedAt is string;
+    }
+
+    function pausaPresencialAgenteActualizaOk() {
+      let a = resource.data.get('authEstado', '');
+      let b = request.resource.data.get('authEstado', '');
+      return resource.data.uid == request.auth.uid
+        && resource.data.get('impuesta', false) == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'endedAt', 'duracionSeg', 'excedidoSeg', 'authEstado', 'cerradoPorEmail', 'actualizadoEn'
+        ])
+        && (a == b || (a == 'PENDIENTE' && b == 'CANCELADA'));
+    }
+
+    function pausaPresencialSupervisorActualizaOk() {
+      let a = resource.data.get('authEstado', '');
+      let b = request.resource.data.get('authEstado', '');
+      return supervisaPresencial()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'endedAt', 'duracionSeg', 'excedidoSeg', 'authEstado', 'autorizadoPorEmail',
+          'autorizadoEn', 'rechazoMotivo', 'startedAt', 'cerradoPorEmail', 'cierreForzado',
+          'cierreMotivo', 'actualizadoEn'
+        ])
+        && (
+          (a == b && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'autorizadoPorEmail', 'autorizadoEn', 'startedAt'
+          ]))
+          || b == 'CANCELADA'
+          || (
+            a == 'PENDIENTE'
+            && b in ['AUTORIZADA', 'RECHAZADA']
+            && request.resource.data.get('autorizadoPorEmail', '').lower() == email().lower()
+            && autorizaPausaArea(resource.data.area)
+          )
+        );
+    }
+
+    match /pausasPresencial/{pausaId} {
+      allow read: if isMtps()
+        && hasUserDoc()
+        && (supervisaPresencial() || resource.data.uid == request.auth.uid);
+      allow create: if pausaPresencialAgenteCreaOk() || pausaPresencialImpuestaOk();
+      allow update: if isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && request.resource.data.uid == resource.data.uid
+        && (pausaPresencialAgenteActualizaOk() || pausaPresencialSupervisorActualizaOk());
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Bitácora del Administrador de pausas: solo alta (cambios, cierres forzados, impuestas).
+    match /pausasAuditoria/{eventoId} {
+      allow read: if supervisorPausaCc() || supervisaPresencial() || editorPausas('CC');
+      allow create: if (
+          supervisorPausaCc()
+          || supervisaPresencial()
+          || editorPausas(request.resource.data.get('area', ''))
+        )
+        && request.resource.data.keys().hasOnly([
+          'area', 'accion', 'actorUid', 'actorEmail', 'ts', 'tsIso', 'motivo', 'detalle',
+          'agenteEmail', 'pausaId', 'tipo', 'sedeId'
+        ])
+        && request.resource.data.area in ['CC', 'VENTANILLA', 'TOMA_TURNO']
+        && request.resource.data.accion in [
+          'CONFIG', 'CIERRE_FORZADO', 'IMPUESTA_INICIO', 'IMPUESTA_FIN', 'AUTORIZADA', 'RECHAZADA'
+        ]
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.actorEmail == email().lower()
+        && request.resource.data.ts == request.time
+        && eventoId.matches('^' + request.resource.data.area + '_[0-9]+_[a-z0-9]+$')
+        && (!('motivo' in request.resource.data)
+          || (request.resource.data.motivo is string && request.resource.data.motivo.size() <= 300))
+        && (!('detalle' in request.resource.data)
+          || (request.resource.data.detalle is string && request.resource.data.detalle.size() <= 1000));
+      allow update, delete: if false;
     }
 
     // Espejo KEY_ATUS: el kiosco solo ve si está registrado y un nombre corto.

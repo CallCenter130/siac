@@ -1,3 +1,4 @@
+import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/core'
 import { subscribeGestionesDiaCc } from '@/modules/callcenter/api/gestionesDiaCc'
@@ -72,6 +73,7 @@ function dedupePausasPorAgente(rows: PausaRegistroCc[]): PausaRegistroCc[] {
  * Supervisión CC — quién tiene llamada, pausa o calificación (En Correo / En Buzon) abierta hoy + ranking gestiones.
  */
 export function PanelAgentesActivosCc() {
+  useCatalogoPausasCc()
   const auth = useAuth()
   const hoy = fechaSvHoy()
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
