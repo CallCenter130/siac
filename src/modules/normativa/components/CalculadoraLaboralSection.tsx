@@ -20,6 +20,7 @@ import {
   type PanelId,
   type RubroMinimoId,
   type SectorLaboral,
+  type VacacionAnual,
 } from '../lib/calculadoraLaboral'
 import {
   DisclaimerQ25,
@@ -31,6 +32,35 @@ import {
   type PasoCalculo,
 } from './NormativaUi'
 import { CalculoLiquidacionPanel } from './CalculoLiquidacionPanel'
+
+function notaIsssSalario(topeAplicado: boolean, tasa: number): string | undefined {
+  if (!topeAplicado) return undefined
+  const maximo = TASAS.isssSalarioMaximo * (tasa / 100)
+  return `Sobre el tope de ${fmtMoney(TASAS.isssSalarioMaximo)} (máx. ${fmtMoney(maximo)}). Acuerdo CD #2015-0907JUL; INS-A-032.`
+}
+
+function pasoIsssVacacion(v: VacacionAnual): Pick<PasoCalculo, 'formula' | 'explicacion'> {
+  const mes = v.salarioMensual + v.total
+  if (!v.isssTopeAplicado) {
+    return {
+      formula: `${fmtMoney(v.salarioMensual)} + ${fmtMoney(v.total)} = ${fmtMoney(mes)} ≤ ${fmtMoney(v.isssTope)}`,
+      explicacion:
+        'El tope del ISSS es mensual: se cotiza sobre la remuneración afecta de la planilla del mes, hasta $1,000. En este mes, salario más vacación no superan ese tope, así que el 3% se aplica sobre todo el pago de vacaciones. El aguinaldo no entra en esta base.',
+    }
+  }
+  if (v.isssSaldoTope === 0) {
+    return {
+      formula: `${fmtMoney(v.isssTope)} − ${fmtMoney(v.salarioMensual)} = ${fmtMoney(0)} de saldo`,
+      explicacion:
+        'El salario ordinario del mismo mes ya alcanza o supera el tope de $1,000. No corresponde cuota ISSS adicional sobre la vacación: el 3% del mes ya llegó al máximo de $30. El aguinaldo no entra en esta base.',
+    }
+  }
+  return {
+    formula: `${fmtMoney(v.isssTope)} − ${fmtMoney(v.salarioMensual)} = ${fmtMoney(v.isssSaldoTope)} de saldo; base = ${fmtMoney(v.isssBase)}`,
+    explicacion:
+      'El tope del ISSS es mensual. Salario más vacación superan $1,000, así que el 3% de la vacación solo se aplica sobre lo que aún cabe bajo el tope. El aguinaldo no entra en esta base.',
+  }
+}
 
 function PanelBody({
   panel,
@@ -173,6 +203,7 @@ function PanelBody({
               concepto: `ISSS (${TASAS.isssTrabajador}%)`,
               mensual: fmtMoney(p.isssTrabajador),
               quincenal: q(p.isssTrabajador),
+              nota: notaIsssSalario(p.isssTopeAplicado, TASAS.isssTrabajador),
             },
             {
               concepto: 'Subtotal cotizaciones',
@@ -204,10 +235,12 @@ function PanelBody({
           remuneración gravada, es decir el salario menos AFP e ISSS del trabajador (literal d). Esta
           calculadora no aplica la deducción de $1,600.00 del Art. 29 n.º 7 de la Ley de ISR que el
           literal e) manda considerar en el Tramo II. AFP: 7.25% del trabajador (Ley Integral del
-          Sistema de Pensiones, Art. 16). ISSS: 3% del trabajador (Ley del Seguro Social, Art. 29).
-          Esta calculadora aplica el 3% sin límite; el Art. 4 del Reglamento del Seguro Social
-          establece que se cotiza solo hasta un límite máximo, por lo que con salarios altos el valor
-          puede ser menor.
+          Sistema de Pensiones, Art. 16). ISSS: 3% del trabajador (Ley del Seguro Social, Art. 29)
+          sobre la remuneración afecta, hasta el salario máximo de cotización de {fmtMoney(TASAS.isssSalarioMaximo)}
+          (máx. {fmtMoney((TASAS.isssSalarioMaximo * TASAS.isssTrabajador) / 100)}). Acuerdo de Consejo
+          Directivo #2015-0907JUL (27 de julio de 2015), vigente desde las planillas de agosto de 2015;
+          Instructivo ISSS INS-A-032. El Art. 4 del Reglamento de aplicación del Régimen del Seguro
+          Social confirma que, si la remuneración excede el límite, solo se cotiza hasta ese tope.
         </p>
       </div>
     )
@@ -235,6 +268,7 @@ function PanelBody({
               concepto: `ISSS empleador (${TASAS.isssEmpleador}%)`,
               mensual: fmtMoney(p.isssEmpleador),
               quincenal: q(p.isssEmpleador),
+              nota: notaIsssSalario(p.isssTopeAplicado, TASAS.isssEmpleador),
             },
             {
               concepto: 'Total aportaciones empleador',
@@ -251,6 +285,7 @@ function PanelBody({
               concepto: `ISSS combinado (${TASAS.isssTrabajador + TASAS.isssEmpleador}%)`,
               mensual: fmtMoney(p.isssCombinado),
               quincenal: q(p.isssCombinado),
+              nota: notaIsssSalario(p.isssTopeAplicado, TASAS.isssTrabajador + TASAS.isssEmpleador),
             },
             {
               concepto: 'Total combinado',
@@ -265,6 +300,11 @@ function PanelBody({
             },
           ]}
         />
+        <p className="text-xs leading-relaxed text-slate-500">
+          ISSS empleador: {TASAS.isssEmpleador}% sobre la remuneración afecta, hasta el tope de{' '}
+          {fmtMoney(TASAS.isssSalarioMaximo)} (máx. {fmtMoney((TASAS.isssSalarioMaximo * TASAS.isssEmpleador) / 100)}).
+          Ley del Seguro Social, Art. 29; Acuerdo CD #2015-0907JUL; INS-A-032.
+        </p>
       </div>
     )
   }
@@ -346,6 +386,37 @@ function PanelBody({
         articulo: 'Art. 177 y Art. 185 Código de Trabajo.',
         destacado: true,
       },
+      {
+        titulo: `AFP ${TASAS.afpTrabajador}%`,
+        formula: `${fmtMoney(v.total)} × ${TASAS.afpTrabajador}% = ${fmtMoney(v.afp)}`,
+        valor: fmtMoney(v.afp),
+        explicacion: 'La cotización de pensión se calcula sobre todo el pago de vacaciones. En esta calculadora no hay tope equivalente al del ISSS.',
+        articulo: 'Ley Integral del Sistema de Pensiones, Art. 14 (el período de vacaciones entra en el ingreso base de cotización) y Art. 16 (7.25% del trabajador).',
+      },
+      {
+        titulo: 'Tope ISSS del mes',
+        formula: pasoIsssVacacion(v).formula,
+        valor: fmtMoney(v.isssBase),
+        explicacion: pasoIsssVacacion(v).explicacion,
+        articulo: 'Reglamento de aplicación del Régimen del Seguro Social, Arts. 3 y 4; Acuerdo CD #2015-0907JUL; INS-A-032.',
+      },
+      {
+        titulo: `ISSS ${TASAS.isssTrabajador}%`,
+        formula: `${fmtMoney(v.isssBase)} × ${TASAS.isssTrabajador}% = ${fmtMoney(v.isss)}`,
+        valor: fmtMoney(v.isss),
+        explicacion: v.isssTopeAplicado
+          ? 'El 3% no se aplica sobre todo el bruto de la vacación, sino solo sobre la base que quedó bajo el tope mensual.'
+          : 'El 3% se aplica sobre todo el pago de vacaciones, porque aún cabe bajo el tope del mes.',
+        articulo: 'Ley del Seguro Social, Art. 29 (régimen general de salud: 3% el trabajador, 7.5% el empleador).',
+      },
+      {
+        titulo: 'Total menos AFP e ISSS',
+        formula: `${fmtMoney(v.total)} − ${fmtMoney(v.afp)} − ${fmtMoney(v.isss)} = ${fmtMoney(v.netoSinRenta)}`,
+        valor: fmtMoney(v.netoSinRenta),
+        explicacion: 'Lo que queda de la vacación después de esas dos cotizaciones. El Impuesto sobre la Renta no se calcula aquí: depende de todo lo gravado en el mes de pago.',
+        articulo: 'D.E. N.º 10 de 2025, Art. 1 literal g): las remuneraciones extraordinarias como las vacaciones se valoran con la tabla mensual; si no hay retención, se suman al salario del mes. Tramo exento: $550.00 (literal a).',
+        destacado: true,
+      },
     ]
     return (
       <div className="space-y-4">
@@ -376,20 +447,23 @@ function PanelBody({
               AFP {TASAS.afpTrabajador}%: {fmtMoney(v.total)} × {TASAS.afpTrabajador}% = {fmtMoney(v.afp)}
             </li>
             <li>
-              ISSS {TASAS.isssTrabajador}%: {fmtMoney(v.total)} × {TASAS.isssTrabajador}% = {fmtMoney(v.isss)}
+              ISSS {TASAS.isssTrabajador}%:{' '}
+              {v.isssTopeAplicado
+                ? `${fmtMoney(v.isssBase)} × ${TASAS.isssTrabajador}% = ${fmtMoney(v.isss)} (base limitada por el tope mensual de ${fmtMoney(v.isssTope)})`
+                : `${fmtMoney(v.total)} × ${TASAS.isssTrabajador}% = ${fmtMoney(v.isss)}`}
             </li>
             <li className="font-semibold text-mtps-navy">
               Total menos AFP e ISSS: {fmtMoney(v.netoSinRenta)}
             </li>
           </ul>
           <p className="mt-2 text-xs text-slate-500">
-            La vacación es remuneración: la Ley Integral del Sistema de Pensiones (Art. 14) incluye
-            «el período de vacaciones» en el ingreso base de cotización, y el ISSS cotiza sobre la
-            remuneración afecta (Reglamento de aplicación del Régimen del Seguro Social, Art. 3). El
-            Impuesto sobre la Renta no se calcula aquí porque depende de todo lo gravado en el mes de pago:
-            el Decreto Ejecutivo N.º 10 de 2025, Art. 1 literal g), manda aplicar la tabla mensual a las
-            remuneraciones extraordinarias como las vacaciones, y si no resulta retención, sumarlas al
-            salario del mes. Son porcentajes de la misma calculadora (pestaña Aportaciones).
+            La vacación es remuneración afecta al ISSS (Reglamento de aplicación, Art. 3); el aguinaldo
+            no lo es. El tope de {fmtMoney(TASAS.isssSalarioMaximo)} es mensual: si en la misma planilla
+            se reportan el salario ordinario y el pago de vacaciones (Art. 185 CT: se paga antes de
+            gozarlas), se suman y solo se cotiza hasta ese tope (Acuerdo CD #2015-0907JUL; INS-A-032;
+            Reglamento, Art. 4). La AFP no tiene ese tope en esta calculadora. El ISR depende de todo lo
+            gravado en el mes (D.E. N.º 10 de 2025, Art. 1 literales a y g). Son las mismas reglas de la
+            pestaña Aportaciones.
           </p>
         </div>
         <p className="text-xs leading-relaxed text-slate-500">
@@ -405,6 +479,7 @@ function PanelBody({
             ? ` El salario está bajo el mínimo de ${prestacion.etiqueta} (${fmtMoney(prestacion.minimo)}). El día se toma del D.E. 11, Art. 7: ${fmtMoney(prestacion.diario)}.`
             : ''}
         </p>
+        <NormativaAsesoriaVacaciones />
       </div>
     )
   }
@@ -1289,5 +1364,141 @@ export function CalculadoraLaboralSection() {
         </section>
       </div>
     </div>
+  )
+}
+
+const NORMATIVA_VACACIONES: { titulo: string; resumen: string; fuente: string }[] = [
+  {
+    titulo: 'Art. 177 Código de Trabajo',
+    resumen:
+      'Tras un año de trabajo continuo con el mismo patrono, corresponden 15 días de vacación, remunerados con el salario ordinario de ese lapso más un 30%. Son 15 días siempre: no aumentan con más años de servicio.',
+    fuente:
+      'Código de Trabajo, Libro I, Título III, Capítulo V «De la vacación anual remunerada». Texto verificado con la compilación de la Asamblea Legislativa y el PDF del MTPS (Decreto N.º 15).',
+  },
+  {
+    titulo: 'Art. 178 Código de Trabajo',
+    resumen:
+      'Los asuetos y el descanso semanal que caigan dentro de la vacación no la alargan, pero la vacación no puede empezar en esos días. Los descansos semanales compensatorios no se incluyen en el período de vacaciones.',
+    fuente: 'Código de Trabajo, Art. 178. Misma fuente oficial que el Art. 177.',
+  },
+  {
+    titulo: 'Art. 179 Código de Trabajo',
+    resumen:
+      'El año de trabajo continuo se cuenta desde la fecha en que el trabajador empezó a prestar servicios y vence en la misma fecha de cada año posterior.',
+    fuente: 'Código de Trabajo, Art. 179.',
+  },
+  {
+    titulo: 'Art. 180 Código de Trabajo',
+    resumen:
+      'Para tener derecho a vacaciones hay que acreditar un mínimo de 200 días trabajados en el año, aunque el contrato no exija trabajar todos los días de la semana ni la jornada máxima cada día.',
+    fuente: 'Código de Trabajo, Art. 180.',
+  },
+  {
+    titulo: 'Art. 181 Código de Trabajo',
+    resumen:
+      'La suspensión del contrato no interrumpe la continuidad del trabajo, pero los días de suspensión no se cuentan como días trabajados para el Art. 180.',
+    fuente: 'Código de Trabajo, Art. 181.',
+  },
+  {
+    titulo: 'Art. 182 Código de Trabajo',
+    resumen:
+      'El patrono señala la época de goce y debe avisar la fecha de inicio con al menos 30 días de anticipación. El trabajador debe gozarlas dentro de 4 meses (si hay hasta 100 trabajadores) o 6 meses (si hay más de 100), contados desde que completa el año de servicio.',
+    fuente: 'Código de Trabajo, Art. 182.',
+  },
+  {
+    titulo: 'Art. 183 Código de Trabajo',
+    resumen:
+      'Si el salario es por unidad de tiempo, se toma el salario básico a la fecha en que goza la vacación. En cualquier otra forma de estipulación, el diario sale de dividir los salarios ordinarios de los seis meses anteriores entre los días laborables de ese período.',
+    fuente: 'Código de Trabajo, Art. 183, ordinales 1.º y 2.º.',
+  },
+  {
+    titulo: 'Art. 184 Código de Trabajo',
+    resumen:
+      'Si el patrono da alojamiento, alimentación o ambos, y se interrumpen durante la vacación, la remuneración de las vacaciones sube un 25% por cada una de esas prestaciones.',
+    fuente: 'Código de Trabajo, Art. 184.',
+  },
+  {
+    titulo: 'Art. 185 Código de Trabajo',
+    resumen:
+      'La remuneración de las vacaciones debe pagarse inmediatamente antes de que el trabajador empiece a gozarlas, y cubre todos los días entre la fecha en que se va y aquella en que debe volver al trabajo.',
+    fuente: 'Código de Trabajo, Art. 185.',
+  },
+  {
+    titulo: 'Art. 186 Código de Trabajo',
+    resumen: 'Esta disposición está derogada.',
+    fuente: 'Código de Trabajo, Art. 186: «DEROGADO. (8)».',
+  },
+  {
+    titulo: 'Art. 187 Código de Trabajo',
+    resumen:
+      'Si el contrato termina con responsabilidad del patrono, o hay despido de hecho sin causa legal, se paga la vacación proporcional al tiempo trabajado. Si ya se cumplió el año continuo de servicio, se paga aunque el contrato termine sin responsabilidad del patrono. Esa proporcional se calcula en la pestaña Cálculo.',
+    fuente: 'Código de Trabajo, Art. 187.',
+  },
+  {
+    titulo: 'Art. 188 Código de Trabajo',
+    resumen:
+      'Se prohíbe compensar las vacaciones en dinero o en especie, y también fraccionarlas o acumularlas. A la obligación del patrono de darlas corresponde la del trabajador de tomarlas.',
+    fuente: 'Código de Trabajo, Art. 188.',
+  },
+  {
+    titulo: 'Art. 189 Código de Trabajo',
+    resumen:
+      'El patrono puede dar vacación colectiva a todo el personal en un mismo período; entonces no se exigen el año del Art. 177 ni los 200 días del Art. 180. También puede, de acuerdo con la mayoría de los trabajadores, fraccionarlas: si son dos períodos, cada uno de al menos 10 días; si son tres o más, al menos 7 días cada uno.',
+    fuente:
+      'Código de Trabajo, Art. 189. El inciso primero todavía remite al Art. 186, que está derogado; se transcribe así porque ese es el texto vigente.',
+  },
+  {
+    titulo: 'Ley del Seguro Social, Art. 29',
+    resumen:
+      'Las cuotas se determinan sobre la remuneración afecta al Seguro Social. En el régimen general de salud, el patrono aporta el 7.5% y el trabajador el 3%.',
+    fuente: 'Ley del Seguro Social, Art. 29 (inciso del régimen general de salud). También citado en la base legal de INS-A-032.',
+  },
+  {
+    titulo: 'Reglamento de aplicación del Régimen del Seguro Social, Art. 3',
+    resumen:
+      'Es remuneración afecta la retribución total por los servicios, sea periódica o no, fija o variable, ordinaria o extraordinaria. No lo son los viáticos, los aguinaldos ni las gratificaciones extraordinarias. Por eso esta calculadora cotiza ISSS sobre la vacación y no sobre el aguinaldo.',
+    fuente: 'Reglamento para la Aplicación del Régimen del Seguro Social, Art. 3. Compilación ISSS v.2019 y base legal de INS-A-032.',
+  },
+  {
+    titulo: 'Reglamento de aplicación, Art. 4, y tope de $1,000',
+    resumen:
+      'Si la remuneración del mes supera el límite, el trabajador sigue asegurado, pero solo cotiza y recibe prestaciones hasta ese límite. El límite vigente es $1,000.00 de salario máximo de cotización: 3% del trabajador (máx. $30) y 7.5% del empleador (máx. $75). El tope es mensual: si en la misma planilla se reportan salario y vacación, se suman y solo se cotiza hasta $1,000.',
+    fuente:
+      'Reglamento, Art. 4 (se cotiza solo hasta el límite). Acuerdo de Consejo Directivo #2015-0907JUL del 27 de julio de 2015, vigente desde las planillas de agosto de 2015, documentado en el Instructivo ISSS INS-A-032 (pestaña Marco institucional). La compilación ISSS v.2019 aún publica el monto histórico en colones; el monto actual se toma del Acuerdo y del instructivo.',
+  },
+  {
+    titulo: 'AFP 7.25% — Ley Integral del Sistema de Pensiones',
+    resumen:
+      'El trabajador cotiza el 7.25%. El período de vacaciones forma parte del ingreso base de cotización. En esta calculadora no se aplica un tope equivalente al del ISSS.',
+    fuente: 'Ley Integral del Sistema de Pensiones, Art. 14 (ingreso base de cotización, inclusive el período de vacaciones) y Art. 16 (cotización del trabajador).',
+  },
+  {
+    titulo: 'Impuesto sobre la Renta — D.E. N.º 10 de 2025',
+    resumen:
+      'La tabla mensual deja sin retención el tramo hasta $550.00. Las remuneraciones extraordinarias, como las vacaciones, se valoran con esa tabla; si no resulta retención, se suman al salario del mes. Por eso el ISR de la vacación no se calcula aislado en esta pestaña.',
+    fuente: 'Decreto Ejecutivo N.º 10 de 2025 (30 de abril de 2025, vigente desde mayo de 2025), Art. 1 literales a) y g).',
+  },
+]
+
+function NormativaAsesoriaVacaciones() {
+  return (
+    <section className="border border-mtps-line bg-white px-4 py-3">
+      <h3 className="text-[10px] font-semibold uppercase tracking-wider text-mtps-navy/60">
+        Normativa para la asesoría
+      </h3>
+      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+        Textos verificados para explicar el derecho y los descuentos. El articulado completo está
+        en Normativa (Código de Trabajo y Marco institucional, incluida la ficha INS-A-032).
+      </p>
+      <ul className="mt-3 space-y-3">
+        {NORMATIVA_VACACIONES.map((item) => (
+          <li key={item.titulo}>
+            <p className="text-sm font-semibold text-mtps-navy">{item.titulo}</p>
+            <p className="mt-0.5 text-sm leading-relaxed text-mtps-ink">{item.resumen}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{item.fuente}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

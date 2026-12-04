@@ -8,6 +8,13 @@ export const TASAS = {
   afpEmpleador: 8.75,
   isssTrabajador: 3,
   isssEmpleador: 7.5,
+  /**
+   * Salario máximo de cotización ISSS (régimen de salud).
+   * Acuerdo de Consejo Directivo #2015-0907JUL (27 de julio de 2015),
+   * vigente desde las planillas de agosto de 2015. Documentado en INS-A-032.
+   * El trabajador cotiza 3% sobre esa base (máx. $30) y el empleador 7.5% (máx. $75).
+   */
+  isssSalarioMaximo: 1000,
   /** Tope del salario nominal. Instructivo 01/2026, 4.6.b y 4.10.a; Art. 1 de la Ley Especial. */
   quincena25Tope: 1500,
   quincena25Pct: 50,
@@ -649,8 +656,16 @@ export type VacacionAnual = {
   total: number
   /** AFP del trabajador (7.25%) sobre el total. Ley SAP Art. 14 incluye el período de vacaciones. */
   afp: number
-  /** ISSS del trabajador (3%) sobre el total. Reglamento ISSS Art. 3: remuneración afecta. */
+  /** ISSS del trabajador (3%) sobre la porción de la vacación que cabe bajo el tope mensual. */
   isss: number
+  /** Base ISSS de la vacación: min(total, max(0, tope − salario del mes)). */
+  isssBase: number
+  /** Salario máximo de cotización del mes ($1,000). */
+  isssTope: number
+  /** Saldo del tope mensual luego de descontar el salario ordinario. */
+  isssSaldoTope: number
+  /** true si el tope redujo la base ISSS de la vacación. */
+  isssTopeAplicado: boolean
   /** Total menos AFP e ISSS. El ISR no se calcula: depende de lo gravado en el mes. */
   netoSinRenta: number
 }
@@ -670,7 +685,13 @@ export function calcularVacacionAnual(
   const recargo = pct(salarioDias, RECARGO_VACACION_PCT)
   const total = salarioDias + recargo
   const afp = pct(total, TASAS.afpTrabajador)
-  const isss = pct(total, TASAS.isssTrabajador)
+  // El tope ISSS es mensual (planilla del mes). Si en el mismo mes se reportan
+  // el salario ordinario y el pago de vacaciones (Art. 185: se paga antes de gozarlas),
+  // la remuneración afecta se suma y solo se cotiza hasta $1,000.
+  const isssTope = TASAS.isssSalarioMaximo
+  const isssSaldoTope = Math.max(0, isssTope - s)
+  const isssBase = Math.min(total, isssSaldoTope)
+  const isss = pct(isssBase, TASAS.isssTrabajador)
   return {
     salarioMensual: s,
     diario,
@@ -681,6 +702,10 @@ export function calcularVacacionAnual(
     total,
     afp,
     isss,
+    isssBase,
+    isssTope,
+    isssSaldoTope,
+    isssTopeAplicado: isssBase < total,
     netoSinRenta: total - afp - isss,
   }
 }
@@ -702,6 +727,10 @@ export type PrestacionesResult = {
   horaExtraNocturna: number
   afpTrabajador: number
   isssTrabajador: number
+  /** min(salario, $1,000). Base sobre la que se calcula la cuota ISSS del mes. */
+  isssBase: number
+  /** true si el salario supera el salario máximo de cotización. */
+  isssTopeAplicado: boolean
   descAfpIsss: number
   renta: RentaResult
   totalDescuentos: number
@@ -758,6 +787,12 @@ export function fmtMoney(v: number): string {
 
 function pct(base: number, p: number): number {
   return (base * p) / 100
+}
+
+/** Remuneración afecta al ISSS, limitada al salario máximo de cotización del mes. */
+export function baseCotizableIsss(remuneracionAfecta: number): number {
+  const r = Math.max(0, Number(remuneracionAfecta) || 0)
+  return Math.min(r, TASAS.isssSalarioMaximo)
 }
 
 const ART_Q25_PROPORCIONAL_PRIVADO =
@@ -857,17 +892,19 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
   const q = (v: number) => v / 2
 
   const afpT = pct(s, TASAS.afpTrabajador)
-  const isssT = pct(s, TASAS.isssTrabajador)
+  const isssBase = baseCotizableIsss(s)
+  const isssTopeAplicado = isssBase < s
+  const isssT = pct(isssBase, TASAS.isssTrabajador)
   const descT = afpT + isssT
   const renta = calcRenta(s - descT)
   const totalDesc = descT + renta.monto
   const recibir = s - totalDesc
 
   const afpE = pct(s, TASAS.afpEmpleador)
-  const isssE = pct(s, TASAS.isssEmpleador)
+  const isssE = pct(isssBase, TASAS.isssEmpleador)
   const totalE = afpE + isssE
   const afpComb = pct(s, TASAS.afpTrabajador + TASAS.afpEmpleador)
-  const isssComb = pct(s, TASAS.isssTrabajador + TASAS.isssEmpleador)
+  const isssComb = pct(isssBase, TASAS.isssTrabajador + TASAS.isssEmpleador)
   const totalComb = afpComb + isssComb
   const costoReal = s + totalE
 
@@ -914,6 +951,8 @@ export function calcularPrestaciones(salarioMensual: number): PrestacionesResult
     horaExtraNocturna: horaExtraNoc,
     afpTrabajador: afpT,
     isssTrabajador: isssT,
+    isssBase,
+    isssTopeAplicado,
     descAfpIsss: descT,
     renta,
     totalDescuentos: totalDesc,

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   PANEL_META,
+  TASAS,
+  baseCotizableIsss,
   calcularPrestaciones,
   calcularVacacionAnual,
   diarioParaPrestacion,
@@ -24,7 +26,8 @@ test('vacación: no hay escala de 20 o 21 días por antigüedad', () => {
   const v = calcularVacacionAnual(500)
   assert.equal(v.dias, 15)
   assert.deepEqual(Object.keys(v).sort(), [
-    'afp', 'diario', 'dias', 'isss', 'netoSinRenta', 'recargo', 'recargoPct',
+    'afp', 'diario', 'dias', 'isss', 'isssBase', 'isssSaldoTope', 'isssTope',
+    'isssTopeAplicado', 'netoSinRenta', 'recargo', 'recargoPct',
     'salarioDias', 'salarioMensual', 'total',
   ])
   const p = calcularPrestaciones(500)
@@ -92,4 +95,45 @@ test('prestaciones: salario de $500 ya no retiene ISR (base $461.88 < $550)', ()
   const p = calcularPrestaciones(500)
   assert.equal(p.renta.aplica, false)
   cerca(p.totalDescuentos, 500 * 0.1025)
+  cerca(p.isssTrabajador, 15)
+  assert.equal(p.isssTopeAplicado, false)
+})
+
+test('ISSS: tope mensual de $1,000 (Acuerdo CD #2015-0907JUL / INS-A-032)', () => {
+  assert.equal(TASAS.isssSalarioMaximo, 1000)
+  cerca(baseCotizableIsss(500), 500)
+  cerca(baseCotizableIsss(1000), 1000)
+  cerca(baseCotizableIsss(3000), 1000)
+  const p = calcularPrestaciones(3000)
+  assert.equal(p.isssTopeAplicado, true)
+  cerca(p.isssBase, 1000)
+  cerca(p.isssTrabajador, 30)
+  cerca(p.isssEmpleador, 75)
+  cerca(p.isssCombinado, 105)
+})
+
+test('vacación: salario de $3,000 no suma ISSS adicional (el mes ya cubrió el tope)', () => {
+  const v = calcularVacacionAnual(3000)
+  cerca(v.diario, 100)
+  cerca(v.salarioDias, 1500)
+  cerca(v.recargo, 450)
+  cerca(v.total, 1950)
+  cerca(v.afp, 1950 * 0.0725)
+  cerca(v.isssTope, 1000)
+  cerca(v.isssSaldoTope, 0)
+  cerca(v.isssBase, 0)
+  cerca(v.isss, 0)
+  assert.equal(v.isssTopeAplicado, true)
+  cerca(v.netoSinRenta, 1950 - 1950 * 0.0725)
+  assert.equal(v.netoSinRenta.toFixed(2), '1808.63')
+})
+
+test('vacación: salario de $800 deja $200 de saldo bajo el tope para el ISSS', () => {
+  const v = calcularVacacionAnual(800)
+  cerca(v.total, 520)
+  cerca(v.isssSaldoTope, 200)
+  cerca(v.isssBase, 200)
+  cerca(v.isss, 6)
+  assert.equal(v.isssTopeAplicado, true)
+  cerca(v.netoSinRenta, 520 - 520 * 0.0725 - 6)
 })
