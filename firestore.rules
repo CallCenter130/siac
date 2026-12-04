@@ -910,6 +910,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Patronos no registrados (fuera de LIST_EMPRESA). Doc id = ROWID (18 dígitos, convención ATUS);
+    // la solicitud lo referencia en datosEmpresa.patronoRowId. El NIT/DUI es opcional: no se exige aquí.
+    match /ccPatronos/{rowId} {
+      allow read: if isStaff();
+      allow create: if
+        canOperarCC()
+        && rowId.matches('^[0-9]{18}$')
+        && request.resource.data.rowId == rowId
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 300;
+      allow update: if
+        canOperarCC()
+        && request.resource.data.rowId == resource.data.rowId
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() > 0
+        && request.resource.data.nombre.size() <= 300;
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Diario de llamadas del agente (día vivo CC) — mini dashboard Mis registros.
     match /ccLlamadasDia/{llamadaId} {
       allow read: if isStaff();

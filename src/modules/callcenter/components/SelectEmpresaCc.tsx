@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ListaMaestraDoc } from '@/types/siac'
+import type { PatronoRegistradoCc } from '../api/patronosCc'
 import { armarPatronoNoRegistrado } from '../lib/validacionEmpresaInspeccionCc'
 
 const fieldDefault =
@@ -22,26 +23,41 @@ export type EmpresaCcValue = {
   comercial?: string
   empresaCod?: string
   patronoNoRegistrado?: boolean
+  /** ROWID del patrono no registrado (referencia `ccPatronos/{rowId}`). */
+  patronoRowId?: string
+  /** Solo al reutilizar un patrono registrado: datos para completar campos vacíos. */
+  prefill?: {
+    nombreDueno?: string
+    personeria?: string
+    direccion?: string
+    sector?: string
+    clasificacion?: string
+    telefonoEmpresa?: string
+    emailEmpresa?: string
+  }
 }
 
 type Props = {
   value: EmpresaCcValue | null
   opciones: ListaMaestraDoc[]
+  /** Patronos no registrados ya guardados (se pueden reutilizar y completar). */
+  registrados?: PatronoRegistradoCc[]
   personeria?: string
   onChange: (empresa: EmpresaCcValue | null) => void
   disabled?: boolean
 }
 
 /**
- * Typeahead de empleador/patrono para inspección.
- * - Busca por nombre y por código estable (NIT/DUI / codLista).
- * - Al seleccionar una opción, normaliza patrono + nombre canónico.
- * - Si no está en el catálogo, permite el alta manual (patrono no registrado):
- *   el nombre es obligatorio; el DUI/NIT es opcional.
+ * Typeahead de patrono para inspección.
+ * - Acepta una empresa del catálogo, la razón social escrita a mano o el nombre del dueño.
+ * - El texto escrito se acepta tal cual, sin elegir de la lista: queda como patrono no
+ *   registrado con un ROWID único y se guarda con la solicitud.
+ * - El NIT/DUI es opcional (el denunciante normalmente lo desconoce).
  */
 export function SelectEmpresaCc({
   value,
   opciones,
+  registrados = [],
   personeria,
   onChange,
   disabled = false,
@@ -51,6 +67,8 @@ export function SelectEmpresaCc({
   const [focused, setFocused] = useState(false)
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  /** ROWID del texto libre que se está escribiendo (se reutiliza en cada tecla). */
+  const rowIdSesion = useRef<string | null>(null)
 
   const patronoActual = normalizarTexto(value?.patrono || '')
   const nombreActual = String(value?.nombre || '').trim()
@@ -60,7 +78,10 @@ export function SelectEmpresaCc({
   const tieneValor = Boolean(patronoActual || nombreActual)
 
   useEffect(() => {
-    if (!tieneValor) setQ('')
+    if (!tieneValor) {
+      setQ('')
+      rowIdSesion.current = null
+    }
   }, [tieneValor])
 
   useEffect(() => {
@@ -93,10 +114,19 @@ export function SelectEmpresaCc({
     return base.slice(0, 80)
   }, [opciones, q, seleccionados])
 
-  const esNatural = Boolean(personeria && personeria.toUpperCase().includes('NATURAL'))
-  const placeholder = esNatural
-    ? 'Posicione para ver la lista o escriba nombre / DUI…'
-    : 'Posicione para ver la lista o escriba razón social / NIT…'
+  const filtradosRegistrados = useMemo(() => {
+    const needle = foldBusqueda(q)
+    if (!needle) return []
+    return registrados
+      .filter((r) => r.rowId !== value?.patronoRowId)
+      .filter((r) =>
+        foldBusqueda(`${r.nombre} ${r.nombreDueno} ${r.comercial} ${r.patrono}`).includes(needle)
+      )
+      .slice(0, 20)
+  }, [registrados, q, value?.patronoRowId])
+
+  const placeholder =
+    'Escriba la razón social o el nombre del dueño (o elija de la lista)…'
 
   function cerrarLista() {
     if (blurTimer.current) {
@@ -118,47 +148,70 @@ export function SelectEmpresaCc({
       empresaCod: patrono,
       patronoNoRegistrado: false,
     })
+    rowIdSesion.current = null
     setQ('')
     cerrarLista()
   }
 
-  function registrarNoRegistrado() {
-    if (!q.trim() || disabled) return
-    onChange(
-      armarPatronoNoRegistrado({
-        texto: q,
-        comercial: comercialActual,
-        personeria,
-      })
-    )
+  function emitirRegistrado(r: PatronoRegistradoCc) {
+    onChange({
+      patrono: r.patrono,
+      nombre: r.nombre || r.nombreDueno,
+      comercial: r.comercial || undefined,
+      empresaCod: r.patrono,
+      patronoNoRegistrado: true,
+      patronoRowId: r.rowId,
+      prefill: {
+        nombreDueno: r.nombreDueno || undefined,
+        personeria: r.personeria || undefined,
+        direccion: r.direccion || undefined,
+        sector: r.sector || undefined,
+        clasificacion: r.clasificacion || undefined,
+        telefonoEmpresa: r.telefonoEmpresa || undefined,
+        emailEmpresa: r.emailEmpresa || undefined,
+      },
+    })
+    rowIdSesion.current = null
     setQ('')
     cerrarLista()
+  }
+
+  /** Cada tecla guarda el texto libre como patrono no registrado (no hay que «confirmar»). */
+  function escribir(texto: string) {
+    setQ(texto)
+    setFocused(true)
+    if (!texto.trim()) {
+      if (rowIdSesion.current) {
+        rowIdSesion.current = null
+        onChange(null)
+      }
+      return
+    }
+    const armado = armarPatronoNoRegistrado({
+      texto,
+      comercial: comercialActual,
+      personeria,
+      patronoRowId: rowIdSesion.current || undefined,
+    })
+    rowIdSesion.current = armado.patronoRowId || null
+    onChange(armado)
   }
 
   function limpiar() {
     onChange(null)
+    rowIdSesion.current = null
     setQ('')
     setFocused(false)
   }
 
   const mostrarLista = focused && !disabled
-  const puedeRegistrarManual = Boolean(q.trim()) && !disabled
-
-  const botonManual = puedeRegistrarManual ? (
-    <button
-      type="button"
-      className="rounded border border-mtps-navy px-2.5 py-1 text-[11px] font-semibold text-mtps-navy hover:bg-mtps-mist/50"
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={registrarNoRegistrado}
-    >
-      Registrar como patrono no registrado
-    </button>
-  ) : null
+  const hayTexto = Boolean(q.trim())
 
   return (
     <div className="space-y-1.5 text-sm">
       <span className="siac-field-label">
-        {esNatural ? 'Patrono / razón social / DUI *' : 'Patrono / razón social / NIT *'}
+        Patrono / razón social o nombre del dueño *{' '}
+        <span className="font-normal text-slate-500">(NIT/DUI opcional)</span>
       </span>
       {tieneValor && !focused ? (
         <div className="mt-1 flex flex-wrap items-start gap-2">
@@ -186,15 +239,12 @@ export function SelectEmpresaCc({
             {noRegistrado ? (
               <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-800">
                 Patrono no registrado
+                {value?.patronoRowId ? ` · ROWID ${value.patronoRowId}` : ''}
               </span>
             ) : null}
             {patronoActual ? (
               <span className="text-[10px] font-normal leading-tight text-slate-600">
-                {esNatural ? `DUI: ${patronoActual}` : `NIT: ${patronoActual}`}
-              </span>
-            ) : noRegistrado ? (
-              <span className="text-[10px] font-normal leading-tight text-slate-600">
-                {esNatural ? 'DUI no indicado' : 'NIT no indicado'}
+                {noRegistrado ? `NIT/DUI: ${patronoActual}` : `Cód.: ${patronoActual}`}
               </span>
             ) : null}
             {comercialActual ? (
@@ -208,6 +258,7 @@ export function SelectEmpresaCc({
               type="button"
               className="text-[11px] font-medium text-mtps-navy hover:underline"
               onClick={() => {
+                rowIdSesion.current = null
                 setQ('')
                 setFocused(true)
                 window.setTimeout(() => inputRef.current?.focus(), 0)
@@ -225,10 +276,7 @@ export function SelectEmpresaCc({
             ref={inputRef}
             className={fieldDefault}
             value={q}
-            onChange={(e) => {
-              setQ(e.target.value)
-              setFocused(true)
-            }}
+            onChange={(e) => escribir(e.target.value)}
             onFocus={() => setFocused(true)}
             onBlur={() => {
               if (blurTimer.current) clearTimeout(blurTimer.current)
@@ -237,28 +285,44 @@ export function SelectEmpresaCc({
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault()
-                if (puedeRegistrarManual && filtradas.length === 0) {
-                  registrarNoRegistrado()
-                  return
-                }
-                setQ('')
                 cerrarLista()
               }
               if (e.key === 'Enter') {
                 e.preventDefault()
-                if (filtradas[0]) {
-                  emitir(filtradas[0])
+                const exacta = filtradas.find(
+                  (o) => foldBusqueda(o.lista) === foldBusqueda(q)
+                )
+                if (exacta) {
+                  emitir(exacta)
                   return
                 }
-                if (puedeRegistrarManual) registrarNoRegistrado()
+                cerrarLista()
               }
             }}
             placeholder={placeholder}
             disabled={disabled}
             autoComplete="off"
           />
-          {mostrarLista && filtradas.length > 0 ? (
+          {mostrarLista && (filtradas.length > 0 || filtradosRegistrados.length > 0) ? (
             <ul className="max-h-48 overflow-y-auto rounded-lg border border-mtps-line bg-white text-sm shadow-sm">
+              {filtradosRegistrados.map((r) => (
+                <li key={`reg_${r.rowId}`}>
+                  <button
+                    type="button"
+                    className="w-full px-3 py-2 text-left hover:bg-mtps-mist/50"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => emitirRegistrado(r)}
+                  >
+                    <span className="font-medium">{r.nombre || r.nombreDueno}</span>
+                    <span className="ml-2 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900">
+                      No registrado
+                    </span>
+                    {r.patrono ? (
+                      <span className="ml-2 font-mono text-[10px] text-slate-500">{r.patrono}</span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
               {filtradas.map((o) => {
                 const desc = String(o.descripcion || '').trim()
                 const extra = String(o.valorExtra || '').trim()
@@ -284,25 +348,16 @@ export function SelectEmpresaCc({
               })}
             </ul>
           ) : null}
-          {mostrarLista && filtradas.length === 0 ? (
-            <div className="space-y-1">
-              <p className="text-[11px] text-slate-500">
-                {opciones.length === 0
-                  ? 'Catálogo sin opciones. Puede registrar el patrono a mano.'
-                  : q.trim()
-                    ? 'Sin coincidencias en el catálogo.'
-                    : 'No hay más opciones disponibles.'}
-              </p>
-              {botonManual}
-            </div>
+          {mostrarLista && hayTexto ? (
+            <p className="text-[11px] text-slate-500">
+              Si no está en la lista, siga escribiendo: se guardará como «{q.trim().toUpperCase()}»
+              (patrono no registrado). No necesita NIT ni DUI.
+            </p>
           ) : null}
-          {mostrarLista && filtradas.length > 0 && botonManual ? (
-            <div className="space-y-1">
-              <p className="text-[11px] text-slate-500">
-                Si el empleador no aparece en la lista, regístrelo como patrono no registrado.
-              </p>
-              {botonManual}
-            </div>
+          {mostrarLista && !hayTexto && opciones.length === 0 ? (
+            <p className="text-[11px] text-slate-500">
+              Catálogo sin opciones. Escriba la razón social o el nombre del dueño.
+            </p>
           ) : null}
         </>
       )}

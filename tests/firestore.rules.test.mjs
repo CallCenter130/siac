@@ -2589,6 +2589,44 @@ async function testAdminPausasConfig() {
   )
 }
 
+async function testPatronosCcRowId() {
+  await seedStaff('pt-cc', ['AGENTE_CC'], 'agente31@mtps.gob.sv')
+  await seedStaff('pt-vent', ['VENTANILLA'], 'agente32@mtps.gob.sv')
+  const cc = ctxStaff('pt-cc', 'agente31@mtps.gob.sv')
+  const vent = ctxStaff('pt-vent', 'agente32@mtps.gob.sv')
+  const rid = '261204083015123482'
+  const ref = (c, id) => doc(db(c), `ccPatronos/${id}`)
+  // Solo razón social: sin NIT ni DUI.
+  await assertSucceeds(
+    setDoc(ref(cc, rid), { rowId: rid, nombre: 'TALLER DEMO', patrono: '', creadoEn: 'x' })
+  )
+  // Solo el nombre del dueño (queda como nombre).
+  await assertSucceeds(
+    setDoc(ref(cc, '261204083016999111'), {
+      rowId: '261204083016999111',
+      nombre: 'JUAN DEMO',
+      nombreDueno: 'JUAN DEMO',
+    })
+  )
+  // Actualizar el mismo ROWID (completar NIT/dirección después).
+  await assertSucceeds(
+    updateDoc(ref(cc, rid), { patrono: '0000-000000-000-0', direccion: 'CALLE 1' })
+  )
+  // El rowid no se puede cambiar ni el nombre quedar vacío.
+  await assertFails(updateDoc(ref(cc, rid), { rowId: '261204083015123999' }))
+  await assertFails(updateDoc(ref(cc, rid), { nombre: '' }))
+  // Doc id inválido, o rowId distinto al id.
+  await assertFails(setDoc(ref(cc, 'ABC'), { rowId: 'ABC', nombre: 'X' }))
+  await assertFails(setDoc(ref(cc, '261204083017000001'), { rowId: '261204083017000002', nombre: 'X' }))
+  // Sin nombre no se crea.
+  await assertFails(setDoc(ref(cc, '261204083018000001'), { rowId: '261204083018000001', nombre: '' }))
+  // Lectura staff; ventanilla no escribe.
+  await assertSucceeds(getDoc(ref(vent, rid)))
+  await assertFails(setDoc(ref(vent, '261204083019000001'), { rowId: '261204083019000001', nombre: 'X' }))
+  // Nadie borra salvo ROOT.
+  await assertFails(deleteDoc(ref(cc, rid)))
+}
+
 async function testPausasPresencial() {
   await seedStaff('pp-vent', ['VENTANILLA'], 'agente21@mtps.gob.sv')
   await seedStaff('pp-vent2', ['VENTANILLA'], 'agente22@mtps.gob.sv')
@@ -2931,6 +2969,7 @@ const PRUEBAS = {
   testAgenteLeeSusPausasCc,
   testAdminPausasConfig,
   testPausasPresencial,
+  testPatronosCcRowId,
   testPausasAuditoria,
   testPausasSeparacionOficinas,
 }
