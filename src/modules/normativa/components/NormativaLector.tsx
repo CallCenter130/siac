@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   buscarEnNormativa,
   etiquetaFuente,
@@ -8,6 +8,7 @@ import {
   type CodigoNodo,
   type FuenteFiltro,
 } from '../lib/parseCodigoTrabajo'
+import { useNormativaSearch } from '../lib/useNormativaSearch'
 import { FiltroVinetas } from './FiltroVinetas'
 
 function snippet(body: string, query: string, max = 140): string {
@@ -83,15 +84,18 @@ export function NormativaLector({
   indiceCorto,
 }: NormativaLectorProps) {
   const lectorRef = useRef<HTMLDivElement>(null)
+  const { fuente: fuenteUrl, setFuente: setFuenteUrl } = useNormativaSearch()
   const [query, setQuery] = useState('')
   const [activo, setActivo] = useState<string | null>(null)
-  const [fuente, setFuente] = useState<FuenteFiltro>('todos')
+  const [fuenteLocal, setFuenteLocal] = useState<FuenteFiltro>(fuenteUrl ?? 'todos')
+  const fuente = fuenteUrl ?? fuenteLocal
   const [nodos, setNodos] = useState<CodigoNodo[]>([])
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mostrarFiltroFuentes = Boolean(filtros?.length)
   const stubs = indiceCorto ?? filtros?.filter((f) => f.id !== 'todos') ?? []
 
+  const ultimaFuenteCargada = useRef<FuenteFiltro | null>(null)
   const asegurar = useCallback(
     async (filtro: FuenteFiltro) => {
       setCargando(true)
@@ -99,6 +103,7 @@ export function NormativaLector({
       try {
         const data = await cargar(filtro)
         setNodos(data)
+        ultimaFuenteCargada.current = filtro
         return data
       } catch (e) {
         setError(e instanceof Error ? e.message : 'No se pudo cargar la norma.')
@@ -109,6 +114,14 @@ export function NormativaLector({
     },
     [cargar],
   )
+
+  useEffect(() => {
+    if (!fuenteUrl) return
+    setFuenteLocal(fuenteUrl)
+    if (ultimaFuenteCargada.current === fuenteUrl) return
+    setActivo(null)
+    void asegurar(fuenteUrl)
+  }, [fuenteUrl, asegurar])
 
   const visibles = useMemo(
     () => (mostrarFiltroFuentes ? filtrarPorFuente(nodos, fuente) : nodos),
@@ -170,14 +183,17 @@ export function NormativaLector({
   }
 
   function elegirFuente(id: FuenteFiltro) {
-    setFuente(id)
+    setFuenteLocal(id)
     setActivo(null)
+    setFuenteUrl(id)
+    if (id !== 'todos') void asegurar(id)
   }
 
   async function elegirIndice(id: string, filtro?: FuenteFiltro) {
     let data = nodos
     if (filtro && filtro !== 'todos') {
-      setFuente(filtro)
+      setFuenteLocal(filtro)
+      setFuenteUrl(filtro)
       data = await asegurar(filtro)
     } else if (data.length === 0) {
       data = await asegurar(fuente)

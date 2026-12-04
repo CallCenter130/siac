@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CATALOGO_NORMATIVA } from '../lib/catalogoNormativa'
 import { loadCorpusNormativa } from '../lib/corpusNormativa'
 import {
@@ -10,6 +10,7 @@ import {
   type CodigoNodo,
   type FuenteFiltro,
 } from '../lib/parseCodigoTrabajo'
+import { useNormativaSearch } from '../lib/useNormativaSearch'
 import { FiltroVinetas } from './FiltroVinetas'
 import { ModalHallazgoNormativa } from './ModalHallazgoNormativa'
 import { NormaBloque } from './NormativaLector'
@@ -42,13 +43,16 @@ const tx = {
   input: 'w-full border border-mtps-line bg-white px-3 py-2 text-[15.5px] text-black',
 }
 
-export function BuscadorNormativaPanel() {
+export function BuscadorNormativaPanel({ syncUrl = false }: { syncUrl?: boolean }) {
+  const { fuente: fuenteUrl, setFuente: setFuenteUrl } = useNormativaSearch()
   const [query, setQuery] = useState('')
-  const [fuente, setFuente] = useState<FuenteFiltro>('todos')
+  const [fuenteLocal, setFuenteLocal] = useState<FuenteFiltro>(fuenteUrl ?? 'todos')
+  const fuente = (syncUrl ? fuenteUrl : null) ?? fuenteLocal
   const [activo, setActivo] = useState<string | null>(null)
   const [nodos, setNodos] = useState<CodigoNodo[]>([])
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const ultimaFuenteCargada = useRef<FuenteFiltro | null>(null)
 
   const asegurar = useCallback(async (filtro: FuenteFiltro) => {
     setCargando(true)
@@ -56,6 +60,7 @@ export function BuscadorNormativaPanel() {
     try {
       const data = await loadCorpusNormativa(filtro)
       setNodos(data)
+      ultimaFuenteCargada.current = filtro
       return data
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar la norma.')
@@ -64,6 +69,20 @@ export function BuscadorNormativaPanel() {
       setCargando(false)
     }
   }, [])
+
+  function aplicarFuente(id: FuenteFiltro) {
+    setFuenteLocal(id)
+    setActivo(null)
+    if (syncUrl) setFuenteUrl(id)
+  }
+
+  useEffect(() => {
+    if (!syncUrl || !fuenteUrl) return
+    setFuenteLocal(fuenteUrl)
+    if (ultimaFuenteCargada.current === fuenteUrl) return
+    setActivo(null)
+    void asegurar(fuenteUrl)
+  }, [syncUrl, fuenteUrl, asegurar])
 
   const visibles = useMemo(() => filtrarPorFuente(nodos, fuente), [nodos, fuente])
   const resultados = useMemo(() => buscarEnNormativa(visibles, query), [visibles, query])
@@ -95,7 +114,7 @@ export function BuscadorNormativaPanel() {
   }
 
   async function abrirCatalogo(id: FuenteFiltro) {
-    setFuente(id)
+    aplicarFuente(id)
     setQuery('')
     const data = await asegurar(id)
     setActivo(data.find((n) => n.kind === 'heading')?.id ?? data[0]?.id ?? null)
@@ -220,8 +239,7 @@ export function BuscadorNormativaPanel() {
               opciones={FILTROS_BUSCADOR}
               valor={fuente}
               onChange={(id) => {
-                setFuente(id)
-                setActivo(null)
+              aplicarFuente(id)
               }}
               ariaLabel="Filtrar instrumento"
             />
