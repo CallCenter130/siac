@@ -9,7 +9,8 @@
  * Editan catálogo y reglas: JEFE_CC (Call Center), ADMIN y ROOT. Supervisores: solo En vivo y Auditoría.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { SIAC_ROLE_LABELS, useAuth, type SiacRole } from '@/core'
+import { SIAC_ROLE_LABELS, useAuth, veTodasLasSedes, type SiacRole } from '@/core'
+import { useSedesActivas } from '@/modules/presencial/hooks/useCatalogoPresencial'
 import {
   finalizarPausaCc,
   resolverSolicitudPausaCc,
@@ -119,11 +120,37 @@ function rolLabel(r: string): string {
   return SIAC_ROLE_LABELS[r as SiacRole] || r
 }
 
-export function PanelAdminPausas({ areaInicial, sedeId }: { areaInicial: AreaPausa; sedeId?: string }) {
+/**
+ * Oficinas (sedes) que el usuario ve en Ventanilla / Toma Turno.
+ * - ROOT/ADMIN: pueden elegir una sede o «todas» (null).
+ * - Resto: solo las de su perfil, sin selector. Sin sede asignada = no ve nada.
+ */
+function useAlcanceSedePausas() {
   const auth = useAuth()
   const roles = auth.profile?.roles
-  const areas = useMemo(() => areasVisiblesPausas(roles), [roles])
-  const [area, setArea] = useState<AreaPausa>(areaInicial)
+  const propias = useMemo(() => (auth.profile?.sedeIds || []).filter(Boolean), [auth.profile?.sedeIds])
+  const nacional = veTodasLasSedes(roles)
+  const { sedes } = useSedesActivas()
+  const [elegida, setElegida] = useState<string | null>(null) // null = por defecto
+  const seleccion = nacional ? (elegida === null ? (propias[0] ?? '*') : elegida) : ''
+  const sedeIds: readonly string[] | null = nacional
+    ? seleccion === '*'
+      ? null
+      : [seleccion]
+    : propias
+  return { nacional, sedes, seleccion, setElegida, sedeIds, sinSede: !nacional && propias.length === 0 }
+}
+
+export function PanelAdminPausas({ areas: areasPermitidas }: { areas: readonly AreaPausa[] }) {
+  const auth = useAuth()
+  const roles = auth.profile?.roles
+  const alcance = useAlcanceSedePausas()
+  // Solo las áreas de la pestaña desde la que se abre (Call Center no mezcla con Ventanilla / Toma Turno).
+  const areas = useMemo(
+    () => areasVisiblesPausas(roles).filter((a) => areasPermitidas.includes(a)),
+    [roles, areasPermitidas]
+  )
+  const [area, setArea] = useState<AreaPausa>(areasPermitidas[0])
   const [vista, setVista] = useState<Vista>('vivo')
   useCatalogoPausasCc()
 
@@ -155,6 +182,25 @@ export function PanelAdminPausas({ areaInicial, sedeId }: { areaInicial: AreaPau
           </button>
         ))}
         <span className="mx-1 h-5 w-px bg-mtps-line" />
+        {area !== 'CC' && alcance.nacional ? (
+          <label className="flex items-center gap-1 text-xs">
+            <span className="font-semibold text-mtps-navy">Sede</span>
+            <select
+              id="admin-pausas-sede"
+              name="admin-pausas-sede"
+              className="rounded border border-slate-300 bg-white px-2 py-1"
+              value={alcance.seleccion}
+              onChange={(e) => alcance.setElegida(e.target.value)}
+            >
+              <option value="*">Todas las sedes</option>
+              {alcance.sedes.map((x) => (
+                <option key={x.sedeId} value={x.sedeId}>
+                  {x.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {VISTAS.map((v) => (
           <button
             key={v.id}
@@ -168,10 +214,14 @@ export function PanelAdminPausas({ areaInicial, sedeId }: { areaInicial: AreaPau
           </button>
         ))}
       </div>
-      {vista === 'vivo' ? (
-        <VistaEnVivo key={area} area={area} sedeId={sedeId} />
+      {area !== 'CC' && alcance.sinSede && vista !== 'catalogo' && vista !== 'autoriza' ? (
+        <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Su perfil no tiene una sede asignada: no se muestran datos de {AREA_PAUSA_LABEL[area]}.
+        </p>
+      ) : vista === 'vivo' ? (
+        <VistaEnVivo key={`${area}|${alcance.seleccion}`} area={area} sedeIds={area === 'CC' ? null : alcance.sedeIds} />
       ) : vista === 'auditoria' ? (
-        <VistaAuditoria key={area} area={area} />
+        <VistaAuditoria key={`${area}|${alcance.seleccion}`} area={area} sedeIds={area === 'CC' ? null : alcance.sedeIds} />
       ) : (
         <VistaConfig key={area} area={area} modo={vista} />
       )}
@@ -180,7 +230,7 @@ export function PanelAdminPausas({ areaInicial, sedeId }: { areaInicial: AreaPau
 }
 
 // ── En vivo ────────────────────────────────────────────────────────────────
-function VistaEnVivo({ area, sedeId }: { area: AreaPausa; sedeId?: string }) {
+function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly string[] | null }) {
   const auth = useAuth()
   const roles = auth.profile?.roles
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
@@ -190,7 +240,6 @@ function VistaEnVivo({ area, sedeId }: { area: AreaPausa; sedeId?: string }) {
   const [err, setErr] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [soloSede, setSoloSede] = useState(Boolean(sedeId))
   const [cerrando, setCerrando] = useState<FilaVivo | null>(null)
   const [motivo, setMotivo] = useState('')
 
@@ -209,15 +258,15 @@ function VistaEnVivo({ area, sedeId }: { area: AreaPausa; sedeId?: string }) {
       )
     }
     return subscribePausasAbiertasPresencial(
-      (rows) => setFilas(rows.filter((p) => p.area === area).map(filaDesdePresencial)),
+      area,
+      sedeIds,
+      (rows) => setFilas(rows.map(filaDesdePresencial)),
       (e) => setErr(/permission|insufficient/i.test(e.message) ? 'Sin permiso para leer pausasPresencial (¿reglas desplegadas?).' : e.message)
     )
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- sedeIds se re-crea por render; la clave del panel ya cambia con la sede
   }, [area, puedeSupervisar])
 
-  const visibles = useMemo(
-    () => (area !== 'CC' && soloSede && sedeId ? filas.filter((f) => f.sedeId === sedeId) : filas),
-    [filas, area, soloSede, sedeId]
-  )
+  const visibles = filas
 
   const conExceso = useMemo(
     () =>
@@ -309,18 +358,6 @@ function VistaEnVivo({ area, sedeId }: { area: AreaPausa; sedeId?: string }) {
           <span className="animate-pulse rounded bg-rose-600 px-2 py-1 font-semibold text-white" role="alert">
             {enAlerta} pausa(s) excedida(s)
           </span>
-        ) : null}
-        {area !== 'CC' && sedeId ? (
-          <label className="ml-auto flex items-center gap-1 text-xs">
-            <input
-              id="admin-pausas-solo-sede"
-              name="admin-pausas-solo-sede"
-              type="checkbox"
-              checked={soloSede}
-              onChange={(e) => setSoloSede(e.target.checked)}
-            />
-            Solo la sede seleccionada
-          </label>
         ) : null}
       </div>
       {err ? <p className="rounded border border-rose-200 bg-rose-50 p-2 text-sm text-rose-800">{err}</p> : null}
@@ -793,7 +830,7 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
 }
 
 // ── Auditoría ──────────────────────────────────────────────────────────────
-function VistaAuditoria({ area }: { area: AreaPausa }) {
+function VistaAuditoria({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly string[] | null }) {
   const auth = useAuth()
   const puede = puedeSupervisarPausas(auth.profile?.roles, area) || puedeEditarPausas(auth.profile?.roles, area)
   const [rows, setRows] = useState<EventoPausa[]>([])
@@ -806,7 +843,7 @@ function VistaAuditoria({ area }: { area: AreaPausa }) {
     let cancel = false
     setCargando(true)
     setErr(null)
-    fetchEventosPausa(area)
+    fetchEventosPausa(area, sedeIds)
       .then((r) => {
         if (!cancel) setRows(r)
       })
@@ -819,6 +856,7 @@ function VistaAuditoria({ area }: { area: AreaPausa }) {
     return () => {
       cancel = true
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- la clave del panel cambia con la sede
   }, [area, puede, n])
 
   if (!puede) return <p className="text-sm text-slate-600">Sin acceso a la auditoría de {AREA_PAUSA_LABEL[area]}.</p>

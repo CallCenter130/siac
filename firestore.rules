@@ -198,6 +198,19 @@ service cloud.firestore {
     }
 
     // Editan catálogo y reglas: ROOT/ADMIN en todas; JEFE_CC solo Call Center.
+    // Oficinas: ROOT/ADMIN ven todas; el resto (SUPERVISOR, ADMIN_SEDE) solo las de su perfil.
+    function nacionalPausas() {
+      return hasUserDoc()
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN']);
+    }
+
+    function sedePausaMia(sedeId) {
+      return sedeId is string
+        && userDoc().get('sedeIds', []) is list
+        && sedeId in userDoc().get('sedeIds', []);
+    }
+
     function editorPausas(area) {
       return isMtps()
         && hasUserDoc()
@@ -1980,6 +1993,7 @@ service cloud.firestore {
         && d.tipo == 'IMPUESTA'
         && d.impuestaPorEmail == email().lower()
         && d.area in ['VENTANILLA', 'TOMA_TURNO']
+        && (nacionalPausas() || sedePausaMia(d.get('sedeId', null)))
         && d.uid is string && d.uid.size() > 0
         && d.fecha is string
         && d.startedAt is string;
@@ -2000,6 +2014,7 @@ service cloud.firestore {
       let a = resource.data.get('authEstado', '');
       let b = request.resource.data.get('authEstado', '');
       return supervisaPresencial()
+        && (nacionalPausas() || sedePausaMia(resource.data.get('sedeId', null)))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'endedAt', 'duracionSeg', 'excedidoSeg', 'authEstado', 'autorizadoPorEmail',
           'autorizadoEn', 'rechazoMotivo', 'startedAt', 'cerradoPorEmail', 'cierreForzado',
@@ -2020,9 +2035,13 @@ service cloud.firestore {
     }
 
     match /pausasPresencial/{pausaId} {
+      // Supervisión: solo su(s) oficina(s) (ROOT/ADMIN, todas). El agente, lo suyo.
       allow read: if isMtps()
         && hasUserDoc()
-        && (supervisaPresencial() || resource.data.uid == request.auth.uid);
+        && (
+          (supervisaPresencial() && (nacionalPausas() || sedePausaMia(resource.data.get('sedeId', null))))
+          || resource.data.uid == request.auth.uid
+        );
       allow create: if pausaPresencialAgenteCreaOk() || pausaPresencialImpuestaOk();
       allow update: if isMtps()
         && hasUserDoc()
@@ -2034,11 +2053,36 @@ service cloud.firestore {
 
     // Bitácora del Administrador de pausas: solo alta (cambios, cierres forzados, impuestas).
     match /pausasAuditoria/{eventoId} {
-      allow read: if supervisorPausaCc() || supervisaPresencial() || editorPausas('CC');
+      // Call Center: supervisores CC. Ventanilla / Toma Turno: solo la oficina del usuario
+      // (ROOT/ADMIN, todas) y los eventos globales de configuración ('*').
+      allow read: if (
+          resource.data.area == 'CC'
+          && (supervisorPausaCc() || editorPausas('CC'))
+        )
+        || (
+          resource.data.area in ['VENTANILLA', 'TOMA_TURNO']
+          && supervisaPresencial()
+          && (
+            nacionalPausas()
+            || resource.data.get('sedeId', null) == '*'
+            || sedePausaMia(resource.data.get('sedeId', null))
+          )
+        );
       allow create: if (
-          supervisorPausaCc()
-          || supervisaPresencial()
-          || editorPausas(request.resource.data.get('area', ''))
+          (
+            request.resource.data.area == 'CC'
+            && (supervisorPausaCc() || editorPausas('CC'))
+          )
+          || (
+            request.resource.data.area in ['VENTANILLA', 'TOMA_TURNO']
+            && request.resource.data.get('sedeId', '') is string
+            && request.resource.data.get('sedeId', '') != ''
+            && (
+              (supervisaPresencial() && sedePausaMia(request.resource.data.get('sedeId', null)))
+              || (nacionalPausas() && supervisaPresencial())
+              || editorPausas(request.resource.data.area)
+            )
+          )
         )
         && request.resource.data.keys().hasOnly([
           'area', 'accion', 'actorUid', 'actorEmail', 'ts', 'tsIso', 'motivo', 'detalle',

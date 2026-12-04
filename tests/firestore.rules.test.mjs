@@ -2637,7 +2637,15 @@ async function testPausasPresencial() {
     getDocs(query(collection(db(vent), 'pausasPresencial'), where('uid', '==', 'pp-vent'), where('fecha', '==', '2026-12-04')))
   )
   await assertSucceeds(
-    getDocs(query(collection(db(sup), 'pausasPresencial'), where('fecha', '==', '2026-12-04'), where('endedAt', '==', null)))
+    getDocs(
+      query(
+        collection(db(sup), 'pausasPresencial'),
+        where('fecha', '==', '2026-12-04'),
+        where('endedAt', '==', null),
+        where('area', '==', 'TOMA_TURNO'),
+        where('sedeId', '==', 'sede-centro')
+      )
+    )
   )
   await assertFails(getDocs(query(collection(db(vent2), 'pausasPresencial'), where('fecha', '==', '2026-12-04'))))
 
@@ -2732,7 +2740,7 @@ async function testPausasAuditoria() {
   const ref = (c, id) => doc(db(c), `pausasAuditoria/${id}`)
   await assertSucceeds(setDoc(ref(sup, 'CC_1733324400000_abc123'), ev('pa2-sup', 'agente31@mtps.gob.sv')))
   await assertSucceeds(
-    setDoc(ref(psup, 'TOMA_TURNO_1733324400001_abc124'), ev('pa2-psup', 'agente33@mtps.gob.sv', { area: 'TOMA_TURNO', accion: 'IMPUESTA_INICIO' }))
+    setDoc(ref(psup, 'TOMA_TURNO_1733324400001_abc124'), ev('pa2-psup', 'agente33@mtps.gob.sv', { area: 'TOMA_TURNO', accion: 'IMPUESTA_INICIO', sedeId: 'sede-centro' }))
   )
   // Agente no escribe ni lee; nadie edita ni borra; no se firma con otra identidad.
   await assertFails(setDoc(ref(ag, 'CC_1733324400002_abc125'), ev('pa2-ag', 'agente32@mtps.gob.sv')))
@@ -2745,6 +2753,129 @@ async function testPausasAuditoria() {
     getDocs(query(collection(db(sup), 'pausasAuditoria'), where('area', '==', 'CC'), orderBy('ts', 'desc')))
   )
   await assertFails(getDocs(query(collection(db(ag), 'pausasAuditoria'), where('area', '==', 'CC'))))
+}
+
+async function testPausasSeparacionOficinas() {
+  await seedStaff('sp-sup1', ['SUPERVISOR'], 'agente41@mtps.gob.sv', { sedeIds: ['sede-centro'] })
+  await seedStaff('sp-sup2', ['SUPERVISOR'], 'agente42@mtps.gob.sv', { sedeIds: ['sede-norte'] })
+  await seedStaff('sp-admin', ['ADMIN'], 'agente43@mtps.gob.sv', { sedeIds: [] })
+  await seedStaff('sp-ccsup', ['SUPERVISOR_CC'], 'agente44@mtps.gob.sv')
+  await seedStaff('sp-asede', ['ADMIN_SEDE'], 'agente45@mtps.gob.sv', { sedeIds: ['sede-norte'] })
+  const sup1 = ctxStaff('sp-sup1', 'agente41@mtps.gob.sv')
+  const sup2 = ctxStaff('sp-sup2', 'agente42@mtps.gob.sv')
+  const admin = ctxStaff('sp-admin', 'agente43@mtps.gob.sv')
+  const ccsup = ctxStaff('sp-ccsup', 'agente44@mtps.gob.sv')
+  const asede = ctxStaff('sp-asede', 'agente45@mtps.gob.sv')
+  const ahora = '2026-12-04T15:00:00.000Z'
+  const pausa = (area, sedeId, extra = {}) => ({
+    fecha: '2026-12-04',
+    area,
+    uid: 'x-agente',
+    email: 'agente50@mtps.gob.sv',
+    sedeId,
+    colaId: 'cola-a',
+    puestoEtiqueta: 'V1',
+    tipo: 'BANO',
+    label: 'Baño',
+    startedAt: ahora,
+    endedAt: null,
+    limiteMin: 7,
+    maxPorDia: null,
+    impuesta: false,
+    actualizadoEn: ahora,
+    ...extra,
+  })
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'pausasPresencial/sp-v-centro'), pausa('VENTANILLA', 'sede-centro'))
+    await setDoc(doc(db(ctx), 'pausasPresencial/sp-t-centro'), pausa('TOMA_TURNO', 'sede-centro'))
+    await setDoc(doc(db(ctx), 'pausasPresencial/sp-v-norte'), pausa('VENTANILLA', 'sede-norte'))
+  })
+  const q = (c, area, sede) =>
+    getDocs(
+      query(
+        collection(db(c), 'pausasPresencial'),
+        where('fecha', '==', '2026-12-04'),
+        where('endedAt', '==', null),
+        where('area', '==', area),
+        ...(sede ? [where('sedeId', '==', sede)] : [])
+      )
+    )
+  // Cada supervisor solo lee su oficina; sin filtro de sede, o con otra sede, se rechaza.
+  const s1 = await assertSucceeds(q(sup1, 'VENTANILLA', 'sede-centro'))
+  if (s1.docs.map((d) => d.id).join() !== 'sp-v-centro') throw new Error('sup1 debe ver solo Ventanilla de su sede')
+  await assertFails(q(sup1, 'VENTANILLA', 'sede-norte'))
+  await assertFails(q(sup1, 'VENTANILLA', null))
+  await assertSucceeds(q(sup2, 'VENTANILLA', 'sede-norte'))
+  await assertFails(q(sup2, 'TOMA_TURNO', 'sede-centro'))
+  await assertSucceeds(q(asede, 'VENTANILLA', 'sede-norte'))
+  await assertFails(q(asede, 'VENTANILLA', 'sede-centro'))
+  await assertFails(getDoc(doc(db(sup1), 'pausasPresencial/sp-v-norte')))
+  // ROOT/ADMIN: todas las sedes.
+  const todas = await assertSucceeds(q(admin, 'VENTANILLA', null))
+  if (todas.size !== 2) throw new Error('ADMIN debe ver Ventanilla de todas las sedes')
+  await assertSucceeds(q(admin, 'TOMA_TURNO', 'sede-centro'))
+  // Un supervisor CC no lee pausas presenciales.
+  await assertFails(q(ccsup, 'VENTANILLA', 'sede-centro'))
+  // Cierre forzado / impuesta solo en su oficina.
+  await assertSucceeds(
+    updateDoc(doc(db(sup1), 'pausasPresencial/sp-v-centro'), {
+      endedAt: ahora, duracionSeg: 60, cerradoPorEmail: 'agente41@mtps.gob.sv', cierreForzado: true, cierreMotivo: 'Prueba de cierre',
+    })
+  )
+  await assertFails(updateDoc(doc(db(sup1), 'pausasPresencial/sp-v-norte'), { endedAt: ahora, duracionSeg: 60 }))
+  await assertFails(
+    setDoc(doc(db(sup1), 'pausasPresencial/sp-imp-ajena'), pausa('VENTANILLA', 'sede-norte', { tipo: 'IMPUESTA', impuesta: true, impuestaPorEmail: 'agente41@mtps.gob.sv' }))
+  )
+  await assertSucceeds(
+    setDoc(doc(db(sup1), 'pausasPresencial/sp-imp-propia'), pausa('VENTANILLA', 'sede-centro', { tipo: 'IMPUESTA', impuesta: true, impuestaPorEmail: 'agente41@mtps.gob.sv' }))
+  )
+
+  // Auditoría: por área y por sede.
+  const ev = (uid, email, area, sedeId, extra = {}) => ({
+    area,
+    accion: 'CIERRE_FORZADO',
+    actorUid: uid,
+    actorEmail: email,
+    ts: serverTimestamp(),
+    tsIso: ahora,
+    motivo: 'Prueba de auditoría',
+    ...(sedeId ? { sedeId } : {}),
+    ...extra,
+  })
+  const aref = (c, id) => doc(db(c), `pausasAuditoria/${id}`)
+  await assertSucceeds(setDoc(aref(sup1, 'VENTANILLA_1733324400100_aaa111'), ev('sp-sup1', 'agente41@mtps.gob.sv', 'VENTANILLA', 'sede-centro')))
+  await assertSucceeds(setDoc(aref(sup2, 'VENTANILLA_1733324400101_aaa112'), ev('sp-sup2', 'agente42@mtps.gob.sv', 'VENTANILLA', 'sede-norte')))
+  // Sin sede o con la sede de otra oficina: rechazado. Y un supervisor presencial no escribe en CC.
+  await assertFails(setDoc(aref(sup1, 'VENTANILLA_1733324400102_aaa113'), ev('sp-sup1', 'agente41@mtps.gob.sv', 'VENTANILLA', null)))
+  await assertFails(setDoc(aref(sup1, 'VENTANILLA_1733324400103_aaa114'), ev('sp-sup1', 'agente41@mtps.gob.sv', 'VENTANILLA', 'sede-norte')))
+  await assertFails(setDoc(aref(sup1, 'CC_1733324400104_aaa115'), ev('sp-sup1', 'agente41@mtps.gob.sv', 'CC', null)))
+  await assertSucceeds(setDoc(aref(ccsup, 'CC_1733324400105_aaa116'), ev('sp-ccsup', 'agente44@mtps.gob.sv', 'CC', null)))
+  await assertFails(setDoc(aref(ccsup, 'VENTANILLA_1733324400106_aaa117'), ev('sp-ccsup', 'agente44@mtps.gob.sv', 'VENTANILLA', 'sede-centro')))
+  // Evento global de configuración (solo editores ROOT/ADMIN) legible por todas las oficinas.
+  await assertSucceeds(
+    setDoc(aref(admin, 'TOMA_TURNO_1733324400107_aaa118'), ev('sp-admin', 'agente43@mtps.gob.sv', 'TOMA_TURNO', '*', { accion: 'CONFIG' }))
+  )
+  await assertFails(
+    setDoc(aref(sup1, 'TOMA_TURNO_1733324400108_aaa119'), ev('sp-sup1', 'agente41@mtps.gob.sv', 'TOMA_TURNO', '*', { accion: 'CONFIG' }))
+  )
+  const qa = (c, area, sede) =>
+    getDocs(
+      query(
+        collection(db(c), 'pausasAuditoria'),
+        where('area', '==', area),
+        ...(sede ? [where('sedeId', '==', sede)] : []),
+        orderBy('ts', 'desc')
+      )
+    )
+  const a1 = await assertSucceeds(qa(sup1, 'VENTANILLA', 'sede-centro'))
+  if (a1.docs.map((d) => d.id).join() !== 'VENTANILLA_1733324400100_aaa111') throw new Error('sup1 debe ver solo su sede en Auditoría')
+  await assertFails(qa(sup1, 'VENTANILLA', 'sede-norte'))
+  await assertFails(qa(sup1, 'VENTANILLA', null))
+  await assertSucceeds(qa(sup1, 'TOMA_TURNO', '*'))
+  await assertSucceeds(qa(admin, 'VENTANILLA', null))
+  await assertFails(qa(sup1, 'CC', null))
+  await assertSucceeds(qa(ccsup, 'CC', null))
+  await assertFails(qa(ccsup, 'VENTANILLA', 'sede-centro'))
 }
 
 const PRUEBAS = {
@@ -2801,6 +2932,7 @@ const PRUEBAS = {
   testAdminPausasConfig,
   testPausasPresencial,
   testPausasAuditoria,
+  testPausasSeparacionOficinas,
 }
 
 async function correrContra(archivo) {

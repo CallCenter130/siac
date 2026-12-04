@@ -35,8 +35,7 @@ import {
   imponerPausaPresencial,
   reactivarAgentePresencial,
 } from '@/modules/pausas/api/pausasPresencial'
-import { areaPresencialDeCola } from '@/modules/pausas/lib/pausasPresencial'
-import { esColaRegistro } from '@/modules/presencial/lib/colaRegistro'
+import { areaPausaPresencial } from '@/modules/pausas/lib/pausasPresencial'
 import {
   useDireccionesSede,
   useSedesActivas,
@@ -400,7 +399,7 @@ export function SupervisionPage() {
           ) : subTab === 'pausas' ? (
             <PanelReportePausasCc />
           ) : subTab === 'admin-pausas' && veAdminPausasCc ? (
-            <PanelAdminPausas areaInicial="CC" />
+            <PanelAdminPausas areas={['CC']} />
           ) : subTab === 'informe-semanal' ? (
             <PanelInformeSemanalCc />
           ) : subTab === 'informe-da' ? (
@@ -430,7 +429,7 @@ export function SupervisionPage() {
           )
         ) : !esCallCenter && puedeTomaTurno ? (
           tabTt === 'admin-pausas' && veAdminPausasTt ? (
-            <PanelAdminPausas areaInicial="TOMA_TURNO" sedeId={sedeId || undefined} />
+            <PanelAdminPausas areas={['VENTANILLA', 'TOMA_TURNO']} />
           ) : !sedeId ? (
             <p className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
               Selecciona una sede para ver el dashboard y los agentes activos.
@@ -1237,11 +1236,15 @@ function AgentesTab({
         direccionId: editDir || agente.direccionId,
         revisionPrev: asignaciones.get(agente.uid)?.revision,
       })
-      // Administrador de pausas: la pausa de Supervisión queda registrada como «impuesta».
+      // Administrador de pausas: la pausa de Supervisión queda registrada como «impuesta» en el área
+      // en la que el agente opera (por modo de su cola; varias colas = Toma Turno). La disponibilidad
+      // (agentAssignments) sigue siendo una sola y compartida.
       const colaAgente = editCola || agente.colaIds[0] || ''
-      const areaPausa = areaPresencialDeCola(
-        esColaRegistro({ colaId: colaAgente, nombre: '', codigo: '' })
-      )
+      const colaMeta = colas.find((c) => c.colaId === colaAgente)
+      const areaPausa = areaPausaPresencial({
+        multiCola: agente.colaIds.length > 1,
+        modoAtencion: colaMeta ? colaMeta.modoAtencion || '' : null,
+      })
       try {
         if (disponibilidad === 'PAUSADO') {
           await imponerPausaPresencial({
@@ -1257,8 +1260,6 @@ function AgentesTab({
           await reactivarAgentePresencial({
             uid: agente.uid,
             email: agente.email,
-            area: areaPausa,
-            sedeId,
             supervisorEmail: actorEmail || '',
           })
         }
