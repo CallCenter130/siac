@@ -596,8 +596,14 @@ export function diarioParaPrestacion(
   return { diario: rubro.diario, piso: true, minimo: rubro.mensual, etiqueta: rubro.label }
 }
 
+/**
+ * Tabla mensual de retención del ISR. Decreto Ejecutivo N.º 10 (30/04/2025, vigente desde mayo de 2025),
+ * Art. 1, literal a). Deroga el D.E. N.º 95 de 2015, cuyo tramo exento era $472.00.
+ * El tramo I subió a $550.00 por la reforma al Art. 37 de la Ley de Impuesto sobre la Renta (D.L. N.º 293).
+ * Base: remuneración gravada = remuneraciones − no gravadas − cotizaciones laborales (literal d).
+ */
 export const ISR_TRAMOS = {
-  t1Max: 472,
+  t1Max: 550,
   t2Max: 895.24,
   t3Max: 2038.1,
   t2Base: 17.67,

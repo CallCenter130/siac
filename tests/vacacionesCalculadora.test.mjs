@@ -69,3 +69,27 @@ test('aguinaldo Art. 198: escala 15/19/21 días sin cambios', () => {
   cerca(p.aguinaldo.tresADiez, 20 * 19)
   cerca(p.aguinaldo.diezMas, 20 * 21)
 })
+
+test('ISR: tabla mensual del D.E. N.º 10 de 2025 (tramo exento $550)', async () => {
+  const { calcRenta, ISR_TRAMOS } = await import('../src/modules/normativa/lib/calculadoraLaboral.ts')
+  assert.equal(ISR_TRAMOS.t1Max, 550)
+  assert.deepEqual(calcRenta(550), { monto: 0, tramo: 1, aplica: false })
+  assert.deepEqual(calcRenta(500), { monto: 0, tramo: 1, aplica: false })
+  const t2 = calcRenta(600)
+  assert.equal(t2.tramo, 2)
+  cerca(t2.monto, (600 - 550) * 0.1 + 17.67)
+  assert.equal(calcRenta(895.24).tramo, 2)
+  const t3 = calcRenta(1000)
+  assert.equal(t3.tramo, 3)
+  cerca(t3.monto, (1000 - 895.24) * 0.2 + 60)
+  assert.equal(calcRenta(2038.1).tramo, 3)
+  const t4 = calcRenta(3000)
+  assert.equal(t4.tramo, 4)
+  cerca(t4.monto, (3000 - 2038.1) * 0.3 + 288.57)
+})
+
+test('prestaciones: salario de $500 ya no retiene ISR (base $461.88 < $550)', () => {
+  const p = calcularPrestaciones(500)
+  assert.equal(p.renta.aplica, false)
+  cerca(p.totalDescuentos, 500 * 0.1025)
+})

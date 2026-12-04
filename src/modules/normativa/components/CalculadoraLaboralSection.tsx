@@ -3,6 +3,7 @@ import { canAccessCalculoLiquidacion, useAuth } from '@/core'
 import {
   PANEL_META,
   TASAS,
+  ISR_TRAMOS,
   RUBROS_SALARIO_MINIMO,
   calcularAguinaldoPorIngreso,
   calcularCompensacionPublica,
@@ -73,7 +74,7 @@ function PanelBody({
           </div>
         ) : (
           <div className="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
-            Sin retención de renta — Tramo I. Base gravable no supera $472.00
+            Sin retención de renta — Tramo I. Base gravable no supera {fmtMoney(ISR_TRAMOS.t1Max)}
           </div>
         )}
         <TablaConceptos
@@ -197,6 +198,17 @@ function PanelBody({
             },
           ]}
         />
+        <p className="text-xs leading-relaxed text-slate-500">
+          ISR: tabla mensual del Decreto Ejecutivo N.º 10 de 2025 (30/04/2025, vigente desde mayo de
+          2025), Art. 1, literal a): sin retención hasta {fmtMoney(ISR_TRAMOS.t1Max)}. La base es la
+          remuneración gravada, es decir el salario menos AFP e ISSS del trabajador (literal d). Esta
+          calculadora no aplica la deducción de $1,600.00 del Art. 29 n.º 7 de la Ley de ISR que el
+          literal e) manda considerar en el Tramo II. AFP: 7.25% del trabajador (Ley Integral del
+          Sistema de Pensiones, Art. 16). ISSS: 3% del trabajador (Ley del Seguro Social, Art. 29).
+          Esta calculadora aplica el 3% sin límite; el Art. 4 del Reglamento del Seguro Social
+          establece que se cotiza solo hasta un límite máximo, por lo que con salarios altos el valor
+          puede ser menor.
+        </p>
       </div>
     )
   }
@@ -374,8 +386,10 @@ function PanelBody({
             La vacación es remuneración: la Ley Integral del Sistema de Pensiones (Art. 14) incluye
             «el período de vacaciones» en el ingreso base de cotización, y el ISSS cotiza sobre la
             remuneración afecta (Reglamento de aplicación del Régimen del Seguro Social, Art. 3). El
-            Impuesto sobre la Renta no se calcula aquí porque depende de todo lo gravado en el mes de pago.
-            Son porcentajes de la misma calculadora (pestaña Aportaciones).
+            Impuesto sobre la Renta no se calcula aquí porque depende de todo lo gravado en el mes de pago:
+            el Decreto Ejecutivo N.º 10 de 2025, Art. 1 literal g), manda aplicar la tabla mensual a las
+            remuneraciones extraordinarias como las vacaciones, y si no resulta retención, sumarlas al
+            salario del mes. Son porcentajes de la misma calculadora (pestaña Aportaciones).
           </p>
         </div>
         <p className="text-xs leading-relaxed text-slate-500">
