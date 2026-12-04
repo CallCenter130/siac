@@ -89,6 +89,8 @@ function mapPausaDoc(
     maxPorDia,
     excedidoSeg: typeof x.excedidoSeg === 'number' ? x.excedidoSeg : undefined,
     cerradoPorEmail: x.cerradoPorEmail ? String(x.cerradoPorEmail) : undefined,
+    cierreForzado: x.cierreForzado === true ? true : undefined,
+    cierreMotivo: x.cierreMotivo ? String(x.cierreMotivo) : undefined,
     authEstado:
       x.authEstado === 'PENDIENTE' ||
       x.authEstado === 'AUTORIZADA' ||
@@ -147,7 +149,12 @@ export async function fetchPausasRangoAgenteCc(
 export async function finalizarPausaCc(opts: {
   pausaId: string
   cerradoPorEmail?: string
+  /** Cierre forzado por Supervisión (Administrador de pausas): queda el motivo en el registro. */
+  forzado?: { motivo: string }
 }): Promise<PausaRegistroCc | null> {
+  const marcaForzado = opts.forzado
+    ? { cierreForzado: true, cierreMotivo: opts.forzado.motivo.trim().slice(0, 300) }
+    : {}
   if (!hasFirebaseConfig() || !opts.pausaId) return null
   const ref = doc(db(), COL, opts.pausaId)
   const snap = await getDoc(ref)
@@ -164,6 +171,7 @@ export async function finalizarPausaCc(opts: {
       duracionSeg: 0,
       excedidoSeg: 0,
       authEstado: 'CANCELADA',
+      ...marcaForzado,
       ...(opts.cerradoPorEmail
         ? { cerradoPorEmail: opts.cerradoPorEmail.trim().toLowerCase() }
         : {}),
@@ -191,6 +199,7 @@ export async function finalizarPausaCc(opts: {
     endedAt,
     duracionSeg,
     excedidoSeg,
+    ...marcaForzado,
     ...(opts.cerradoPorEmail
       ? { cerradoPorEmail: opts.cerradoPorEmail.trim().toLowerCase() }
       : {}),
@@ -238,11 +247,16 @@ export async function iniciarPausaCc(input: {
 
   const def = getDefinicionPausaCc(input.tipo)
   const detalle = String(input.detalle || '').trim()
+  if (def.codigo !== input.tipo || def.activo === false) {
+    throw new Error('Este tipo de pausa no está disponible. Actualiza la página.')
+  }
   if (def.requiereDetalle && !detalle) {
     throw new Error(
       input.tipo === 'CAPACITACION'
         ? 'Ingresa el tema de la capacitación antes de activar la pausa.'
-        : 'Ingresa la descripción de la misión oficial antes de activar la pausa.'
+        : input.tipo === 'MISION_OFICIAL'
+          ? 'Ingresa la descripción de la misión oficial antes de activar la pausa.'
+          : `Ingresa el detalle de «${def.label}» antes de activar la pausa.`
     )
   }
 

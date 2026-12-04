@@ -1,3 +1,4 @@
+import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
 import { useEffect, useMemo, useState } from 'react'
 import { fechaSvHoy } from '../api/llamadasDiaCc'
 import { fetchPausasRangoAgenteCc } from '../api/pausasCc'
@@ -36,6 +37,7 @@ type Props = {
  * (hora de El Salvador) y permite consultar días anteriores o los últimos 7 días.
  */
 export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
+  useCatalogoPausasCc()
   const hoy = fechaSvHoy()
   const [modo, setModo] = useState<ModoVista>('dia')
   const [fecha, setFecha] = useState(hoy)

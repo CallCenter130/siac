@@ -2451,6 +2451,302 @@ async function testAgenteLeeSusPausasCc() {
   }
 }
 
+
+// ── Administrador de pausas ──────────────────────────────────────────────
+
+const CFG_PAUSAS_CC = {
+  area: 'CC',
+  tipos: [{ codigo: 'DESCANSO', label: 'Descanso', activo: true }, { codigo: 'BANO', label: 'Baño', activo: true }],
+  // El administrador pide autorización también para Baño y quita a SUPERVISOR_CC de quienes autorizan.
+  tiposAutorizacion: ['DESCANSO', 'BANO'],
+  autorizanRoles: ['ROOT', 'ADMIN', 'JEFE_CC'],
+  alertaExcesoMin: 2,
+}
+
+/** Escribe configPausas/{area} como lo hace la app: E4 en lote con auditLog; E2 directo. */
+async function escribirConfigPausas(ctx, uid, email, area, data, rev = 1) {
+  if (ES_E2) return setDoc(doc(db(ctx), `configPausas/${area}`), data)
+  const auditId = `configPausas__${area}__${rev}`
+  const cuerpo = { ...data, _rev: rev, _auditId: auditId, updatedBy: email, updatedAt: serverTimestamp() }
+  const lote = writeBatch(db(ctx))
+  lote.set(doc(db(ctx), `configPausas/${area}`), cuerpo)
+  lote.set(doc(db(ctx), `auditLog/${auditId}`), {
+    ts: serverTimestamp(),
+    actorUid: uid,
+    actorEmail: email,
+    coleccion: 'configPausas',
+    docId: area,
+    rev,
+    accion: 'crear',
+    antes: null,
+    despues: cuerpo,
+    motivo: 'Administrador de pausas: prueba',
+    ticket: 'SIAC-2026-12-0001',
+    origen: 'web',
+  })
+  return lote.commit()
+}
+
+async function testAdminPausasConfig() {
+  await seedStaff('cp-jefe', ['JEFE_CC'], 'agente11@mtps.gob.sv')
+  await seedStaff('cp-sup', ['SUPERVISOR_CC'], 'agente12@mtps.gob.sv')
+  await seedStaff('cp-ag', ['AGENTE_CC'], 'agente13@mtps.gob.sv')
+  await seedStaff('cp-vent', ['VENTANILLA'], 'agente14@mtps.gob.sv')
+  const jefe = ctxStaff('cp-jefe', 'agente11@mtps.gob.sv')
+  const sup = ctxStaff('cp-sup', 'agente12@mtps.gob.sv')
+  const ag = ctxStaff('cp-ag', 'agente13@mtps.gob.sv')
+  const vent = ctxStaff('cp-vent', 'agente14@mtps.gob.sv')
+
+  // Supervisor y agente no editan; JEFE_CC no edita Ventanilla/Toma Turno.
+  await assertFails(escribirConfigPausas(sup, 'cp-sup', 'agente12@mtps.gob.sv', 'CC', CFG_PAUSAS_CC))
+  await assertFails(escribirConfigPausas(ag, 'cp-ag', 'agente13@mtps.gob.sv', 'CC', CFG_PAUSAS_CC))
+  await assertFails(
+    escribirConfigPausas(jefe, 'cp-jefe', 'agente11@mtps.gob.sv', 'VENTANILLA', {
+      ...CFG_PAUSAS_CC,
+      area: 'VENTANILLA',
+      autorizanRoles: ['ROOT', 'SUPERVISOR'],
+    })
+  )
+  // Roles fuera del área, sin ROOT o alerta inválida: rechazado.
+  await assertFails(
+    escribirConfigPausas(jefe, 'cp-jefe', 'agente11@mtps.gob.sv', 'CC', { ...CFG_PAUSAS_CC, autorizanRoles: ['ROOT', 'AGENTE_CC'] })
+  )
+  await assertFails(
+    escribirConfigPausas(jefe, 'cp-jefe', 'agente11@mtps.gob.sv', 'CC', { ...CFG_PAUSAS_CC, autorizanRoles: ['ADMIN'] })
+  )
+  await assertFails(
+    escribirConfigPausas(jefe, 'cp-jefe', 'agente11@mtps.gob.sv', 'CC', { ...CFG_PAUSAS_CC, alertaExcesoMin: 500 })
+  )
+  if (!ES_E2) {
+    // E4: sin la entrada de auditLog en el mismo lote no se guarda.
+    await assertFails(setDoc(doc(db(jefe), 'configPausas/CC'), CFG_PAUSAS_CC))
+  }
+
+  // Sin documento rige la fábrica: un supervisor CC autoriza Descanso.
+  const ahora = '2026-12-04T15:00:00.000Z'
+  const base = (id, tipo) => ({
+    fecha: '2026-12-04',
+    agenteEmail: 'agente13@mtps.gob.sv',
+    telefono: `PAUSA:${tipo}`,
+    startedAt: ahora,
+    estadoLlamada: 'CONTESTADA',
+    registroTipo: 'PAUSA_CC',
+    pausaTipo: tipo,
+    endedAt: null,
+    actualizadoEn: ahora,
+    id,
+  })
+  const ref = (c, id) => doc(db(c), `ccLlamadasDia/${id}`)
+  await assertSucceeds(setDoc(ref(ag, 'cp-1'), { ...base('cp-1', 'DESCANSO'), authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
+  await assertSucceeds(
+    updateDoc(ref(sup, 'cp-1'), { authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente12@mtps.gob.sv' })
+  )
+  // Baño sin documento inicia directo.
+  await assertSucceeds(setDoc(ref(ag, 'cp-b0'), base('cp-b0', 'BANO')))
+
+  // JEFE_CC guarda la config (auditada en E4).
+  await assertSucceeds(escribirConfigPausas(jefe, 'cp-jefe', 'agente11@mtps.gob.sv', 'CC', CFG_PAUSAS_CC))
+  await assertSucceeds(getDoc(doc(db(ag), 'configPausas/CC')))
+  await assertSucceeds(getDoc(doc(db(vent), 'configPausas/CC')))
+
+  // Ahora Baño exige solicitud PENDIENTE.
+  await assertFails(setDoc(ref(ag, 'cp-b1'), base('cp-b1', 'BANO')))
+  await assertSucceeds(setDoc(ref(ag, 'cp-b2'), { ...base('cp-b2', 'BANO'), authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
+  // SUPERVISOR_CC ya no autoriza (sí puede cerrar/cancelar); JEFE_CC sí autoriza.
+  await assertFails(
+    updateDoc(ref(sup, 'cp-b2'), { authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente12@mtps.gob.sv' })
+  )
+  await assertSucceeds(
+    updateDoc(ref(jefe, 'cp-b2'), { authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente11@mtps.gob.sv' })
+  )
+  await assertSucceeds(
+    updateDoc(ref(sup, 'cp-b2'), {
+      endedAt: ahora,
+      duracionSeg: 60,
+      cerradoPorEmail: 'agente12@mtps.gob.sv',
+      cierreForzado: true,
+      cierreMotivo: 'Cierre de prueba',
+    })
+  )
+  // Un supervisor que ya no autoriza no puede autoautorizarse.
+  await assertFails(
+    setDoc(ref(sup, 'cp-sup-auto'), {
+      ...base('cp-sup-auto', 'DESCANSO'),
+      agenteEmail: 'agente12@mtps.gob.sv',
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente12@mtps.gob.sv',
+    })
+  )
+  // Una llamada normal (sin pausaTipo) no se ve afectada.
+  await assertSucceeds(
+    setDoc(ref(ag, 'cp-llamada'), {
+      fecha: '2026-12-04',
+      agenteEmail: 'agente13@mtps.gob.sv',
+      telefono: '22220000',
+      startedAt: ahora,
+      estadoLlamada: 'CONTESTADA',
+    })
+  )
+}
+
+async function testPausasPresencial() {
+  await seedStaff('pp-vent', ['VENTANILLA'], 'agente21@mtps.gob.sv')
+  await seedStaff('pp-vent2', ['VENTANILLA'], 'agente22@mtps.gob.sv')
+  await seedStaff('pp-sup', ['SUPERVISOR'], 'agente23@mtps.gob.sv')
+  await seedStaff('pp-cc', ['AGENTE_CC'], 'agente24@mtps.gob.sv')
+  const vent = ctxStaff('pp-vent', 'agente21@mtps.gob.sv')
+  const vent2 = ctxStaff('pp-vent2', 'agente22@mtps.gob.sv')
+  const sup = ctxStaff('pp-sup', 'agente23@mtps.gob.sv')
+  const cc = ctxStaff('pp-cc', 'agente24@mtps.gob.sv')
+  const ahora = '2026-12-04T15:00:00.000Z'
+  const base = (tipo, extra = {}) => ({
+    fecha: '2026-12-04',
+    area: 'TOMA_TURNO',
+    uid: 'pp-vent',
+    email: 'agente21@mtps.gob.sv',
+    sedeId: 'sede-centro',
+    colaId: 'cola-a',
+    puestoEtiqueta: 'Ventanilla 1',
+    tipo,
+    label: tipo,
+    startedAt: ahora,
+    endedAt: null,
+    limiteMin: 7,
+    maxPorDia: null,
+    impuesta: false,
+    actualizadoEn: ahora,
+    ...extra,
+  })
+  const ref = (c, id) => doc(db(c), `pausasPresencial/${id}`)
+
+  // Baño inicia directo; Descanso (fábrica) exige solicitud PENDIENTE.
+  await assertSucceeds(setDoc(ref(vent, 'pp-bano'), base('BANO')))
+  await assertFails(setDoc(ref(vent, 'pp-desc-directo'), base('DESCANSO')))
+  await assertSucceeds(
+    setDoc(ref(vent, 'pp-desc'), base('DESCANSO', { authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
+  )
+  // No puede crear a nombre de otro, ni una impuesta, ni un agente CC sin rol de ventanilla.
+  await assertFails(setDoc(ref(vent2, 'pp-ajena'), base('BANO')))
+  await assertFails(setDoc(ref(vent, 'pp-imp-falsa'), base('IMPUESTA', { impuesta: true, impuestaPorEmail: 'agente21@mtps.gob.sv' })))
+  await assertFails(setDoc(ref(cc, 'pp-cc'), base('BANO', { uid: 'pp-cc', email: 'agente24@mtps.gob.sv' })))
+
+  // Lectura: el agente las suyas; otro agente no; Supervisión todas.
+  await assertSucceeds(getDoc(ref(vent, 'pp-bano')))
+  await assertFails(getDoc(ref(vent2, 'pp-bano')))
+  await assertSucceeds(
+    getDocs(query(collection(db(vent), 'pausasPresencial'), where('uid', '==', 'pp-vent'), where('fecha', '==', '2026-12-04')))
+  )
+  await assertSucceeds(
+    getDocs(query(collection(db(sup), 'pausasPresencial'), where('fecha', '==', '2026-12-04'), where('endedAt', '==', null)))
+  )
+  await assertFails(getDocs(query(collection(db(vent2), 'pausasPresencial'), where('fecha', '==', '2026-12-04'))))
+
+  // El agente no se autoriza; Supervisión sí.
+  await assertFails(updateDoc(ref(vent, 'pp-desc'), { authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente21@mtps.gob.sv' }))
+  await assertSucceeds(
+    updateDoc(ref(sup, 'pp-desc'), {
+      authEstado: 'AUTORIZADA',
+      autorizadoPorEmail: 'agente23@mtps.gob.sv',
+      autorizadoEn: ahora,
+      startedAt: ahora,
+    })
+  )
+  // El agente cierra la suya, pero no cambia tipo ni hora de inicio.
+  await assertFails(updateDoc(ref(vent, 'pp-bano'), { tipo: 'ALIMENTACION' }))
+  await assertFails(updateDoc(ref(vent, 'pp-bano'), { startedAt: '2026-12-04T15:30:00.000Z' }))
+  await assertSucceeds(updateDoc(ref(vent, 'pp-bano'), { endedAt: ahora, duracionSeg: 60, excedidoSeg: 0 }))
+  // Cierre forzado con motivo por Supervisión.
+  await assertSucceeds(
+    updateDoc(ref(sup, 'pp-desc'), {
+      endedAt: ahora,
+      duracionSeg: 900,
+      cerradoPorEmail: 'agente23@mtps.gob.sv',
+      cierreForzado: true,
+      cierreMotivo: 'Cierre de prueba',
+    })
+  )
+  // Pausa impuesta: la crea Supervisión con su correo; el agente no la puede cerrar.
+  await assertSucceeds(
+    setDoc(ref(sup, 'pp-imp'), base('IMPUESTA', { impuesta: true, impuestaPorEmail: 'agente23@mtps.gob.sv', limiteMin: null }))
+  )
+  await assertFails(updateDoc(ref(vent, 'pp-imp'), { endedAt: ahora }))
+  await assertSucceeds(updateDoc(ref(sup, 'pp-imp'), { endedAt: ahora, cerradoPorEmail: 'agente23@mtps.gob.sv' }))
+  await assertFails(deleteDoc(ref(sup, 'pp-imp')))
+
+  // Asignación: el agente solo cambia su disponibilidad y nunca levanta la pausa de Supervisión.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'agentAssignments/pp-vent'), {
+      uid: 'pp-vent',
+      sedeId: 'sede-centro',
+      colaId: 'cola-a',
+      puestoEtiqueta: 'Ventanilla 1',
+      assignedByUid: 'pp-sup',
+      assignedAt: ahora,
+      revision: 1,
+      disponibilidad: 'ACTIVO',
+    })
+  })
+  const asig = (c) => doc(db(c), 'agentAssignments/pp-vent')
+  const disp = (d, porUid) => ({
+    disponibilidad: d,
+    disponibilidadAt: ahora,
+    disponibilidadPorUid: porUid,
+    disponibilidadPorEmail: 'agente21@mtps.gob.sv',
+    pausaPresencialId: d === 'PAUSADO' ? 'pp-bano' : '',
+  })
+  await assertSucceeds(updateDoc(asig(vent), disp('PAUSADO', 'pp-vent')))
+  await assertSucceeds(updateDoc(asig(vent), disp('ACTIVO', 'pp-vent')))
+  await assertFails(updateDoc(asig(vent), { puestoEtiqueta: 'Ventanilla 9' }))
+  await assertFails(updateDoc(asig(vent2), disp('PAUSADO', 'pp-vent2')))
+  await assertFails(updateDoc(asig(vent), disp('PAUSADO', 'pp-sup')))
+  await assertSucceeds(
+    updateDoc(asig(sup), {
+      disponibilidad: 'PAUSADO',
+      disponibilidadAt: ahora,
+      disponibilidadPorUid: 'pp-sup',
+      assignedByUid: 'pp-sup',
+    })
+  )
+  await assertFails(updateDoc(asig(vent), disp('ACTIVO', 'pp-vent')))
+  await assertFails(updateDoc(asig(vent), disp('PAUSADO', 'pp-vent')))
+}
+
+async function testPausasAuditoria() {
+  await seedStaff('pa2-sup', ['SUPERVISOR_CC'], 'agente31@mtps.gob.sv')
+  await seedStaff('pa2-ag', ['AGENTE_CC'], 'agente32@mtps.gob.sv')
+  await seedStaff('pa2-psup', ['SUPERVISOR'], 'agente33@mtps.gob.sv')
+  const sup = ctxStaff('pa2-sup', 'agente31@mtps.gob.sv')
+  const ag = ctxStaff('pa2-ag', 'agente32@mtps.gob.sv')
+  const psup = ctxStaff('pa2-psup', 'agente33@mtps.gob.sv')
+  const ev = (uid, email, extra = {}) => ({
+    area: 'CC',
+    accion: 'CIERRE_FORZADO',
+    actorUid: uid,
+    actorEmail: email,
+    ts: serverTimestamp(),
+    tsIso: '2026-12-04T15:00:00.000Z',
+    motivo: 'Se quedó abierta',
+    agenteEmail: 'agente32@mtps.gob.sv',
+    ...extra,
+  })
+  const ref = (c, id) => doc(db(c), `pausasAuditoria/${id}`)
+  await assertSucceeds(setDoc(ref(sup, 'CC_1733324400000_abc123'), ev('pa2-sup', 'agente31@mtps.gob.sv')))
+  await assertSucceeds(
+    setDoc(ref(psup, 'TOMA_TURNO_1733324400001_abc124'), ev('pa2-psup', 'agente33@mtps.gob.sv', { area: 'TOMA_TURNO', accion: 'IMPUESTA_INICIO' }))
+  )
+  // Agente no escribe ni lee; nadie edita ni borra; no se firma con otra identidad.
+  await assertFails(setDoc(ref(ag, 'CC_1733324400002_abc125'), ev('pa2-ag', 'agente32@mtps.gob.sv')))
+  await assertFails(setDoc(ref(sup, 'CC_1733324400003_abc126'), ev('pa2-ag', 'agente32@mtps.gob.sv')))
+  await assertFails(setDoc(ref(sup, 'CC_1733324400004_abc127'), ev('pa2-sup', 'agente31@mtps.gob.sv', { accion: 'OTRA' })))
+  await assertFails(setDoc(ref(sup, 'otro-id'), ev('pa2-sup', 'agente31@mtps.gob.sv')))
+  await assertFails(updateDoc(ref(sup, 'CC_1733324400000_abc123'), { motivo: 'x' }))
+  await assertFails(deleteDoc(ref(sup, 'CC_1733324400000_abc123')))
+  await assertSucceeds(
+    getDocs(query(collection(db(sup), 'pausasAuditoria'), where('area', '==', 'CC'), orderBy('ts', 'desc')))
+  )
+  await assertFails(getDocs(query(collection(db(ag), 'pausasAuditoria'), where('area', '==', 'CC'))))
+}
+
 const PRUEBAS = {
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
@@ -2502,6 +2798,9 @@ const PRUEBAS = {
   testManualesTecnicosEnReglasE2,
   testPausaDescansoAutorizacion,
   testAgenteLeeSusPausasCc,
+  testAdminPausasConfig,
+  testPausasPresencial,
+  testPausasAuditoria,
 }
 
 async function correrContra(archivo) {

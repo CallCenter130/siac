@@ -34,5 +34,10 @@ export function useAgentAssignment(uid?: string) {
     error,
     remota: assignmentActiva(assignment),
     pausado: assignment?.disponibilidad === 'PAUSADO',
+    /** Pausado por otra persona (Supervisión), no por una pausa propia del agente. */
+    pausadoPorOtro:
+      assignment?.disponibilidad === 'PAUSADO' &&
+      !!uid &&
+      assignment.disponibilidadPorUid !== uid,
   }
 }

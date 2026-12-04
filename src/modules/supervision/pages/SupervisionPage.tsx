@@ -29,6 +29,14 @@ import { PanelPipCc } from '../components/PanelPipCc'
 import { PanelEvalSupervisorCc } from '../components/PanelEvalSupervisorCc'
 import { PanelCumplimientoCc } from '../components/PanelCumplimientoCc'
 import { PanelReportePausasCc } from '../components/PanelReportePausasCc'
+import { PanelAdminPausas } from '@/modules/pausas/components/PanelAdminPausas'
+import { areasVisiblesPausas } from '@/modules/pausas/lib/configPausas'
+import {
+  imponerPausaPresencial,
+  reactivarAgentePresencial,
+} from '@/modules/pausas/api/pausasPresencial'
+import { areaPresencialDeCola } from '@/modules/pausas/lib/pausasPresencial'
+import { esColaRegistro } from '@/modules/presencial/lib/colaRegistro'
 import {
   useDireccionesSede,
   useSedesActivas,
@@ -61,11 +69,12 @@ import {
 } from '../lib/demandaAlta'
 
 type AreaId = 'toma-turno' | 'call-center'
-type TabTt = 'dashboard' | 'agentes' | 'productividad' | 'atencion-usuario'
+type TabTt = 'dashboard' | 'agentes' | 'productividad' | 'atencion-usuario' | 'admin-pausas'
 type TabCc =
   | 'tablero'
   | 'agentes'
   | 'pausas'
+  | 'admin-pausas'
   | 'productividad'
   | 'informe-semanal'
   | 'informe-da'
@@ -84,11 +93,13 @@ const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'agentes', label: 'Agentes activos' },
   { id: 'productividad', label: 'Productividad' },
   { id: 'atencion-usuario', label: 'Atención al Usuario' },
+  { id: 'admin-pausas', label: 'Admin. de pausas' },
 ]
 
 const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'agentes', label: 'Agente activo' },
   { id: 'pausas', label: 'Reporte de pausas' },
+  { id: 'admin-pausas', label: 'Admin. de pausas' },
   { id: 'productividad', label: 'Productividad' },
   { id: 'informe-semanal', label: 'Informe Semanal' },
   { id: 'informe-da', label: 'Informe estadístico DA' },
@@ -170,12 +181,20 @@ export function SupervisionPage() {
     return list
   }, [puedeTomaTurno, puedeCallCenter])
 
+  const veAdminPausasCc = areasVisiblesPausas(roles).includes('CC')
+  const veAdminPausasTt = areasVisiblesPausas(roles).some((a) => a !== 'CC')
   const tabsCallCenter = useMemo(
     () =>
       TABS_CALL_CENTER_BASE.filter(
-        (t) => t.id !== 'eva-sup' || puedeEvalSupervisor
+        (t) =>
+          (t.id !== 'eva-sup' || puedeEvalSupervisor) &&
+          (t.id !== 'admin-pausas' || veAdminPausasCc)
       ),
-    [puedeEvalSupervisor]
+    [puedeEvalSupervisor, veAdminPausasCc]
+  )
+  const tabsTomaTurno = useMemo(
+    () => TABS_TOMA_TURNO.filter((t) => t.id !== 'admin-pausas' || veAdminPausasTt),
+    [veAdminPausasTt]
   )
 
   const [area, setArea] = useSeleccionRecordada(
@@ -239,7 +258,7 @@ export function SupervisionPage() {
     'toma-turno'
   ) as AreaId
   const esCallCenter = areaActiva === 'call-center'
-  const subTabs = esCallCenter ? tabsCallCenter : TABS_TOMA_TURNO
+  const subTabs = esCallCenter ? tabsCallCenter : tabsTomaTurno
   const subTab = esCallCenter ? (tabCc as TabCc) : (tabTt as TabTt)
 
   const setSubTab = (id: string) => {
@@ -380,6 +399,8 @@ export function SupervisionPage() {
             <PanelAgentesActivosCc />
           ) : subTab === 'pausas' ? (
             <PanelReportePausasCc />
+          ) : subTab === 'admin-pausas' && veAdminPausasCc ? (
+            <PanelAdminPausas areaInicial="CC" />
           ) : subTab === 'informe-semanal' ? (
             <PanelInformeSemanalCc />
           ) : subTab === 'informe-da' ? (
@@ -408,7 +429,9 @@ export function SupervisionPage() {
             <PanelProductividadCc />
           )
         ) : !esCallCenter && puedeTomaTurno ? (
-          !sedeId ? (
+          tabTt === 'admin-pausas' && veAdminPausasTt ? (
+            <PanelAdminPausas areaInicial="TOMA_TURNO" sedeId={sedeId || undefined} />
+          ) : !sedeId ? (
             <p className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
               Selecciona una sede para ver el dashboard y los agentes activos.
             </p>
@@ -1214,6 +1237,34 @@ function AgentesTab({
         direccionId: editDir || agente.direccionId,
         revisionPrev: asignaciones.get(agente.uid)?.revision,
       })
+      // Administrador de pausas: la pausa de Supervisión queda registrada como «impuesta».
+      const colaAgente = editCola || agente.colaIds[0] || ''
+      const areaPausa = areaPresencialDeCola(
+        esColaRegistro({ colaId: colaAgente, nombre: '', codigo: '' })
+      )
+      try {
+        if (disponibilidad === 'PAUSADO') {
+          await imponerPausaPresencial({
+            uid: agente.uid,
+            email: agente.email,
+            area: areaPausa,
+            sedeId,
+            colaId: colaAgente,
+            puestoEtiqueta: editPuesto || agente.puestoEtiqueta || 'Sin puesto',
+            supervisorEmail: actorEmail || '',
+          })
+        } else {
+          await reactivarAgentePresencial({
+            uid: agente.uid,
+            email: agente.email,
+            area: areaPausa,
+            sedeId,
+            supervisorEmail: actorEmail || '',
+          })
+        }
+      } catch {
+        /* Reglas de pausasPresencial aún sin desplegar: la disponibilidad ya quedó aplicada. */
+      }
       setMsg(
         disponibilidad === 'PAUSADO'
           ? 'Agente pausado: no podrá llamar siguientes hasta reactivarlo.'

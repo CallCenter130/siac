@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "pausasAuditoria",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "area", "order": "ASCENDING" },
+        { "fieldPath": "ts", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "sicapOutbox",
       "queryScope": "COLLECTION",
       "fields": [
