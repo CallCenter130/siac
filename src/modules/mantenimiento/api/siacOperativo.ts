@@ -10,7 +10,11 @@ import { upsertAuditado } from '@/core/audit'
 import { fechaIso } from '@/core/fechaLegible'
 import { getSiacFirestore } from '@/core/firebase'
 import { pbxAgentesUrl, pbxAgenteUrl, pbxDesempenoUrl, pbxOrigen } from '@/core/pbxEnv'
-import type { ModoMetaDiariaCc } from '@/modules/callcenter/lib/kpiSemanalCc'
+import {
+  COLABORADORES_EVALUADOS_DEFAULT,
+  PISO_GESTIONES_DIA_DEFAULT,
+  type ModoMetaDiariaCc,
+} from '@/modules/callcenter/lib/kpiSemanalCc'
 
 export const SIAC_OPERATIVO_DOC = 'current'
 
@@ -46,6 +50,16 @@ export type SiacKpiUmbralesCc = {
   gestionesDiaMin: number
   /** Modo de cálculo de la meta diaria: automático desde llamadas recibidas o manual. */
   gestionesDiaModo?: ModoMetaDiariaCc
+  /**
+   * Piso mínimo de gestiones/día por colaborador. KPI = max(demanda ÷ días ÷ colaboradores, piso).
+   * Default 35.
+   */
+  pisoGestionesDia?: number
+  /**
+   * «Colaboradores evaluados»: divisor fijo de la meta diaria (en vez del conteo de agentes
+   * detectados en los datos). Default 6. Editable si crece el equipo de línea.
+   */
+  colaboradoresEvaluados?: number
 }
 
 export type SiacOperativoConfig = {
@@ -169,6 +183,8 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
     ocupacionPctMax: 85,
     gestionesDiaMin: 8,
     gestionesDiaModo: 'AUTO_HIBRIDO_MES',
+    pisoGestionesDia: PISO_GESTIONES_DIA_DEFAULT,
+    colaboradoresEvaluados: COLABORADORES_EVALUADOS_DEFAULT,
   },
 }
 
@@ -209,6 +225,13 @@ export function normalizeKpiUmbralesCc(raw: unknown): SiacKpiUmbralesCc {
     ocupacionPctMax: numPositivo(o.ocupacionPctMax, d.ocupacionPctMax, 0, 100),
     gestionesDiaMin: numPositivo(o.gestionesDiaMin, d.gestionesDiaMin, 0, 500),
     gestionesDiaModo: normalizeModoMetaDiaria(o.gestionesDiaModo ?? d.gestionesDiaModo),
+    pisoGestionesDia: numPositivo(o.pisoGestionesDia, d.pisoGestionesDia ?? 35, 0, 500),
+    colaboradoresEvaluados: numPositivo(
+      o.colaboradoresEvaluados,
+      d.colaboradoresEvaluados ?? 6,
+      1,
+      500
+    ),
   }
 }
 

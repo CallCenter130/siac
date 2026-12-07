@@ -12,7 +12,13 @@ import {
   type DatosPlantaSemanalCc,
   type InformeSemanalCc,
 } from './informeSemanalCc'
-import { calcularMetaDiariaLlamadasCc } from './kpiSemanalCc'
+import {
+  calcularMetaDiariaLlamadasCc,
+  COLABORADORES_EVALUADOS_DEFAULT,
+  describirFormulaMetaKpiCc,
+  PISO_GESTIONES_DIA_DEFAULT,
+  type ModoMetaDiariaCc,
+} from './kpiSemanalCc'
 import { fmtDuracionSeg } from './pausasCc'
 
 export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
@@ -224,6 +230,10 @@ export type OpcionesPdfInformeSemanalCc = {
     totalRecibidas: number
     dias: number
     agentesActivos: number
+    metaPorDemanda?: number
+    pisoGestionesDia?: number
+    pisoAplicado?: boolean
+    modo?: ModoMetaDiariaCc
   } | null
 }
 
@@ -1434,6 +1444,8 @@ export function exportarPdfInformeSemanalCc(
           totalGestiones: promediosColab.totalEquipo,
           dias: promediosColab.diasPeriodo,
           agentesActivos: promediosColab.ranking.length,
+          colaboradoresEvaluados: COLABORADORES_EVALUADOS_DEFAULT,
+          pisoGestionesDia: PISO_GESTIONES_DIA_DEFAULT,
         })
         return {
           metaPorAgenteDia: res.metaPorAgenteDia,
@@ -1441,6 +1453,10 @@ export function exportarPdfInformeSemanalCc(
           totalRecibidas: res.totalRecibidas,
           dias: res.dias,
           agentesActivos: res.agentesActivos,
+          metaPorDemanda: res.metaPorDemanda,
+          pisoGestionesDia: res.pisoGestionesDia,
+          pisoAplicado: res.pisoAplicado,
+          modo: res.modo,
         }
       })()
 
@@ -1502,7 +1518,16 @@ export function exportarPdfInformeSemanalCc(
     setColor(PDF_COLORS.SLATE_500)
     doc.text(
       pdfSafeText(
-        `${kpiMeta.fuente}: ${fmtNum(kpiMeta.totalRecibidas)} ÷ ${kpiMeta.dias}d ÷ ${kpiMeta.agentesActivos} ag.`
+        `${kpiMeta.fuente}: ${describirFormulaMetaKpiCc({
+          modo: kpiMeta.modo ?? 'AUTO_RANGO',
+          totalRecibidas: kpiMeta.totalRecibidas,
+          dias: kpiMeta.dias,
+          agentesActivos: kpiMeta.agentesActivos,
+          metaPorAgenteDia: kpiMeta.metaPorAgenteDia,
+          metaPorDemanda: kpiMeta.metaPorDemanda,
+          pisoGestionesDia: kpiMeta.pisoGestionesDia,
+          pisoAplicado: kpiMeta.pisoAplicado,
+        })}`
       ),
       kpiBoxX + kpiBoxW - 2.5,
       y + 10.6,

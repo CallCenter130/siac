@@ -13,12 +13,72 @@ export type ModoMetaDiariaCc =
 
 export type ResultadoMetaDiariaCc = {
   modo: ModoMetaDiariaCc
+  /** KPI final exigido por colaborador/día = max(metaPorDemanda, piso). */
   metaPorAgenteDia: number
   promedioEquipoDia: number
   totalRecibidas: number
   dias: number
+  /** Divisor usado en el cálculo (colaboradores evaluados configurados, o agentes detectados si no hay valor). */
   agentesActivos: number
   fuente: 'Planta Telefónica' | 'Llamadas SIAC' | 'Gestiones equipo' | 'Manual'
+  /** Demanda ÷ días ÷ divisor, antes de aplicar el piso. */
+  metaPorDemanda?: number
+  /** Piso mínimo de gestiones/día configurado (0 = sin piso). */
+  pisoGestionesDia?: number
+  /** true si el piso superó a la demanda y fijó el KPI. */
+  pisoAplicado?: boolean
+  /** true si el divisor viene de «Colaboradores evaluados» (config), no del conteo de agentes detectados. */
+  divisorConfigurado?: boolean
+}
+
+/** Valores por defecto de «Colaboradores evaluados» y «Piso mínimo». */
+export const COLABORADORES_EVALUADOS_DEFAULT = 6
+export const PISO_GESTIONES_DIA_DEFAULT = 35
+
+function redondear2(n: number): number {
+  return Math.round(n * 100) / 100
+}
+
+function normalizarDivisor(colaboradoresEvaluados: number | null | undefined, agentesActivos: number) {
+  const cfg = Number(colaboradoresEvaluados)
+  if (Number.isFinite(cfg) && cfg >= 1) {
+    return { divisor: Math.round(cfg), divisorConfigurado: true }
+  }
+  return { divisor: Math.max(1, Math.round(agentesActivos) || 1), divisorConfigurado: false }
+}
+
+function normalizarPiso(piso: number | null | undefined): number {
+  const n = Number(piso)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+function fmtNumEs(n: number): string {
+  return Number(n).toLocaleString('es-SV', { maximumFractionDigits: 2 })
+}
+
+/**
+ * Texto base del KPI, p. ej.
+ * «1,359 ÷ 5 días hábiles ÷ 6 colaboradores = 45.3; piso 35 → KPI 45.3».
+ */
+export function describirFormulaMetaKpiCc(
+  r: Pick<
+    ResultadoMetaDiariaCc,
+    'modo' | 'totalRecibidas' | 'dias' | 'agentesActivos' | 'metaPorDemanda' | 'pisoGestionesDia' | 'pisoAplicado' | 'metaPorAgenteDia'
+  >,
+  opts?: { etiquetaDias?: string }
+): string {
+  const diasTxt = opts?.etiquetaDias || 'días'
+  const colab = `${fmtNumEs(r.agentesActivos)} ${r.agentesActivos === 1 ? 'colaborador' : 'colaboradores'}`
+  const piso = r.pisoGestionesDia ?? 0
+  const demanda = r.metaPorDemanda ?? r.metaPorAgenteDia
+  const pisoTxt =
+    piso > 0
+      ? `piso ${fmtNumEs(piso)}${r.pisoAplicado ? ' (aplica piso)' : ''}`
+      : 'sin piso'
+  if (r.modo === 'MANUAL') {
+    return `Manual: ${fmtNumEs(demanda)}; ${pisoTxt} → KPI ${fmtNumEs(r.metaPorAgenteDia)}`
+  }
+  return `${fmtNumEs(r.totalRecibidas)} ÷ ${fmtNumEs(r.dias)} ${diasTxt} ÷ ${colab} = ${fmtNumEs(demanda)}; ${pisoTxt} → KPI ${fmtNumEs(r.metaPorAgenteDia)}`
 }
 
 function listarFechasYmd(desdeYmd: string, hastaYmd: string): string[] {
@@ -350,21 +410,37 @@ export function calcularMetaDiariaLlamadasCc(opts: {
   totalLlamadasSiac: number
   totalGestiones: number
   dias: number
+  /** Agentes detectados en los datos (divisor de respaldo). */
   agentesActivos: number
+  /**
+   * «Colaboradores evaluados»: divisor fijo configurable (6 por defecto en config).
+   * Si es null/undefined/0 se usa `agentesActivos`.
+   */
+  colaboradoresEvaluados?: number | null
+  /** Piso mínimo de gestiones/día: KPI = max(demanda ÷ días ÷ divisor, piso). */
+  pisoGestionesDia?: number | null
 }): ResultadoMetaDiariaCc {
   const dias = Math.max(1, Math.round(opts.dias) || 1)
-  const agentesActivos = Math.max(1, Math.round(opts.agentesActivos) || 1)
+  const { divisor: agentesActivos, divisorConfigurado } = normalizarDivisor(
+    opts.colaboradoresEvaluados,
+    opts.agentesActivos
+  )
+  const piso = normalizarPiso(opts.pisoGestionesDia)
 
   if (opts.modo === 'MANUAL') {
     const manual = Math.max(0, Number(opts.manualUmbral) || 0)
     return {
       modo: 'MANUAL',
-      metaPorAgenteDia: Math.round(manual * 100) / 100,
-      promedioEquipoDia: Math.round(manual * agentesActivos * 100) / 100,
+      metaPorAgenteDia: redondear2(manual),
+      promedioEquipoDia: redondear2(manual * agentesActivos),
       totalRecibidas: Math.round(manual * agentesActivos * dias),
       dias,
       agentesActivos,
       fuente: 'Manual',
+      metaPorDemanda: redondear2(manual),
+      pisoGestionesDia: 0,
+      pisoAplicado: false,
+      divisorConfigurado,
     }
   }
 
@@ -386,16 +462,22 @@ export function calcularMetaDiariaLlamadasCc(opts: {
   }
 
   const promedioEquipoDia = totalRecibidas / dias
-  const metaPorAgenteDia = promedioEquipoDia / agentesActivos
+  const metaPorDemanda = promedioEquipoDia / agentesActivos
+  const pisoAplicado = piso > metaPorDemanda
+  const metaPorAgenteDia = pisoAplicado ? piso : metaPorDemanda
 
   return {
     modo: opts.modo,
-    metaPorAgenteDia: Math.round(metaPorAgenteDia * 100) / 100,
-    promedioEquipoDia: Math.round(promedioEquipoDia * 100) / 100,
+    metaPorAgenteDia: redondear2(metaPorAgenteDia),
+    promedioEquipoDia: redondear2(promedioEquipoDia),
     totalRecibidas,
     dias,
     agentesActivos,
     fuente,
+    metaPorDemanda: redondear2(metaPorDemanda),
+    pisoGestionesDia: piso,
+    pisoAplicado,
+    divisorConfigurado,
   }
 }
 

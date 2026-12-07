@@ -249,8 +249,10 @@ export function SiacOperativoPanel({
         <div>
           <h3 className="text-sm font-semibold text-mtps-navy">Umbrales KPI Call Center</h3>
           <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-            Usados en Supervisión → KPI semanal (CC-PCD-KPI-001). Por defecto el promedio diario se
-            calcula automáticamente según llamadas recibidas entre agentes activos.
+            Usados en Supervisión → KPI semanal (CC-PCD-KPI-001). KPI por colaborador/día =
+            max(llamadas recibidas ÷ días hábiles ÷ colaboradores evaluados, piso mínimo). Valores
+            por defecto: 6 colaboradores y piso 35. En Supervisión → KPI semanal se pueden ajustar
+            solo para la sesión con «Recalcular».
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -261,6 +263,8 @@ export function SiacOperativoPanel({
               ['accesibilidadPctMin', 'Accesib. mín. (%)'],
               ['ocupacionPctMax', 'Ocup. máx. (%)'],
               ['gestionesDiaMin', 'Gest./día (manual)'],
+              ['pisoGestionesDia', 'Piso mínimo gest./día'],
+              ['colaboradoresEvaluados', 'Colaboradores evaluados (divisor)'],
             ] as const
           ).map(([key, label]) => (
             <label key={key} className="block space-y-1 text-xs">

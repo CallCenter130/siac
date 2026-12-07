@@ -29,6 +29,7 @@ import {
 import { fmtDuracionSeg } from '@/modules/callcenter/lib/pausasCc'
 import {
   calcularMetaDiariaLlamadasCc,
+  describirFormulaMetaKpiCc,
   diasEfectivosPeriodoCc,
   rangoMesActualSv,
   rangoMesAnteriorSv,
@@ -411,6 +412,8 @@ export function PanelInformeSemanalCc() {
       totalGestiones: totalGestBase,
       dias: diasEfectivos,
       agentesActivos: activos,
+      colaboradoresEvaluados: umbralesKpi.colaboradoresEvaluados,
+      pisoGestionesDia: umbralesKpi.pisoGestionesDia,
     })
     return {
       ...res,
@@ -507,6 +510,10 @@ export function PanelInformeSemanalCc() {
                         totalRecibidas: kpiExigidoColaborador.totalRecibidas,
                         dias: kpiExigidoColaborador.dias,
                         agentesActivos: kpiExigidoColaborador.agentesActivos,
+                        metaPorDemanda: kpiExigidoColaborador.metaPorDemanda,
+                        pisoGestionesDia: kpiExigidoColaborador.pisoGestionesDia,
+                        pisoAplicado: kpiExigidoColaborador.pisoAplicado,
+                        modo: kpiExigidoColaborador.modo,
                       }
                     : null,
                 })
@@ -1226,9 +1233,7 @@ export function PanelInformeSemanalCc() {
                           {kpiExigidoColaborador.metaPorAgenteDia} gest./día
                           <span className="ml-1.5 text-[11px] font-normal text-slate-600">
                             ({kpiExigidoColaborador.fuente}:{' '}
-                            {kpiExigidoColaborador.totalRecibidas.toLocaleString('es-SV')} ÷{' '}
-                            {kpiExigidoColaborador.dias}d ÷ {kpiExigidoColaborador.agentesActivos}{' '}
-                            ag.)
+                            {describirFormulaMetaKpiCc(kpiExigidoColaborador)})
                           </span>
                         </p>
                       </div>
