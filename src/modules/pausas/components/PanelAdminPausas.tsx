@@ -73,6 +73,7 @@ type FilaVivo = {
   limiteMin: number | null
   /** Bolsa diaria (min) si la pausa se registró con bolsa; `limiteMin` = lo que quedaba al iniciar. */
   bolsaDiariaMin?: number | null
+  minutosSolicitados?: number | null
   estado: 'PENDIENTE' | 'VIGENTE' | 'IMPUESTA'
   detalle?: string
   lugar?: string
@@ -89,6 +90,7 @@ function filaDesdeCc(p: PausaRegistroCc): FilaVivo {
     solicitadoEn: p.solicitadoEn,
     limiteMin: p.limiteMin,
     bolsaDiariaMin: p.bolsaDiariaMin,
+    minutosSolicitados: p.minutosSolicitados,
     estado: p.authEstado === 'PENDIENTE' ? 'PENDIENTE' : 'VIGENTE',
     detalle: p.detalle,
     calificacion: p.categoria === 'CALIFICACION',
@@ -104,6 +106,7 @@ function filaDesdePresencial(p: PausaPresencial): FilaVivo {
     solicitadoEn: p.solicitadoEn,
     limiteMin: p.limiteMin,
     bolsaDiariaMin: p.bolsaDiariaMin,
+    minutosSolicitados: p.minutosSolicitados,
     estado: p.impuesta ? 'IMPUESTA' : p.authEstado === 'PENDIENTE' ? 'PENDIENTE' : 'VIGENTE',
     detalle: p.detalle,
     lugar: [p.puestoEtiqueta, p.colaId].filter(Boolean).join(' · '),
@@ -446,7 +449,9 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
                       : fmtDuracionSeg(dur)}
                   </td>
                   <td className="px-3 py-2">
-                    {f.limiteMin != null ? `${fmtLimiteMinMmSs(f.limiteMin)}${f.bolsaDiariaMin ? ' disponibles' : ''}` : '—'}
+                    {f.limiteMin != null
+                      ? `${fmtLimiteMinMmSs(f.limiteMin)}${typeof f.minutosSolicitados === 'number' ? ' solicitados' : f.bolsaDiariaMin ? ' disponibles' : ''}`
+                      : '—'}
                     {f.bolsaDiariaMin ? (
                       <span className="block text-[10px] text-slate-500">Bolsa de {f.bolsaDiariaMin} min/día</span>
                     ) : null}

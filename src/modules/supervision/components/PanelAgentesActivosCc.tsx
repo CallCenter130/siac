@@ -25,6 +25,7 @@ import {
   clasesBadgePausaCc,
   fmtLimiteMinMmSs,
   textoBolsaFraccionCc,
+  textoSolicitudBolsaCc,
   duracionPausaSeg,
   esPausaBloqueanteCc,
   fmtDuracionSeg,
@@ -401,7 +402,11 @@ export function PanelAgentesActivosCc() {
                     solicitada {fmtHoraSv(p.solicitadoEn || p.startedAt)} · hace{' '}
                     {fmtElapsed(p.solicitadoEn || p.startedAt, nowMs)}
                   </span>
-                  {bolsaDeRegistroCc(p, nowMs) ? (
+                  {textoSolicitudBolsaCc(p) ? (
+                    <span className="ml-2 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-950">
+                      {textoSolicitudBolsaCc(p)}
+                    </span>
+                  ) : bolsaDeRegistroCc(p, nowMs) ? (
                     <span className="ml-2 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-950">
                       {textoBolsaFraccionCc(bolsaDeRegistroCc(p, nowMs)!)}
                     </span>

@@ -10,6 +10,11 @@ import {
   limiteFraccionPausaCc,
   puedeIniciarPausaCc,
   textoBolsaPausaCc,
+  validarMinutosSolicitadosBolsa,
+  maxMinutosSolicitablesBolsa,
+  sugerenciaMinutosBolsa,
+  limiteFraccionSolicitadaMin,
+  textoSolicitudBolsaCc,
 } from '../src/modules/callcenter/lib/pausasCc'
 import {
   defaultsConfigPausas,
@@ -180,4 +185,64 @@ test('Admin de pausas: si el administrador quitó la bolsa (null explícito) se 
   const desc = normalizarConfigPausas('CC', guardado).tipos.find((t) => t.codigo === 'DESCANSO')
   assert.equal(desc.bolsaDiariaMin, null)
   assert.equal(desc.maxPorDia, 2)
+})
+
+test('Minutos solicitados: validación entero 1..lo que queda de la bolsa', () => {
+  assert.equal(validarMinutosSolicitadosBolsa('', 30 * 60).ok, false)
+  assert.equal(validarMinutosSolicitadosBolsa(0, 30 * 60).ok, false)
+  assert.equal(validarMinutosSolicitadosBolsa(2.5, 30 * 60).ok, false)
+  assert.equal(validarMinutosSolicitadosBolsa('5', 30 * 60).minutos, 5)
+  assert.equal(validarMinutosSolicitadosBolsa(10, 10 * 60).ok, true)
+  const mas = validarMinutosSolicitadosBolsa(11, 10 * 60)
+  assert.equal(mas.ok, false)
+  assert.match(mas.motivo, /Solo quedan 10:00/)
+  // Quedan 30 s: se permite pedir 1 min (el límite real será 30 s).
+  assert.equal(maxMinutosSolicitablesBolsa(30), 1)
+  assert.equal(validarMinutosSolicitadosBolsa(1, 30).ok, true)
+})
+
+test('Sugerencia por defecto: 5 si quedan más de 5; si no, lo que queda', () => {
+  assert.equal(sugerenciaMinutosBolsa(30 * 60), 5)
+  assert.equal(sugerenciaMinutosBolsa(6 * 60), 5)
+  assert.equal(sugerenciaMinutosBolsa(5 * 60), 5)
+  assert.equal(sugerenciaMinutosBolsa(3 * 60), 3)
+  assert.equal(sugerenciaMinutosBolsa(20), 1)
+  assert.equal(sugerenciaMinutosBolsa(0), 0)
+})
+
+test('Límite de la fracción = minutos solicitados; la bolsa descuenta el tiempo real usado', () => {
+  // Pide 5, usa 3 → sin exceso; bolsa: 3 usados, 27 restantes.
+  const a = frac('a', 0, 3, { minutosSolicitados: 5, limiteMin: 5, bolsaRestanteSegAlInicio: 30 * 60 })
+  assert.equal(calcularExcedidoSeg(a.duracionSeg, a.limiteMin), 0)
+  const ba = bolsaDeRegistroCc(a)
+  assert.equal(ba.usadoSeg, 3 * 60)
+  assert.equal(ba.restanteSeg, 27 * 60)
+  // Siguiente fracción: quedan 27 de bolsa.
+  assert.equal(limiteFraccionPausaCc([a], 'DESCANSO').limiteMin, 27)
+
+  // Pide 5, usa 7 → 2 min excedidos aunque la bolsa tenga más.
+  const b = frac('b', 60, 7, { minutosSolicitados: 5, limiteMin: 5, bolsaRestanteSegAlInicio: 27 * 60 })
+  assert.equal(calcularExcedidoSeg(b.duracionSeg, b.limiteMin), 2 * 60)
+})
+
+test('Al autorizar, si la bolsa restante bajó por debajo de lo solicitado, el límite se ajusta', () => {
+  assert.equal(limiteFraccionSolicitadaMin(10, 10 * 60), 10)
+  assert.equal(limiteFraccionSolicitadaMin(10, 8 * 60), 8)
+  assert.equal(limiteFraccionSolicitadaMin(null, 8 * 60), 8)
+})
+
+test('Tarjeta del supervisor: «Solicita 5 min (restan 25:00 de 30)»', () => {
+  const previas = frac('a', 0, 5, { minutosSolicitados: 5, limiteMin: 5, bolsaRestanteSegAlInicio: 30 * 60 })
+  const pend = frac('p', 60, 0, {
+    endedAt: undefined,
+    duracionSeg: undefined,
+    authEstado: 'PENDIENTE',
+    minutosSolicitados: 5,
+    limiteMin: 5,
+    bolsaRestanteSegAlInicio: 25 * 60,
+  })
+  assert.equal(textoSolicitudBolsaCc(pend), 'Solicita 5 min (restan 25:00 de 30)')
+  assert.equal(textoSolicitudBolsaCc(previas), 'Solicita 5 min (restan 30:00 de 30)')
+  const sinSolicitud = frac('v', 0, 5, { limiteMin: 30 })
+  assert.equal(textoSolicitudBolsaCc(sinSolicitud), null)
 })

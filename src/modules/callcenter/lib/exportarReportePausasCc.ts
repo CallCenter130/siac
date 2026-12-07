@@ -18,9 +18,14 @@ import {
 } from './pausasCc'
 
 /** Columnas de bolsa diaria (Descanso 30 min) en el detalle; vacías si la pausa no usa bolsa. */
-function columnasBolsa(b: BolsaFraccionCc | null): (string | number)[] {
-  if (!b) return ['', '', '']
-  return [b.bolsaMin, fmtDuracionSeg(b.usadoSeg), fmtDuracionSeg(b.restanteSeg)]
+function columnasBolsa(b: BolsaFraccionCc | null, minutosSolicitados?: number | null): (string | number)[] {
+  if (!b) return ['', '', '', '']
+  return [
+    b.bolsaMin,
+    typeof minutosSolicitados === 'number' ? minutosSolicitados : '',
+    fmtDuracionSeg(b.usadoSeg),
+    fmtDuracionSeg(b.restanteSeg),
+  ]
 }
 
 export type CriteriosReportePausasCc = {
@@ -131,6 +136,7 @@ export function exportarExcelPausasCc(opts: {
     'Estado',
     'Autorización',
     'Bolsa diaria (min)',
+    'Minutos solicitados',
     'Bolsa usada',
     'Bolsa restante',
   ]
@@ -152,7 +158,7 @@ export function exportarExcelPausasCc(opts: {
       exc > 0 ? `+${fmtDuracionSeg(exc)}` : 'En tiempo',
       r.endedAt ? 'Finalizada' : 'En curso',
       etiquetaAutorizacionPausaCc(r),
-      ...columnasBolsa(bolsaDeRegistroCc(r, nowMs)),
+      ...columnasBolsa(bolsaDeRegistroCc(r, nowMs), r.minutosSolicitados),
     ]
   })
   XLSX.utils.book_append_sheet(
@@ -285,7 +291,7 @@ export function exportarPdfPausasCc(opts: {
     if (bolsa) {
       doc.setFontSize(6.5)
       doc.text(
-        `Bolsa ${bolsa.bolsaMin} min · usados ${fmtDuracionSeg(bolsa.usadoSeg)} · restan ${fmtDuracionSeg(bolsa.restanteSeg)}`,
+        `Bolsa ${bolsa.bolsaMin} min${typeof r.minutosSolicitados === 'number' ? ` · solicitó ${r.minutosSolicitados} min` : ''} · usados ${fmtDuracionSeg(bolsa.usadoSeg)} · restan ${fmtDuracionSeg(bolsa.restanteSeg)}`,
         margin + 74,
         y + 2.6
       )

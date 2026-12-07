@@ -231,6 +231,13 @@ export type PausaRegistroCc = {
    * por pausa, p. ej. 15 min por descanso).
    */
   bolsaDiariaMin?: number | null
+  /**
+   * Minutos que el colaborador indicó que durará esta fracción de descanso (entero). Con bolsa,
+   * `limiteMin` = min(minutosSolicitados, bolsa restante al iniciar).
+   */
+  minutosSolicitados?: number | null
+  /** Bolsa (seg) que quedaba al iniciar esta fracción; permite mostrar usado / restante aunque `limiteMin` sea lo solicitado. */
+  bolsaRestanteSegAlInicio?: number | null
   excedidoSeg?: number
   cerradoPorEmail?: string
   /** Cerrada por Supervisión desde el Administrador de pausas. */
@@ -542,6 +549,72 @@ export function puedeIniciarPausaCc(
   return { ok: true, usados, maximo: def.maxPorDia }
 }
 
+/**
+ * Minutos enteros que se pueden pedir para una fracción: el máximo es lo que queda de la bolsa,
+ * redondeado hacia abajo; si queda menos de 1 minuto pero algo, se permite 1 (el límite real será
+ * lo que quede).
+ */
+export function maxMinutosSolicitablesBolsa(restanteSeg: number): number {
+  if (!(restanteSeg > 0)) return 0
+  return Math.max(1, Math.floor(restanteSeg / 60 + 1e-9))
+}
+
+/** Sugerencia por defecto: 5 min si quedan más de 5; si no, lo que queda (mínimo 1 si queda algo). */
+export function sugerenciaMinutosBolsa(restanteSeg: number): number {
+  const max = maxMinutosSolicitablesBolsa(restanteSeg)
+  return max > 5 ? 5 : max
+}
+
+export function validarMinutosSolicitadosBolsa(
+  valor: unknown,
+  restanteSeg: number
+): { ok: boolean; minutos?: number; motivo?: string } {
+  const n = typeof valor === 'number' ? valor : Number(String(valor ?? '').trim())
+  if (valor == null || String(valor).trim() === '' || !Number.isFinite(n)) {
+    return { ok: false, motivo: 'Indica cuántos minutos durará el descanso.' }
+  }
+  if (!Number.isInteger(n) || n < 1) {
+    return { ok: false, motivo: 'Los minutos deben ser un número entero de 1 o más.' }
+  }
+  const max = maxMinutosSolicitablesBolsa(restanteSeg)
+  if (max <= 0) return { ok: false, motivo: 'Ya no quedan minutos de descanso hoy.' }
+  if (n > max) {
+    return {
+      ok: false,
+      motivo: `Solo quedan ${fmtDuracionSeg(restanteSeg)} de descanso hoy; pide ${max} min como máximo.`,
+    }
+  }
+  return { ok: true, minutos: n }
+}
+
+/**
+ * Límite (min) de una fracción con bolsa: lo solicitado si cabe en lo que queda; si no, lo que queda.
+ * Sin minutos solicitados (registros del cambio anterior), lo que queda.
+ */
+export function limiteFraccionSolicitadaMin(
+  minutosSolicitados: number | null | undefined,
+  restanteSegAlInicio: number
+): number {
+  const restanteMin = Math.max(0, restanteSegAlInicio) / 60
+  if (typeof minutosSolicitados !== 'number' || !(minutosSolicitados > 0)) return restanteMin
+  return Math.min(minutosSolicitados, restanteMin)
+}
+
+/** «Solicita 5 min (restan 25:00 de 30)». null si la pausa no usa bolsa o no indicó minutos. */
+export function textoSolicitudBolsaCc(
+  r: Pick<
+    PausaRegistroCc,
+    'bolsaDiariaMin' | 'limiteMin' | 'startedAt' | 'endedAt' | 'duracionSeg' | 'authEstado' | 'minutosSolicitados' | 'bolsaRestanteSegAlInicio'
+  >
+): string | null {
+  if (!esRegistroConBolsaCc(r)) return null
+  const sol = r.minutosSolicitados
+  if (typeof sol !== 'number' || !(sol > 0)) return null
+  const b = bolsaDeRegistroCc(r, Date.parse(r.startedAt) || Date.now())
+  const restanteAlInicio = b ? Math.max(0, Math.round(b.bolsaMin * 60) - b.usadoAntesSeg) : 0
+  return `Solicita ${sol} min (restan ${fmtDuracionSeg(restanteAlInicio)} de ${fmtMinutosCorto(r.bolsaDiariaMin as number)})`
+}
+
 export type BolsaFraccionCc = {
   bolsaMin: number
   /** Bolsa usada antes de iniciar esta fracción (seg). */
@@ -605,19 +678,28 @@ export function esRegistroConBolsaCc(r: Pick<PausaRegistroCc, 'bolsaDiariaMin'>)
  * null si la pausa no usa bolsa.
  */
 export function bolsaDeRegistroCc(
-  r: Pick<PausaRegistroCc, 'bolsaDiariaMin' | 'limiteMin' | 'startedAt' | 'endedAt' | 'duracionSeg' | 'authEstado'>,
+  r: Pick<
+    PausaRegistroCc,
+    'bolsaDiariaMin' | 'limiteMin' | 'startedAt' | 'endedAt' | 'duracionSeg' | 'authEstado' | 'bolsaRestanteSegAlInicio'
+  >,
   nowMs = Date.now()
 ): BolsaFraccionCc | null {
   if (!esRegistroConBolsaCc(r)) return null
   const bolsaMin = r.bolsaDiariaMin as number
   const bolsaSeg = Math.round(bolsaMin * 60)
-  const limiteSeg = r.limiteMin != null ? Math.round(r.limiteMin * 60) : bolsaSeg
-  const usadoAntesSeg = Math.max(0, bolsaSeg - limiteSeg)
+  // Con minutos solicitados, `limiteMin` ya no es lo que quedaba: se usa la foto guardada.
+  const restanteAlInicioSeg =
+    typeof r.bolsaRestanteSegAlInicio === 'number' && Number.isFinite(r.bolsaRestanteSegAlInicio)
+      ? Math.max(0, Math.round(r.bolsaRestanteSegAlInicio))
+      : r.limiteMin != null
+        ? Math.round(r.limiteMin * 60)
+        : bolsaSeg
+  const usadoAntesSeg = Math.max(0, bolsaSeg - restanteAlInicioSeg)
   const dur = esPausaEfectivaCc(r) ? duracionPausaSeg(r, nowMs) : 0
   return {
     bolsaMin,
     usadoAntesSeg,
-    limiteMin: limiteSeg / 60,
+    limiteMin: r.limiteMin != null ? r.limiteMin : restanteAlInicioSeg / 60,
     usadoSeg: usadoAntesSeg + dur,
     restanteSeg: Math.max(0, bolsaSeg - usadoAntesSeg - dur),
   }

@@ -35,6 +35,10 @@ export type PausaPresencial = {
   maxPorDia: number | null
   /** Bolsa diaria (min) con la que se registró; presente = `limiteMin` es lo que quedaba de la bolsa. */
   bolsaDiariaMin?: number | null
+  /** Minutos que el agente indicó que durará la fracción (tipos con bolsa). */
+  minutosSolicitados?: number | null
+  /** Bolsa (seg) que quedaba al iniciar la fracción. */
+  bolsaRestanteSegAlInicio?: number | null
   impuesta: boolean
   impuestaPorEmail?: string
   authEstado?: AuthEstadoPausaCc

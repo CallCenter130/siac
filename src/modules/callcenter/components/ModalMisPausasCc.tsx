@@ -328,6 +328,7 @@ export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
                               : ''}
                             {bolsaDeRegistroCc(r, nowMs) ? (
                               <span className="block font-sans text-[10px] font-normal text-slate-600">
+                                {typeof r.minutosSolicitados === 'number' ? `Solicitó ${r.minutosSolicitados} min · ` : ''}
                                 {textoBolsaFraccionCc(bolsaDeRegistroCc(r, nowMs)!)}
                               </span>
                             ) : null}

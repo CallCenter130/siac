@@ -582,6 +582,7 @@ export function PanelReportePausasCc() {
                               </span>
                             )}
                             <span className="block text-[10px] text-slate-600">
+                              {typeof r.minutosSolicitados === 'number' ? `Solicitó ${r.minutosSolicitados} min · ` : ''}
                               {textoBolsaFraccionCc(bolsaDeRegistroCc(r, nowMs)!)}
                             </span>
                           </span>

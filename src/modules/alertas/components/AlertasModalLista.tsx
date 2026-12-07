@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/core'
 import { FichaPersonalModal } from '@/app/layout/FichaPersonalModal'
-import type { PausaRegistroCc } from '@/modules/callcenter/lib/pausasCc'
+import { textoSolicitudBolsaCc, type PausaRegistroCc } from '@/modules/callcenter/lib/pausasCc'
 import {
   RUTA_SUPERVISION_AGENTES_CC,
   nombreAgenteSolicitudPausa,
@@ -153,6 +153,11 @@ export function AlertasModalLista({ onClose }: Props) {
                     <p className="mt-1 text-xs text-slate-600">
                       Solicitud de {p.label} pendiente de autorización
                       {espera ? ` · ${espera}` : ''}
+                      {textoSolicitudBolsaCc(p) ? (
+                        <span className="mt-0.5 block font-semibold tabular-nums text-amber-950">
+                          {textoSolicitudBolsaCc(p)}
+                        </span>
+                      ) : null}
                     </p>
                     <div className="mt-2 flex gap-2">
                       <button

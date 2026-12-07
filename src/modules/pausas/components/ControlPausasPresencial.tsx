@@ -12,6 +12,9 @@ import {
   fmtHoraSv,
   fmtLimiteMinMmSs,
   textoBolsaFraccionCc,
+  sugerenciaMinutosBolsa,
+  validarMinutosSolicitadosBolsa,
+  maxMinutosSolicitablesBolsa,
 } from '../../callcenter/lib/pausasCc'
 import {
   finalizarPausaPresencial,
@@ -59,6 +62,8 @@ export function ControlPausasPresencial(props: Props) {
   const [err, setErr] = useState<string | null>(null)
   const [detalleDe, setDetalleDe] = useState<string | null>(null)
   const [detalle, setDetalle] = useState('')
+  const [minutosDe, setMinutosDe] = useState<string | null>(null)
+  const [minutos, setMinutos] = useState('')
   const ahora = useTick(Boolean(pausas.propia || pausas.impuesta || pausas.pendiente))
 
   const autoAutoriza = useMemo(
@@ -86,8 +91,23 @@ export function ControlPausasPresencial(props: Props) {
     })
   }, [uid, email, pausas.propia, props.assignment])
 
-  async function iniciar(t: TipoPausaConfig, textoDetalle?: string) {
+  async function iniciar(t: TipoPausaConfig, textoDetalle?: string, minutosSolicitados?: string) {
     setErr(null)
+    const conBolsa = typeof t.bolsaDiariaMin === 'number' && t.bolsaDiariaMin > 0
+    if (conBolsa && minutosSolicitados === undefined) {
+      const c = puedeIniciarPausaPresencial(pausas.rows, t, area)
+      setMinutosDe(t.codigo)
+      setMinutos(String(sugerenciaMinutosBolsa(c.bolsa?.restanteSeg ?? 0) || ''))
+      return
+    }
+    if (conBolsa) {
+      const c = puedeIniciarPausaPresencial(pausas.rows, t, area)
+      const v = validarMinutosSolicitadosBolsa(minutosSolicitados, c.bolsa?.restanteSeg ?? 0)
+      if (!v.ok) {
+        setErr(v.motivo || 'Indique cuántos minutos durará el descanso.')
+        return
+      }
+    }
     if (t.requiereDetalle && !String(textoDetalle || '').trim()) {
       setDetalleDe(t.codigo)
       return
@@ -104,10 +124,13 @@ export function ControlPausasPresencial(props: Props) {
         tipo: t,
         detalle: textoDetalle,
         autoAutoriza,
+        ...(conBolsa ? { minutosSolicitados: Number(String(minutosSolicitados).trim()) } : {}),
       })
       setAbierto(false)
       setDetalleDe(null)
       setDetalle('')
+      setMinutosDe(null)
+      setMinutos('')
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -225,6 +248,36 @@ export function ControlPausasPresencial(props: Props) {
                     </>
                   )}
                 </span>
+                {minutosDe === t.codigo ? (
+                  <span className="mt-1 flex flex-wrap items-center gap-1">
+                    <label htmlFor={`pausa-minutos-${t.codigo}`} className="text-[11px] font-semibold text-mtps-navy">
+                      Minutos que durará *
+                    </label>
+                    <input
+                      id={`pausa-minutos-${t.codigo}`}
+                      name={`pausa-minutos-${t.codigo}`}
+                      type="number"
+                      inputMode="numeric"
+                      step={1}
+                      min={1}
+                      max={maxMinutosSolicitablesBolsa(cuota.bolsa?.restanteSeg ?? 0) || undefined}
+                      className="w-16 rounded border border-slate-300 px-1 py-0.5"
+                      value={minutos}
+                      onChange={(e) => setMinutos(e.target.value)}
+                    />
+                    <span className="text-[10px] text-slate-500">
+                      de 1 a {maxMinutosSolicitablesBolsa(cuota.bolsa?.restanteSeg ?? 0)} min
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy || !minutos.trim()}
+                      className="rounded bg-mtps-navy px-2 text-white disabled:opacity-40"
+                      onClick={() => void iniciar(t, undefined, minutos)}
+                    >
+                      {t.requiereAutorizacion && !autoAutoriza ? 'Solicitar' : 'Iniciar'}
+                    </button>
+                  </span>
+                ) : null}
                 {detalleDe === t.codigo ? (
                   <span className="mt-1 flex gap-1">
                     <input
@@ -240,7 +293,7 @@ export function ControlPausasPresencial(props: Props) {
                       type="button"
                       disabled={busy || !detalle.trim()}
                       className="rounded bg-mtps-navy px-2 text-white disabled:opacity-40"
-                      onClick={() => void iniciar(t, detalle)}
+                      onClick={() => void iniciar(t, detalle, minutosDe === t.codigo ? minutos : undefined)}
                     >
                       Iniciar
                     </button>

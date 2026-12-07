@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore'
 import { getSiacFirestore, hasFirebaseConfig } from '@/core'
 import { fechaSvHoy } from '../../callcenter/api/llamadasDiaCc'
-import { calcularExcedidoSeg } from '../../callcenter/lib/pausasCc'
+import { calcularExcedidoSeg, limiteFraccionSolicitadaMin, validarMinutosSolicitadosBolsa } from '../../callcenter/lib/pausasCc'
 import type { TipoPausaConfig } from '../lib/configPausas'
 import {
   TIPO_PAUSA_IMPUESTA,
@@ -58,6 +58,10 @@ export function mapPausaPresencial(id: string, x: Record<string, unknown>): Paus
     limiteMin: typeof x.limiteMin === 'number' ? x.limiteMin : null,
     maxPorDia: typeof x.maxPorDia === 'number' ? x.maxPorDia : null,
     bolsaDiariaMin: typeof x.bolsaDiariaMin === 'number' && x.bolsaDiariaMin > 0 ? x.bolsaDiariaMin : undefined,
+    minutosSolicitados:
+      typeof x.minutosSolicitados === 'number' && x.minutosSolicitados > 0 ? x.minutosSolicitados : undefined,
+    bolsaRestanteSegAlInicio:
+      typeof x.bolsaRestanteSegAlInicio === 'number' && x.bolsaRestanteSegAlInicio >= 0 ? x.bolsaRestanteSegAlInicio : undefined,
     impuesta: x.impuesta === true,
     impuestaPorEmail: str(x.impuestaPorEmail),
     authEstado:
@@ -150,6 +154,8 @@ export async function iniciarPausaPresencial(input: {
   detalle?: string
   /** Supervisor que se pausa a sí mismo: no pide autorización a nadie. */
   autoAutoriza?: boolean
+  /** Tipos con bolsa (Descanso): minutos que el agente indica que durará la fracción (entero). */
+  minutosSolicitados?: number | null
 }): Promise<PausaPresencial> {
   if (!hasFirebaseConfig()) throw new Error('Firebase no está configurado para registrar pausas.')
   const email = input.email.trim().toLowerCase()
@@ -162,6 +168,14 @@ export async function iniciarPausaPresencial(input: {
   const check = puedeIniciarPausaPresencial(hoy, t, input.area)
   if (!check.ok) throw new Error(check.motivo || 'No se puede iniciar la pausa.')
   const bolsaMin = typeof t.bolsaDiariaMin === 'number' && t.bolsaDiariaMin > 0 ? t.bolsaDiariaMin : null
+  let minutosSolicitados: number | null = null
+  let bolsaRestanteSegAlInicio: number | null = null
+  if (bolsaMin != null) {
+    bolsaRestanteSegAlInicio = check.bolsa ? check.bolsa.restanteSeg : Math.round(bolsaMin * 60)
+    const v = validarMinutosSolicitadosBolsa(input.minutosSolicitados, bolsaRestanteSegAlInicio)
+    if (!v.ok) throw new Error(v.motivo || 'Indique cuántos minutos durará el descanso.')
+    minutosSolicitados = v.minutos ?? null
+  }
   const pide = t.requiereAutorizacion && !input.autoAutoriza
   if (pide && hoy.some((r) => r.tipo === t.codigo && r.authEstado === 'PENDIENTE' && !r.endedAt)) {
     throw new Error(`Ya tiene una solicitud de ${t.label} pendiente de autorización.`)
@@ -189,9 +203,12 @@ export async function iniciarPausaPresencial(input: {
     endedAt: null,
     duracionSeg: null,
     excedidoSeg: null,
-    limiteMin: bolsaMin != null && check.bolsa ? check.bolsa.restanteMin : bolsaMin != null ? bolsaMin : t.duracionMaxMin,
+    limiteMin:
+      bolsaMin != null
+        ? limiteFraccionSolicitadaMin(minutosSolicitados, bolsaRestanteSegAlInicio ?? 0)
+        : t.duracionMaxMin,
     maxPorDia: bolsaMin != null ? null : t.maxPorDia,
-    ...(bolsaMin != null ? { bolsaDiariaMin: bolsaMin } : {}),
+    ...(bolsaMin != null ? { bolsaDiariaMin: bolsaMin, minutosSolicitados, bolsaRestanteSegAlInicio } : {}),
     impuesta: false,
     actualizadoEn: startedAt,
     ...(pide
@@ -295,7 +312,11 @@ export async function resolverSolicitudPausaPresencial(opts: {
       area,
       Date.parse(ahora)
     )
-    patch.limiteMin = e.restanteMin
+    patch.bolsaRestanteSegAlInicio = e.restanteSeg
+    patch.limiteMin = limiteFraccionSolicitadaMin(
+      typeof raw.minutosSolicitados === 'number' ? raw.minutosSolicitados : null,
+      e.restanteSeg
+    )
   }
   await updateDoc(ref, patch)
 }
