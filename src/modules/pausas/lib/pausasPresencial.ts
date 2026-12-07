@@ -7,7 +7,7 @@
  */
 import type { AgentAssignment } from '@/types/turnos'
 import { normalizarModoAtencionCola } from '../../../core/auth/alcance'
-import type { AuthEstadoPausaCc } from '../../callcenter/lib/pausasCc'
+import { duracionPausaSeg, type AuthEstadoPausaCc } from '../../callcenter/lib/pausasCc'
 import type { TipoPausaConfig } from './configPausas'
 
 export type AreaPresencial = 'VENTANILLA' | 'TOMA_TURNO'
@@ -33,6 +33,8 @@ export type PausaPresencial = {
   excedidoSeg?: number
   limiteMin: number | null
   maxPorDia: number | null
+  /** Bolsa diaria (min) con la que se registró; presente = `limiteMin` es lo que quedaba de la bolsa. */
+  bolsaDiariaMin?: number | null
   impuesta: boolean
   impuestaPorEmail?: string
   authEstado?: AuthEstadoPausaCc
@@ -78,6 +80,25 @@ export function pausaPendientePresencial(rows: readonly PausaPresencial[]): Paus
   return rows.find((p) => esPendientePresencial(p)) ?? null
 }
 
+export type EstadoBolsaPresencial = { bolsaMin: number; usadoSeg: number; restanteSeg: number; restanteMin: number }
+
+/** Bolsa diaria usada hoy (fracciones que ocurrieron + la que está en curso), por área. */
+export function estadoBolsaPresencial(
+  rows: readonly PausaPresencial[],
+  tipo: string,
+  bolsaMin: number,
+  area?: AreaPresencial,
+  nowMs = Date.now()
+): EstadoBolsaPresencial {
+  let usadoSeg = 0
+  for (const r of rows) {
+    if (r.tipo !== tipo || (area && r.area !== area) || !esEfectivaPresencial(r)) continue
+    usadoSeg += duracionPausaSeg(r, nowMs)
+  }
+  const restanteSeg = Math.max(0, Math.round(bolsaMin * 60) - usadoSeg)
+  return { bolsaMin, usadoSeg, restanteSeg, restanteMin: restanteSeg / 60 }
+}
+
 /** Cupo diario por área: lo usado en Ventanilla no gasta el cupo de Toma Turno (y al revés). */
 export function usosHoyPresencial(rows: readonly PausaPresencial[], tipo: string, area?: AreaPresencial): number {
   return rows.filter(
@@ -91,10 +112,48 @@ export function usosHoyPresencial(rows: readonly PausaPresencial[], tipo: string
 
 export function puedeIniciarPausaPresencial(
   rowsHoy: readonly PausaPresencial[],
-  tipo: Pick<TipoPausaConfig, 'codigo' | 'label' | 'maxPorDia' | 'activo'>,
-  area?: AreaPresencial
-): { ok: boolean; motivo?: string; usados: number; maximo: number | null } {
+  tipo: Pick<TipoPausaConfig, 'codigo' | 'label' | 'maxPorDia' | 'activo'> &
+    Partial<Pick<TipoPausaConfig, 'bolsaDiariaMin'>>,
+  area?: AreaPresencial,
+  nowMs = Date.now()
+): { ok: boolean; motivo?: string; usados: number; maximo: number | null; bolsa?: EstadoBolsaPresencial } {
   const usados = usosHoyPresencial(rowsHoy, tipo.codigo, area)
+  const bolsaMin = tipo.bolsaDiariaMin
+  if (typeof bolsaMin === 'number' && bolsaMin > 0 && tipo.activo) {
+    const bolsa = estadoBolsaPresencial(rowsHoy, tipo.codigo, bolsaMin, area, nowMs)
+    if (rowsHoy.some((r) => r.impuesta && !r.endedAt)) {
+      return { ok: false, motivo: 'Supervisión pausó su atención.', usados, maximo: null, bolsa }
+    }
+    const abierta = rowsHoy.find(
+      (r) =>
+        r.tipo === tipo.codigo &&
+        (!area || r.area === area) &&
+        !r.endedAt &&
+        r.authEstado !== 'RECHAZADA' &&
+        r.authEstado !== 'CANCELADA'
+    )
+    if (abierta) {
+      return {
+        ok: false,
+        motivo: esPendientePresencial(abierta)
+          ? `Ya tiene una solicitud de ${tipo.label} pendiente de autorización.`
+          : `Ya tiene un ${tipo.label.toLowerCase()} en curso. Finalícelo antes de pedir otro.`,
+        usados,
+        maximo: null,
+        bolsa,
+      }
+    }
+    if (bolsa.restanteSeg <= 0) {
+      return {
+        ok: false,
+        motivo: `Ya usó sus ${bolsaMin} minutos de ${tipo.label.toLowerCase()} de hoy.`,
+        usados,
+        maximo: null,
+        bolsa,
+      }
+    }
+    return { ok: true, usados, maximo: null, bolsa }
+  }
   if (!tipo.activo) return { ok: false, motivo: `${tipo.label} está desactivada.`, usados, maximo: tipo.maxPorDia }
   if (rowsHoy.some((r) => r.impuesta && !r.endedAt)) {
     return { ok: false, motivo: 'Supervisión pausó su atención.', usados, maximo: tipo.maxPorDia }

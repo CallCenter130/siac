@@ -20,8 +20,11 @@ import {
   subscribePausasAbiertasEquipoCc,
 } from '@/modules/callcenter/api/pausasCc'
 import {
+  bolsaDeRegistroCc,
   calcularExcedidoSeg,
   clasesBadgePausaCc,
+  fmtLimiteMinMmSs,
+  textoBolsaFraccionCc,
   duracionPausaSeg,
   esPausaBloqueanteCc,
   fmtDuracionSeg,
@@ -398,6 +401,11 @@ export function PanelAgentesActivosCc() {
                     solicitada {fmtHoraSv(p.solicitadoEn || p.startedAt)} · hace{' '}
                     {fmtElapsed(p.solicitadoEn || p.startedAt, nowMs)}
                   </span>
+                  {bolsaDeRegistroCc(p, nowMs) ? (
+                    <span className="ml-2 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-950">
+                      {textoBolsaFraccionCc(bolsaDeRegistroCc(p, nowMs)!)}
+                    </span>
+                  ) : null}
                 </div>
                 {puedeAutorizar ? (
                   <div className="flex gap-2">
@@ -488,8 +496,13 @@ export function PanelAgentesActivosCc() {
                       >
                         {fmtDuracionSeg(dur)}
                         {p.limiteMin != null
-                          ? ` / ${String(p.limiteMin).padStart(2, '0')}:00`
+                          ? ` / ${fmtLimiteMinMmSs(p.limiteMin)}`
                           : ''}
+                        {bolsaDeRegistroCc(p, nowMs) ? (
+                          <span className="block text-[10px] font-semibold text-slate-600">
+                            {textoBolsaFraccionCc(bolsaDeRegistroCc(p, nowMs)!)}
+                          </span>
+                        ) : null}
                         {exc > 0 ? (
                           <span className="ml-1 text-[11px] font-bold">
                             (+{fmtDuracionSeg(exc)})

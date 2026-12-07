@@ -4,6 +4,7 @@
 import * as XLSX from 'xlsx'
 import { jsPDF } from 'jspdf'
 import {
+  bolsaDeRegistroCc,
   calcularExcedidoSeg,
   duracionPausaSeg,
   esPausaBloqueanteCc,
@@ -13,7 +14,14 @@ import {
   nombreColaboradorDesdeEmail,
   type PausaRegistroCc,
   type ResumenGeneralPausasCc,
+  type BolsaFraccionCc,
 } from './pausasCc'
+
+/** Columnas de bolsa diaria (Descanso 30 min) en el detalle; vacías si la pausa no usa bolsa. */
+function columnasBolsa(b: BolsaFraccionCc | null): (string | number)[] {
+  if (!b) return ['', '', '']
+  return [b.bolsaMin, fmtDuracionSeg(b.usadoSeg), fmtDuracionSeg(b.restanteSeg)]
+}
 
 export type CriteriosReportePausasCc = {
   desde: string
@@ -122,6 +130,9 @@ export function exportarExcelPausasCc(opts: {
     'Exceso',
     'Estado',
     'Autorización',
+    'Bolsa diaria (min)',
+    'Bolsa usada',
+    'Bolsa restante',
   ]
   const detRows = opts.registros.map((r) => {
     const dur = duracionPausaSeg(r, nowMs)
@@ -141,6 +152,7 @@ export function exportarExcelPausasCc(opts: {
       exc > 0 ? `+${fmtDuracionSeg(exc)}` : 'En tiempo',
       r.endedAt ? 'Finalizada' : 'En curso',
       etiquetaAutorizacionPausaCc(r),
+      ...columnasBolsa(bolsaDeRegistroCc(r, nowMs)),
     ]
   })
   XLSX.utils.book_append_sheet(
@@ -269,6 +281,17 @@ export function exportarPdfPausasCc(opts: {
     doc.text(r.endedAt ? fmtHoraSv(r.endedAt) : 'En curso', margin + 198, y)
     doc.text(fmtDuracionSeg(dur), margin + 218, y)
     doc.text(exc > 0 ? `+${fmtDuracionSeg(exc)}` : r.endedAt ? 'OK' : 'Activo', margin + 238, y)
+    const bolsa = bolsaDeRegistroCc(r, nowMs)
+    if (bolsa) {
+      doc.setFontSize(6.5)
+      doc.text(
+        `Bolsa ${bolsa.bolsaMin} min · usados ${fmtDuracionSeg(bolsa.usadoSeg)} · restan ${fmtDuracionSeg(bolsa.restanteSeg)}`,
+        margin + 74,
+        y + 2.6
+      )
+      doc.setFontSize(8)
+      y += 2.8
+    }
     y += 4.8
   }
 

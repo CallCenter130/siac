@@ -24,6 +24,7 @@ import {
   calcularExcedidoSeg,
   esTipoPausaCcValido,
   getDefinicionPausaCc,
+  limiteFraccionPausaCc,
   puedeIniciarPausaCc,
   requiereAutorizacionPausaCc,
   type AuthEstadoPausaCc,
@@ -87,6 +88,8 @@ function mapPausaDoc(
     duracionSeg: typeof x.duracionSeg === 'number' ? x.duracionSeg : undefined,
     limiteMin,
     maxPorDia,
+    bolsaDiariaMin:
+      typeof x.bolsaDiariaMin === 'number' && x.bolsaDiariaMin > 0 ? x.bolsaDiariaMin : undefined,
     excedidoSeg: typeof x.excedidoSeg === 'number' ? x.excedidoSeg : undefined,
     cerradoPorEmail: x.cerradoPorEmail ? String(x.cerradoPorEmail) : undefined,
     cierreForzado: x.cierreForzado === true ? true : undefined,
@@ -262,10 +265,13 @@ export async function iniciarPausaCc(input: {
 
   const fecha = fechaSvHoy()
   const hoyRows = await fetchPausasDiaAgenteCc(email, fecha, 100)
-  const check = puedeIniciarPausaCc(hoyRows, input.tipo)
+  const ahoraCheckMs = Date.now()
+  const check = puedeIniciarPausaCc(hoyRows, input.tipo, ahoraCheckMs)
   if (!check.ok) {
     throw new Error(check.motivo || 'Límite diario alcanzado para esta pausa.')
   }
+  // Bolsa diaria (Descanso 30 min): el límite de esta fracción es lo que queda de la bolsa.
+  const limiteFraccion = limiteFraccionPausaCc(hoyRows, input.tipo, ahoraCheckMs)
 
   const pideAutorizacion = requiereAutorizacionPausaCc(input.tipo) && !input.autoAutoriza
   if (
@@ -307,8 +313,9 @@ export async function iniciarPausaCc(input: {
     bloqueaFormulario: def.bloqueaFormulario,
     estadoAgenteActivo: def.estadoAgenteActivo,
     pausaDetalle: detalle || null,
-    limiteMin: def.duracionMaxMin,
+    limiteMin: limiteFraccion.limiteMin,
     maxPorDia: def.maxPorDia,
+    ...(limiteFraccion.bolsaDiariaMin != null ? { bolsaDiariaMin: limiteFraccion.bolsaDiariaMin } : {}),
     actualizadoEn: startedAt,
     ...(pideAutorizacion
       ? {
@@ -470,19 +477,30 @@ export async function resolverSolicitudPausaCc(opts: {
   }
 
   // Autorizar: cierra lo que el agente tenga en curso y arranca el reloj de la pausa.
-  if (agente) {
-    const rows = await fetchPausasDiaAgenteCc(agente, String(raw.fecha || fechaSvHoy()), 100)
-    for (const abierta of rows.filter((r) => !r.endedAt && r.id !== snap.id)) {
-      if (abierta.authEstado === 'PENDIENTE') continue
-      await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: sup }).catch(() => undefined)
-    }
+  const rowsAgente = agente
+    ? await fetchPausasDiaAgenteCc(agente, String(raw.fecha || fechaSvHoy()), 100)
+    : []
+  for (const abierta of rowsAgente.filter((r) => !r.endedAt && r.id !== snap.id)) {
+    if (abierta.authEstado === 'PENDIENTE') continue
+    await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: sup }).catch(() => undefined)
   }
-  const patch = {
+  const patch: Record<string, string | number | null> = {
     authEstado: 'AUTORIZADA',
     autorizadoPorEmail: sup,
     autorizadoEn: ahora,
     startedAt: ahora,
     actualizadoEn: ahora,
+  }
+  // Bolsa diaria: recalcula el límite de la fracción al momento real de inicio.
+  const tipoRaw = String(raw.pausaTipo || '')
+  if (agente && typeof raw.bolsaDiariaMin === 'number' && raw.bolsaDiariaMin > 0) {
+    const lim = limiteFraccionPausaCc(
+      rowsAgente.filter((r) => r.id !== snap.id),
+      tipoRaw,
+      Date.parse(ahora),
+      raw.bolsaDiariaMin as number
+    )
+    if (lim.bolsaDiariaMin != null) patch.limiteMin = lim.limiteMin
   }
   await updateDoc(ref, patch)
   return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())

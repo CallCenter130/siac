@@ -5,10 +5,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentAssignment } from '@/types/turnos'
 import {
+  bolsaDeRegistroCc,
   calcularExcedidoSeg,
   duracionPausaSeg,
   fmtDuracionSeg,
   fmtHoraSv,
+  fmtLimiteMinMmSs,
+  textoBolsaFraccionCc,
 } from '../../callcenter/lib/pausasCc'
 import {
   finalizarPausaPresencial,
@@ -143,8 +146,15 @@ export function ControlPausasPresencial(props: Props) {
         >
           <span>
             <strong>En {pausas.propia.label.toLowerCase()}</strong> · {fmtDuracionSeg(durSeg)}
-            {pausas.propia.limiteMin != null ? ` / ${pausas.propia.limiteMin} min` : ''}
+            {pausas.propia.limiteMin != null
+              ? ` / ${fmtLimiteMinMmSs(pausas.propia.limiteMin)}${bolsaDeRegistroCc(pausas.propia, ahora) ? ' disponibles' : ''}`
+              : ''}
             {excSeg > 0 ? ` · excedida ${fmtDuracionSeg(excSeg)}` : ''}
+            {bolsaDeRegistroCc(pausas.propia, ahora) ? (
+              <span className="block text-[10px] font-semibold">
+                {textoBolsaFraccionCc(bolsaDeRegistroCc(pausas.propia, ahora)!)}
+              </span>
+            ) : null}
           </span>
           <button
             type="button"
@@ -203,8 +213,17 @@ export function ControlPausasPresencial(props: Props) {
                   {t.requiereAutorizacion && !autoAutoriza ? ' · pide autorización' : ''}
                 </button>
                 <span className="block text-[11px] text-slate-500">
-                  {t.duracionMaxMin != null ? `${t.duracionMaxMin} min` : 'Sin límite de tiempo'} ·{' '}
-                  {cuota.maximo != null ? `${cuota.usados}/${cuota.maximo} hoy` : `${cuota.usados} hoy`}
+                  {cuota.bolsa ? (
+                    <>
+                      Bolsa de {cuota.bolsa.bolsaMin} min · usados {fmtDuracionSeg(cuota.bolsa.usadoSeg)} · restan{' '}
+                      {fmtDuracionSeg(cuota.bolsa.restanteSeg)}
+                    </>
+                  ) : (
+                    <>
+                      {t.duracionMaxMin != null ? `${t.duracionMaxMin} min` : 'Sin límite de tiempo'} ·{' '}
+                      {cuota.maximo != null ? `${cuota.usados}/${cuota.maximo} hoy` : `${cuota.usados} hoy`}
+                    </>
+                  )}
                 </span>
                 {detalleDe === t.codigo ? (
                   <span className="mt-1 flex gap-1">

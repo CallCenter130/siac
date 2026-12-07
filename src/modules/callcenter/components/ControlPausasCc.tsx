@@ -11,6 +11,11 @@ import {
   fmtHoraSv,
   getDefinicionPausaCc,
   esPausaEfectivaCc,
+  estadoBolsaPausaCc,
+  bolsaDeRegistroCc,
+  textoBolsaFraccionCc,
+  fmtLimiteMinMmSs,
+  textoBolsaPausaCc,
   etiquetaAutorizacionPausaCc,
   pausaPendienteCc,
   puedeAutorizarPausaCc,
@@ -110,6 +115,14 @@ export function ControlPausasCc({
     () =>
       pausaActiva ? calcularExcedidoSeg(durActivaSeg, pausaActiva.limiteMin) : 0,
     [pausaActiva, durActivaSeg]
+  )
+  // Bolsa diaria (Descanso): usado / restante de los 30 min, contando esta fracción en curso.
+  const bolsaActiva = useMemo(
+    () =>
+      pausaActiva && typeof pausaActiva.bolsaDiariaMin === 'number' && pausaActiva.bolsaDiariaMin > 0
+        ? estadoBolsaPausaCc(pausasHoy, pausaActiva.tipo, nowMs, pausaActiva.bolsaDiariaMin)
+        : null,
+    [pausaActiva, pausasHoy, nowMs]
   )
 
   const pausasOperativas = useMemo(
@@ -256,7 +269,7 @@ export function ControlPausasCc({
               <span className="font-mono">
                 {fmtDuracionSeg(durActivaSeg)}
                 {pausaActiva.limiteMin != null
-                  ? ` / ${String(pausaActiva.limiteMin).padStart(2, '0')}:00`
+                  ? ` / ${fmtLimiteMinMmSs(pausaActiva.limiteMin)}`
                   : ''}
               </span>
               {excedidoActivaSeg > 0 ? (
@@ -265,6 +278,11 @@ export function ControlPausasCc({
                 </span>
               ) : null}
             </span>
+            {bolsaActiva ? (
+              <span className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold tabular-nums text-amber-950">
+                {textoBolsaPausaCc(bolsaActiva)}
+              </span>
+            ) : null}
             <button
               type="button"
               disabled={busy}
@@ -482,14 +500,18 @@ export function ControlPausasCc({
                             <div className="flex w-full items-center justify-between gap-2">
                               <span className="text-sm font-bold text-mtps-navy">{def.label}</span>
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
-                                {def.duracionMaxMin != null
-                                  ? `${def.duracionMaxMin} min`
-                                  : 'Duración abierta'}
-                                {def.maxPorDia != null
-                                  ? ` · ${cuota.usados}/${def.maxPorDia}`
-                                  : cuota.usados > 0
-                                    ? ` · ${cuota.usados} hoy`
-                                    : ''}
+                                {cuota.bolsa
+                                  ? `Bolsa ${fmtDuracionSeg(cuota.bolsa.usadoSeg)} / ${String(cuota.bolsa.bolsaMin).padStart(2, '0')}:00`
+                                  : def.duracionMaxMin != null
+                                    ? `${def.duracionMaxMin} min`
+                                    : 'Duración abierta'}
+                                {cuota.bolsa
+                                  ? ` · restan ${fmtDuracionSeg(cuota.bolsa.restanteSeg)}`
+                                  : def.maxPorDia != null
+                                    ? ` · ${cuota.usados}/${def.maxPorDia}`
+                                    : cuota.usados > 0
+                                      ? ` · ${cuota.usados} hoy`
+                                      : ''}
                               </span>
                             </div>
                             <p className="mt-1 text-[11px] leading-snug text-slate-600">
@@ -599,6 +621,11 @@ export function ControlPausasCc({
                               >
                                 {fmtDuracionSeg(dur)}
                                 {exc > 0 ? ` (+${fmtDuracionSeg(exc)})` : ''}
+                                {bolsaDeRegistroCc(r, nowMs) ? (
+                                  <span className="block font-sans text-[10px] font-normal text-slate-600">
+                                    {textoBolsaFraccionCc(bolsaDeRegistroCc(r, nowMs)!)}
+                                  </span>
+                                ) : null}
                               </td>
                             </tr>
                           )

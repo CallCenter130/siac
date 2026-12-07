@@ -39,8 +39,9 @@ test('Catálogo de pausas CC define los 8 tipos solicitados con sus reglas', () 
   assert.equal(alim.bloqueaFormulario, true)
 
   const desc = getDefinicionPausaCc('DESCANSO')
-  assert.equal(desc.maxPorDia, 2)
-  assert.equal(desc.duracionMaxMin, 15)
+  assert.equal(desc.maxPorDia, null)
+  assert.equal(desc.duracionMaxMin, null)
+  assert.equal(desc.bolsaDiariaMin, 30)
   assert.equal(desc.bloqueaFormulario, true)
 
   const bano = getDefinicionPausaCc('BANO')
@@ -68,10 +69,11 @@ test('Catálogo de pausas CC define los 8 tipos solicitados con sus reglas', () 
   assert.equal(buzon.estadoAgenteActivo, 'En Buzon')
 })
 
-test('Límites diarios de Alimentación (1/día), Descanso (2/día) y Baño (ilimitado)', () => {
+test('Límites diarios de Alimentación (1/día), Descanso (bolsa de 30 min) y Baño (ilimitado)', () => {
+  const fin = '2026-12-01T14:05:00.000Z'
   const hoy = [
     mkPausa({ id: '1', tipo: 'ALIMENTACION' }),
-    mkPausa({ id: '2', tipo: 'DESCANSO' }),
+    mkPausa({ id: '2', tipo: 'DESCANSO', endedAt: fin, duracionSeg: 300 }),
     mkPausa({ id: '3', tipo: 'BANO' }),
     mkPausa({ id: '4', tipo: 'BANO' }),
   ]
@@ -80,8 +82,15 @@ test('Límites diarios de Alimentación (1/día), Descanso (2/día) y Baño (ili
   assert.equal(puedeIniciarPausaCc(hoy, 'DESCANSO').ok, true)
   assert.equal(puedeIniciarPausaCc(hoy, 'BANO').ok, true)
 
-  const dosDescansos = [...hoy, mkPausa({ id: '5', tipo: 'DESCANSO' })]
-  assert.equal(puedeIniciarPausaCc(dosDescansos, 'DESCANSO').ok, false)
+  // Un descanso en curso impide pedir otro.
+  const enCurso = [...hoy, mkPausa({ id: '5', tipo: 'DESCANSO' })]
+  assert.equal(puedeIniciarPausaCc(enCurso, 'DESCANSO').ok, false)
+  // Bolsa agotada (30 min en total) bloquea aunque sean varias fracciones.
+  const agotada = [
+    ...hoy,
+    mkPausa({ id: '6', tipo: 'DESCANSO', startedAt: '2026-12-01T15:00:00.000Z', endedAt: '2026-12-01T15:25:00.000Z', duracionSeg: 1500 }),
+  ]
+  assert.equal(puedeIniciarPausaCc(agotada, 'DESCANSO').ok, false)
 })
 
 test('esPausaBloqueanteCc distingue pausas bloqueantes de En Correo / En Buzon', () => {

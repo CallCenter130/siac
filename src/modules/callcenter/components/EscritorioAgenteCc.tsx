@@ -32,9 +32,12 @@ import {
 import {
   calcularExcedidoSeg,
   duracionPausaSeg,
+  bolsaDeRegistroCc,
   esPausaBloqueanteCc,
   fmtDuracionSeg,
   fmtHoraSv,
+  fmtLimiteMinMmSs,
+  textoBolsaFraccionCc,
   pausaVigenteCc,
   type PausaRegistroCc,
 } from '../lib/pausasCc'
@@ -516,8 +519,13 @@ export function EscritorioAgenteCc({
                 {fmtDuracionSeg(duracionPausaSeg(pausaBloqueante, nowPausaMs))}
               </strong>
               {pausaBloqueante.limiteMin != null
-                ? ` / ${String(pausaBloqueante.limiteMin).padStart(2, '0')}:00`
+                ? ` / ${fmtLimiteMinMmSs(pausaBloqueante.limiteMin)}`
                 : ''}
+              {bolsaDeRegistroCc(pausaBloqueante, nowPausaMs) ? (
+                <span className="ml-1 font-semibold">
+                  · {textoBolsaFraccionCc(bolsaDeRegistroCc(pausaBloqueante, nowPausaMs)!)}
+                </span>
+              ) : null}
               {pausaBloqueante.detalle ? ` · ${pausaBloqueante.detalle}` : ''}
             </p>
           </div>
