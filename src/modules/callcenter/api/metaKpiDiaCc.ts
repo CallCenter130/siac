@@ -98,6 +98,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
       totalGestiones: 0,
       dias: 1,
       agentesActivos: 1,
+      colaboradoresEvaluados: umbrales?.colaboradoresEvaluados,
     })
     const targetRange = { desde: ventana.desde, hasta: ventana.hasta }
     const fechas = fechasEntre(targetRange.desde, targetRange.hasta)
@@ -216,6 +217,8 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     totalGestiones: gest.total,
     dias: diasEfectivos,
     agentesActivos,
+    colaboradoresEvaluados: umbrales?.colaboradoresEvaluados,
+    pisoGestionesDia: umbrales?.pisoGestionesDia,
   })
   const correos = calcularMetaDiariaCorreosCc({
     modo,
@@ -226,7 +229,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   })
 
   // Si en arranque de jornada aún no hay llamadas ni gestiones, usar referencia manual para no exigir 0.
-  const fallbackUsado = res.totalRecibidas === 0 && manualUmbral > 0
+  const fallbackUsado = res.totalRecibidas === 0 && manualUmbral > 0 && !res.pisoAplicado
   const finalRes: MetaKpiColaboradorLiveCc = fallbackUsado
     ? {
         ...res,

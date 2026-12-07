@@ -5,6 +5,7 @@ import {
   calcularMetaDiariaLlamadasCc,
   contarDiasHabilesSv,
   formatearRangoCortoSv,
+  describirFormulaMetaKpiCc,
   diasEfectivosPeriodoCc,
   rangoMesActualSv,
   rangoMesAnteriorSv,
@@ -387,4 +388,60 @@ describe('kpiSemanalCc', () => {
     assert.equal(formatearRangoCortoSv('2025-12-25', '2026-01-07'), '25 dic 2025–7 ene 2026')
   })
 
+
+  it('usa «Colaboradores evaluados» (6) como divisor y aplica el piso mínimo (35)', () => {
+    const base = {
+      modo: 'AUTO_HIBRIDO_MES',
+      manualUmbral: 8,
+      totalLlamadasPlanta: 0,
+      totalLlamadasSiac: 1359,
+      totalGestiones: 0,
+      dias: 5,
+      agentesActivos: 10,
+    }
+    const sinAjuste = calcularMetaDiariaLlamadasCc(base)
+    assert.equal(sinAjuste.metaPorAgenteDia, 27.18)
+
+    const conDivisor = calcularMetaDiariaLlamadasCc({
+      ...base,
+      colaboradoresEvaluados: 6,
+      pisoGestionesDia: 35,
+    })
+    assert.equal(conDivisor.agentesActivos, 6)
+    assert.equal(conDivisor.metaPorDemanda, 45.3)
+    assert.equal(conDivisor.pisoAplicado, false)
+    assert.equal(conDivisor.metaPorAgenteDia, 45.3)
+    assert.equal(
+      describirFormulaMetaKpiCc(conDivisor, { etiquetaDias: 'días hábiles' }),
+      '1,359 ÷ 5 días hábiles ÷ 6 colaboradores = 45.3; piso 35 → KPI 45.3'
+    )
+
+    const pisoGana = calcularMetaDiariaLlamadasCc({
+      ...base,
+      totalLlamadasSiac: 900,
+      colaboradoresEvaluados: 6,
+      pisoGestionesDia: 35,
+    })
+    assert.equal(pisoGana.metaPorDemanda, 30)
+    assert.equal(pisoGana.pisoAplicado, true)
+    assert.equal(pisoGana.metaPorAgenteDia, 35)
+    assert.match(describirFormulaMetaKpiCc(pisoGana), /piso 35 \(aplica piso\) → KPI 35$/)
+
+    const masColab = calcularMetaDiariaLlamadasCc({
+      ...base,
+      colaboradoresEvaluados: 8,
+      pisoGestionesDia: 35,
+    })
+    assert.equal(masColab.metaPorDemanda, 33.98)
+    assert.equal(masColab.metaPorAgenteDia, 35)
+
+    const manual = calcularMetaDiariaLlamadasCc({
+      ...base,
+      modo: 'MANUAL',
+      manualUmbral: 20,
+      colaboradoresEvaluados: 6,
+      pisoGestionesDia: 35,
+    })
+    assert.equal(manual.metaPorAgenteDia, 20)
+  })
 })

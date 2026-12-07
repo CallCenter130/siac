@@ -8,7 +8,7 @@
  *    cerrado (puede incluir días del mes nuevo).
  *  - Desde el jueves siguiente a ese corte: pondera en tiempo real desde el 1.º del mes.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchGestionesRangoConDiasCc } from '@/modules/callcenter/api/gestionesDiaCc'
 import {
   listarSnapshotsDesempenoDiaCc,
@@ -34,7 +34,10 @@ import {
 } from '@/modules/callcenter/lib/informeSemanalCc'
 import {
   calcularMetaDiariaLlamadasCc,
+  COLABORADORES_EVALUADOS_DEFAULT,
+  describirFormulaMetaKpiCc,
   diasEfectivosPeriodoCc,
+  PISO_GESTIONES_DIA_DEFAULT,
   rangoMesActualSv,
   resolverVentanaMetaKpiCc,
   semanasJueMieEnRangoSv,
@@ -134,6 +137,18 @@ export function PanelKpiSemanalCc() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [rango, setRango] = useState(mesDefault)
+  // «Colaboradores evaluados» y «Piso mínimo»: valores por defecto desde Mantenimiento → Operativo
+  // (kpiUmbralesCc). Los campos del panel son un borrador; «Recalcular» los aplica solo en la sesión.
+  const [colabBorrador, setColabBorrador] = useState(String(COLABORADORES_EVALUADOS_DEFAULT))
+  const [pisoBorrador, setPisoBorrador] = useState(String(PISO_GESTIONES_DIA_DEFAULT))
+  const [ajusteSesion, setAjusteSesion] = useState<{
+    colaboradoresEvaluados: number
+    pisoGestionesDia: number
+  } | null>(null)
+  const [recalcAviso, setRecalcAviso] = useState<string | null>(null)
+
+  const ajusteSesionRef = useRef(false)
+  ajusteSesionRef.current = ajusteSesion !== null
 
   const cargar = useCallback(
     async (override?: { desde: string; hasta: string }) => {
@@ -146,6 +161,14 @@ export function PanelKpiSemanalCc() {
         const cfg = await loadSiacOperativo().catch(() => null)
         if (cfg) {
           setUmbrales(cfg.kpiUmbralesCc)
+          if (!ajusteSesionRef.current) {
+            setColabBorrador(
+              String(cfg.kpiUmbralesCc.colaboradoresEvaluados ?? COLABORADORES_EVALUADOS_DEFAULT)
+            )
+            setPisoBorrador(
+              String(cfg.kpiUmbralesCc.pisoGestionesDia ?? PISO_GESTIONES_DIA_DEFAULT)
+            )
+          }
           if (!modoEditadoUsuario && cfg.kpiUmbralesCc.gestionesDiaModo) {
             setModoMeta(cfg.kpiUmbralesCc.gestionesDiaModo)
           }
@@ -178,6 +201,39 @@ export function PanelKpiSemanalCc() {
     void cargar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const colaboradoresConfig =
+    umbrales.colaboradoresEvaluados ?? COLABORADORES_EVALUADOS_DEFAULT
+  const pisoConfig = umbrales.pisoGestionesDia ?? PISO_GESTIONES_DIA_DEFAULT
+  const colaboradoresAplicados = ajusteSesion?.colaboradoresEvaluados ?? colaboradoresConfig
+  const pisoAplicadoCfg = ajusteSesion?.pisoGestionesDia ?? pisoConfig
+
+  const recalcularKpi = () => {
+    const colab = Math.round(Number(colabBorrador))
+    const piso = Number(pisoBorrador)
+    if (!Number.isFinite(colab) || colab < 1) {
+      setRecalcAviso('Ingresa un número de colaboradores evaluados mayor o igual a 1.')
+      return
+    }
+    if (!Number.isFinite(piso) || piso < 0) {
+      setRecalcAviso('Ingresa un piso mínimo mayor o igual a 0.')
+      return
+    }
+    const pisoRed = Math.round(piso * 100) / 100
+    setColabBorrador(String(colab))
+    setPisoBorrador(String(pisoRed))
+    setAjusteSesion({ colaboradoresEvaluados: colab, pisoGestionesDia: pisoRed })
+    setRecalcAviso(
+      `KPI recalculado: divisor ${colab} colaborador(es), piso ${pisoRed} gest./día (solo esta sesión).`
+    )
+  }
+
+  const restablecerAjuste = () => {
+    setAjusteSesion(null)
+    setColabBorrador(String(colaboradoresConfig))
+    setPisoBorrador(String(pisoConfig))
+    setRecalcAviso(null)
+  }
 
   const ventanaResuelta = useMemo(
     () =>
@@ -341,6 +397,8 @@ export function PanelKpiSemanalCc() {
           totalGestiones: excluirResiduales ? b.totalGestionesSinRes : b.totalGestionesAll,
           dias: diasMes,
           agentesActivos: excluirResiduales ? b.agentesSinRes : b.agentesAll,
+          colaboradoresEvaluados: colaboradoresAplicados,
+          pisoGestionesDia: pisoAplicadoCfg,
         })
       }
     }
@@ -353,6 +411,8 @@ export function PanelKpiSemanalCc() {
       totalGestiones: gestionesConsideradas,
       dias,
       agentesActivos: agentesRango,
+      colaboradoresEvaluados: colaboradoresAplicados,
+      pisoGestionesDia: pisoAplicadoCfg,
     })
   }, [
     filasPlanta,
@@ -367,6 +427,8 @@ export function PanelKpiSemanalCc() {
     dias,
     excluirResiduales,
     soloDiasHabiles,
+    colaboradoresAplicados,
+    pisoAplicadoCfg,
   ])
 
   const infoDiasBenchmark = useMemo(() => {
@@ -496,6 +558,27 @@ export function PanelKpiSemanalCc() {
   const exportCsv = () => {
     const lines: string[] = []
     lines.push('tipo,fecha_o_agente,metrica,valor,alerta')
+    lines.push(
+      [
+        'kpi',
+        `${ventanaResuelta.desde} a ${ventanaResuelta.hasta}`,
+        'metaExigidaDiaColaborador',
+        metaDiaria.metaPorAgenteDia,
+        `${metaDiaria.fuente}: ${describirFormulaMetaKpiCc(metaDiaria)}`,
+      ]
+        .map(csvEscape)
+        .join(',')
+    )
+    lines.push(
+      ['kpi', '', 'colaboradoresEvaluados', colaboradoresAplicados, ajusteSesion ? 'ajuste de sesión' : 'configurado']
+        .map(csvEscape)
+        .join(',')
+    )
+    lines.push(
+      ['kpi', '', 'pisoGestionesDia', pisoAplicadoCfg, metaDiaria.pisoAplicado ? 'aplica piso' : 'no aplica piso']
+        .map(csvEscape)
+        .join(',')
+    )
     for (const f of filasPlanta) {
       const m = f.snap.metricas
       lines.push(
@@ -691,13 +774,21 @@ export function PanelKpiSemanalCc() {
             </div>
             <p className="mt-1 text-xs text-slate-600 tabular-nums">
               Base ({metaDiaria.fuente}):{' '}
-              <strong>{metaDiaria.totalRecibidas.toLocaleString('es-SV')}</strong> ÷{' '}
-              <strong>{metaDiaria.dias}</strong>{' '}
-              {soloDiasHabiles && infoDiasBenchmark.diasHabiles > 0
-                ? `días hábiles (${infoDiasBenchmark.diasCalendario} cal., sin Sáb–Dom)`
-                : 'días calendario'}{' '}
-              ÷ <strong>{metaDiaria.agentesActivos}</strong> gestor(es)
+              <strong>
+                {describirFormulaMetaKpiCc(metaDiaria, {
+                  etiquetaDias:
+                    soloDiasHabiles && infoDiasBenchmark.diasHabiles > 0
+                      ? `días hábiles (${infoDiasBenchmark.diasCalendario} cal., sin Sáb–Dom)`
+                      : 'días calendario',
+                })}
+              </strong>
             </p>
+            {metaDiaria.pisoAplicado ? (
+              <p className="mt-1 inline-block rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                Aplica piso mínimo: la demanda por colaborador ({metaDiaria.metaPorDemanda}) es
+                menor que el piso ({metaDiaria.pisoGestionesDia}).
+              </p>
+            ) : null}
             <p className="mt-1 rounded border border-mtps-navy/15 bg-white/80 px-2 py-1 text-[11px] text-slate-700">
               <strong>Ventana de ponderación:</strong> {ventanaResuelta.descripcion}
             </p>
@@ -727,6 +818,67 @@ export function PanelKpiSemanalCc() {
             </p>
           </div>
         </div>
+
+        <form
+          className="flex flex-wrap items-end gap-3 rounded border border-mtps-navy/15 bg-white/80 px-3 py-2 text-xs"
+          onSubmit={(e) => {
+            e.preventDefault()
+            recalcularKpi()
+          }}
+        >
+          <label className="text-xs">
+            <span className="siac-field-label">Colaboradores evaluados (divisor)</span>
+            <input
+              id="panelkpisemanalcc-colaboradores"
+              name="panelkpisemanalcc-colaboradores"
+              type="number"
+              min={1}
+              step={1}
+              className="block w-32 rounded border border-slate-300 bg-white px-2 py-1.5"
+              value={colabBorrador}
+              onChange={(e) => setColabBorrador(e.target.value)}
+            />
+          </label>
+          <label className="text-xs">
+            <span className="siac-field-label">Piso mínimo (gest./día)</span>
+            <input
+              id="panelkpisemanalcc-piso"
+              name="panelkpisemanalcc-piso"
+              type="number"
+              min={0}
+              step={0.5}
+              className="block w-32 rounded border border-slate-300 bg-white px-2 py-1.5"
+              value={pisoBorrador}
+              onChange={(e) => setPisoBorrador(e.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white hover:bg-mtps-navy-mid"
+          >
+            Recalcular
+          </button>
+          {ajusteSesion ? (
+            <button
+              type="button"
+              onClick={restablecerAjuste}
+              className="rounded border border-mtps-navy px-3 py-1.5 text-sm font-semibold text-mtps-navy hover:bg-mtps-mist"
+            >
+              Restablecer valores guardados
+            </button>
+          ) : null}
+          <div className="text-[11px] text-slate-600">
+            <p>
+              Aplicado: divisor <strong>{colaboradoresAplicados}</strong> colaborador(es) · piso{' '}
+              <strong>{pisoAplicadoCfg}</strong> gest./día
+              {ajusteSesion
+                ? ' (ajuste de esta sesión)'
+                : ' (valores guardados en Mantenimiento → Operativo)'}
+            </p>
+            <p>KPI = max(demanda ÷ días hábiles ÷ colaboradores evaluados, piso mínimo)</p>
+            {recalcAviso ? <p className="font-medium text-mtps-navy">{recalcAviso}</p> : null}
+          </div>
+        </form>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mtps-line/70 pt-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-4">
