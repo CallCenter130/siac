@@ -1719,7 +1719,7 @@ export function exportarPdfInformeSemanalCc(
 
   drawSectionHeader(
     '3. ESTADÍSTICO DE PAUSAS Y ESTADOS DE CALIFICACIÓN',
-    'Consolidado semanal de pausas bloqueantes (Alimentación, Baño, Descanso, Capacitación, Misión Oficial, Clínica) y estados de calificación (En Correo / En Buzón).'
+    'Consolidado semanal de pausas bloqueantes (Alimentación, Baño, Descanso, Capacitación, Misión Oficial, Clínica) y estados de calificación (En Correo / En Buzón). Descanso: bolsa de 30 minutos diarios en fracciones; una fracción cuenta como excedida solo si supera lo que quedaba de la bolsa al iniciarla.'
   )
 
   const gap5 = 2.4

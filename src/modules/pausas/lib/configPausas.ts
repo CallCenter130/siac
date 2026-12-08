@@ -72,6 +72,8 @@ export type TipoPausaConfig = {
   /** null = sin límite. */
   duracionMaxMin: number | null
   maxPorDia: number | null
+  /** Bolsa diaria de minutos (fracciones libres). null = sin bolsa. DESCANSO: 30. */
+  bolsaDiariaMin: number | null
   requiereAutorizacion: boolean
   requiereDetalle: boolean
   permiteDetalleOpcional: boolean
@@ -108,6 +110,7 @@ function tipoDesdeDefCc(d: DefinicionPausaCc, orden: number): TipoPausaConfig {
     categoria: d.categoria,
     duracionMaxMin: d.duracionMaxMin,
     maxPorDia: d.maxPorDia,
+    bolsaDiariaMin: d.bolsaDiariaMin ?? null,
     requiereAutorizacion: d.requiereAutorizacion === true,
     requiereDetalle: d.requiereDetalle,
     permiteDetalleOpcional: d.permiteDetalleOpcional,
@@ -150,6 +153,25 @@ function texto(v: unknown, max: number): string {
   return String(v ?? '').trim().slice(0, max)
 }
 
+/**
+ * Bolsa diaria guardada. Si el documento no trae el campo (guardado antes de la bolsa) y el tipo
+ * conserva los límites de fábrica anteriores de Descanso (2 al día × 15 min) o ninguno, se aplica
+ * la bolsa de fábrica (30 min). Si el administrador había puesto otros límites, se respetan.
+ */
+function bolsaDesdeGuardado(
+  x: Record<string, unknown>,
+  codigo: string,
+  fab: TipoPausaConfig | undefined
+): number | null {
+  if ('bolsaDiariaMin' in x) return numONull(x.bolsaDiariaMin, 600)
+  if (!fab || fab.bolsaDiariaMin == null) return null
+  const max = numONull(x.maxPorDia, 50)
+  const dur = numONull(x.duracionMaxMin, 600)
+  const anteriorFabrica = codigo === 'DESCANSO' && max === 2 && dur === 15
+  const sinLimites = max == null && dur == null
+  return anteriorFabrica || sinLimites ? fab.bolsaDiariaMin : null
+}
+
 /** Une lo guardado con los valores de fábrica. Lo inválido se descarta y queda el de fábrica. */
 export function normalizarConfigPausas(area: AreaPausa, raw: unknown): ConfigPausasArea {
   const base = defaultsConfigPausas(area)
@@ -175,6 +197,7 @@ export function normalizarConfigPausas(area: AreaPausa, raw: unknown): ConfigPau
       categoria,
       duracionMaxMin: numONull(x.duracionMaxMin, 600),
       maxPorDia: numONull(x.maxPorDia, 50),
+      bolsaDiariaMin: bolsaDesdeGuardado(x, codigo, fab),
       requiereAutorizacion: categoria === 'PAUSA' && x.requiereAutorizacion === true,
       requiereDetalle: x.requiereDetalle === true,
       permiteDetalleOpcional: x.permiteDetalleOpcional === true || x.requiereDetalle === true,
@@ -241,6 +264,9 @@ export function validarConfigPausas(cfg: ConfigPausasArea): string[] {
     if (t.maxPorDia != null && (t.maxPorDia <= 0 || t.maxPorDia > 50)) {
       errores.push(`${t.label}: el máximo diario va de 1 a 50.`)
     }
+    if (t.bolsaDiariaMin != null && (t.bolsaDiariaMin <= 0 || t.bolsaDiariaMin > 600)) {
+      errores.push(`${t.label}: la bolsa diaria va de 1 a 600 minutos.`)
+    }
   }
   if (!cfg.tipos.some((t) => t.activo && t.categoria === 'PAUSA')) {
     errores.push('Debe quedar al menos una pausa activa.')
@@ -267,6 +293,7 @@ export function configPausasParaGuardar(cfg: ConfigPausasArea): Record<string, u
       categoria: t.categoria,
       duracionMaxMin: t.duracionMaxMin,
       maxPorDia: t.maxPorDia,
+      bolsaDiariaMin: t.bolsaDiariaMin,
       requiereAutorizacion: t.requiereAutorizacion,
       requiereDetalle: t.requiereDetalle,
       permiteDetalleOpcional: t.permiteDetalleOpcional,
@@ -293,6 +320,7 @@ export function nuevoTipoPausa(codigo: string, orden: number): TipoPausaConfig {
     categoria: 'PAUSA',
     duracionMaxMin: 15,
     maxPorDia: 1,
+    bolsaDiariaMin: null,
     requiereAutorizacion: false,
     requiereDetalle: false,
     permiteDetalleOpcional: true,
@@ -307,6 +335,11 @@ export function nuevoTipoPausa(codigo: string, orden: number): TipoPausaConfig {
 
 function descripcionAuto(t: TipoPausaConfig): string {
   const partes: string[] = []
+  if (t.bolsaDiariaMin != null) {
+    partes.push(`Bolsa de ${t.bolsaDiariaMin} minutos diarios, en las fracciones que necesites`)
+    if (t.requiereAutorizacion) partes.push('Requiere autorización del supervisor')
+    return partes.join('. ') + '.'
+  }
   if (t.maxPorDia != null) partes.push(`${t.maxPorDia} al día`)
   else partes.push('Sin límite diario')
   if (t.duracionMaxMin != null) partes.push(`${t.duracionMaxMin} min cada una`)
@@ -328,6 +361,7 @@ export function definicionesDesdeConfig(cfg: ConfigPausasArea): DefinicionPausaC
       !!fab &&
       fab.maxPorDia === t.maxPorDia &&
       fab.duracionMaxMin === t.duracionMaxMin &&
+      (fab.bolsaDiariaMin ?? null) === (t.bolsaDiariaMin ?? null) &&
       (fab.requiereAutorizacion === true) === t.requiereAutorizacion
     // Tipo nuevo con descripción propia: se respeta. De fábrica con límites cambiados: se rehace.
     const cambiado = fab ? !limitesDeFabrica : !t.descripcion
@@ -338,8 +372,9 @@ export function definicionesDesdeConfig(cfg: ConfigPausasArea): DefinicionPausaC
       categoria: t.categoria,
       modoFormulario: modo,
       bloqueaFormulario: modo === 'BLOQUEA',
-      maxPorDia: t.maxPorDia,
-      duracionMaxMin: t.duracionMaxMin,
+      maxPorDia: t.bolsaDiariaMin != null ? null : t.maxPorDia,
+      duracionMaxMin: t.bolsaDiariaMin != null ? null : t.duracionMaxMin,
+      bolsaDiariaMin: t.bolsaDiariaMin,
       requiereDetalle: t.requiereDetalle,
       permiteDetalleOpcional: t.permiteDetalleOpcional,
       detalleLabel: t.detalleLabel || (t.requiereDetalle ? `${t.label} — detalle *` : undefined),

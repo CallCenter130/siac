@@ -11,6 +11,14 @@ import {
   fmtHoraSv,
   getDefinicionPausaCc,
   esPausaEfectivaCc,
+  estadoBolsaPausaCc,
+  bolsaDeRegistroCc,
+  textoBolsaFraccionCc,
+  fmtLimiteMinMmSs,
+  textoBolsaPausaCc,
+  validarMinutosSolicitadosBolsa,
+  sugerenciaMinutosBolsa,
+  maxMinutosSolicitablesBolsa,
   etiquetaAutorizacionPausaCc,
   pausaPendienteCc,
   puedeAutorizarPausaCc,
@@ -44,6 +52,7 @@ export function ControlPausasCc({
   const [abierto, setAbierto] = useState(false)
   const [seleccionada, setSeleccionada] = useState<DefinicionPausaCc | null>(null)
   const [detalle, setDetalle] = useState('')
+  const [minutos, setMinutos] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -111,6 +120,22 @@ export function ControlPausasCc({
       pausaActiva ? calcularExcedidoSeg(durActivaSeg, pausaActiva.limiteMin) : 0,
     [pausaActiva, durActivaSeg]
   )
+  // Bolsa diaria (Descanso): usado / restante de los 30 min, contando esta fracción en curso.
+  const bolsaActiva = useMemo(
+    () =>
+      pausaActiva && typeof pausaActiva.bolsaDiariaMin === 'number' && pausaActiva.bolsaDiariaMin > 0
+        ? estadoBolsaPausaCc(pausasHoy, pausaActiva.tipo, nowMs, pausaActiva.bolsaDiariaMin)
+        : null,
+    [pausaActiva, pausasHoy, nowMs]
+  )
+
+  const seleccionConBolsa =
+    !!seleccionada && typeof seleccionada.bolsaDiariaMin === 'number' && seleccionada.bolsaDiariaMin > 0
+  const bolsaSel = useMemo(
+    () => (seleccionConBolsa && seleccionada ? estadoBolsaPausaCc(pausasHoy, seleccionada.codigo, nowMs) : null),
+    [seleccionConBolsa, seleccionada, pausasHoy, nowMs]
+  )
+  const maxMinutosSel = maxMinutosSolicitablesBolsa(bolsaSel?.restanteSeg ?? 0)
 
   const pausasOperativas = useMemo(
     () => {
@@ -127,8 +152,17 @@ export function ControlPausasCc({
     [versionCatalogo]
   )
 
-  async function activar(def: DefinicionPausaCc, textoDetalle?: string) {
+  async function activar(def: DefinicionPausaCc, textoDetalle?: string, minutosSolicitados?: string) {
     setErr(null)
+    const conBolsa = typeof def.bolsaDiariaMin === 'number' && def.bolsaDiariaMin > 0
+    if (conBolsa) {
+      const bolsa = estadoBolsaPausaCc(pausasHoy, def.codigo)
+      const v = validarMinutosSolicitadosBolsa(minutosSolicitados, bolsa?.restanteSeg ?? 0)
+      if (!v.ok) {
+        setErr(v.motivo || 'Indica cuántos minutos durará el descanso.')
+        return
+      }
+    }
     if (def.requiereDetalle && !String(textoDetalle || '').trim()) {
       setErr(
         def.codigo === 'CAPACITACION'
@@ -146,10 +180,12 @@ export function ControlPausasCc({
         tipo: def.codigo as TipoPausaCc,
         detalle: textoDetalle,
         autoAutoriza: esSupervisor,
+        ...(conBolsa ? { minutosSolicitados: Number(String(minutosSolicitados).trim()) } : {}),
       })
       setAbierto(false)
       setSeleccionada(null)
       setDetalle('')
+      setMinutos('')
       if (creada.authEstado === 'PENDIENTE') {
         setAviso({
           tono: 'ok',
@@ -256,7 +292,7 @@ export function ControlPausasCc({
               <span className="font-mono">
                 {fmtDuracionSeg(durActivaSeg)}
                 {pausaActiva.limiteMin != null
-                  ? ` / ${String(pausaActiva.limiteMin).padStart(2, '0')}:00`
+                  ? ` / ${fmtLimiteMinMmSs(pausaActiva.limiteMin)}`
                   : ''}
               </span>
               {excedidoActivaSeg > 0 ? (
@@ -265,6 +301,11 @@ export function ControlPausasCc({
                 </span>
               ) : null}
             </span>
+            {bolsaActiva ? (
+              <span className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold tabular-nums text-amber-950">
+                {textoBolsaPausaCc(bolsaActiva)}
+              </span>
+            ) : null}
             <button
               type="button"
               disabled={busy}
@@ -394,7 +435,7 @@ export function ControlPausasCc({
                   className="space-y-3 rounded border border-mtps-line bg-mtps-mist/40 p-3"
                   onSubmit={(e) => {
                     e.preventDefault()
-                    void activar(seleccionada, detalle)
+                    void activar(seleccionada, detalle, minutos)
                   }}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -414,13 +455,37 @@ export function ControlPausasCc({
                       Volver
                     </button>
                   </div>
+                  {seleccionConBolsa ? (
+                    <label className="block text-xs">
+                      <span className="font-semibold text-mtps-navy">¿Cuántos minutos durará el descanso? *</span>
+                      <input
+                        id="pausa-minutos-solicitados"
+                        name="pausa-minutos-solicitados"
+                        type="number"
+                        inputMode="numeric"
+                        step={1}
+                        min={1}
+                        max={maxMinutosSel || undefined}
+                        autoFocus
+                        required
+                        value={minutos}
+                        onChange={(e) => setMinutos(e.target.value)}
+                        className="mt-1 w-32 rounded border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-mtps-navy"
+                      />
+                      <span className="mt-1 block text-[11px] text-slate-600">
+                        Te quedan {fmtDuracionSeg(bolsaSel?.restanteSeg ?? 0)} de {bolsaSel?.bolsaMin ?? 30} min hoy.
+                        Puedes pedir de 1 a {maxMinutosSel} min. Si terminas antes, lo que no uses sigue disponible.
+                      </span>
+                    </label>
+                  ) : null}
+                  {seleccionada.requiereDetalle || seleccionada.permiteDetalleOpcional || !seleccionConBolsa ? (
                   <label className="block text-xs">
                     <span className="font-semibold text-mtps-navy">
                       {seleccionada.detalleLabel || 'Detalle / observación'}
                     </span>
                     <input
                       type="text"
-                      autoFocus
+                      autoFocus={!seleccionConBolsa}
                       required={seleccionada.requiereDetalle}
                       value={detalle}
                       onChange={(e) => setDetalle(e.target.value)}
@@ -428,6 +493,7 @@ export function ControlPausasCc({
                       className="mt-1 w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-mtps-navy"
                     />
                   </label>
+                  ) : null}
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
@@ -470,9 +536,13 @@ export function ControlPausasCc({
                             disabled={busy || !cuota.ok || esMismaActiva || yaPendiente}
                             onClick={() => {
                               setErr(null)
-                              if (def.requiereDetalle || def.permiteDetalleOpcional) {
+                              const bolsaDef = typeof def.bolsaDiariaMin === 'number' && def.bolsaDiariaMin > 0
+                              if (def.requiereDetalle || def.permiteDetalleOpcional || bolsaDef) {
                                 setSeleccionada(def)
                                 setDetalle('')
+                                setMinutos(
+                                  bolsaDef ? String(sugerenciaMinutosBolsa(cuota.bolsa?.restanteSeg ?? 0) || '') : ''
+                                )
                               } else {
                                 void activar(def)
                               }
@@ -482,14 +552,18 @@ export function ControlPausasCc({
                             <div className="flex w-full items-center justify-between gap-2">
                               <span className="text-sm font-bold text-mtps-navy">{def.label}</span>
                               <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
-                                {def.duracionMaxMin != null
-                                  ? `${def.duracionMaxMin} min`
-                                  : 'Duración abierta'}
-                                {def.maxPorDia != null
-                                  ? ` · ${cuota.usados}/${def.maxPorDia}`
-                                  : cuota.usados > 0
-                                    ? ` · ${cuota.usados} hoy`
-                                    : ''}
+                                {cuota.bolsa
+                                  ? `Bolsa ${fmtDuracionSeg(cuota.bolsa.usadoSeg)} / ${String(cuota.bolsa.bolsaMin).padStart(2, '0')}:00`
+                                  : def.duracionMaxMin != null
+                                    ? `${def.duracionMaxMin} min`
+                                    : 'Duración abierta'}
+                                {cuota.bolsa
+                                  ? ` · restan ${fmtDuracionSeg(cuota.bolsa.restanteSeg)}`
+                                  : def.maxPorDia != null
+                                    ? ` · ${cuota.usados}/${def.maxPorDia}`
+                                    : cuota.usados > 0
+                                      ? ` · ${cuota.usados} hoy`
+                                      : ''}
                               </span>
                             </div>
                             <p className="mt-1 text-[11px] leading-snug text-slate-600">
@@ -599,6 +673,12 @@ export function ControlPausasCc({
                               >
                                 {fmtDuracionSeg(dur)}
                                 {exc > 0 ? ` (+${fmtDuracionSeg(exc)})` : ''}
+                                {bolsaDeRegistroCc(r, nowMs) ? (
+                                  <span className="block font-sans text-[10px] font-normal text-slate-600">
+                                    {typeof r.minutosSolicitados === 'number' ? `Solicitaste ${r.minutosSolicitados} min · ` : ''}
+                                    {textoBolsaFraccionCc(bolsaDeRegistroCc(r, nowMs)!)}
+                                  </span>
+                                ) : null}
                               </td>
                             </tr>
                           )

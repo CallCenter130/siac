@@ -18,6 +18,7 @@ import {
 } from '../../callcenter/api/pausasCc'
 import {
   calcularExcedidoSeg,
+  fmtLimiteMinMmSs,
   duracionPausaSeg,
   fmtDuracionSeg,
   fmtHoraSv,
@@ -70,6 +71,9 @@ type FilaVivo = {
   startedAt: string
   solicitadoEn?: string
   limiteMin: number | null
+  /** Bolsa diaria (min) si la pausa se registró con bolsa; `limiteMin` = lo que quedaba al iniciar. */
+  bolsaDiariaMin?: number | null
+  minutosSolicitados?: number | null
   estado: 'PENDIENTE' | 'VIGENTE' | 'IMPUESTA'
   detalle?: string
   lugar?: string
@@ -85,6 +89,8 @@ function filaDesdeCc(p: PausaRegistroCc): FilaVivo {
     startedAt: p.startedAt,
     solicitadoEn: p.solicitadoEn,
     limiteMin: p.limiteMin,
+    bolsaDiariaMin: p.bolsaDiariaMin,
+    minutosSolicitados: p.minutosSolicitados,
     estado: p.authEstado === 'PENDIENTE' ? 'PENDIENTE' : 'VIGENTE',
     detalle: p.detalle,
     calificacion: p.categoria === 'CALIFICACION',
@@ -99,6 +105,8 @@ function filaDesdePresencial(p: PausaPresencial): FilaVivo {
     startedAt: p.startedAt,
     solicitadoEn: p.solicitadoEn,
     limiteMin: p.limiteMin,
+    bolsaDiariaMin: p.bolsaDiariaMin,
+    minutosSolicitados: p.minutosSolicitados,
     estado: p.impuesta ? 'IMPUESTA' : p.authEstado === 'PENDIENTE' ? 'PENDIENTE' : 'VIGENTE',
     detalle: p.detalle,
     lugar: [p.puestoEtiqueta, p.colaId].filter(Boolean).join(' · '),
@@ -440,7 +448,14 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
                       ? `espera ${fmtDuracionSeg(duracionPausaSeg({ startedAt: f.solicitadoEn || f.startedAt }, ahora))}`
                       : fmtDuracionSeg(dur)}
                   </td>
-                  <td className="px-3 py-2">{f.limiteMin != null ? `${f.limiteMin} min` : '—'}</td>
+                  <td className="px-3 py-2">
+                    {f.limiteMin != null
+                      ? `${fmtLimiteMinMmSs(f.limiteMin)}${typeof f.minutosSolicitados === 'number' ? ' solicitados' : f.bolsaDiariaMin ? ' disponibles' : ''}`
+                      : '—'}
+                    {f.bolsaDiariaMin ? (
+                      <span className="block text-[10px] text-slate-500">Bolsa de {f.bolsaDiariaMin} min/día</span>
+                    ) : null}
+                  </td>
                   <td className={`px-3 py-2 tabular-nums ${exc > 0 ? 'font-semibold text-rose-700' : 'text-slate-400'}`}>
                     {exc > 0 ? `+${fmtDuracionSeg(exc)}` : '—'}
                   </td>
@@ -596,6 +611,9 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
                 <th className="px-2 py-2">Pausa</th>
                 <th className="px-2 py-2">Máx. minutos</th>
                 <th className="px-2 py-2">Máx. por día</th>
+                <th className="px-2 py-2" title="Minutos diarios que se usan en las fracciones que se necesiten">
+                  Bolsa diaria (min)
+                </th>
                 <th className="px-2 py-2">Autorización</th>
                 <th className="px-2 py-2">Exige detalle</th>
                 <th className="px-2 py-2">Productiva</th>
@@ -655,6 +673,23 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
                         disabled={!editable}
                         onChange={(e) => cambiarTipo(t.codigo, { maxPorDia: num(e.target.value) })}
                       />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        id={`pausa-bolsa-${t.codigo}`}
+                        name={`pausa-bolsa-${t.codigo}`}
+                        type="number"
+                        min={1}
+                        max={600}
+                        className="w-20 rounded border border-slate-300 px-1 py-0.5"
+                        placeholder="sin bolsa"
+                        value={t.bolsaDiariaMin ?? ''}
+                        disabled={!editable || calif}
+                        onChange={(e) => cambiarTipo(t.codigo, { bolsaDiariaMin: num(e.target.value) })}
+                      />
+                      {t.bolsaDiariaMin != null ? (
+                        <span className="block text-[10px] text-slate-500">Fracciones libres; reemplaza los máximos</span>
+                      ) : null}
                     </td>
                     {(['requiereAutorizacion', 'requiereDetalle', 'cuentaComoProductiva', 'activo'] as const).map((k) => (
                       <td key={k} className="px-2 py-1 text-center">

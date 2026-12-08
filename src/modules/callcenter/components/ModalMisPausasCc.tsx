@@ -15,6 +15,8 @@ import {
   textoInicioPausaFila,
 } from '../lib/misPausasCc'
 import {
+  bolsaDeRegistroCc,
+  textoBolsaFraccionCc,
   clasesBadgePausaCc,
   etiquetaAutorizacionPausaCc,
   fmtDuracionSeg,
@@ -324,6 +326,12 @@ export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
                             {dur.excedidoSeg > 0
                               ? ` (+${fmtDuracionSeg(dur.excedidoSeg)})`
                               : ''}
+                            {bolsaDeRegistroCc(r, nowMs) ? (
+                              <span className="block font-sans text-[10px] font-normal text-slate-600">
+                                {typeof r.minutosSolicitados === 'number' ? `Solicitó ${r.minutosSolicitados} min · ` : ''}
+                                {textoBolsaFraccionCc(bolsaDeRegistroCc(r, nowMs)!)}
+                              </span>
+                            ) : null}
                           </td>
                           <td className="px-2 py-1.5">
                             {auth ? (

@@ -54,6 +54,9 @@ function resumenCambios(antes: ConfigPausasArea, despues: ConfigPausasArea): str
     if (a.label !== t.label) d.push(`nombre «${t.label}»`)
     if (a.duracionMaxMin !== t.duracionMaxMin) d.push(`${a.duracionMaxMin ?? '∞'}→${t.duracionMaxMin ?? '∞'} min`)
     if (a.maxPorDia !== t.maxPorDia) d.push(`${a.maxPorDia ?? '∞'}→${t.maxPorDia ?? '∞'}/día`)
+    if ((a.bolsaDiariaMin ?? null) !== (t.bolsaDiariaMin ?? null)) {
+      d.push(`bolsa ${a.bolsaDiariaMin ?? 'sin bolsa'}→${t.bolsaDiariaMin ?? 'sin bolsa'} min/día`)
+    }
     if (a.requiereAutorizacion !== t.requiereAutorizacion) {
       d.push(t.requiereAutorizacion ? 'pide autorización' : 'sin autorización')
     }

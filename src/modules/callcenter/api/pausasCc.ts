@@ -24,6 +24,9 @@ import {
   calcularExcedidoSeg,
   esTipoPausaCcValido,
   getDefinicionPausaCc,
+  limiteFraccionPausaCc,
+  limiteFraccionSolicitadaMin,
+  validarMinutosSolicitadosBolsa,
   puedeIniciarPausaCc,
   requiereAutorizacionPausaCc,
   type AuthEstadoPausaCc,
@@ -87,6 +90,14 @@ function mapPausaDoc(
     duracionSeg: typeof x.duracionSeg === 'number' ? x.duracionSeg : undefined,
     limiteMin,
     maxPorDia,
+    bolsaDiariaMin:
+      typeof x.bolsaDiariaMin === 'number' && x.bolsaDiariaMin > 0 ? x.bolsaDiariaMin : undefined,
+    minutosSolicitados:
+      typeof x.minutosSolicitados === 'number' && x.minutosSolicitados > 0 ? x.minutosSolicitados : undefined,
+    bolsaRestanteSegAlInicio:
+      typeof x.bolsaRestanteSegAlInicio === 'number' && x.bolsaRestanteSegAlInicio >= 0
+        ? x.bolsaRestanteSegAlInicio
+        : undefined,
     excedidoSeg: typeof x.excedidoSeg === 'number' ? x.excedidoSeg : undefined,
     cerradoPorEmail: x.cerradoPorEmail ? String(x.cerradoPorEmail) : undefined,
     cierreForzado: x.cierreForzado === true ? true : undefined,
@@ -238,6 +249,8 @@ export async function iniciarPausaCc(input: {
    * autorización a otra persona; la pausa inicia y queda autorizada por sí mismo.
    */
   autoAutoriza?: boolean
+  /** Tipos con bolsa (Descanso): minutos que el colaborador indica que durará la fracción (entero). */
+  minutosSolicitados?: number | null
 }): Promise<PausaRegistroCc> {
   if (!hasFirebaseConfig()) {
     throw new Error('Firebase no está configurado para registrar pausas.')
@@ -262,9 +275,22 @@ export async function iniciarPausaCc(input: {
 
   const fecha = fechaSvHoy()
   const hoyRows = await fetchPausasDiaAgenteCc(email, fecha, 100)
-  const check = puedeIniciarPausaCc(hoyRows, input.tipo)
+  const ahoraCheckMs = Date.now()
+  const check = puedeIniciarPausaCc(hoyRows, input.tipo, ahoraCheckMs)
   if (!check.ok) {
     throw new Error(check.motivo || 'Límite diario alcanzado para esta pausa.')
+  }
+  // Bolsa diaria (Descanso 30 min): el colaborador indica cuántos minutos durará (1..lo que queda).
+  // El límite de la fracción es lo solicitado; la bolsa descuenta el tiempo real usado.
+  const limiteFraccion = limiteFraccionPausaCc(hoyRows, input.tipo, ahoraCheckMs)
+  let minutosSolicitados: number | null = null
+  let bolsaRestanteSegAlInicio: number | null = null
+  if (limiteFraccion.bolsaDiariaMin != null) {
+    bolsaRestanteSegAlInicio = Math.round((limiteFraccion.limiteMin ?? 0) * 60)
+    const v = validarMinutosSolicitadosBolsa(input.minutosSolicitados, bolsaRestanteSegAlInicio)
+    if (!v.ok) throw new Error(v.motivo || 'Indica cuántos minutos durará el descanso.')
+    minutosSolicitados = v.minutos ?? null
+    limiteFraccion.limiteMin = limiteFraccionSolicitadaMin(minutosSolicitados, bolsaRestanteSegAlInicio)
   }
 
   const pideAutorizacion = requiereAutorizacionPausaCc(input.tipo) && !input.autoAutoriza
@@ -307,8 +333,11 @@ export async function iniciarPausaCc(input: {
     bloqueaFormulario: def.bloqueaFormulario,
     estadoAgenteActivo: def.estadoAgenteActivo,
     pausaDetalle: detalle || null,
-    limiteMin: def.duracionMaxMin,
+    limiteMin: limiteFraccion.limiteMin,
     maxPorDia: def.maxPorDia,
+    ...(limiteFraccion.bolsaDiariaMin != null
+      ? { bolsaDiariaMin: limiteFraccion.bolsaDiariaMin, minutosSolicitados, bolsaRestanteSegAlInicio }
+      : {}),
     actualizadoEn: startedAt,
     ...(pideAutorizacion
       ? {
@@ -470,19 +499,35 @@ export async function resolverSolicitudPausaCc(opts: {
   }
 
   // Autorizar: cierra lo que el agente tenga en curso y arranca el reloj de la pausa.
-  if (agente) {
-    const rows = await fetchPausasDiaAgenteCc(agente, String(raw.fecha || fechaSvHoy()), 100)
-    for (const abierta of rows.filter((r) => !r.endedAt && r.id !== snap.id)) {
-      if (abierta.authEstado === 'PENDIENTE') continue
-      await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: sup }).catch(() => undefined)
-    }
+  const rowsAgente = agente
+    ? await fetchPausasDiaAgenteCc(agente, String(raw.fecha || fechaSvHoy()), 100)
+    : []
+  for (const abierta of rowsAgente.filter((r) => !r.endedAt && r.id !== snap.id)) {
+    if (abierta.authEstado === 'PENDIENTE') continue
+    await finalizarPausaCc({ pausaId: abierta.id, cerradoPorEmail: sup }).catch(() => undefined)
   }
-  const patch = {
+  const patch: Record<string, string | number | null> = {
     authEstado: 'AUTORIZADA',
     autorizadoPorEmail: sup,
     autorizadoEn: ahora,
     startedAt: ahora,
     actualizadoEn: ahora,
+  }
+  // Bolsa diaria: recalcula el límite de la fracción al momento real de inicio.
+  const tipoRaw = String(raw.pausaTipo || '')
+  if (agente && typeof raw.bolsaDiariaMin === 'number' && raw.bolsaDiariaMin > 0) {
+    const lim = limiteFraccionPausaCc(
+      rowsAgente.filter((r) => r.id !== snap.id),
+      tipoRaw,
+      Date.parse(ahora),
+      raw.bolsaDiariaMin as number
+    )
+    if (lim.bolsaDiariaMin != null) {
+      const restanteSeg = Math.round((lim.limiteMin ?? 0) * 60)
+      const sol = typeof raw.minutosSolicitados === 'number' ? raw.minutosSolicitados : null
+      patch.bolsaRestanteSegAlInicio = restanteSeg
+      patch.limiteMin = limiteFraccionSolicitadaMin(sol, restanteSeg)
+    }
   }
   await updateDoc(ref, patch)
   return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())

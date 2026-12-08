@@ -8,8 +8,11 @@ import {
   calcularExcedidoSeg,
   clasesBadgePausaCc,
   duracionPausaSeg,
+  bolsaDeRegistroCc,
   esPausaBloqueanteCc,
   fmtDuracionSeg,
+  fmtLimiteMinMmSs,
+  textoBolsaFraccionCc,
   fmtHoraSv,
   getDefinicionPausaCc,
   type PausaRegistroCc,
@@ -50,6 +53,7 @@ export function PanelEstadoOperativoCc({
     ? calcularExcedidoSeg(durSeg, pausaActiva.limiteMin)
     : 0
   const bloquea = esPausaBloqueanteCc(pausaActiva)
+  const bolsaActiva = pausaActiva ? bolsaDeRegistroCc(pausaActiva, nowMs) : null
 
   return (
     <div className="grid shrink-0 gap-2">
@@ -84,10 +88,13 @@ export function PanelEstadoOperativoCc({
             <span className="font-mono font-bold">
               {fmtDuracionSeg(durSeg)}
               {pausaActiva.limiteMin != null
-                ? ` / ${String(pausaActiva.limiteMin).padStart(2, '0')}:00`
+                ? ` / ${fmtLimiteMinMmSs(pausaActiva.limiteMin)}`
                 : ''}
             </span>
           </div>
+          {bolsaActiva ? (
+            <p className="mt-0.5 text-[10px] font-semibold tabular-nums">{textoBolsaFraccionCc(bolsaActiva)}</p>
+          ) : null}
           {excSeg > 0 ? (
             <p className="mt-0.5 text-[10px] font-bold text-rose-800">
               Tiempo excedido: +{fmtDuracionSeg(excSeg)}

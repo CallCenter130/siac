@@ -7,6 +7,9 @@ import {
   exportarPdfPausasCc,
 } from '@/modules/callcenter/lib/exportarReportePausasCc'
 import {
+  bolsaDeRegistroCc,
+  fmtLimiteMinMmSs,
+  textoBolsaFraccionCc,
   getCatalogoPausasCc,
   calcularExcedidoSeg,
   clasesBadgePausaCc,
@@ -567,7 +570,23 @@ export function PanelReportePausasCc() {
                         {fmtDuracionSeg(dur)}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">
-                        {r.limiteMin != null ? (
+                        {bolsaDeRegistroCc(r, nowMs) ? (
+                          <span className="block">
+                            {exc > 0 ? (
+                              <span className="font-semibold text-rose-700">
+                                Excede la bolsa (+{fmtDuracionSeg(exc)})
+                              </span>
+                            ) : (
+                              <span className="text-emerald-800">
+                                En tiempo (disponible al iniciar {fmtLimiteMinMmSs(bolsaDeRegistroCc(r, nowMs)!.limiteMin)})
+                              </span>
+                            )}
+                            <span className="block text-[10px] text-slate-600">
+                              {typeof r.minutosSolicitados === 'number' ? `Solicitó ${r.minutosSolicitados} min · ` : ''}
+                              {textoBolsaFraccionCc(bolsaDeRegistroCc(r, nowMs)!)}
+                            </span>
+                          </span>
+                        ) : r.limiteMin != null ? (
                           exc > 0 ? (
                             <span className="font-semibold text-rose-700">
                               Límite {r.limiteMin} min (+{fmtDuracionSeg(exc)})
