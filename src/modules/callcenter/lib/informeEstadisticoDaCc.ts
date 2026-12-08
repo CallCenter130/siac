@@ -456,19 +456,32 @@ export function agregarInformeEstadisticoDa(
       const claInd = INDICADORES_DA.find((i) => i.n >= 35 && i.n <= 39 && i.etiqueta === cla)
       bumpN(claInd?.n ?? 35, sexo)
 
-      // Cuadro 5: un motivo principal por solicitud (para que 41–61 = 62).
+      // Cuadro 5: el total 62 = solicitudes (una vez por solicitud, como 29 en asesorías).
+      bumpN(62, sexo)
+
+      // Filas 41–61: cada motivo distinto (ya mapeado) de la solicitud cuenta, como en asesorías;
+      // se excluyen «Denuncia anónima» / «Inspección especial»; sin motivos → «Otras causas».
+      // Pueden sumar más que 62.
       const motivos = partirMotivos(fila.motivos).filter((m) => !esTipoInspeccionMotivo(m))
-      const lab = mapMotivoInspeccionDa(motivos[0] || '')
-      const motInd = INDICADORES_DA.find((i) => i.n >= 41 && i.n <= 61 && i.etiqueta === lab)
-      bumpN(motInd?.n ?? 61, sexo)
+      const cats = motivos.length ? motivos : ['']
+      const seenI = new Set<string>()
+      for (const m of cats) {
+        const lab = mapMotivoInspeccionDa(m)
+        if (seenI.has(lab)) continue
+        seenI.add(lab)
+        const motInd = INDICADORES_DA.find((i) => i.n >= 41 && i.n <= 61 && i.etiqueta === lab)
+        bumpN(motInd?.n ?? 61, sexo)
+      }
     }
 
     if (esQueja(tipo)) bumpN(63, sexo)
   }
 
-  // 1) Reparte sin sexo en cada fila de desglose (y totales propios 29/63).
-  // 2) Totales 1/34/40/62 = suma ya repartida → cuadra fila y columna.
-  const TOTALES_DERIVADOS = new Set([1, 34, 40, 62])
+  // 1) Reparte sin sexo en cada fila de desglose (y totales propios 29/62/63).
+  // 2) Totales 1/34/40 = suma ya repartida → cuadra fila y columna.
+  //    29 (asesorías) y 62 (solicitudes de inspección) cuentan gestiones/solicitudes; sus filas
+  //    por motivo (6–28 y 41–61) pueden sumar más porque una gestión puede tener varios motivos.
+  const TOTALES_DERIVADOS = new Set([1, 34, 40])
   for (const ind of INDICADORES_DA) {
     if (TOTALES_DERIVADOS.has(ind.n)) continue
     buckets.set(ind.n, distribuirSinDatoHm(buckets.get(ind.n) || vacioHm()))
@@ -487,7 +500,6 @@ export function agregarInformeEstadisticoDa(
   buckets.set(1, sumRango(2, 5))
   buckets.set(34, sumRango(30, 33))
   buckets.set(40, sumRango(35, 39))
-  buckets.set(62, sumRango(41, 61))
 
   const indicadores = INDICADORES_DA.map((ind) => {
     const c = buckets.get(ind.n) || vacioHm()
