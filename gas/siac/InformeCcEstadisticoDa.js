@@ -268,7 +268,7 @@ function _informeDaAgregar_(filas) {
     }
 
     if (tipo === 'ASESORIA' || tipo === 'SOLICITUD DE TRAMITE') {
-      bump(29, sexo);
+      // Cuadro 2: cada motivo distinto cuenta; total 29 = Σ6–28 (derivado).
       var mots = _informeDaPartirMotivos_(fila.motivos);
       if (!mots.length) mots = [''];
       var seenA = {};
@@ -290,12 +290,19 @@ function _informeDaAgregar_(filas) {
       // Cuadro 4: una clasificación por solicitud.
       var cla = _informeDaMapClasificacion_(fila.clasificacionEmpresa);
       bump(etiquetaAN[cla] || 35, sexo);
-      // Cuadro 5: un motivo principal por solicitud (41–61 = 62).
+      // Cuadro 5: cada motivo distinto (ya mapeado) cuenta; sin motivos → «Otras causas».
+      // Total 62 = Σ41–61 (derivado); puede superar 34/40.
       var motsI = _informeDaPartirMotivos_(fila.motivos).filter(function (m) {
         return !_informeDaEsTipoInspeccion_(m);
       });
-      var labI = _informeDaMapInspeccion_(motsI.length ? motsI[0] : '');
-      bump(etiquetaAN[labI] || 61, sexo);
+      if (!motsI.length) motsI = [''];
+      var seenI = {};
+      for (var q = 0; q < motsI.length; q++) {
+        var labI = _informeDaMapInspeccion_(motsI[q]);
+        if (seenI[labI]) continue;
+        seenI[labI] = true;
+        bump(etiquetaAN[labI] || 61, sexo);
+      }
     }
 
     if (tipo.indexOf('QUEJA') >= 0) bump(63, sexo);
@@ -310,8 +317,8 @@ function _informeDaAgregar_(filas) {
     return { h: ((b && b.h) || 0) + aH, m: ((b && b.m) || 0) + aM, s: 0 };
   }
 
-  // 1) Reparte sin sexo en desgloses; 2) totales 1/34/40/62 = suma repartida.
-  var derivados = { 1: 1, 34: 1, 40: 1, 62: 1 };
+  // 1) Reparte sin sexo en desgloses; 2) totales 1/29/34/40/62 = suma repartida de su desglose.
+  var derivados = { 1: 1, 29: 1, 34: 1, 40: 1, 62: 1 };
   for (var k = 0; k < cat.length; k++) {
     var nn = cat[k].n;
     if (derivados[nn]) continue;
@@ -329,6 +336,7 @@ function _informeDaAgregar_(filas) {
     return o;
   }
   buckets[1] = sumRango(2, 5);
+  buckets[29] = sumRango(6, 28);
   buckets[34] = sumRango(30, 33);
   buckets[40] = sumRango(35, 39);
   buckets[62] = sumRango(41, 61);

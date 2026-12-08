@@ -265,6 +265,10 @@ export function PanelInformeEstadisticoCc() {
               ? 'Vista previa completa (63 indicadores DA). Coincide exactamente con el Excel.'
               : 'Vista previa (indicadores clave, incluye línea 4 Grabaciones). El Excel incluye los 63 indicadores DA.'}
           </p>
+          <p className="mt-1 text-xs text-slate-400">
+            Nota: en Cuadro 2 (Asesorías) y Cuadro 5 (motivos de inspección) se cuenta cada motivo
+            de la gestión; sus totales (N 29 y N 62) pueden superar el total general (N 1).
+          </p>
         </div>
       ) : (
         <p className="rounded border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">

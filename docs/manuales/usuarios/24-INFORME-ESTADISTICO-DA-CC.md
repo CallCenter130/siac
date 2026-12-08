@@ -36,8 +36,8 @@ Requiere biblioteca **Siac** con el archivo `InformeCcEstadisticoDa.js` desplega
 | Regla | Detalle |
 |-------|---------|
 | Sexo | `HOMBRE` / `MUJER`. Sin dato se reparte equitativamente entre H y M (impar → Mujeres) para que H+M = TOTAL en cada fila y columna |
-| Asesorías multi-motivo | Si `motivos` trae `A \| B`, suma 1 en cada categoría; el total de asesorías (n°29) cuenta 1 por gestión |
-| Inspección (cuadros 3–5) | Cada solicitud cuenta **1** en sector, **1** en tamaño y **1** motivo principal. Totales 34 = Σ30–33, 40 = Σ35–39, 62 = Σ41–61 (y 34 = 40 = 62). Sector vacío → Servicios; clasificación vacía → Emprendedurismo. Excluye «Denuncia anónima» / «Inspección especial» al elegir el motivo |
+| Asesorías multi-motivo | Si `motivos` trae `A \| B`, suma 1 en cada categoría distinta; el total de asesorías (n°29) = Σ6–28. Puede superar el total general (n°1) |
+| Inspección (cuadros 3–5) | Cada solicitud cuenta **1** en sector y **1** en tamaño (34 = Σ30–33, 40 = Σ35–39). En Cuadro 5 cuenta **cada motivo distinto**; el total 62 = Σ41–61 y puede superar 34/40. Sector vacío → Servicios; clasificación vacía → Emprendedurismo. Excluye «Denuncia anónima» / «Inspección especial»; sin motivos → «Otras causas» |
 | Canal | Llamadas / Correos / Grabaciones / Conmutador según `canal` y `tipoServicio` |
 
 ## 3.1 Cuadro Eficiencia (PBX)

@@ -50,7 +50,7 @@ describe('informeEstadisticoDaCc cuadros 3–5', () => {
     })
   })
 
-  it('auditoría: H+M=TOTAL por fila y columnas; 34=40=62', () => {
+  it('auditoría: H+M=TOTAL por fila y columnas; 34=40; 62 = Σ41–61 (cada motivo)', () => {
     const filas = [
       {
         canal: 'LLAMADA ENTRANTE',
@@ -103,9 +103,10 @@ describe('informeEstadisticoDaCc cuadros 3–5', () => {
     const t62 = pick(inf, 62)
     assert.equal(t34.total, 4)
     assert.equal(t40.total, 4)
-    assert.equal(t62.total, 4)
+    // Cuadro 5 cuenta cada motivo distinto: fila 1 trae 2 motivos → 5 motivos en 4 solicitudes.
+    assert.equal(t62.total, 5)
     assert.equal(t34.total, t40.total)
-    assert.equal(t40.total, t62.total)
+    assert.ok(t62.total >= t34.total)
 
     assert.equal(sumCampo(inf, 30, 33, 'hombres'), t34.hombres)
     assert.equal(sumCampo(inf, 30, 33, 'mujeres'), t34.mujeres)
@@ -152,3 +153,73 @@ describe('informeEstadisticoDaCc cuadros 3–5', () => {
   })
 })
 
+describe('informeEstadisticoDaCc cuadros 2 y 5: cada motivo cuenta', () => {
+  it('cuadro 2: 29 = Σ6–28 cuando una asesoría trae varios motivos', () => {
+    const filas = [
+      {
+        canal: 'LLAMADA ENTRANTE',
+        tipoServicio: 'ASESORIA',
+        motivos: 'Despido injustificado | Cálculo de indemnización',
+        sexo: 'HOMBRE',
+      },
+      // Motivos distintos que mapean a la misma etiqueta → se deduplican.
+      {
+        canal: 'CORREO',
+        tipoServicio: 'SOLICITUD DE TRAMITE',
+        motivos: 'Vacaciones | Pago de vacaciones',
+        sexo: 'MUJER',
+      },
+      // Sin motivos → «Otras asesorías».
+      { canal: 'LLAMADA ENTRANTE', tipoServicio: 'ASESORIA', motivos: '', sexo: '' },
+    ]
+    const inf = agregarInformeEstadisticoDa(filas, { anio: 2026, mes: 11 })
+    assert.equal(pick(inf, 1).total, 3)
+    assert.equal(pick(inf, 9).total, 1) // despido injustificado
+    assert.equal(pick(inf, 20).total, 1) // cálculo de indemnización
+    assert.equal(pick(inf, 21).total, 1) // vacaciones (una sola vez)
+    assert.equal(pick(inf, 28).total, 1) // otras asesorías
+    const t29 = pick(inf, 29)
+    assert.equal(t29.total, 4)
+    assert.equal(sumCampo(inf, 6, 28, 'hombres'), t29.hombres)
+    assert.equal(sumCampo(inf, 6, 28, 'mujeres'), t29.mujeres)
+    assert.equal(sumCampo(inf, 6, 28, 'total'), t29.total)
+    assert.ok(t29.total > pick(inf, 1).total)
+  })
+
+  it('cuadro 5: cada motivo distinto de inspección; sin motivos → Otras causas; 3–4 una por solicitud', () => {
+    const filas = [
+      {
+        canal: 'LLAMADA ENTRANTE',
+        tipoServicio: 'SOLICITUD DE INSPECCION',
+        motivos: 'Accidente de trabajo | Adeudo de salarios | Denuncia anónima',
+        sexo: 'MUJER',
+      },
+      // Solo tipo de inspección → «Otras causas».
+      {
+        canal: 'LLAMADA ENTRANTE',
+        tipoServicio: 'INSPECCION ESPECIAL',
+        motivos: 'Inspección especial',
+        sexo: 'HOMBRE',
+      },
+      // Dos textos que mapean a «Otras causas» → una sola vez.
+      {
+        canal: 'CORREO',
+        tipoServicio: 'SOLICITUD DE INSPECCION',
+        motivos: 'Otras causas | Tema no catalogado',
+        sexo: '',
+      },
+    ]
+    const inf = agregarInformeEstadisticoDa(filas, { anio: 2026, mes: 11 })
+    assert.equal(pick(inf, 41).total, 1) // accidente de trabajo
+    assert.equal(pick(inf, 51).total, 1) // adeudo de salarios
+    assert.equal(pick(inf, 61).total, 2) // otras causas (filas 2 y 3)
+    assert.equal(pick(inf, 34).total, 3)
+    assert.equal(pick(inf, 40).total, 3)
+    const t62 = pick(inf, 62)
+    assert.equal(t62.total, 4)
+    assert.equal(sumCampo(inf, 41, 61, 'hombres'), t62.hombres)
+    assert.equal(sumCampo(inf, 41, 61, 'mujeres'), t62.mujeres)
+    assert.equal(sumCampo(inf, 41, 61, 'total'), t62.total)
+    for (const r of inf.indicadores) assert.equal(r.hombres + r.mujeres, r.total, `n=${r.n}`)
+  })
+})

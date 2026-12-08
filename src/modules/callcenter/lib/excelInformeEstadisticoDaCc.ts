@@ -55,6 +55,11 @@ function aoaDesdeInforme(inf: InformeEstadisticoDa): (string | number)[][] {
     '',
     `Generado SIAC · ${inf.filasUsadas} gestiones · ${new Date().toLocaleString('es-SV')}`,
   ])
+  rows.push([
+    '',
+    'Nota: en Cuadro 2 (Asesorías) y Cuadro 5 (motivos de inspección) se cuenta cada motivo de la gestión; ' +
+      'sus totales (N 29 y N 62) pueden superar el total general de gestiones (N 1).',
+  ])
 
   return rows
 }
