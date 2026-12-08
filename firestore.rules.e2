@@ -637,6 +637,19 @@ service cloud.firestore {
     }
 
     // Bitácora de visita / gestión ATUS-SIAC + gestiones CallCenter (F2.2).
+    // Tiempo de captura de la gestión CC (inicioCapturaEn, finCapturaEn, duracionCapturaSeg).
+    // Opcionales (gestiones antiguas no los traen); si vienen deben tener el tipo correcto.
+    // Sincronizado con lib/tiempoCapturaCc.ts (tests/tiempoCapturaCc.test.mjs).
+    function tiempoCapturaCcOk() {
+      let d = request.resource.data;
+      return (!('inicioCapturaEn' in d) || d.inicioCapturaEn == null
+          || (d.inicioCapturaEn is string && d.inicioCapturaEn.size() <= 40))
+        && (!('finCapturaEn' in d) || d.finCapturaEn == null
+          || (d.finCapturaEn is string && d.finCapturaEn.size() <= 40))
+        && (!('duracionCapturaSeg' in d) || d.duracionCapturaSeg == null
+          || (d.duracionCapturaSeg is number && d.duracionCapturaSeg >= 0));
+    }
+
     match /gestiones/{gestionId} {
       allow read: if isStaff();
       allow create: if
@@ -661,6 +674,8 @@ service cloud.firestore {
           ])
           && request.resource.data.agenteEmail is string
           && request.resource.data.agenteEmail.lower() == email().lower()
+       
+          && tiempoCapturaCcOk()
         );
       allow update: if
         (canOperar() && (
