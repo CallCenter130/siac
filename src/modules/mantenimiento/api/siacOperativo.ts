@@ -15,6 +15,11 @@ import {
   PISO_GESTIONES_DIA_DEFAULT,
   type ModoMetaDiariaCc,
 } from '@/modules/callcenter/lib/kpiSemanalCc'
+import {
+  METAS_SUPERVISION_DEFAULTS,
+  normalizeMetasSupervisionCc,
+  type MetasSupervisionCc,
+} from '@/modules/supervision/lib/gestionSupervisionCc'
 
 export const SIAC_OPERATIVO_DOC = 'current'
 
@@ -114,6 +119,8 @@ export type SiacOperativoConfig = {
   estadoCierreDefault: CcEstadoSistema
   /** Umbrales KPI Call Center (CC-PCD-KPI-001 / panel semanal). */
   kpiUmbralesCc: SiacKpiUmbralesCc
+  /** Metas de Supervisión → Gestión de supervisión (índice del supervisor). */
+  metasSupervisionCc: MetasSupervisionCc
   updatedAt?: string
   updatedBy?: string
 }
@@ -186,6 +193,7 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
     pisoGestionesDia: PISO_GESTIONES_DIA_DEFAULT,
     colaboradoresEvaluados: COLABORADORES_EVALUADOS_DEFAULT,
   },
+  metasSupervisionCc: { ...METAS_SUPERVISION_DEFAULTS },
 }
 
 /** Clamp intervalo Looker (minutos). Evita 50 s del HTML legado. */
@@ -333,6 +341,7 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,
     kpiUmbralesCc: normalizeKpiUmbralesCc(d.kpiUmbralesCc),
+    metasSupervisionCc: normalizeMetasSupervisionCc(d.metasSupervisionCc),
     updatedAt: fechaIso(d.updatedAt) || undefined,
     updatedBy: d.updatedBy ? String(d.updatedBy) : undefined,
   }
@@ -373,6 +382,7 @@ export async function saveSiacOperativo(
     estadosCierreCaptura: est.items,
     estadoCierreDefault: est.defaultCodigo,
     kpiUmbralesCc: normalizeKpiUmbralesCc(cfg.kpiUmbralesCc),
+    metasSupervisionCc: normalizeMetasSupervisionCc(cfg.metasSupervisionCc),
     updatedAt: new Date().toISOString(),
     updatedBy: actorEmail.trim().toLowerCase(),
   }

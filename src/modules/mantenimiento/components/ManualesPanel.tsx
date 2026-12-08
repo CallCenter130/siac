@@ -24,6 +24,7 @@ import { descargarManualWord } from '../lib/wordManuales'
 
 const ID_MANUAL_SUPERVISION = 'manuales/usuarios/13-SUPERVISION.md'
 const ID_MANUAL_SUP_DETALLE = 'manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md'
+const ID_MANUAL_SUPERVISOR_CC = 'manuales/usuarios/27-MANUAL-SUPERVISOR-CC.md'
 
 type ManualesPanelProps = {
   /** Sincroniza `?seccion=` y `?doc=` (ruta `/manuales`). En el tab de Mantenimiento va apagado. */
@@ -176,7 +177,7 @@ export function ManualesPanel({ syncUrl = false }: ManualesPanelProps) {
 
   const manualesSupPdf = useMemo(
     () =>
-      [ID_MANUAL_SUPERVISION, ID_MANUAL_SUP_DETALLE]
+      [ID_MANUAL_SUPERVISOR_CC, ID_MANUAL_SUPERVISION, ID_MANUAL_SUP_DETALLE]
         .map((id) => visible.find((a) => a.id === id))
         .filter((a): a is ManualArticle => Boolean(a)),
     [visible],

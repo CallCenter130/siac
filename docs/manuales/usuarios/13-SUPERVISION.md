@@ -18,6 +18,8 @@ El módulo **Supervisión** concentra en una sola pantalla el control operativo,
 ![Arquitectura general del módulo Supervisión: Toma Turno y Call Center 130](img:supervision-mapa)
 
 > **Guía complementaria:** Para operar paso a paso los 7 módulos especializados de gestión de Call Center (`QA / Monitoreo`, `Coaching`, `Cumplimiento`, `PIP`, `Piso`, `Incidentes` y `Eval. supervisor`), consulte el [**Manual Detallado de Operación y Calidad CC**](26-SUPERVISION-OPERACION-CC-DETALLE.md).
+>
+> **Supervisor que recién inicia:** siga el [**Manual del Supervisor de Call Center 130**](27-MANUAL-SUPERVISOR-CC.md): rutina diaria con horario, cada pestaña paso a paso, la nueva pestaña **Gestión de supervisión** (índice del supervisor y calidad por colaborador) y una checklist imprimible. En cada pestaña de Supervisión → Call Center hay un recuadro **«¿Qué hago aquí?»** y, arriba, el botón **Manual del supervisor**.
 
 ---
 

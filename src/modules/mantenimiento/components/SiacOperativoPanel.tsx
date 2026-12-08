@@ -7,6 +7,10 @@ import {
 } from '../api/siacOperativo'
 import { correosDeEstadoCierre } from '@/modules/callcenter/lib/correosPorEstadoCierreCc'
 import { fechaLegible } from '@/core/fechaLegible'
+import {
+  ETIQUETAS_METAS_SUPERVISION,
+  type MetasSupervisionCc,
+} from '@/modules/supervision/lib/gestionSupervisionCc'
 import { pbxAgenteUrl, pbxOrigen, TEXTO_HOST_PLANTA_LOCAL } from '@/core/pbxEnv'
 
 type Props = {
@@ -307,6 +311,39 @@ export function SiacOperativoPanel({
               <option value="MANUAL">Manual (valor fijo)</option>
             </select>
           </label>
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded border border-slate-200 bg-slate-50/80 px-3 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-mtps-navy">Metas de gestión de supervisión</h3>
+          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+            Usadas en Supervisión → Gestión de supervisión para calcular el «Índice de supervisión»
+            (0–100) de cada supervisor. Las metas semanales se prorratean por días hábiles del
+            período consultado.
+          </p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {(Object.keys(ETIQUETAS_METAS_SUPERVISION) as (keyof MetasSupervisionCc)[]).map((key) => (
+            <label key={key} className="block space-y-1 text-xs">
+              <span className="font-medium text-slate-700">{ETIQUETAS_METAS_SUPERVISION[key]}</span>
+              <input
+                id={`siacoperativopanel-metasup-${key}`}
+                name={`siacoperativopanel-metasup-${key}`}
+                type="number"
+                step="0.5"
+                className="w-full rounded border border-slate-300 px-2 py-1.5"
+                disabled={!canSave || busy}
+                value={cfg.metasSupervisionCc[key]}
+                onChange={(e) =>
+                  setField('metasSupervisionCc', {
+                    ...cfg.metasSupervisionCc,
+                    [key]: Number(e.target.value) || 0,
+                  })
+                }
+              />
+            </label>
+          ))}
         </div>
       </div>
 

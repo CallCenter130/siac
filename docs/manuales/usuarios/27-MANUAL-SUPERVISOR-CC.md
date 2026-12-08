@@ -1,0 +1,482 @@
+# Manual del Supervisor de Call Center 130
+
+**Código referencia:** SUP-MAN-027  
+**Tipo:** Usuario  
+**Módulo:** Supervisión → Call Center (`/supervision`)  
+**Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
+**Versión:** 1.0  
+**Estado:** Vigente  
+**Última actualización:** 2026-12-08  
+
+> **Cómo usar este manual.** Está escrito para una persona que nunca ha supervisado un call center. Cada tarea dice **qué es**, **por qué importa**, **dónde está** (ruta exacta en SIAC), **qué hacer paso a paso**, **qué revisar** y **qué hacer si algo sale mal**. Si tiene prisa, vaya directo a la [checklist diaria imprimible](#22-checklist-diaria-imprimible).
+>
+> En cada pestaña de Supervisión hay un recuadro azul **«¿Qué hago aquí?»** con el resumen de la tarea y un enlace a la sección de este manual.
+
+---
+
+## 1. Antes de empezar: qué es ser supervisor del 130
+
+El supervisor **no atiende la cola de forma permanente**. Su trabajo es que el equipo atienda bien y a tiempo. Para eso tiene cinco responsabilidades:
+
+| # | Responsabilidad | En SIAC se ve en… |
+|---|-----------------|-------------------|
+| 1 | **Disponibilidad del equipo:** que haya gente en línea cuando entran las llamadas (pausas controladas). | Agente activo, campanita, Reporte de pausas, KPI semanal |
+| 2 | **Calidad:** escuchar llamadas, evaluarlas y dar retroalimentación. | QA / Monitoreo, Coaching |
+| 3 | **Desarrollo y disciplina:** acompañar a quien no mejora (cumplimiento y PIP). | Cumplimiento, PIP |
+| 4 | **Continuidad del turno:** abrir, vigilar y cerrar el turno; registrar fallas. | Piso, Incidentes |
+| 5 | **Informar:** dejar evidencia y entregar el informe semanal a la jefatura. | Informe Semanal, Gestión de supervisión |
+
+**Regla de oro:** *lo que no está registrado en SIAC, no ocurrió.* La jefatura y la Dirección Administrativa revisan la supervisión con los registros del sistema (memorando DA-RM-254-INT-2026). Por eso cada acción suya (autorizar una pausa, evaluar una llamada, dar coaching, abrir el turno) debe quedar guardada en SIAC.
+
+**Su trabajo se mide** en la pestaña **Gestión de supervisión** (ver [sección 20](#20-gestion-de-supervision-como-se-mide-su-trabajo)).
+
+---
+
+## 2. Cómo entrar a Supervisión
+
+1. Use **Google Chrome** en un equipo conectado a la **red del Ministerio** (necesario para la planta telefónica).
+2. Abra SIAC e inicie sesión con su cuenta institucional.
+3. En el menú superior pulse **Supervisión**.
+4. Si su perfil también ve Toma Turno, pulse el botón **Call Center**.
+5. Verá la fila de pestañas: *Agente activo, Reporte de pausas, Admin. de pausas, Productividad, Informe Semanal, Informe estadístico DA, Solicitudes de inspección, KPI semanal, QA / Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes, Gestión de supervisión, Tablero* (la jefatura ve además *Eval. supervisor*).
+6. Arriba a la derecha está el botón **Manual del supervisor**, que abre este documento.
+
+**Deje SIAC abierto en Supervisión toda la jornada.** Mientras su sesión esté abierta, SIAC toma los datos de la planta cada 15 minutos (ver [sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta)).
+
+**Si algo sale mal:** si no ve la pestaña Supervisión o Call Center, su usuario no tiene el rol `SUPERVISOR_CC`; pida a la jefatura que lo revise en Mantenimiento → Usuarios.
+
+---
+
+## 3. Rutina diaria con horario
+
+Horario de referencia del 130. Ajuste las horas a su turno, pero **no se salte ningún paso**.
+
+| Hora | Qué hacer | Dónde (pestaña → botón) |
+|------|-----------|-------------------------|
+| 06:45 – 07:00 | Llegar, encender equipo, abrir SIAC en **Supervisión → Call Center**. Verificar extensión Bridge. | [Sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta) |
+| 07:00 | **Apertura de turno:** asistencia + checklist de 6 puntos. | Piso → «Guardar apertura / huddle» |
+| 07:00 – 07:10 | **Huddle** (reunión breve, máx. 10 min) con un solo foco del día. | Piso (mismo formulario) |
+| Todo el día | **Responder solicitudes de pausa en menos de 5 minutos.** | Campanita o Agente activo → «Autorizar» / «Rechazar» |
+| Cada 15–30 min | Mirar Agente activo: excesos en rojo, llamadas fantasma. | Agente activo → «Finalizar» / «Cerrar» |
+| 06:00, 09:00, 13:00, 15:00, 18:00 | **Cortes fijos de planta.** Mirar el resultado y la franja perdida. | KPI semanal → «Planta · último corte del día vs umbrales» |
+| 09:30 – 11:30 | **Escuchar y evaluar llamadas** (meta: 2 por colaborador por semana; reparta en la semana). | QA / Monitoreo → «Guardar evaluación» |
+| Mismo día del QA | **Retroalimentación** a quien no aprobó. | Coaching → «Guardar coaching» |
+| Si el servicio sale de verde | **Flash intradía** (y, si es una falla concreta, incidente). | Piso → «Registrar flash»; Incidentes → «Registrar incidente / comentario» |
+| 13:00 – 14:00 | Revisar avance de gestiones y pausas de la mañana. | Productividad; Reporte de pausas |
+| 15:00 – 17:00 | Segunda ronda de escuchas/QA o coaching pendiente. | QA / Monitoreo; Coaching |
+| 18:00 | Verificar que se tomó el corte de las 18:00. | KPI semanal → «Planta · último corte del día vs umbrales» |
+| Antes de salir | **Cierre de turno** con handover; cerrar incidentes resueltos. | Piso → «Guardar cierre»; Incidentes |
+| Antes de salir | Revisar su propio avance. | Gestión de supervisión |
+
+**Ejemplo de un día bien supervisado:** apertura 07:02; 14 pausas respondidas con promedio 1:40; 3 evaluaciones QA; 1 coaching por un QA de 72; 1 flash a las 10:15 porque se perdieron 4 llamadas en la franja 10:00; cierre 18:55 con handover.
+
+---
+
+## 4. Rutina semanal (corte jueves a miércoles)
+
+La semana operativa del 130 va **de jueves a miércoles**. El informe se entrega el **jueves**.
+
+| Día | Tarea | Dónde |
+|-----|-------|-------|
+| Jueves en la mañana | Generar y revisar el **Informe Semanal** de la semana cerrada. | Informe Semanal → «Jue–Mié cerrada» → «Descargar PDF» |
+| Jueves | Revisar el KPI de la semana cerrada y quiénes quedaron bajo KPI. | KPI semanal → «Jue–Mié cerrada» |
+| Jueves | Revisar su índice de la semana cerrada y exportarlo. | Gestión de supervisión → «Jue–Mié cerrada» → «Exportar PDF» |
+| Lunes | Ver en **Calidad por colaborador** a quién falta evaluar esta semana. | Gestión de supervisión → «Calidad por colaborador» |
+| Miércoles | Confirmar que todos los colaboradores tienen sus 2 QA y que no hay retroalimentación pendiente. Registrar en Incidentes los comentarios para el informe. | Gestión de supervisión; Incidentes |
+
+---
+
+## 5. Rutina mensual
+
+1. **Primer día hábil del mes:** en Gestión de supervisión pulse **«Mes actual»** el último día del mes anterior (o elija las fechas) y exporte el PDF del mes como evidencia.
+2. Revise los **PIP** que vencen en el mes y pida a la jefatura su cierre.
+3. Revise el **Reporte de pausas** del mes con «Mes actual» → filtro «Solo con exceso de tiempo» y converse con los reincidentes (coaching).
+4. Apoye a la jefatura con los datos del **Informe estadístico DA** (cuadros mensuales).
+
+---
+
+## 6. Agente activo: ver al equipo en vivo
+
+**Qué es:** la pantalla en vivo del equipo: quién está en pausa, en correo o buzón, quién está en llamada y las solicitudes de pausa pendientes.  
+**Por qué importa:** si hay pocas personas en línea, las llamadas se pierden aunque la ocupación sea baja.  
+**Dónde:** Supervisión → Call Center → pestaña **Agente activo**.
+
+**Paso a paso**
+
+1. Arriba aparece el bloque **«Solicitudes de pausa pendientes de autorización (N)»** cuando alguien pidió un descanso. Respóndalo de inmediato (ver [sección 7](#7-autorizar-o-rechazar-pausas-bolsa-de-descanso-de-30-minutos)).
+2. En **«Agentes activos · Call Center»** revise cada fila: *Agente, Estado, Tipo / Detalle, Inicio, Tiempo / Límite*.
+3. Si en «Tiempo / Límite» aparece **(+mm:ss)** en rojo, la pausa se excedió:
+   1. Vaya con la persona o llámela.
+   2. Si ya regresó y olvidó cerrar, o no puede hacerlo, pulse **«Finalizar»** en su fila. Queda registrado que **usted** la cerró (eso cuenta como pausa gestionada en su índice).
+4. En **«En llamada ahora»** verá las llamadas abiertas en SIAC. Si una lleva demasiado tiempo y la persona ya no está en llamada (fantasma porque la planta no envió FIN), pulse **«Cerrar»** o **«Cerrar todas las activas»**.
+5. En **«Equipo · gestiones del día»** compare cuántas gestiones lleva cada uno.
+
+**Qué revisar:** nadie con exceso sin atender; no más de 2 personas en pausa a la vez en horas pico; ninguna llamada fantasma.
+
+**Si algo sale mal:** si la lista no se actualiza, recargue con **Ctrl+F5**. Si una persona aparece «En Correo» pero está en llamada, pídale que cierre el estado en su escritorio.
+
+---
+
+## 7. Autorizar o rechazar pausas (bolsa de descanso de 30 minutos)
+
+**Qué es:** cada colaborador tiene una **bolsa de 30 minutos diarios de descanso**, que puede usar en fracciones (por ejemplo 5 + 5 + 10 + 10). Al pedir el descanso escribe **«¿Cuántos minutos durará el descanso?»** (de 1 hasta lo que le queda). **Cada descanso necesita su autorización**, aunque sea de 5 minutos.  
+**Por qué importa:** usted decide cuándo puede salir alguien sin dejar la cola sin gente. Su **tiempo de respuesta** se mide (meta: 5 minutos o menos).  
+**Dónde:** la **campanita** (arriba, en cualquier pantalla) o Supervisión → Call Center → **Agente activo** → bloque «Solicitudes de pausa pendientes de autorización». También en **Admin. de pausas**.
+
+**Paso a paso**
+
+1. Llega la solicitud. Verá algo como **«Solicita 5 min (restan 25:00 de 30)»**.
+2. Mire cuántas personas hay en línea y si hay llamadas en espera (Agente activo / Tablero).
+3. Decida:
+   - **Autorizar:** pulse **«Autorizar»**. El reloj de la pausa empieza en ese momento.
+   - **Rechazar:** pulse **«Rechazar»**, escriba el motivo (por ejemplo «cola alta, intente en 10 min») y acepte. **No se descuentan minutos.**
+4. Mientras está en pausa, vigile el tiempo en Agente activo. Si se excede, actúe como en la [sección 6](#6-agente-activo-ver-al-equipo-en-vivo).
+
+**Reglas que debe conocer**
+
+- El contador y el exceso se miden contra **los minutos que pidió**; de la bolsa se descuenta **lo que realmente usó** (si pide 5 y usa 3, le quedan 27).
+- Una solicitud **pendiente** no gasta minutos; las **rechazadas** y **canceladas** tampoco.
+- Nadie puede pedir otro descanso mientras tenga uno pendiente o en curso.
+- Cuando se acaban los 30 minutos, SIAC le muestra «Ya usaste tus 30 minutos de descanso de hoy».
+- Usted (supervisor) y la jefatura inician sus propias pausas sin pedir autorización.
+- **Alimentación y descanso obligatorios no se suspenden** por picos (Código de Trabajo); lo que se ajusta es **cuándo**.
+
+**Si algo sale mal:** «La solicitud ya fue resuelta o cancelada por el colaborador» significa que otro supervisor respondió o la persona canceló: no haga nada. Si alguien no regresa, use **Admin. de pausas → «Forzar cierre»** y escriba el motivo.
+
+---
+
+## 8. La campanita de alertas
+
+**Qué es:** el ícono de campana en la barra superior de SIAC. Muestra las solicitudes de pausa pendientes y otras alertas.  
+**Dónde:** arriba a la derecha, en cualquier pantalla.
+
+1. Cuando hay una solicitud, la campanita muestra un número. Púlsela.
+2. En la lista **«Alertas»** cada solicitud trae **«Autorizar»** y **«Rechazar»**. Úselos igual que en la sección 7.
+3. **«Ver en Supervisión»** lo lleva a la pantalla completa. **«Marcar leídas»** limpia las alertas informativas (no resuelve pausas).
+
+**Consejo:** aunque esté en otra pantalla (por ejemplo evaluando un QA), la campanita le avisa. No deje solicitudes esperando: si la persona cancela por cansancio de esperar, eso aparece en el panel de la jefatura como *solicitud cancelada esperando*.
+
+---
+
+## 9. Reporte de pausas
+
+**Qué es:** el historial de pausas y estados (Correo/Buzón) con duración, límite y exceso.  
+**Dónde:** Supervisión → Call Center → **Reporte de pausas**.
+
+1. Elija **Desde** y **Hasta** o un acceso rápido: **Hoy**, **Últimos 7 días**, **Mes actual**.
+2. Si quiere, elija un **Colaborador** y una **Pausa / Estado**.
+3. En **Filtro adicional** elija **Solo con exceso de tiempo** para ver los excesos.
+4. Revise el resumen por colaborador (Reg., Pausas, Correo/Buzón, Exced., Tiempo total).
+5. Para entregar a la jefatura: **«Exportar Excel»** o **«Exportar PDF»**.
+
+**Qué revisar:** quién se excede con frecuencia (más de 2 veces en la semana = coaching), descansos de 30 min completos tomados de una sola vez en hora pico.
+
+---
+
+## 10. KPI semanal
+
+**Qué es:** la meta diaria de gestiones por colaborador y la demanda real que trae la planta telefónica.  
+**Dónde:** Supervisión → Call Center → **KPI semanal**.
+
+**Cómo se calcula la meta (KPI exigido por colaborador):**  
+`KPI = el mayor entre (llamadas entrantes ÷ días hábiles ÷ colaboradores evaluados) y el piso`.  
+Valores por defecto: **colaboradores evaluados = 6**, **piso = 35** gestiones al día. Ejemplo: 1,359 llamadas ÷ 5 días ÷ 6 = **45.3** → como es mayor que 35, la meta es 45.3.
+
+**Paso a paso**
+
+1. Pulse **«Jue–Mié en curso»** (o **«Jue–Mié cerrada»** para la semana pasada) y luego **«Consultar»** si cambió fechas.
+2. Lea la tarjeta **«KPI exigido por colaborador»**.
+3. Si hoy trabajan más o menos de 6 personas, cambie **«Colaboradores evaluados»** (o el **«Piso»**) y pulse **«Recalcular»**. Ese cambio **solo vale para su sesión**; para volver pulse **«Restablecer valores guardados»**. Los valores permanentes los cambia la jefatura en Mantenimiento → Operativo → «Umbrales KPI Call Center».
+4. Tabla **«Demanda real por día · planta vs SIAC»**: compare *Entrantes planta* con *Llamadas SIAC*. La columna **Faltantes** son llamadas contestadas en planta que no quedaron registradas en SIAC: converse con el equipo sobre el registro.
+5. Tabla **«Demanda perdida por franja · disponibilidad»**: cada franja de 15 min con llamadas no contestadas. Si dice **«Sin agentes disponibles»**, en ese momento faltó gente en línea (pausas o desconexión). **Esa es la señal para reaccionar** (flash, regresar a alguien de pausa, no autorizar más descansos en esa hora).
+6. Tabla **«Planta · último corte del día vs umbrales»**: TMO, NS %, Acc %, Ocup %. Si dice **«Muestra baja»**, el corte tiene menos de 20 llamadas y no se marca alerta (es normal a las 06:00).
+7. Tabla **«Agentes · gestiones y llamadas en el rango»**: compare **Prom/día** con **Meta ajustada**. La meta ajustada solo baja por **Capacitación, Misión Oficial o Clínica** autorizadas (proporcional a una jornada de 8 horas). Descanso, Alimentación y Baño **no** la bajan.
+8. Si necesita los datos: **«Export CSV»**.
+
+**Si algo sale mal:** si dice «Aún no hay capturas de 15 min en el rango», nadie de jefatura/supervisión tuvo SIAC abierto con la extensión 1.5.0 en la red del Ministerio. Ver [sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta).
+
+---
+
+## 11. QA / Monitoreo: evaluar una llamada
+
+**Qué es:** la evaluación de calidad de una llamada o correo con **8 criterios ponderados** (saludo 10, necesidad 15, escucha 15, exactitud 25, comunicación 10, resolución 15, registro 5, cierre 5).  
+**Por qué importa:** es la principal evidencia de que usted supervisa la calidad. **Meta: 2 evaluaciones por colaborador por semana** y evaluar a **todos** los colaboradores.  
+**Dónde:** Supervisión → Call Center → **QA / Monitoreo**.
+
+**Antes de evaluar:** escuche la llamada completa en la planta DMS (Supervisor V3) o lea el correo completo. Anote la hora, el teléfono y lo que pasó.
+
+**Paso a paso**
+
+1. En **«Nueva evaluación»** verifique que **Evaluador** sea usted.
+2. Elija **«Fecha del evento / gestión»** y **«Agente evaluado»**.
+3. Elija el **Canal de contacto** y escriba la **Referencia de gestión** (Nº de teléfono o correo).
+4. Complete **Tipo de interacción**, **Resultado** y **Medio**.
+5. Califique **los 8 criterios del 1 al 5** (ninguno puede quedar en 0; arrancan en 0 para evitar sesgo). 1 = no cumple, 3 = cumple con detalle menor, 5 = ejemplar.
+6. Si hubo un error grave (información incorrecta, trato inadecuado, datos personales…), márquelo en errores críticos o **Alertas de integridad / datos**.
+7. Escriba **Hecho observado** (qué pasó, objetivo), **Evidencia** (minuto, frase), **Impacto** y **Observación / recomendación**.
+8. Pulse **«Guardar evaluación»**. SIAC calcula el puntaje:
+   - 90 o más: *Excelente* · 80–89: *Cumplimiento adecuado* (aprobado desde **80**) · 70–79: *Requiere mejora* · menos de 70: *Incumplimiento / intervención*.
+   - Recomendación: 86+ seguimiento normal; 75–85 retroalimentación; 60–74 coaching; menos de 60 intervención formal.
+
+**Qué revisar:** que el colaborador evaluado aparezca luego en **Gestión de supervisión → Calidad por colaborador**.
+
+**Ejemplo:** llamada de 6 min sobre cálculo de vacaciones; el agente dio el dato correcto pero no confirmó el nombre ni ofreció otro servicio. Saludo 3, necesidad 4, escucha 4, exactitud 5, comunicación 4, resolución 4, registro 5, cierre 2 → aprobado; retroalimentación informal sobre el cierre.
+
+**Si algo sale mal:** «Evalúe todos los criterios (1–5)» = falta algún criterio. Si no aparece el agente, no tiene rol `AGENTE_CC`/`CORREO_CC` activo: avise a la jefatura.
+
+---
+
+## 12. Coaching: cómo dar retroalimentación
+
+**Qué es:** el registro de la conversación de mejora con el colaborador. **Formal** = sesión programada; **informal** = comentario inmediato.  
+**Por qué importa:** evaluar sin retroalimentar no mejora nada. En Gestión de supervisión, cada QA no aprobado (o con coaching requerido) queda **«Retroalimentación pendiente»** hasta que exista un coaching del colaborador.  
+**Dónde:** Supervisión → Call Center → **Coaching**.
+
+**Cómo conversar (modelo de 5 pasos, 10–15 min, en privado):**
+
+1. **Abrir con lo positivo:** una fortaleza concreta de la llamada.
+2. **Hecho objetivo:** «En la llamada de las 10:20, al cerrar no confirmó el nombre del usuario».
+3. **Brecha e impacto:** qué se esperaba y qué efecto tiene en el ciudadano.
+4. **Acuerdo:** pregunte cómo lo haría diferente; acuerden una acción concreta.
+5. **Compromiso y seguimiento:** que el colaborador lo diga con sus palabras; fije fecha para revisar.
+
+**Paso a paso en SIAC**
+
+1. En **«Nueva sesión»** elija **Fecha sesión**, **Agente** y **Tipo** (Formal / Informal).
+2. Elija el **Origen** (Monitoreo QA, KPI, Queja ciudadano, Observación piso, Escucha planta).
+3. En **Periodo QA desde / hasta** verá los QA del agente: **marque el QA que origina la sesión** (así queda vinculado).
+4. Elija **Criterios QA en foco** y **Motivo**.
+5. Escriba **Hecho objetivo**, **Brecha**, **Comportamiento esperado**, **Causa**, **Fortalezas** y **Mejoras**.
+6. Escriba la **Acción de mejora** y el **Compromiso del agente** (con las palabras del colaborador) y la **Fecha seguimiento**.
+7. Pulse **«Guardar coaching»**.
+
+**Meta:** 3 sesiones por semana (editable por la jefatura) y **ninguna retroalimentación pendiente**.
+
+**Si algo sale mal:** «Sin QA en el periodo» → amplíe las fechas o registre primero el QA.
+
+---
+
+## 13. Cumplimiento
+
+**Qué es:** verificación de cumplimiento institucional y acción correctiva cuando el coaching no fue suficiente o hay un incumplimiento de norma.  
+**Dónde:** Supervisión → Call Center → **Cumplimiento**.
+
+1. Elija **Agente**, **Tipo de servicio**, **Dirección** y **Área**.
+2. Marque cada punto **Cumple / No cumple / N/A**.
+3. Indique **Tipo de incumplimiento**, **Gravedad** (Baja / Media / Alta), **Evidencia**, **Acción requerida** y **Fecha límite**.
+4. Pulse **«Guardar cumplimiento»**. Si hace falta una acción de piso, use **«Abrir acción»**.
+
+Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPERVISION-OPERACION-CC-DETALLE.md).
+
+---
+
+## 14. PIP: plan de mejora de 30 días
+
+**Qué es:** un plan formal de 30 días cuando, después de **coachings documentados**, el colaborador no mejora. Flujo: QA → Coaching → Cumplimiento → PIP.  
+**Dónde:** Supervisión → Call Center → **PIP**.
+
+1. Elija el **Agente**. SIAC muestra sus coaching, QA y cumplimientos del mes: **márquelos** como respaldo (si no hay coaching, primero regístrelo).
+2. Escriba el diagnóstico y agregue objetivos medibles con **«+ Objetivo»** (texto, línea base, meta, fuente; puede asociarlo a un criterio QA).
+3. Pulse **«Abrir PIP 30 días»**.
+4. Durante los 30 días: evalúe con QA y dé coaching de seguimiento cada semana.
+5. Al vencer, **pida a la jefatura que lo cierre** (Cumplió / Parcial / No cumplió). El supervisor abre; solo JEFE_CC / ADMIN cierran.
+
+**En su índice:** un PIP «activo» con fecha fin vencida cuenta como **vencido**. Avise a la jefatura antes de la fecha fin.
+
+---
+
+## 15. Piso: apertura, flash y cierre de turno
+
+**Qué es:** la disciplina del turno en tres momentos.  
+**Dónde:** Supervisión → Call Center → **Piso**. Primero elija el **Turno** (Matutino, Vespertino o Nocturno).
+
+**A. Apertura + huddle (al iniciar el turno)**
+
+1. Escriba **Programados, Presentes, Ausentes, Retardos**.
+2. Califique los 6 puntos como **Funcional** o **No funciona**: cierre del turno anterior, cobertura, telefonía/planta DMS, SIAC + Bridge, grabación de planta, agentes logueados.
+3. Huddle (máx. 10 min): **Foco del día** (una sola conducta observable), **Resultado ayer**, **Reconocimiento**, **Comunicados**.
+4. Pulse **«Guardar apertura / huddle»**.
+
+**B. Flash intradía (cuando el servicio sale de verde)**
+
+1. Elija el **Estado**: verde, amarillo, naranja, rojo o cierre.
+2. Escriba **Señal / causa breve**, **Acciones tomadas** y **Próxima actualización**.
+3. Pulse **«Registrar flash»**.
+4. Si hay una falla concreta (planta, SIAC, electricidad, personal), regístrela también en **Incidentes**.
+
+> Un flash o un incidente registrado poco después de una franja con llamadas perdidas cuenta como **reacción ante alerta** en su índice.
+
+**C. Cierre de turno (antes de salir)**
+
+1. Indique las **escuchas en vivo** realizadas (mínimo recomendado 3).
+2. Califique los 6 puntos de cierre (casos pendientes, sin llamadas abiertas en SIAC, métricas del turno, coachings e incidentes del día, handover, clean desk).
+3. Escriba el resumen y el **Handover al siguiente turno**.
+4. Pulse **«Guardar cierre»**. Con apertura y cierre el checklist queda **completo** (vale 1 día completo en su índice; solo apertura vale medio).
+
+---
+
+## 16. Incidentes
+
+**Qué es:** la bitácora de fallas y los comentarios que alimentan automáticamente el Informe Semanal del jueves.  
+**Dónde:** Supervisión → Call Center → **Incidentes**.
+
+1. Elija una plantilla (por ejemplo «Incidente técnico / falla»).
+2. Complete **Fecha incidencia / reporte**, **Servicios afectados**, **Prioridad / Severidad** (P1 crítico … P4 bajo), **KPI afectado**, **Turno**, **Alcance / Agente involucrado**.
+3. Escriba **Descripción**, **Acción inmediata / Seguimiento**, **Afectación** e **Impacto en métricas**; indique si **¿Requiere escalamiento?**.
+4. Si debe ir en el informe, marque **«Incluir en la sección Comentarios del Informe»**.
+5. Pulse **«Registrar incidente / comentario»**.
+6. Cuando se resuelva, cambie el estado hasta **cerrado** escribiendo la causa raíz y la solución. **Meta: cerrar en 72 horas o menos.**
+
+**Ejemplos:** caída de la planta 10:05–10:40 (TEL, P2); dos agentes sin diadema (OPS, P3); corte eléctrico (ELE, P1).
+
+---
+
+## 17. Informe Semanal
+
+**Qué es:** el informe oficial del ciclo jueves a miércoles: planta telefónica, gestiones SIAC, pausas e incidentes.  
+**Dónde:** Supervisión → Call Center → **Informe Semanal**.
+
+1. Pulse **«Jue–Mié cerrada»**.
+2. Revise **1. Información según Planta Telefónica**. Si no cargó, pulse **«Actualizar»**; si sigue sin datos, use **«Completar / ajustar datos»**, escriba los valores y pulse **«Guardar valores»**.
+3. Revise las gestiones por zona y por colaborador, **3. Estadístico de Pausas y Estados de Calificación** y los comentarios de Incidentes y Piso.
+4. Pulse **«Descargar PDF»** (o **«Descargar Excel»**) y envíelo a la jefatura el jueves.
+
+**Nota:** SIAC todavía no registra quién descarga el informe; por eso en Gestión de supervisión aparece como «No disponible». Envíe el PDF por correo para que quede constancia.
+
+---
+
+## 18. Otras pestañas de consulta
+
+- **Productividad:** gestiones por colaborador en el día o rango. Revísela a media mañana y a media tarde.
+- **Informe estadístico DA:** cuadros mensuales para la Dirección Administrativa; lo prepara la jefatura ([manual 24](24-INFORME-ESTADISTICO-DA-CC.md)).
+- **Solicitudes de inspección:** detalle de solicitudes derivadas desde el 130 ([manual 25](25-SOLICITUDES-INSPECCION-CC.md)).
+- **Admin. de pausas:** pausas en vivo con «Forzar cierre», catálogo de tipos de pausa y bitácora. **No cambie el catálogo** sin instrucción de la jefatura.
+- **Tablero:** la planta en vivo dentro de SIAC (requiere red del Ministerio).
+
+---
+
+## 19. Extensión Bridge 1.5.0 y capturas de planta
+
+**Qué es:** la extensión de Chrome **«MTPS Call Center 130 — Bridge DMS»** lee por dentro la página de desempeño de la planta (sin abrir ventanas) y le pasa los datos a SIAC.  
+**Por qué importa:** sin esas capturas no hay demanda real, ni llamadas perdidas por franja, ni alertas de planta en su índice.
+
+**Cómo funciona:** mientras una sesión de **jefatura o supervisión** tenga SIAC abierto en **Supervisión**, en un equipo de la red del Ministerio con la extensión 1.5.0, SIAC captura la planta **cada 15 minutos entre 06:00 y 19:00**, además de los cortes **06, 09, 13, 15 y 18**. Si hay varias sesiones abiertas, solo una captura cada franja. Los colaboradores no consultan la planta.
+
+**Instalar o actualizar (una sola vez por equipo)**
+
+1. Abra `/extensiones/` en SIAC y descargue **MTPS-Chrome-Bridge.zip**.
+2. Descomprímalo en la **misma carpeta** donde estaba la versión anterior (o en una carpeta fija si es la primera vez).
+3. En Chrome abra `chrome://extensions`, active **Modo de desarrollador** y pulse **«Volver a cargar»** en la extensión (la primera vez: **«Cargar descomprimida»** y elija la carpeta).
+4. Verifique que diga versión **1.5.0**.
+5. Recargue SIAC con **Ctrl+F5** y deje abierta **Supervisión**.
+
+**Si algo sale mal:** si en KPI semanal o Tablero no hay capturas recientes: (1) confirme que está en la red del Ministerio; (2) revise la versión en `chrome://extensions`; (3) recargue con Ctrl+F5; (4) si persiste, registre un incidente tipo SIAC / Bridge.
+
+---
+
+## 20. Gestión de supervisión: cómo se mide su trabajo
+
+**Qué es:** la pestaña que muestra lo que **usted** hizo en SIAC y lo resume en un **Índice de supervisión de 0 a 100** con semáforo. Es la evidencia de que la supervisión se ejerce.  
+**Dónde:** Supervisión → Call Center → **Gestión de supervisión**. El supervisor ve solo su información; la jefatura ve a todos.
+
+**Paso a paso**
+
+1. Elija el período: **«Jue–Mié en curso»** (por defecto), **«Jue–Mié cerrada»**, **«Mes actual»** o fechas y **«Consultar»**.
+2. Lea su fila en **«Índice de supervisión por supervisor»** y pulse sobre ella para ver el **Detalle**.
+3. En cada tarjeta verá los números, el puntaje y cómo se calcula. «Sin datos» significa que en el período no hubo registros de ese tipo (no le resta).
+4. Baje a **«Calidad por colaborador»**: QA del período con puntaje, observaciones y si ya se dio la retroalimentación; abajo, **colaboradores sin evaluación**.
+5. Para entregar evidencia: **«Exportar PDF»** o **«Exportar CSV»**.
+
+**Componentes y pesos**
+
+| Componente | Peso | Cómo se calcula |
+|------------|------|-----------------|
+| Atención de pausas | 25 | % de solicitudes que usted respondió (autorizó o rechazó) en 5 min o menos. |
+| Monitoreo de calidad (QA) | 30 | 60 % avance contra la meta (2 por colaborador por semana × 6 colaboradores) + 40 % de colaboradores distintos evaluados. |
+| Coaching y retroalimentación | 15 | 60 % sesiones contra la meta (3 por semana) + 40 % de QA no aprobados que ya tienen coaching. |
+| Control de piso | 15 | Días con checklist (completo = 1, solo apertura = 0.5) ÷ días con actividad suya en SIAC. |
+| Planes de mejora (PIP) | 5 | PIP activos que no han vencido sin cierre. |
+| Incidentes | 5 | Incidentes que registró cerrados en 72 h o menos. |
+| Reacción ante alertas de planta | 5 | Franjas de 15 min con 3 o más llamadas no contestadas (en sus días de actividad) en las que registró un flash o un incidente en los 30 min siguientes. |
+
+**Fórmula:** `Índice = suma(peso × puntaje) ÷ suma(pesos de los componentes con datos)`.  
+**Semáforo:** verde desde 85, amarillo desde 70, rojo por debajo. La jefatura puede cambiar metas y umbrales en **Mantenimiento → Operativo → «Metas de gestión de supervisión»**. Las metas semanales se prorratean según los días hábiles del período.
+
+**Lo que SIAC no puede medir todavía (aparece como «No disponible»):** quién genera el Informe Semanal, el tiempo con Supervisión abierta (se muestra como indicio el número de capturas de planta de su sesión) y las escuchas en vivo en la planta.
+
+**Cómo subir su índice (en orden de impacto):** responda las pausas en menos de 5 min; evalúe a todos los colaboradores 2 veces por semana; dé coaching a todo QA no aprobado; guarde apertura **y** cierre cada día; reaccione con un flash cuando se pierdan llamadas.
+
+---
+
+## 21. Problemas frecuentes
+
+| Síntoma | Causa probable | Qué hacer |
+|---------|----------------|-----------|
+| No veo la pestaña Supervisión | Falta el rol `SUPERVISOR_CC` | Pedir a la jefatura revisar Mantenimiento → Usuarios |
+| No llegan solicitudes de pausa | Página sin recargar | Ctrl+F5; revisar la campanita |
+| «Firestore rechazó la lectura» | Sesión vencida o reglas desactualizadas | Cerrar sesión y volver a entrar; avisar a la jefatura |
+| KPI sin capturas de 15 min | Extensión vieja o fuera de la red | [Sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta) |
+| Mi índice salió «Sin datos» | No hay registros suyos en el período | Revise el período; registre sus acciones en SIAC |
+| Un QA aparece «Retroalimentación pendiente» | No hay coaching del colaborador desde ese QA | Registrar el coaching vinculando el QA |
+| Aviso «se leyeron N registros (tope)» | Período muy largo | Consultar por semanas |
+
+---
+
+## 22. Checklist diaria imprimible
+
+Imprima esta hoja y márquela cada día. Al final de la semana, compárela con **Gestión de supervisión**.
+
+**Fecha: ____/____/______ · Turno: __________ · Supervisor: ______________________**
+
+**Inicio de turno**
+- [ ] SIAC abierto en **Supervisión → Call Center** (Chrome, red del Ministerio)
+- [ ] Extensión Bridge **1.5.0** verificada
+- [ ] **Piso → Apertura + huddle** guardado (asistencia + 6 puntos)
+- [ ] Huddle con **un solo foco**: ______________________________
+
+**Durante la jornada**
+- [ ] Solicitudes de pausa respondidas en **≤ 5 min** (campanita / Agente activo)
+- [ ] Excesos de pausa atendidos («Finalizar» o «Forzar cierre» con motivo)
+- [ ] Corte 06:00 revisado  - [ ] 09:00  - [ ] 13:00  - [ ] 15:00  - [ ] 18:00
+- [ ] Franjas con llamadas perdidas revisadas en **KPI semanal**
+- [ ] Flash registrado si el servicio salió de verde (hora: ______)
+- [ ] Evaluaciones QA del día: ______ (colaboradores: __________________)
+- [ ] Coaching a cada QA no aprobado (folios: __________________)
+- [ ] Incidentes registrados: ______
+
+**Cierre**
+- [ ] Sin llamadas fantasma (Agente activo → «En llamada ahora»)
+- [ ] Incidentes resueltos cerrados
+- [ ] **Piso → Cierre de turno** guardado con handover
+- [ ] Revisé mi avance en **Gestión de supervisión**
+
+**Solo jueves:** - [ ] Informe Semanal «Jue–Mié cerrada» descargado y enviado  - [ ] PDF de Gestión de supervisión exportado
+
+Firma supervisor: ____________________  Visto bueno jefatura: ____________________
+
+---
+
+## 23. Glosario
+
+- **ACC / Accesibilidad:** % de llamadas atendidas sobre las entrantes.
+- **Bolsa de descanso:** 30 minutos diarios de descanso en fracciones, cada una autorizada.
+- **Coaching:** conversación de mejora documentada.
+- **Corte:** foto de la planta a una hora fija (06, 09, 13, 15, 18).
+- **Flash:** reporte rápido del estado del servicio durante el turno.
+- **Franja:** intervalo de 15 minutos de la planta.
+- **Handover:** entrega de pendientes al siguiente turno.
+- **Huddle:** reunión breve de inicio de turno.
+- **KPI:** meta de gestiones por colaborador por día.
+- **Muestra baja:** corte con menos de 20 llamadas; no se evalúa.
+- **NS / Nivel de servicio:** % de llamadas contestadas dentro del tiempo objetivo.
+- **PIP:** plan de mejora de 30 días.
+- **QA:** evaluación de calidad de una interacción.
+- **TMO:** tiempo medio de operación (duración promedio de la llamada).
+
+---
+
+## 24. Historial de cambios
+
+| Versión | Fecha | Cambio |
+|---------|-------|--------|
+| 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |
