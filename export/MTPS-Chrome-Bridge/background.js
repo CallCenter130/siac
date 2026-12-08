@@ -1,6 +1,8 @@
 /**
  * Puente DMS ↔ SIAC
- * v1.4.1 — snapshots desempeño cmstat (1.4.0) + estado de agente (pausa) hacia SIAC.
+ * v1.5.0 — ANI (CALL_EVENT) + tablero de desempeño cmstat (FETCH_DESEMPENO) a pedido de SIAC.
+ * Ya no reenvía el estado de pausa del agente: las pausas se registran en SIAC.
+ * FETCH_DESEMPENO solo llega cuando SIAC lo pide desde una sesión de jefatura/supervisión.
  */
 const DEFAULT_WEBHOOK =
   'https://script.google.com/a/macros/mtps.gob.sv/s/AKfycbwPC8cwDN1HCt3ITvw8qhomLNKdpZhw7bICX84WlyZ13twMOZRUQ4XxN-rhLLcxD589/exec';
@@ -203,8 +205,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg.type === 'AGENT_STATE') {
-    handleAgentState(msg.payload);
-    sendResponse({ ok: true });
+    // 1.5.0: ignorado (content-dms antiguo). Las pausas se registran en SIAC.
+    sendResponse({ ok: true, ignorado: true });
     return true;
   }
   if (msg.type === 'DMS_HEARTBEAT') {
@@ -411,22 +413,6 @@ async function hintVistaDividida(siacTabId, alreadySplit, dmsUrl) {
   } catch {
     /* ignore */
   }
-}
-
-/** Estado de pausa: solo a pestañas SIAC. No se publica en el webhook del CRM legado. */
-async function handleAgentState(payload) {
-  const cfg = await chrome.storage.local.get(['enabled']);
-  if (cfg.enabled === false || !payload) return;
-
-  const crmTabs = await chrome.tabs.query({ url: CRM_TAB_URLS });
-  crmTabs.forEach((tab) => {
-    chrome.tabs
-      .sendMessage(tab.id, {
-        type: 'INJECT_AGENT_STATE',
-        payload: payload,
-      })
-      .catch(() => {});
-  });
 }
 
 async function handleCallEvent(payload) {

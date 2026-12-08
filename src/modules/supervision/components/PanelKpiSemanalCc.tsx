@@ -15,6 +15,30 @@ import {
   type DesempenoSnapshotCc,
 } from '@/modules/callcenter/api/desempenoSnapshotsCc'
 import {
+  listarCapturasDesempenoRangoCc,
+  listarResumenPlantaDiasCc,
+} from '@/modules/callcenter/api/desempenoCapturasCc'
+import { fetchPausasRangoEquipoCc } from '@/modules/callcenter/api/pausasCc'
+import type { PausaRegistroCc } from '@/modules/callcenter/lib/pausasCc'
+import type { MetricasDesempenoCc } from '@/modules/callcenter/lib/desempenoPlantaCc'
+import {
+  agentesEnPausaEnInstanteCc,
+  demandaMixtaPorDiaCc,
+  esMuestraBajaPlantaCc,
+  esDiaHabilParaMetaCc,
+  franjasPlantaCc,
+  instanteBucketSvMs,
+  JORNADA_MIN_DIA_CC,
+  metaAjustadaPorPausasCc,
+  minutosNoLineaPorAgenteCc,
+  MUESTRA_MINIMA_PLANTA_CC,
+  ultimaPlantaDelDiaCc,
+  type CapturaPlantaCc,
+  type DemandaMixtaCc,
+  type MetaAjustadaCc,
+  type PlantaDiaCc,
+} from '@/modules/callcenter/lib/kpiPlantaRealCc'
+import {
   fechaSvHoy,
   fetchLlamadasRangoEquipoCc,
   resumirLlamadasDia,
@@ -59,18 +83,24 @@ type FilaAgente = {
   gestionesDiaProm: number
   llamadas: ResumenLlamadasDiaCc
   bajoUmbral: boolean
+  /** Meta del período ajustada por pausas fuera de línea (capacitación, misión oficial, clínica). */
+  meta: MetaAjustadaCc
 }
 
 type FilaPlanta = {
   fecha: string
-  snap: DesempenoSnapshotCc
+  hora: string
+  metricas: MetricasDesempenoCc
   alertas: string[]
+  /** Total del día < MUESTRA_MINIMA_PLANTA_CC: no se evalúan alertas. */
+  muestraBaja: boolean
 }
 
 type BenchmarkMes = {
   desde: string
   hasta: string
   totalLlamadasPlanta: number
+  fuenteDemanda: DemandaMixtaCc['fuente']
   totalLlamadasSiac: number
   totalGestionesAll: number
   totalGestionesSinRes: number
@@ -97,8 +127,9 @@ function pickUltimoSnap(snaps: DesempenoSnapshotCc[]): DesempenoSnapshotCc | nul
   return [...snaps].sort((a, b) => b.slot.localeCompare(a.slot))[0] ?? null
 }
 
-function evaluarPlanta(snap: DesempenoSnapshotCc, u: SiacKpiUmbralesCc): string[] {
-  const m = snap.metricas
+function evaluarPlanta(m: MetricasDesempenoCc, u: SiacKpiUmbralesCc): string[] {
+  // Con muy pocas llamadas una sola llamada mueve TMO / NS / Acc: no se alerta («muestra baja»).
+  if (esMuestraBajaPlantaCc(m)) return []
   const alertas: string[] = []
   if (m.tmoSeg > u.tmoSegMax) alertas.push(`TMO ${m.tmoSeg}s > ${u.tmoSegMax}`)
   if (m.nivelServicioPct < u.nivelServicioPctMin)
@@ -108,6 +139,28 @@ function evaluarPlanta(snap: DesempenoSnapshotCc, u: SiacKpiUmbralesCc): string[
   if (m.ocupacionPct > u.ocupacionPctMax)
     alertas.push(`Ocup ${m.ocupacionPct}% > ${u.ocupacionPctMax}`)
   return alertas
+}
+
+/** Planta del día: último acumulado entre resumen 15 min, último corte fijo y última captura. */
+function plantaDelDia(
+  fecha: string,
+  snaps: DesempenoSnapshotCc[],
+  resumen: PlantaDiaCc | null | undefined,
+  capturasDia: CapturaPlantaCc[]
+): PlantaDiaCc | null {
+  const u = pickUltimoSnap(snaps)
+  const c = capturasDia.length ? capturasDia[capturasDia.length - 1] : null
+  return ultimaPlantaDelDiaCc(fecha, [
+    resumen || null,
+    u ? { hora: u.slotLabel, metricas: u.metricas } : null,
+    c ? { hora: `${c.bucket.slice(0, 2)}:${c.bucket.slice(2, 4)}`, metricas: c.metricas } : null,
+  ])
+}
+
+function contarPorFecha(rows: ReadonlyArray<{ fecha: string }>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const r of rows) out[r.fecha] = (out[r.fecha] || 0) + 1
+  return out
 }
 
 function csvEscape(v: string | number): string {
@@ -132,6 +185,9 @@ export function PanelKpiSemanalCc() {
   const [gestionesPorFecha, setGestionesPorFecha] = useState<Record<string, GestionesDiaCc>>({})
   const [llamadas, setLlamadas] = useState<LlamadaDiaCc[]>([])
   const [snapsPorDia, setSnapsPorDia] = useState<Record<string, DesempenoSnapshotCc[]>>({})
+  const [capturasRango, setCapturasRango] = useState<CapturaPlantaCc[]>([])
+  const [resumenPlantaDias, setResumenPlantaDias] = useState<Record<string, PlantaDiaCc | null>>({})
+  const [pausasRango, setPausasRango] = useState<PausaRegistroCc[]>([])
   const [benchCache, setBenchCache] = useState<Record<string, BenchmarkMes>>({})
   const [benchBusy, setBenchBusy] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -174,11 +230,17 @@ export function PanelKpiSemanalCc() {
           }
         }
         const fechas = fechasEntre(r.desde, r.hasta)
-        const [gestPack, rows, snapsList] = await Promise.all([
+        const [gestPack, rows, snapsList, capturas, resumenDias, pausas] = await Promise.all([
           fetchGestionesRangoConDiasCc(r.desde, r.hasta, fechas),
           fetchLlamadasRangoEquipoCc(fechas),
           Promise.all(fechas.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))),
+          listarCapturasDesempenoRangoCc(r.desde, r.hasta).catch(() => [] as CapturaPlantaCc[]),
+          listarResumenPlantaDiasCc(fechas).catch(() => ({}) as Record<string, PlantaDiaCc | null>),
+          fetchPausasRangoEquipoCc(fechas).catch(() => [] as PausaRegistroCc[]),
         ])
+        setCapturasRango(capturas)
+        setResumenPlantaDias(resumenDias)
+        setPausasRango(pausas)
         setRanking(gestPack.resumen)
         setGestionesPorFecha(gestPack.porFecha)
         setLlamadas(rows)
@@ -275,14 +337,23 @@ export function PanelKpiSemanalCc() {
       Promise.all(
         fechasBench.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))
       ),
+      listarResumenPlantaDiasCc(fechasBench).catch(
+        () => ({}) as Record<string, PlantaDiaCc | null>
+      ),
     ])
-      .then(([gestPack, llBench, snapsBench]) => {
+      .then(([gestPack, llBench, snapsBench, resumenBench]) => {
         if (cancelled) return
         const gestMes = gestPack.resumen
-        const totalLlamadasPlanta = snapsBench.reduce((acc, list) => {
-          const u = pickUltimoSnap(list)
-          return acc + (u ? Number(u.metricas.totalLlamadas) || 0 : 0)
-        }, 0)
+        const plantaBench: Record<string, PlantaDiaCc | null> = {}
+        fechasBench.forEach((f, i) => {
+          plantaBench[f] = plantaDelDia(f, snapsBench[i] || [], resumenBench[f], [])
+        })
+        const demandaBench = demandaMixtaPorDiaCc(
+          fechasBench,
+          plantaBench,
+          contarPorFecha(llBench)
+        )
+        const totalLlamadasPlanta = demandaBench.total
         const rowsGest = rankingGestionesDia(gestMes.porAgente)
         const rowsSinRes = rowsGest.filter((x) => x.count > 2)
         const baseSinRes = rowsSinRes.length > 0 ? rowsSinRes : rowsGest
@@ -309,6 +380,7 @@ export function PanelKpiSemanalCc() {
             desde: ventanaResuelta.desde,
             hasta: ventanaResuelta.hasta,
             totalLlamadasPlanta,
+            fuenteDemanda: demandaBench.fuente,
             totalLlamadasSiac: llBench.length,
             totalGestionesAll: gestMes.total,
             totalGestionesSinRes,
@@ -337,25 +409,82 @@ export function PanelKpiSemanalCc() {
   )
   const dias = infoDiasRango.diasEfectivos
 
+  const capturasPorFecha = useMemo(() => {
+    const m: Record<string, CapturaPlantaCc[]> = {}
+    for (const c of capturasRango) {
+      if (!m[c.fecha]) m[c.fecha] = []
+      m[c.fecha].push(c)
+    }
+    return m
+  }, [capturasRango])
+
+  const plantaPorDia = useMemo(() => {
+    const out: Record<string, PlantaDiaCc | null> = {}
+    for (const fecha of fechasRango) {
+      out[fecha] = plantaDelDia(
+        fecha,
+        snapsPorDia[fecha] || [],
+        resumenPlantaDias[fecha],
+        capturasPorFecha[fecha] || []
+      )
+    }
+    return out
+  }, [fechasRango, snapsPorDia, resumenPlantaDias, capturasPorFecha])
+
   const filasPlanta: FilaPlanta[] = useMemo(() => {
     const out: FilaPlanta[] = []
-    for (const fecha of fechasEntre(rango.desde, rango.hasta)) {
-      const snap = pickUltimoSnap(snapsPorDia[fecha] || [])
-      if (!snap) continue
+    for (const fecha of fechasRango) {
+      const p = plantaPorDia[fecha]
+      if (!p) continue
       out.push({
         fecha,
-        snap,
-        alertas: evaluarPlanta(snap, umbrales),
+        hora: p.hora,
+        metricas: p.metricas,
+        alertas: evaluarPlanta(p.metricas, umbrales),
+        muestraBaja: esMuestraBajaPlantaCc(p.metricas),
       })
     }
     return out
-  }, [rango, snapsPorDia, umbrales])
+  }, [fechasRango, plantaPorDia, umbrales])
+
+  /** Demanda por día: planta (último corte) o, si no hay, llamadas SIAC; + llamadas faltantes. */
+  const demandaRango = useMemo(() => {
+    const gestLl: Record<string, number> = {}
+    for (const f of fechasRango) gestLl[f] = gestionesPorFecha[f]?.llamadas || 0
+    return demandaMixtaPorDiaCc(fechasRango, plantaPorDia, contarPorFecha(llamadas), gestLl)
+  }, [fechasRango, plantaPorDia, llamadas, gestionesPorFecha])
+
+  const pausasPorFecha = useMemo(() => {
+    const m: Record<string, PausaRegistroCc[]> = {}
+    for (const p of pausasRango) {
+      if (!m[p.fecha]) m[p.fecha] = []
+      m[p.fecha].push(p)
+    }
+    return m
+  }, [pausasRango])
+
+  /** Demanda perdida por franja + agentes conectados (planta) vs en pausa (SIAC). */
+  const franjas = useMemo(() => {
+    const nowMs = Date.now()
+    return franjasPlantaCc(capturasRango, {
+      agentesEnPausaEn: (fecha, bucket) =>
+        agentesEnPausaEnInstanteCc(
+          pausasPorFecha[fecha] || [],
+          instanteBucketSvMs(fecha, bucket),
+          nowMs
+        ),
+    })
+  }, [capturasRango, pausasPorFecha])
+
+  const minutosNoLinea = useMemo(() => {
+    const validas = new Set(
+      fechasRango.filter((f) => esDiaHabilParaMetaCc(f, soloDiasHabiles))
+    )
+    return minutosNoLineaPorAgenteCc(pausasRango, { fechasValidas: validas })
+  }, [pausasRango, fechasRango, soloDiasHabiles])
 
   const metaDiaria = useMemo(() => {
-    const rangoPlanta = filasPlanta.reduce(
-      (s, f) => s + (f.snap ? Number(f.snap.metricas.totalLlamadas) || 0 : 0),
-      0
-    )
+    const rangoPlanta = demandaRango.total
     const rankingRowsAll = rankingGestionesDia(ranking.porAgente)
     const rankingRowsConsiderados = excluirResiduales
       ? rankingRowsAll.filter((r) => r.count > 2)
@@ -393,6 +522,7 @@ export function PanelKpiSemanalCc() {
           modo: modoMeta,
           manualUmbral: umbrales.gestionesDiaMin,
           totalLlamadasPlanta: b.totalLlamadasPlanta,
+          fuenteDemanda: b.fuenteDemanda,
           totalLlamadasSiac: b.totalLlamadasSiac,
           totalGestiones: excluirResiduales ? b.totalGestionesSinRes : b.totalGestionesAll,
           dias: diasMes,
@@ -407,6 +537,7 @@ export function PanelKpiSemanalCc() {
       modo: modoMeta,
       manualUmbral: umbrales.gestionesDiaMin,
       totalLlamadasPlanta: rangoPlanta,
+      fuenteDemanda: demandaRango.fuente,
       totalLlamadasSiac: llamadas.length,
       totalGestiones: gestionesConsideradas,
       dias,
@@ -415,7 +546,7 @@ export function PanelKpiSemanalCc() {
       pisoGestionesDia: pisoAplicadoCfg,
     })
   }, [
-    filasPlanta,
+    demandaRango,
     ranking.porAgente,
     llamadas,
     modoMeta,
@@ -449,16 +580,30 @@ export function PanelKpiSemanalCc() {
     return usar.map((row) => {
       const ll = resumirLlamadasDia(byEmail.get(row.email) || [])
       const prom = row.count / dias
+      const meta = metaAjustadaPorPausasCc({
+        metaDiaria: metaDiaria.metaPorAgenteDia,
+        dias,
+        minutosNoLinea: minutosNoLinea[row.email.trim().toLowerCase()] || 0,
+        jornadaMin: JORNADA_MIN_DIA_CC,
+      })
       return {
         email: row.email,
         nombre: row.nombre,
         gestiones: row.count,
         gestionesDiaProm: Math.round(prom * 100) / 100,
         llamadas: ll,
-        bajoUmbral: prom < metaDiaria.metaPorAgenteDia,
+        bajoUmbral: row.count < meta.metaAjustadaPeriodo,
+        meta,
       }
     })
-  }, [llamadas, ranking.porAgente, dias, metaDiaria.metaPorAgenteDia, excluirResiduales])
+  }, [
+    llamadas,
+    ranking.porAgente,
+    dias,
+    metaDiaria.metaPorAgenteDia,
+    excluirResiduales,
+    minutosNoLinea,
+  ])
 
   const resumenSinResiduales = useMemo(() => {
     const base = rankingGestionesDia(ranking.porAgente)
@@ -510,11 +655,11 @@ export function PanelKpiSemanalCc() {
           }
         }
         totalLlamadasSiac += llamadasPorFecha.get(f) || 0
-        const snap = pickUltimoSnap(snapsPorDia[f] || [])
-        if (snap) {
-          totalLlamadasPlanta += Number(snap.metricas.totalLlamadas) || 0
-        }
       }
+      // Demanda mixta de la semana: planta por día o llamadas SIAC si ese día no hay planta.
+      const siacSem: Record<string, number> = {}
+      for (const f of b.fechas) siacSem[f] = llamadasPorFecha.get(f) || 0
+      totalLlamadasPlanta = demandaMixtaPorDiaCc(b.fechas, plantaPorDia, siacSem).total
       const agentes = Math.max(1, agentesSet.size)
       const promDiaEquipo =
         Math.round((totalGestiones / diasEfectivos) * 100) / 100
@@ -541,7 +686,7 @@ export function PanelKpiSemanalCc() {
     llamadas,
     soloDiasHabiles,
     gestionesPorFecha,
-    snapsPorDia,
+    plantaPorDia,
     excluirResiduales,
   ])
 
@@ -579,8 +724,55 @@ export function PanelKpiSemanalCc() {
         .map(csvEscape)
         .join(',')
     )
+    for (const d of demandaRango.filas) {
+      lines.push(
+        [
+          'demanda',
+          d.fecha,
+          'demandaKpi',
+          d.demanda,
+          d.fuente === 'Planta' ? `Planta (corte ${d.horaCorte || '—'})` : d.fuente,
+        ]
+          .map(csvEscape)
+          .join(',')
+      )
+      if (d.fuente === 'Planta') {
+        lines.push(
+          ['demanda', d.fecha, 'contestadasPlanta', d.plantaContestadas ?? '', ''].map(csvEscape).join(',')
+        )
+        lines.push(
+          ['demanda', d.fecha, 'noContestadasPlanta', d.plantaNoContestadas ?? '', ''].map(csvEscape).join(',')
+        )
+        lines.push(
+          ['demanda', d.fecha, 'gestionesLlamadaSiac', d.gestionesLlamada, ''].map(csvEscape).join(',')
+        )
+        lines.push(
+          ['demanda', d.fecha, 'llamadasFaltantes', d.faltantes ?? '', 'contestadas planta − gestiones de llamada SIAC']
+            .map(csvEscape)
+            .join(',')
+        )
+      }
+    }
+    for (const fr of franjas.franjas) {
+      lines.push(
+        [
+          'franja',
+          fr.label,
+          'noContestadas',
+          fr.noContestadas,
+          `entrantes ${fr.entrantes} · conectados ${fr.promAgentesConectados} · en pausa ${fr.promAgentesEnPausa}${fr.brechaDisponibilidad ? ' · brecha de disponibilidad' : ''}`,
+        ]
+          .map(csvEscape)
+          .join(',')
+      )
+    }
     for (const f of filasPlanta) {
-      const m = f.snap.metricas
+      const m = f.metricas
+      lines.push(
+        ['planta', f.fecha, 'totalLlamadas', m.totalLlamadas, f.muestraBaja ? 'muestra baja' : '']
+          .map(csvEscape)
+          .join(',')
+      )
       lines.push(
         ['planta', f.fecha, 'tmoSeg', m.tmoSeg, f.alertas.find((a) => a.startsWith('TMO')) || '']
           .map(csvEscape)
@@ -627,7 +819,9 @@ export function PanelKpiSemanalCc() {
           a.email,
           'gestiones',
           a.gestiones,
-          a.bajoUmbral ? `prom ${a.gestionesDiaProm} < meta ${metaDiaria.metaPorAgenteDia}` : 'OK',
+          a.bajoUmbral
+            ? `${a.gestiones} < meta ajustada ${a.meta.metaAjustadaPeriodo}`
+            : 'OK',
         ]
           .map(csvEscape)
           .join(',')
@@ -639,6 +833,17 @@ export function PanelKpiSemanalCc() {
           'metaExigidaDia',
           metaDiaria.metaPorAgenteDia,
           `${metaDiaria.fuente} (${ventanaResuelta.desde} a ${ventanaResuelta.hasta})`,
+        ]
+          .map(csvEscape)
+          .join(',')
+      )
+      lines.push(
+        [
+          'agente',
+          a.email,
+          'metaAjustadaPeriodo',
+          a.meta.metaAjustadaPeriodo,
+          `base ${a.meta.metaBasePeriodo} · ${a.meta.minutosNoLinea} min fuera de línea (capacitación/misión oficial/clínica)`,
         ]
           .map(csvEscape)
           .join(',')
@@ -1029,17 +1234,186 @@ export function PanelKpiSemanalCc() {
         </section>
       )}
 
+      {demandaRango.filas.some((d) => d.fuente !== 'Sin datos') ? (
+        <section className="border border-mtps-line bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
+            <span>Demanda real por día · planta vs SIAC</span>
+            <span className="font-normal normal-case text-slate-600">
+              Días con planta: {demandaRango.diasPlanta} · con respaldo SIAC: {demandaRango.diasSiac} ·
+              Faltantes = contestadas en planta − gestiones de llamada registradas en SIAC (solo equipo)
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+                <tr className="border-b border-mtps-line">
+                  <th className="px-3 py-2">Fecha</th>
+                  <th className="px-3 py-2">Fuente KPI</th>
+                  <th className="px-3 py-2 text-right">Demanda KPI</th>
+                  <th className="px-3 py-2 text-right">Entrantes planta</th>
+                  <th className="px-3 py-2 text-right">Contestadas planta</th>
+                  <th className="px-3 py-2 text-right">No contestadas</th>
+                  <th className="px-3 py-2 text-right">Llamadas SIAC</th>
+                  <th className="px-3 py-2 text-right">Gestiones llamada SIAC</th>
+                  <th className="px-3 py-2 text-right">Faltantes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {demandaRango.filas
+                  .filter((d) => d.fuente !== 'Sin datos')
+                  .map((d) => (
+                    <tr key={d.fecha} className="border-b border-mtps-line/60">
+                      <td className="px-3 py-2 font-medium tabular-nums">{etiquetaDiaCorto(d.fecha)}</td>
+                      <td className="px-3 py-2">
+                        {d.fuente === 'Planta' ? (
+                          <span className="rounded bg-sky-100 px-1.5 py-0.5 font-semibold text-sky-900">
+                            Planta · {d.horaCorte || '—'}
+                          </span>
+                        ) : (
+                          <span
+                            className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-950"
+                            title="Ese día no hubo captura de planta: se usan las llamadas registradas en SIAC"
+                          >
+                            SIAC (sin planta)
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-mtps-navy">
+                        {d.demanda.toLocaleString('es-SV')}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{d.plantaEntrantes ?? '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{d.plantaContestadas ?? '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{d.plantaNoContestadas ?? '—'}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{d.llamadasSiac}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{d.gestionesLlamada}</td>
+                      <td
+                        className={`px-3 py-2 text-right font-semibold tabular-nums ${
+                          (d.faltantes ?? 0) > 0 ? 'text-amber-800' : 'text-slate-500'
+                        }`}
+                      >
+                        {d.faltantes ?? '—'}
+                      </td>
+                    </tr>
+                  ))}
+                <tr className="bg-mtps-mist/40 font-semibold">
+                  <td className="px-3 py-2" colSpan={2}>
+                    Total · {demandaRango.fuente || '—'}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums text-mtps-navy">
+                    {demandaRango.total.toLocaleString('es-SV')}
+                  </td>
+                  <td className="px-3 py-2" />
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {demandaRango.totalContestadasPlanta.toLocaleString('es-SV')}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {demandaRango.totalNoContestadasPlanta.toLocaleString('es-SV')}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{llamadas.length}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {demandaRango.totalGestionesLlamadaConPlanta.toLocaleString('es-SV')}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums text-amber-800">
+                    {demandaRango.totalFaltantes.toLocaleString('es-SV')}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="border border-mtps-line bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
+          <span>Demanda perdida por franja · disponibilidad</span>
+          <span className="font-normal normal-case text-slate-600">
+            Capturas de planta cada 15 min · conectados (planta) vs en pausa (SIAC)
+          </span>
+        </div>
+        {franjas.franjas.length === 0 ? (
+          <p className="px-3 py-4 text-sm text-slate-500">
+            Aún no hay capturas de 15 min en el rango. Se generan solas mientras una sesión de
+            jefatura o supervisión tenga SIAC abierto en la red del Ministerio con la extensión
+            MTPS-Bridge.
+          </p>
+        ) : (
+          <>
+            {franjas.picos.length > 0 ? (
+              <p className="border-b border-mtps-line/60 px-3 py-2 text-sm text-amber-950">
+                Horas pico de pérdida:{' '}
+                {franjas.picos.map((f) => `${f.label} (${f.noContestadas})`).join(' · ')}
+              </p>
+            ) : null}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/65">
+                  <tr className="border-b border-mtps-line">
+                    <th className="px-3 py-2">Franja</th>
+                    <th className="px-3 py-2 text-right">Entrantes</th>
+                    <th className="px-3 py-2 text-right">No contest.</th>
+                    <th className="px-3 py-2 text-right">% perdida</th>
+                    <th className="px-3 py-2 text-right">Conectados (prom.)</th>
+                    <th className="px-3 py-2 text-right">En pausa (prom.)</th>
+                    <th className="px-3 py-2 text-right">Disponibles (est.)</th>
+                    <th className="px-3 py-2">Pérdida</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {franjas.franjas.map((f) => (
+                    <tr
+                      key={f.franja}
+                      className={`border-b border-mtps-line/60 ${f.brechaDisponibilidad ? 'bg-amber-50/70' : ''}`}
+                    >
+                      <td className="px-3 py-2 font-medium tabular-nums">{f.label}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{f.entrantes}</td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums">{f.noContestadas}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{f.pctPerdida}%</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{f.promAgentesConectados}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{f.promAgentesEnPausa}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{f.promDisponibles}</td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-24 overflow-hidden rounded bg-slate-100">
+                            <div
+                              className="h-full bg-amber-500"
+                              style={{
+                                width: `${Math.round((f.noContestadas / Math.max(1, ...franjas.franjas.map((x) => x.noContestadas))) * 100)}%`,
+                              }}
+                            />
+                          </div>
+                          {f.brechaDisponibilidad ? (
+                            <span className="text-[11px] font-semibold text-amber-900">
+                              Sin agentes disponibles
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
       {filasPlanta.length > 0 ? (
         <section className="border border-mtps-line bg-white">
           <div className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
-            Planta · último snapshot del día vs umbrales
+            Planta · último corte del día vs umbrales
+            <span className="ml-2 font-normal normal-case text-slate-500">
+              (con menos de {MUESTRA_MINIMA_PLANTA_CC} llamadas no se evalúan alertas: «muestra baja»)
+            </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="bg-white text-[11px] font-semibold uppercase tracking-wide text-mtps-navy/65">
                 <tr className="border-b border-mtps-line">
                   <th className="px-3 py-2">Fecha</th>
-                  <th className="px-3 py-2">Slot</th>
+                  <th className="px-3 py-2">Corte</th>
+                  <th className="px-3 py-2 text-right">Entrantes</th>
+                  <th className="px-3 py-2 text-right">Contestadas</th>
+                  <th className="px-3 py-2 text-right">No contest.</th>
                   <th className="px-3 py-2 text-right">TMO</th>
                   <th className="px-3 py-2 text-right">NS %</th>
                   <th className="px-3 py-2 text-right">Acc %</th>
@@ -1051,21 +1425,37 @@ export function PanelKpiSemanalCc() {
                 {filasPlanta.map((f) => (
                   <tr key={f.fecha} className="border-b border-mtps-line/60">
                     <td className="px-3 py-2 font-medium tabular-nums">{f.fecha}</td>
-                    <td className="px-3 py-2">{f.snap.slotLabel || '—'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {f.snap.metricas.tmoSeg}
+                    <td className="px-3 py-2">{f.hora || '—'}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                      {f.metricas.totalLlamadas}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {f.snap.metricas.nivelServicioPct}
+                      {f.metricas.contestadas}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {f.snap.metricas.accesibilidadPct}
+                      {f.metricas.noContestadas}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {f.snap.metricas.ocupacionPct}
+                      {f.metricas.tmoSeg}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {f.metricas.nivelServicioPct}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {f.metricas.accesibilidadPct}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {f.metricas.ocupacionPct}
                     </td>
                     <td className="px-3 py-2">
-                      {f.alertas.length === 0 ? (
+                      {f.muestraBaja ? (
+                        <span
+                          className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600"
+                          title={`Solo ${f.metricas.totalLlamadas} llamadas: TMO, NS y Acc no son representativos`}
+                        >
+                          Muestra baja
+                        </span>
+                      ) : f.alertas.length === 0 ? (
                         <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-900">
                           OK
                         </span>
@@ -1093,6 +1483,11 @@ export function PanelKpiSemanalCc() {
             KPI exigido: {metaDiaria.metaPorAgenteDia}/día · {metaPeriodo} en el período
           </span>
         </div>
+        <p className="border-b border-mtps-line/60 px-3 py-1.5 text-[11px] text-slate-600">
+          Meta ajustada = KPI/día × (días − minutos fuera de línea ÷ {JORNADA_MIN_DIA_CC}). Solo
+          descuentan Capacitación, Misión Oficial y Clínica autorizadas; Descanso, Alimentación,
+          Baño y Calificación son parte de la jornada y no reducen la meta.
+        </p>
         {filasAgente.length === 0 ? (
           <p className="px-3 py-4 text-sm text-slate-500">Sin gestiones en el rango.</p>
         ) : (
@@ -1103,6 +1498,13 @@ export function PanelKpiSemanalCc() {
                   <th className="px-3 py-2">Agente</th>
                   <th className="px-3 py-2 text-right">Gestiones</th>
                   <th className="px-3 py-2 text-right">Meta período</th>
+                  <th
+                    className="px-3 py-2 text-right"
+                    title="Minutos de capacitación, misión oficial o clínica autorizados en el rango"
+                  >
+                    Min. fuera de línea
+                  </th>
+                  <th className="px-3 py-2 text-right">Meta ajustada</th>
                   <th className="px-3 py-2 text-right">Prom/día</th>
                   <th className="px-3 py-2 text-right">KPI exigido/día</th>
                   <th className="px-3 py-2 text-right">Cont.</th>
@@ -1114,11 +1516,11 @@ export function PanelKpiSemanalCc() {
               <tbody>
                 {filasAgente.map((a) => {
                   const pctKpi =
-                    metaDiaria.metaPorAgenteDia > 0
-                      ? Math.round((a.gestionesDiaProm / metaDiaria.metaPorAgenteDia) * 100)
+                    a.meta.metaAjustadaPeriodo > 0
+                      ? Math.round((a.gestiones / a.meta.metaAjustadaPeriodo) * 100)
                       : 100
                   const diffDia =
-                    Math.round((a.gestionesDiaProm - metaDiaria.metaPorAgenteDia) * 10) / 10
+                    Math.round((a.gestionesDiaProm - a.meta.metaAjustadaDia) * 10) / 10
                   return (
                     <tr
                       key={a.email}
@@ -1130,7 +1532,17 @@ export function PanelKpiSemanalCc() {
                       </td>
                       <td className="px-3 py-2 text-right font-bold tabular-nums">{a.gestiones}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-500">
-                        {metaPeriodo}
+                        {a.meta.metaBasePeriodo}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-slate-500">
+                        {a.meta.minutosNoLinea > 0 ? a.meta.minutosNoLinea : '—'}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right tabular-nums ${
+                          a.meta.ajustada ? 'font-semibold text-sky-900' : 'text-slate-500'
+                        }`}
+                      >
+                        {a.meta.metaAjustadaPeriodo}
                       </td>
                       <td className="px-3 py-2 text-right font-semibold tabular-nums">
                         {a.gestionesDiaProm}

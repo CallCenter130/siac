@@ -1,6 +1,6 @@
 /**
  * Content script — SIAC / CRM
- * v1.4.1 — snapshots desempeño planta (1.4.0) + estado de agente (pausa)
+ * v1.5.0 — ANI + snapshots desempeño planta (sin estado de pausa del agente)
  */
 (function () {
   if (window.__MTPS_BRIDGE_CRM__) return;
@@ -80,7 +80,7 @@
           dmsTab: !!(r && r.dmsTabOpen),
           enabled: r ? r.enabled !== false : true,
           autoSplit: r ? r.autoSplitCallcenter !== false : true,
-          version: '1.4.1',
+          version: '1.5.0',
         };
         window.postMessage(payload, '*');
         try {
@@ -97,15 +97,6 @@
   chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     if (msg.type === 'INJECT_CALL' && msg.payload) {
       window.postMessage(msg.payload, '*');
-      sendResponse({ ok: true });
-    }
-    if (msg.type === 'INJECT_AGENT_STATE' && msg.payload) {
-      window.postMessage(msg.payload, '*');
-      try {
-        window.top.postMessage(msg.payload, '*');
-      } catch (e) {
-        /* cross-origin */
-      }
       sendResponse({ ok: true });
     }
     if (msg.type === 'INJECT_DESEMPENO' && msg.payload) {
@@ -195,7 +186,7 @@
     pedirPestanaPlanta(false);
   });
 
-  window.dispatchEvent(new CustomEvent('mtps-bridge-ready', { detail: { version: '1.4.1' } }));
+  window.dispatchEvent(new CustomEvent('mtps-bridge-ready', { detail: { version: '1.5.0' } }));
   publicarEstado();
   setInterval(publicarEstado, 2000);
   setTimeout(function () {

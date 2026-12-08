@@ -1021,6 +1021,68 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Capturas de planta cada 15 min (cmstat acumulado) — doc {fecha}_{HHMM}.
+    // Escritor único: la sesión reserva el bucket (estado 'reservado') antes de consultar la
+    // planta; la reserva vence a los 3 min. Solo supervisión CC hacia arriba (no agentes).
+    match /ccDesempenoCapturas/{capId} {
+      allow read: if isStaff();
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.fecha is string
+        && request.resource.data.bucket is string
+        && request.resource.data.bucket.matches('^[0-9]{4}$')
+        && capId == request.resource.data.fecha + '_' + request.resource.data.bucket
+        && request.resource.data.estado == 'reservado'
+        && request.resource.data.capturadoPor is string
+        && request.resource.data.capturadoPor.lower() == email().lower()
+        && request.resource.data.reservadoEn == request.time;
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && resource.data.estado == 'reservado'
+        && request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.bucket == resource.data.bucket
+        && request.resource.data.capturadoPor is string
+        && request.resource.data.capturadoPor.lower() == email().lower()
+        && (
+          // completar la propia reserva
+          (resource.data.capturadoPor.lower() == email().lower()
+            && request.resource.data.estado in ['reservado', 'ok']
+            && (request.resource.data.estado == 'reservado'
+              ? request.resource.data.reservadoEn == request.time
+              : request.resource.data.metricas is map))
+          // tomar una reserva vencida de otra sesión
+          || (request.time > resource.data.reservadoEn + duration.value(3, 'm')
+            && request.resource.data.estado == 'reservado'
+            && request.resource.data.reservadoEn == request.time)
+        );
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Último acumulado de planta por día (resumen de las capturas de 15 min).
+    match /ccDesempenoDia/{fecha} {
+      allow read: if isStaff();
+      allow create, update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.fecha == fecha
+        && request.resource.data.bucket is string
+        && request.resource.data.metricas is map
+        && request.resource.data.capturadoPor is string
+        && request.resource.data.capturadoPor.lower() == email().lower();
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Monitoreo calidad CC (ISO MON-001) — supervisión CC+.
     match /ccMonitoreoCalidad/{monId} {
       allow read: if

@@ -20,7 +20,7 @@ export type ResultadoMetaDiariaCc = {
   dias: number
   /** Divisor usado en el cálculo (colaboradores evaluados configurados, o agentes detectados si no hay valor). */
   agentesActivos: number
-  fuente: 'Planta Telefónica' | 'Llamadas SIAC' | 'Gestiones equipo' | 'Manual'
+  fuente: 'Planta Telefónica' | 'Planta + SIAC' | 'Llamadas SIAC' | 'Gestiones equipo' | 'Manual'
   /** Demanda ÷ días ÷ divisor, antes de aplicar el piso. */
   metaPorDemanda?: number
   /** Piso mínimo de gestiones/día configurado (0 = sin piso). */
@@ -419,6 +419,11 @@ export function calcularMetaDiariaLlamadasCc(opts: {
   colaboradoresEvaluados?: number | null
   /** Piso mínimo de gestiones/día: KPI = max(demanda ÷ días ÷ divisor, piso). */
   pisoGestionesDia?: number | null
+  /**
+   * Etiqueta de la demanda cuando `totalLlamadasPlanta` es la demanda mixta por día
+   * (planta si ese día hay corte; si no, llamadas SIAC). Ver `demandaMixtaPorDiaCc`.
+   */
+  fuenteDemanda?: 'Planta Telefónica' | 'Planta + SIAC' | 'Llamadas SIAC' | null
 }): ResultadoMetaDiariaCc {
   const dias = Math.max(1, Math.round(opts.dias) || 1)
   const { divisor: agentesActivos, divisorConfigurado } = normalizarDivisor(
@@ -452,7 +457,7 @@ export function calcularMetaDiariaLlamadasCc(opts: {
   let fuente: ResultadoMetaDiariaCc['fuente'] = 'Gestiones equipo'
   if (planta > 0) {
     totalRecibidas = planta
-    fuente = 'Planta Telefónica'
+    fuente = opts.fuenteDemanda || 'Planta Telefónica'
   } else if (siac > 0) {
     totalRecibidas = siac
     fuente = 'Llamadas SIAC'

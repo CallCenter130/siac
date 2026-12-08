@@ -8,6 +8,7 @@ import {
   getDoc,
   getDocs,
   query,
+  runTransaction,
   setDoc,
   where,
 } from 'firebase/firestore'
@@ -116,6 +117,19 @@ export async function guardarSnapshotDesempenoCc(input: {
     urlFuente,
     ...(rangoDatos ? { rangoDatos } : {}),
     metricas,
+  }
+
+  if (input.soloSiNuevo !== false) {
+    // Escritor único: si otra sesión de jefatura creó el corte mientras tanto, no se pisa.
+    const res = await runTransaction(db(), async (tx) => {
+      const prev = await tx.get(ref)
+      if (prev.exists()) {
+        return { created: false, snapshot: { ...(prev.data() as DesempenoSnapshotCc), id } }
+      }
+      tx.set(ref, snapshot)
+      return { created: true, snapshot }
+    })
+    return { id, ...res }
   }
 
   await setDoc(ref, snapshot)

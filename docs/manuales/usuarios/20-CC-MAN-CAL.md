@@ -62,7 +62,7 @@ Escala: 90–100 Excelente · 80–89 Adecuado · 70–79 Requiere mejora · &lt
 
 ## 4. Flujo semanal recomendado
 
-1. **Diario:** Tablero abierto en LAN + Bridge v1.4.1 para snapshots 06/09/13/15/18.
+1. **Diario:** Tablero abierto en LAN + Bridge v1.5.0: capturas de planta cada 15 min + cortes 06/09/13/15/18 (solo sesiones de jefatura/supervisión).
 2. **Semanal:** KPI semanal (lunes–hoy) → Export CSV si hace falta evidencia.
 3. **Muestreo:** QA / Monitoreo (8 criterios ponderados) con ref. de llamada planta; errores críticos + banderas rojas.
 4. **Coaching:** Brecha → comportamiento esperado → compromiso → fecha seguimiento; ligar IDs QA.

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MTPS Call Center 130 — Bridge DMS",
-  "version": "1.4.1",
-  "description": "ANI DMS→SIAC + snapshots desempeño cmstat (06/09/13/15/18) + estado de agente (pausa).",
+  "version": "1.5.0",
+  "description": "ANI DMS→SIAC + tablero de desempeño cmstat a pedido de SIAC (jefatura, cada 15 min + cortes fijos).",
   "permissions": ["storage", "tabs"],
   "host_permissions": [
     "http://172.16.0.1/*",

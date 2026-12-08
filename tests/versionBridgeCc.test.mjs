@@ -19,6 +19,17 @@ describe('versión del bridge en Call Center', () => {
     )
   })
 
+  it('la 1.5.0 disponible (sin lectura de pausa) no queda desactualizada con la requerida 1.4.1', () => {
+    assert.equal(
+      estadoAvisoExtension({
+        probed: true,
+        extensionDetectada: true,
+        versionInstalada: '1.5.0',
+      }).estado,
+      'ok'
+    )
+  })
+
   it('compara por números, no como texto', () => {
     assert.equal(compararVersiones('1.4.0', '1.4.1'), -1)
     assert.equal(compararVersiones('1.4.1', '1.4.1'), 0)

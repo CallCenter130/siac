@@ -18,6 +18,8 @@ import {
   listarSnapshotsDesempenoDiaCc,
   type DesempenoSnapshotCc,
 } from './desempenoSnapshotsCc'
+import { listarResumenPlantaDiasCc } from './desempenoCapturasCc'
+import { ultimaPlantaDelDiaCc, type PlantaDiaCc } from '../lib/kpiPlantaRealCc'
 import {
   etiquetaDiaCorto,
   extraerHoraSv,
@@ -362,9 +364,17 @@ async function fetchPlantaDesdeSnapshots(
     let sumOperSeg = 0
     const porDia: DatosPlantaSemanalCc['porDia'] = []
 
+    const resumenDias = await listarResumenPlantaDiasCc(fechas).catch(
+      () => ({}) as Record<string, PlantaDiaCc | null>
+    )
     for (const item of snapsPorDia) {
-      if (!item.snaps.length) continue
-      const ultimo = item.snaps[item.snaps.length - 1]
+      const ultimoSlot = item.snaps.length ? item.snaps[item.snaps.length - 1] : null
+      // Último acumulado del día: resumen de capturas cada 15 min o el último corte fijo.
+      const ultimo = ultimaPlantaDelDiaCc(item.fecha, [
+        resumenDias[item.fecha] || null,
+        ultimoSlot ? { hora: ultimoSlot.slotLabel, metricas: ultimoSlot.metricas } : null,
+      ])
+      if (!ultimo) continue
       const m = ultimo.metricas
       const at = Number(m.contestadas) || 0
       const ab = Number(m.noContestadas) || 0

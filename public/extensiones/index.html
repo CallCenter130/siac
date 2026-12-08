@@ -19,7 +19,7 @@
 </head>
 <body>
   <h1>Extensión MTPS Bridge DMS</h1>
-  <p class="ver">Call Center 130 · v1.4.1 · snapshots de desempeño (1.4.0) + pausa del agente</p>
+  <p class="ver">Call Center 130 · v1.5.0 · ANI + tablero de desempeño (sin lectura de pausa)</p>
 
   <p>
     <a class="btn" href="./MTPS-Chrome-Bridge.zip" download>Descargar MTPS-Chrome-Bridge.zip</a>
@@ -32,9 +32,9 @@
       <li>Abra <code>edge://extensions</code> o <code>chrome://extensions</code>.</li>
       <li>Active <strong>Modo de desarrollador</strong>.</li>
       <li><strong>Cargar extensión sin empaquetar</strong> → elija la carpeta descomprimida.</li>
-      <li>Debe mostrar versión <strong>1.4.1</strong>. La 1.4.0 tiene los snapshots y no lee la pausa. La 1.3.6 lee la pausa y no tiene los snapshots.</li>
+      <li>Debe mostrar versión <strong>1.5.0</strong>. Desde la 1.5.0 la extensión ya no lee la pausa del agente: las pausas se registran en SIAC.</li>
       <li>Abra SIAC <code>/callcenter</code> · use Vista dividida · inicie sesión en DMS.</li>
-      <li>En la consola de <code>agente.php</code> (F12) busque <code>[MTPS Bridge 1.4.1] estado agente</code>. El campo <code>via</code> dice qué selector coincidió. Si dice que no encontró etiqueta, hay que ajustar <code>ESTADO_AGENTE_CFG</code> en <code>content-dms.js</code>.</li>
+      <li>En la consola de <code>agente.php</code> (F12) debe salir <code>[MTPS Bridge 1.5.0] ANI activo</code>. El tablero de desempeño de la planta solo lo consulta SIAC desde sesiones de jefatura/supervisión (cada 15 min).</li>
     </ol>
   </div>
 
