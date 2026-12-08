@@ -61,8 +61,9 @@ describe('mapeo de gestiones', () => {
     assert.equal(f.tipoServicio, 'INSPECCION')
     assert.equal(f.empresa, 'EMPRESA SA')
     assert.equal(f.colaborador, 'PEREZ, ANA')
-    assert.deepEqual(f.detalle.usuario.find(([k]) => k === 'País'), ['País', 'EL SALVADOR'])
-    assert.equal(f.detalle.comentarioUsuario, 'c')
+    const persona = f.detalle.secciones.find((x) => x.clave === 'persona')
+    assert.deepEqual(persona.campos.find(([k]) => k === 'País / lugar'), ['País / lugar', 'EL SALVADOR'])
+    assert.deepEqual(f.detalle.textos.map((t) => [t.clave, t.texto]), [['usuario', 'c'], ['colaborador', 'r']])
   })
 
   it('doc antiguo sin campos no revienta; ATUS se descarta', () => {
@@ -78,5 +79,200 @@ describe('mapeo de gestiones', () => {
     const b = mapGestionConsultaCc('B', { registradoEn: '2026-12-02T10:00:00Z' })
     const r = unirFilasConsultaCc([[a, b], [a]])
     assert.deepEqual(r.map((x) => x.id), ['B', 'A'])
+  })
+})
+
+const sec = (f, clave) => f.detalle.secciones.find((x) => x.clave === clave)
+const claves = (f) => f.detalle.secciones.map((x) => x.clave)
+const campo = (s, k) => s?.campos.find(([n]) => n === k)?.[1]
+const base = {
+  origen: 'CALLCENTER',
+  casoId: 'CC_PRUEBA0001',
+  registradoEn: '2026-12-01T15:30:00.000Z',
+  fechaSv: '2026-12-01',
+  canal: 'LLAMADA ENTRANTE',
+  agenteEmail: 'agente31@mtps.gob.sv',
+  estado: 'CERRADA',
+}
+
+describe('detalle por servicio', () => {
+  it('encabezado: documento de ficha y callId; llaves TEL no son documento', () => {
+    const f = mapGestionConsultaCc('G', { ...base, tipoServicio: 'ASESORIA', keyAtus: 'DUI-000000000', callId: 'C-123', agenteNombre: 'prueba, uno' })
+    assert.equal(f.documento, 'DUI 000000000')
+    assert.equal(f.callId, 'C-123')
+    assert.equal(f.canal, 'LLAMADA ENTRANTE')
+    assert.equal(mapGestionConsultaCc('G2', { ...base, tipoServicio: 'ASESORIA', keyAtus: 'TEL-70000000' }).documento, '')
+  })
+
+  it('asesoría: trámites y varios motivos como chips con código; sin empresa ni conmutador', () => {
+    const f = mapGestionConsultaCc('A', {
+      ...base,
+      tipoServicio: 'ASESORIA',
+      comentarioUsuario: 'Línea 1\nLínea 2',
+      respuestaColaborador: 'Se orientó',
+      datosEmpresa: { nombre: 'No debe verse' },
+      datosExtra: {
+        seccionServicio: {
+          tipo: 'ASESORIA',
+          tramites: ['Despido', 'Vacaciones'],
+          tramitesCod: ['T1', 'T2'],
+          motivos: ['Motivo uno', 'Motivo dos', 'Motivo tres'],
+          motivosCod: ['M1', 'M2', 'M3'],
+        },
+      },
+    })
+    assert.deepEqual(claves(f).filter((c) => ['servicio', 'empresa', 'conmutador', 'denunciante'].includes(c)), ['servicio'])
+    const g = sec(f, 'servicio').grupos
+    assert.deepEqual(g.map((x) => x.titulo), ['Trámites', 'Motivos de la consulta'])
+    assert.deepEqual(g[1].chips, [{ texto: 'Motivo uno', cod: 'M1' }, { texto: 'Motivo dos', cod: 'M2' }, { texto: 'Motivo tres', cod: 'M3' }])
+    assert.equal(f.detalle.textos[0].texto, 'Línea 1\nLínea 2')
+  })
+
+  it('asesoría sobre inspección: tipo de solicitud y motivos que justifican, sin empresa', () => {
+    const f = mapGestionConsultaCc('AI', {
+      ...base,
+      tipoServicio: 'SOLICITUD DE TRAMITE',
+      comentarioUsuario: 'x',
+      respuestaColaborador: 'y',
+      datosEmpresa: { nombre: 'No debe verse' },
+      datosExtra: {
+        seccionServicio: {
+          tipo: 'SOLICITUD DE TRAMITE',
+          tramites: ['Solicitud de Inspección'],
+          tramitesCod: ['SOL_INSPE'],
+          motivos: ['Denuncia anónima', 'Adeudo de salario', 'Despido'],
+          motivosCod: ['D1', 'M1', 'M2'],
+          motivosJustifican: ['Adeudo de salario', 'Despido'],
+          motivosJustificanCod: ['M1', 'M2'],
+        },
+      },
+    })
+    const g = sec(f, 'servicio').grupos
+    assert.deepEqual(g.map((x) => x.titulo), ['Trámites', 'Tipo de solicitud de inspección', 'Motivos que justifican la solicitud'])
+    assert.deepEqual(g[1].chips.map((c) => c.texto), ['Denuncia anónima'])
+    assert.deepEqual(g[2].chips.map((c) => c.texto), ['Adeudo de salario', 'Despido'])
+    assert.equal(sec(f, 'empresa'), undefined)
+  })
+
+  it('inspección identificada: denunciante, empresa denunciada y motivos', () => {
+    const f = mapGestionConsultaCc('I', {
+      ...base,
+      tipoServicio: 'SOLICITUD DE INSPECCION',
+      datosEmpresa: { nombre: 'Empresa Prueba SA', sector: 'COMERCIO', tipoLugarDenuncia: 'SUCURSAL', direccionDenuncia: 'CALLE FALSA 123', distritoDenuncia: 'SAN SALVADOR', patronoNoRegistrado: true },
+      datosExtra: {
+        seccionServicio: {
+          tipo: 'SOLICITUD DE INSPECCION',
+          tramites: ['Solicitud de Inspección'],
+          tramitesCod: ['SOL_INSPE'],
+          motivos: ['Solicitud de inspección especial', 'Despido'],
+          motivosCod: ['E1', 'M2'],
+          denunciaAnonima: false,
+          datosUsuario: { nombre: 'Persona Prueba', dui: '000000000', celular: '70000000', distritoResidencia: 'SOYAPANGO' },
+        },
+      },
+    })
+    assert.deepEqual(claves(f), ['servicio', 'denunciante', 'empresa', 'seguimiento'])
+    assert.equal(campo(sec(f, 'denunciante'), 'DUI / documento'), '000000000')
+    assert.equal(campo(sec(f, 'empresa'), 'Razón social'), 'EMPRESA PRUEBA SA')
+    assert.equal(campo(sec(f, 'empresa'), 'Lugar denunciado'), 'SUCURSAL')
+    assert.equal(campo(sec(f, 'empresa'), 'Dirección de la sucursal'), 'CALLE FALSA 123')
+    assert.ok(sec(f, 'empresa').notas.length === 1)
+    assert.equal(sec(f, 'servicio').grupos[2].chips[0].texto, 'Despido')
+    assert.equal(f.empresa, 'EMPRESA PRUEBA SA')
+  })
+
+  it('inspección con denuncia anónima: sin datos de denunciante', () => {
+    const f = mapGestionConsultaCc('IA', {
+      ...base,
+      tipoServicio: 'SOLICITUD DE INSPECCION',
+      datosEmpresa: { nombre: 'Empresa Prueba SA' },
+      datosExtra: { denunciaAnonima: true, seccionServicio: { tipo: 'SOLICITUD DE INSPECCION', denunciaAnonima: true, motivos: ['Denuncia anónima'] } },
+    })
+    const d = sec(f, 'denunciante')
+    assert.equal(d.campos.length, 0)
+    assert.match(d.notas[0], /anónima/)
+  })
+
+  it('conmutador transferencia: tipo de llamada una vez, extensión y sin cajas de comentario', () => {
+    const f = mapGestionConsultaCc('C', {
+      ...base,
+      tipoServicio: 'CONMUTADOR',
+      comentarioUsuario: 'Conmutador · TRANSFERENCIA INTERNA',
+      respuestaColaborador: 'Conmutador · TRANSFERENCIA INTERNA',
+      datosEmpresa: { nombre: 'No debe verse' },
+      datosExtra: { anonimo: true, seccionServicio: { tipo: 'CONMUTADOR', tipoLlamada: 'TRANSFERENCIA INTERNA', extensionDestino: '0000' } },
+    })
+    assert.deepEqual(f.detalle.textos, [])
+    assert.equal(f.detalle.resumenAutomatico, true)
+    const c = sec(f, 'conmutador')
+    assert.equal(campo(c, 'Tipo de llamada'), 'TRANSFERENCIA INTERNA')
+    assert.equal(campo(c, 'Extensión destino'), '0000')
+    assert.equal(sec(f, 'empresa'), undefined)
+    assert.equal(sec(f, 'servicio'), undefined)
+    assert.equal(f.nombreUsuario, 'ANÓNIMO')
+  })
+
+  it('conmutador sin tipoLlamada guardado: lo deduce del resumen; solo OTRO muestra comentarios reales', () => {
+    const viejo = mapGestionConsultaCc('C2', { ...base, tipoServicio: 'CONMUTADOR', comentarioUsuario: 'Conmutador · INFORMACION GENERAL', respuestaColaborador: 'Conmutador · INFORMACION GENERAL' })
+    assert.equal(campo(sec(viejo, 'conmutador'), 'Tipo de llamada'), 'INFORMACION GENERAL')
+    const otro = mapGestionConsultaCc('C3', {
+      ...base,
+      tipoServicio: 'CONMUTADOR',
+      comentarioUsuario: 'Consulta real',
+      respuestaColaborador: 'Respuesta real',
+      datosExtra: { seccionServicio: { tipo: 'CONMUTADOR', tipoLlamada: 'OTRO' } },
+    })
+    assert.deepEqual(otro.detalle.textos.map((t) => t.clave), ['usuario', 'colaborador'])
+    assert.equal(otro.detalle.resumenAutomatico, false)
+  })
+
+  it('quejas: sede, dirección, área y funcionario; sin empresa', () => {
+    const f = mapGestionConsultaCc('Q', {
+      ...base,
+      tipoServicio: 'BUZON DE QUEJAS',
+      datosEmpresa: { quejaOficina: 'SEDE PRUEBA', quejaArea: 'AREA PRUEBA' },
+      datosExtra: { seccionServicio: { tipo: 'BUZON DE QUEJAS', quejas: { sede: 'SEDE PRUEBA', funcionario: 'FUNCIONARIO PRUEBA' } } },
+    })
+    const q = sec(f, 'quejas')
+    assert.equal(campo(q, 'Sede / oficina denunciada'), 'SEDE PRUEBA')
+    assert.equal(campo(q, 'Área'), 'AREA PRUEBA')
+    assert.equal(campo(q, 'Funcionario'), 'FUNCIONARIO PRUEBA')
+    assert.equal(campo(q, 'Dirección denunciada'), undefined)
+    assert.equal(sec(f, 'empresa'), undefined)
+  })
+
+  it('centro de recreación y alcaldía muestran solo sus campos con dato', () => {
+    const cr = mapGestionConsultaCc('R', { ...base, tipoServicio: 'CENTROS DE RECREACION', datosExtra: { seccionServicio: { tipo: 'CENTROS DE RECREACION', centroRecreacion: 'CENTRO PRUEBA', solicitaInfo: true } } })
+    assert.equal(campo(sec(cr, 'centro'), 'Centro'), 'CENTRO PRUEBA')
+    assert.equal(campo(sec(cr, 'centro'), 'Solicita información por correo'), 'Sí')
+    const al = mapGestionConsultaCc('L', { ...base, tipoServicio: 'ALCALDIA MUNICIPAL', datosExtra: { seccionServicio: { tipo: 'ALCALDIA MUNICIPAL', alcaldia: 'MUNICIPIO PRUEBA', puesto: 'AUXILIAR', anios: '3', solicitaInfo: false } } })
+    const a = sec(al, 'alcaldia')
+    assert.deepEqual(a.campos.map(([k]) => k), ['Alcaldía (municipio)', 'Puesto', 'Años'])
+  })
+
+  it('seguimiento y mensaje de correo: solo con datos; sin campos vacíos', () => {
+    const f = mapGestionConsultaCc('S', {
+      ...base,
+      canal: 'CORREOS',
+      tipoServicio: 'ASESORIA',
+      estado: 'EN_PROCESO',
+      prioridad: 'NORMAL',
+      correosTraslado: ['agente32@mtps.gob.sv', 'agente33@mtps.gob.sv'],
+      comentarioUsuario: 'a',
+      respuestaColaborador: 'b',
+      datosExtra: { cuerpoCorreoRemitente: 'Hola\nTexto', seccionServicio: { tipo: 'ASESORIA', motivos: ['M'] } },
+    })
+    const s = sec(f, 'seguimiento')
+    assert.equal(campo(s, 'Estado'), 'En proceso (trasladada)')
+    assert.equal(campo(s, 'Trasladada a'), 'agente32@mtps.gob.sv, agente33@mtps.gob.sv')
+    assert.equal(campo(s, 'Prioridad'), undefined)
+    assert.deepEqual(f.detalle.textos.map((t) => t.clave), ['mensaje', 'usuario', 'colaborador'])
+    for (const x of f.detalle.secciones) for (const [, v] of x.campos) assert.notEqual(v.trim(), '')
+  })
+
+  it('documento antiguo sin sección: solo muestra el resumen de servicios y no revienta', () => {
+    const f = mapGestionConsultaCc('V', { origen: 'CALLCENTER', tipoServicio: 'ASESORIA', servicios: 'Despido · Motivos: Uno', registradoEn: '2026-12-01T15:30:00Z' })
+    assert.equal(campo(sec(f, 'servicio'), 'Servicios'), 'Despido · Motivos: Uno')
+    assert.deepEqual(f.detalle.textos, [])
   })
 })

@@ -82,7 +82,8 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     pasos: [
       'Elija «Buscar por»: Teléfono, Correo electrónico o Usuario (DUI de 9 dígitos, PAS-…, RES-…, DCA-… o ticket CC_…).',
       'Escriba el dato completo y pulse «Consultar» (o Enter). Se muestran las 50 gestiones más recientes.',
-      'Haga clic en una fila para ver el detalle: usuario, empresa denunciada, otros servicios, comentario y respuesta.',
+      'Haga clic en una fila para ver el detalle. Arriba aparecen ticket, fecha y hora, servicio, canal, colaborador, usuario, documento y, si existe, el id de la llamada. Debajo solo salen las secciones que ese servicio usa: asesoría e inspección muestran trámites y motivos (varios, en etiquetas); inspección agrega denunciante y empresa denunciada; conmutador muestra tipo de llamada y extensión; quejas, centros de recreación y alcaldía muestran sus propios datos.',
+      'Los comentarios conservan los saltos de línea. En conmutador distinto de OTRO el formulario no pide comentarios, así que no se muestran cajas vacías ni el texto automático «Conmutador · …».',
       'Consulte solo cuando lo necesite: cada búsqueda gasta cuota de lectura.',
     ],
     seccionManual: '18. Otras pestañas de consulta',
