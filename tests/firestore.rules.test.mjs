@@ -2070,6 +2070,45 @@ async function testAgenteCcEsStaffSinOperar() {
   )
 }
 
+/** Tiempo de captura CC: campos opcionales, pero con tipo correcto si vienen. */
+async function testGestionCcTiempoCaptura() {
+  await seedStaff('cc-tiempo', ['AGENTE_CC'], 'agente41@mtps.gob.sv')
+  const cc = ctxStaff('cc-tiempo', 'agente41@mtps.gob.sv')
+  const base = {
+    origen: 'CALLCENTER',
+    keyAtus: 'DUI-CC0000041',
+    canal: 'LLAMADA ENTRANTE',
+    tipoServicio: 'ASESORIA',
+    tramiteCod: 'ASESORIA',
+    tramiteNombre: 'ASESORIA',
+    estado: 'CERRADA',
+    comentarioUsuario: 'Consulta laboral',
+    respuestaColaborador: 'Orientado',
+    registradoEn: '2026-12-08T18:10:00.000Z',
+    agenteEmail: 'agente41@mtps.gob.sv',
+  }
+  const col = collection(db(cc), 'gestiones')
+  // Sin campos (gestión antigua o captura sin medición): permitida.
+  await assertSucceeds(addDoc(col, base))
+  // Con los tres campos válidos (incluye 0 y más de 7 minutos).
+  await assertSucceeds(
+    addDoc(col, {
+      ...base,
+      inicioCapturaEn: '2026-12-08T18:03:00.000Z',
+      finCapturaEn: '2026-12-08T18:10:00.000Z',
+      duracionCapturaSeg: 420,
+    })
+  )
+  await assertSucceeds(addDoc(col, { ...base, duracionCapturaSeg: 0 }))
+  await assertSucceeds(addDoc(col, { ...base, duracionCapturaSeg: 1830.5 }))
+  // Tipos inválidos o negativos: denegado.
+  await assertFails(addDoc(col, { ...base, duracionCapturaSeg: -1 }))
+  await assertFails(addDoc(col, { ...base, duracionCapturaSeg: '420' }))
+  await assertFails(addDoc(col, { ...base, inicioCapturaEn: 123 }))
+  await assertFails(addDoc(col, { ...base, finCapturaEn: true }))
+  await assertFails(addDoc(col, { ...base, inicioCapturaEn: 'x'.repeat(41) }))
+}
+
 async function testCcBuzonDiaAperturaCongelada() {
   await seedStaff('cc-mail', ['CORREO_CC'], 'agente01@mtps.gob.sv')
   const cc = ctxStaff('cc-mail', 'agente01@mtps.gob.sv')
@@ -3099,6 +3138,7 @@ const PRUEBAS = {
   testImportRunsSoloLecturaStaff,
   testGestionesAtadasAlAgente,
   testAgenteCcEsStaffSinOperar,
+  testGestionCcTiempoCaptura,
   testCcBuzonDiaAperturaCongelada,
   testMetricsDailyNiegaLectores,
   testAuditLogAppendOnly,

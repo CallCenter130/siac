@@ -217,6 +217,10 @@ export type GestionCcInput = {
   citaEstado?: CitaEstadoCc
   citaNotas?: string
   cierreMotivo?: CierreMotivoCc
+  /** Tiempo de captura (lib/tiempoCapturaCc.ts). Opcionales: gestiones antiguas no los tienen. */
+  inicioCapturaEn?: string
+  finCapturaEn?: string
+  duracionCapturaSeg?: number
 }
 
 export type GestionCcDoc = GestionCcInput & {
@@ -315,6 +319,17 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     registradoEn: ahora,
     actualizadoEn: ahora,
     fechaSv: fechaSvHoy(),
+    ...(input.inicioCapturaEn &&
+    input.finCapturaEn &&
+    typeof input.duracionCapturaSeg === 'number' &&
+    Number.isFinite(input.duracionCapturaSeg) &&
+    input.duracionCapturaSeg >= 0
+      ? {
+          inicioCapturaEn: input.inicioCapturaEn,
+          finCapturaEn: input.finCapturaEn,
+          duracionCapturaSeg: input.duracionCapturaSeg,
+        }
+      : {}),
   }
 
   const ref = await addDoc(collection(db(), COL), sinUndefined(payload))
@@ -453,6 +468,10 @@ function mapGestionCc(id: string, data: Record<string, unknown>): GestionCcDoc {
     citaToken: data.citaToken ? String(data.citaToken) : undefined,
     citaUrlSeguimiento: data.citaUrlSeguimiento ? String(data.citaUrlSeguimiento) : undefined,
     citaEstado: data.citaEstado ? (String(data.citaEstado) as CitaEstadoCc) : undefined,
+    inicioCapturaEn: data.inicioCapturaEn ? String(data.inicioCapturaEn) : undefined,
+    finCapturaEn: data.finCapturaEn ? String(data.finCapturaEn) : undefined,
+    duracionCapturaSeg:
+      typeof data.duracionCapturaSeg === 'number' ? data.duracionCapturaSeg : undefined,
     citaNotas: data.citaNotas ? String(data.citaNotas) : undefined,
     cierreMotivo: data.cierreMotivo ? (String(data.cierreMotivo) as CierreMotivoCc) : undefined,
     datosEmpresa: (data.datosEmpresa as DatosEmpresaCc) || undefined,

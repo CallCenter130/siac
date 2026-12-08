@@ -92,3 +92,27 @@ export function sonarAlertaLlamadaCc(): void {
     /* ignore */
   }
 }
+
+/** Tono grave y breve, una sola vez, al pasar el objetivo de tiempo de captura (best-effort). */
+export function sonarAvisoTiempoCapturaCc(): void {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return
+    const ctx = new Ctx()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = 523
+    gain.gain.value = 0.05
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5)
+    osc.stop(ctx.currentTime + 0.55)
+    window.setTimeout(() => void ctx.close(), 700)
+  } catch {
+    /* ignore */
+  }
+}

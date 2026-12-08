@@ -51,6 +51,7 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
      - **Abierta:** queda pendiente en la oficina del trámite; se muestra la oficina y, si hay correo, se puede notificar automáticamente.  
      - **Derivada presencial:** agenda cita (fecha, hora, sede y correo del ciudadano). El ciudadano recibe un correo con enlace para ver el estado de su cita.  
      - **En proceso:** solo indica que usted sigue trabajando el caso.  
+   - **Reloj de captura (⏱ mm:ss, arriba a la derecha del formulario):** mide cuánto tarda en atender cada gestión. Arranca solo cuando se carga la llamada en el formulario, cuando pasa un correo con «Atender en formulario» o, en atención sin llamada ni correo, cuando escribe el primer campo. El **objetivo es de 7 minutos por gestión**: al llegar a 07:00 el reloj se pone en rojo, aparece un aviso ámbar «Esta gestión superó los 7 minutos» y suena un tono suave una vez. El aviso **no bloquea**: puede seguir escribiendo y guardar con normalidad. Al guardar, el reloj vuelve a cero y la gestión queda con su hora de inicio, hora de fin y duración.  
    - **Finalizar gestión**.  
 3. **Derecha — Mis registros / Alertas.**
 
@@ -99,6 +100,7 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | Número automático incompleto | Falta extensión o planta cerrada | Abrir planta telefónica / pedir extensión a soporte; o digitar el número |
 | Trámites sin sugerencias | Catálogo incompleto | Escribir el trámite y Enter; avisar a Mant. si faltan opciones |
 | Extensión pedida | Tipo = TRANSFERENCIA INTERNA | Indicar extensión destino |
+| Aviso «superó los 7 minutos» | La gestión lleva más de 7 minutos desde que se cargó la llamada, el correo o se escribió el primer campo | Cierre cuanto antes; el aviso no impide guardar. Si es una consulta larga, finalícela y abra otra gestión |
 
 ## 7. Relacionado
 
@@ -116,3 +118,4 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | 2026-08-07 | 1.3 | Lookup tel ATUS · distrito | SIAC |
 | 2026-08-07 | 1.4 | F2.2d captura Colson · pestaña Buzones F2.3b | SIAC |
 | 2026-08-12 | 1.5 | Enlace a módulo Normativa (calculadora laboral) | SIAC |
+| 2026-12-08 | 1.6 | Reloj de captura con aviso a los 7 minutos y duración guardada en la gestión | SIAC |

@@ -91,6 +91,16 @@ import {
   fmtHoraSv,
   type PausaRegistroCc,
 } from '../lib/pausasCc'
+import { useTiempoCapturaCc } from '../hooks/useTiempoCapturaCc'
+import {
+  CC_TIEMPO_OBJETIVO_CAPTURA_MIN,
+  CC_TIEMPO_OBJETIVO_CAPTURA_SEG,
+  calcularTiempoCaptura,
+  capturaExcedida,
+  claveLlamadaCaptura,
+  formatearMmSs,
+} from '../lib/tiempoCapturaCc'
+import { sonarAvisoTiempoCapturaCc } from '../lib/faseLlamadaCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -243,6 +253,11 @@ export function FormularioCapturaCc({
   const aniIgnoradoTrasGuardar = useRef('')
   const snapAntesNoContesta = useRef<SnapshotAntesNoContesta | null>(null)
   const [capturaEpoch, setCapturaEpoch] = useState(0)
+  const tiempo = useTiempoCapturaCc()
+  /** Llamada que ya disparó el reloj: la misma llamada no lo reinicia; otra distinta sí. */
+  const claveLlamadaIniciada = useRef('')
+  const avisoTiempoSonado = useRef(false)
+  const excedido = tiempo.activo && capturaExcedida(tiempo.segundos)
   /** Solo llamada activa DMS/simulada fuerza canal; no bloquear captura de correo. */
   const canalBloqueadoPorAni = llamadaEnCurso && origenOmni === 'llamada'
   const esModoBuzones = origenOmni === 'buzones' || Boolean(emailThreadId)
@@ -428,6 +443,29 @@ export function FormularioCapturaCc({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tab omni
   }, [origenOmni])
 
+  // Inicio de captura (llamada): la llamada se cargó en el formulario.
+  useEffect(() => {
+    if (!llamadaEnCurso || origenOmni !== 'llamada') return
+    const clave = claveLlamadaCaptura(callId, telefonoLlamada)
+    if (!clave || clave === claveLlamadaIniciada.current) return
+    if (firmaAniActual() === aniIgnoradoTrasGuardar.current) return
+    claveLlamadaIniciada.current = clave
+    tiempo.reiniciar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la llamada
+  }, [llamadaEnCurso, origenOmni, callId, telefonoLlamada])
+
+  // Aviso único (sonido suave) al pasar el objetivo de tiempo.
+  useEffect(() => {
+    if (!tiempo.activo) {
+      avisoTiempoSonado.current = false
+      return
+    }
+    if (excedido && !avisoTiempoSonado.current) {
+      avisoTiempoSonado.current = true
+      sonarAvisoTiempoCapturaCc()
+    }
+  }, [tiempo.activo, excedido])
+
   useEffect(() => {
     const raw = telefonoLlamada.trim()
     if (!raw) return
@@ -465,6 +503,8 @@ export function FormularioCapturaCc({
       `${prefillCorreo.emailRemitente || ''}|${prefillCorreo.asunto || ''}`
     if (!id || ultimoPrefillId.current === id) return
     ultimoPrefillId.current = id
+    // Inicio de captura (correo): «Atender en formulario» cargó el correo.
+    tiempo.reiniciar()
 
     setCanal('CORREOS')
     setSubcanal(buzonASubcanal(prefillCorreo.buzon, prefillCorreo.buzonBadge))
@@ -495,6 +535,7 @@ export function FormularioCapturaCc({
     }
     setMsg(`Correo en atención: ${(prefillCorreo.asunto || '').slice(0, 80)}`)
     onPrefillConsumido?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tiempo.reiniciar es estable (useCallback)
   }, [prefillCorreo, onPrefillConsumido])
 
   useEffect(() => {
@@ -820,6 +861,8 @@ export function FormularioCapturaCc({
     setNoContestaConfirmado(false)
     snapAntesNoContesta.current = null
     setCapturaEpoch((n) => n + 1)
+    // La siguiente gestión empieza con el reloj en cero (se activa con llamada, correo o primer campo).
+    tiempo.detener()
     irInicioFormulario()
   }
 
@@ -1014,6 +1057,8 @@ export function FormularioCapturaCc({
 
   async function onFinalizar(e: React.FormEvent) {
     e.preventDefault()
+    // Fin de captura: el clic en «Finalizar», antes de cualquier espera de red.
+    const tiempoCaptura = calcularTiempoCaptura(tiempo.inicioActualMs(), Date.now())
     setErr(null)
     setMsg(null)
 
@@ -1193,6 +1238,7 @@ export function FormularioCapturaCc({
         telefonoLlamada: telefonoLlamada || telefonoId || undefined,
         callId: callId || undefined,
         emailThreadId: emailThreadId || undefined,
+        ...(tiempoCaptura ?? {}),
         estado,
         prioridad: estado === 'DERIVADA_PRESENCIAL' ? 'URGENTE' : 'NORMAL',
         sexo: sexo === 'H' || sexo === 'M' ? sexo : undefined,
@@ -1391,6 +1437,7 @@ export function FormularioCapturaCc({
       ref={formRef}
       noValidate
       onSubmit={(ev) => void onFinalizar(ev)}
+      onChangeCapture={tiempo.iniciarSiNoIniciada}
       className="relative flex h-full flex-col gap-3 overflow-y-auto border border-mtps-line bg-white p-3"
     >
       {modalCandidatos ? (
@@ -1438,9 +1485,47 @@ export function FormularioCapturaCc({
       ) : null}
 
       <fieldset disabled={estaBloqueadoPorPausa} className="contents">
-      <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
-        Formulario de captura de datos
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
+          Formulario de captura de datos
+        </p>
+        <span
+          role="timer"
+          aria-label="Tiempo de captura de la gestión"
+          title={`Tiempo de captura de esta gestión. El objetivo es de ${CC_TIEMPO_OBJETIVO_CAPTURA_MIN} minutos por gestión; si lo pasa, verá un aviso, pero puede seguir escribiendo. Empieza al cargarse la llamada o el correo, o al escribir el primer campo.`}
+          className={`shrink-0 rounded-md border px-2 py-0.5 font-mono text-xs tabular-nums ${
+            !tiempo.activo
+              ? 'border-slate-200 bg-slate-50 text-slate-400'
+              : excedido
+                ? 'border-red-300 bg-red-50 font-bold text-red-700'
+                : 'border-slate-300 bg-white text-slate-700'
+          }`}
+        >
+          ⏱ {formatearMmSs(tiempo.activo ? tiempo.segundos : 0)}
+        </span>
+      </div>
+
+      {!tiempo.activo ? (
+        <p className="-mt-2 text-[11px] text-slate-500">
+          Objetivo: {CC_TIEMPO_OBJETIVO_CAPTURA_MIN} min por gestión. El reloj arranca al cargarse la
+          llamada o el correo, o al escribir el primer campo.
+        </p>
+      ) : null}
+
+      {excedido ? (
+        <div
+          role="alert"
+          aria-live="polite"
+          className={`rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-2 text-xs text-amber-950 shadow-sm ${
+            tiempo.segundos < CC_TIEMPO_OBJETIVO_CAPTURA_SEG + 6
+              ? 'motion-safe:animate-pulse'
+              : ''
+          }`}
+        >
+          <span className="font-bold">Esta gestión superó los {CC_TIEMPO_OBJETIVO_CAPTURA_MIN} minutos.</span>{' '}
+          Lleva {formatearMmSs(tiempo.segundos)}. Puede seguir capturando; procure cerrarla pronto.
+        </div>
+      ) : null}
 
       {emailThreadId ? (
         <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950">

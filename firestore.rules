@@ -842,6 +842,19 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/gestiones/$(gestionId)/historial/$(string(rev)));
     }
 
+    // Tiempo de captura de la gestión CC (inicioCapturaEn, finCapturaEn, duracionCapturaSeg).
+    // Opcionales (gestiones antiguas no los traen); si vienen deben tener el tipo correcto.
+    // Sincronizado con lib/tiempoCapturaCc.ts (tests/tiempoCapturaCc.test.mjs).
+    function tiempoCapturaCcOk() {
+      let d = request.resource.data;
+      return (!('inicioCapturaEn' in d) || d.inicioCapturaEn == null
+          || (d.inicioCapturaEn is string && d.inicioCapturaEn.size() <= 40))
+        && (!('finCapturaEn' in d) || d.finCapturaEn == null
+          || (d.finCapturaEn is string && d.finCapturaEn.size() <= 40))
+        && (!('duracionCapturaSeg' in d) || d.duracionCapturaSeg == null
+          || (d.duracionCapturaSeg is number && d.duracionCapturaSeg >= 0));
+    }
+
     match /gestiones/{gestionId} {
       allow read: if isStaff() && !esAdminSedePuro();
       allow list: if isStaff() && esAdminSedePuro()
@@ -877,6 +890,8 @@ service cloud.firestore {
           ])
           && request.resource.data.agenteEmail is string
           && request.resource.data.agenteEmail.lower() == email().lower()
+       
+          && tiempoCapturaCcOk()
         );
       allow update: if clavesGestionOk() && gestionRevOk(gestionId) && (
         (canOperar() && (
