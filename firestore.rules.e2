@@ -879,7 +879,34 @@ service cloud.firestore {
         && request.resource.data.evaluadorEmail is string
         && request.resource.data.evaluadorEmail.lower() == email().lower()
         && request.resource.data.score is number
-        && request.resource.data.items is map;
+        && request.resource.data.items is map
+        && existsAfter(/databases/$(database)/documents/ccQaDiaColaborador/$(monId));
+      allow update: if false;
+      allow delete: if isMtps() && isRoot();
+    }
+
+    // Candado diario de QA: un monitoreo por colaborador por día (cualquier supervisor).
+    // Se crea en la misma transacción que la evaluación; si ya existe, el create falla.
+    match /ccQaDiaColaborador/{lockId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'agenteEmail', 'evaluadorEmail', 'folio', 'monitoreoId', 'creadoEn'
+        ])
+        && request.resource.data.evaluadorEmail is string
+        && request.resource.data.evaluadorEmail.lower() == email().lower()
+        && request.resource.data.monitoreoId is string
+        && existsAfter(/databases/$(database)/documents/ccMonitoreoCalidad/$(request.resource.data.monitoreoId));
       allow update: if false;
       allow delete: if isMtps() && isRoot();
     }

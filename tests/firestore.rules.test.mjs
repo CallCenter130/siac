@@ -2968,6 +2968,54 @@ async function testCapturasPlantaEscritorUnico() {
   await assertSucceeds(getDoc(doc(ag, 'ccDesempenoDia', '2026-12-08')))
 }
 
+/** QA diario: la evaluación y el candado ccQaDiaColaborador se crean juntos; un segundo QA del mismo colaborador ese día se rechaza. */
+async function testQaDiarioCandadoColaborador() {
+  await seedStaff('qa-sup-1', ['SUPERVISOR_CC'], 'sup1@dominio.test')
+  await seedStaff('qa-sup-2', ['SUPERVISOR_CC'], 'sup2@dominio.test')
+  await seedStaff('qa-agente', ['AGENTE_CC'], 'agente1@dominio.test')
+  const s1 = db(ctxStaff('qa-sup-1', 'sup1@dominio.test'))
+  const s2 = db(ctxStaff('qa-sup-2', 'sup2@dominio.test'))
+  const agente = db(ctxStaff('qa-agente', 'agente1@dominio.test'))
+  const lockId = '2026-12-08_agente01_mtps_gob_sv'
+  const qa = (evaluador) => ({
+    fecha: '2026-12-08',
+    agenteEmail: 'agente01@mtps.gob.sv',
+    evaluadorEmail: evaluador,
+    score: 90,
+    items: { saludo: 5 },
+    creadoEn: '2026-12-08T15:00:00Z',
+    escuchoLlamadaCompleta: true,
+  })
+  const lock = (evaluador, monitoreoId = lockId) => ({
+    fecha: '2026-12-08',
+    agenteEmail: 'agente01@mtps.gob.sv',
+    evaluadorEmail: evaluador,
+    folio: 'MQ-2026-00001',
+    monitoreoId,
+    creadoEn: '2026-12-08T15:00:00Z',
+  })
+  // Sin candado: se rechaza.
+  await assertFails(setDoc(doc(s1, `ccMonitoreoCalidad/${lockId}`), qa('sup1@dominio.test')))
+  // Candado sin evaluación: se rechaza.
+  await assertFails(setDoc(doc(s1, `ccQaDiaColaborador/${lockId}`), lock('sup1@dominio.test')))
+  // Juntos en un lote: permitido.
+  const lote = writeBatch(s1)
+  lote.set(doc(s1, `ccMonitoreoCalidad/${lockId}`), qa('sup1@dominio.test'))
+  lote.set(doc(s1, `ccQaDiaColaborador/${lockId}`), lock('sup1@dominio.test'))
+  await assertSucceeds(lote.commit())
+  // Otro supervisor intenta el mismo colaborador el mismo día: el candado ya existe (update prohibido).
+  const lote2 = writeBatch(s2)
+  lote2.set(doc(s2, `ccMonitoreoCalidad/${lockId}`), qa('sup2@dominio.test'))
+  lote2.set(doc(s2, `ccQaDiaColaborador/${lockId}`), lock('sup2@dominio.test'))
+  await assertFails(lote2.commit())
+  // Id antiguo con timestamp (sin candado): rechazado.
+  await assertFails(setDoc(doc(s1, 'ccMonitoreoCalidad/2026-12-08_agente01_mtps_gob_sv_123'), qa('sup1@dominio.test')))
+  // Colaborador no puede leer el candado; supervisor sí.
+  await assertFails(getDoc(doc(agente, `ccQaDiaColaborador/${lockId}`)))
+  await assertSucceeds(getDoc(doc(s2, `ccQaDiaColaborador/${lockId}`)))
+}
+
+
 const PRUEBAS = {
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
@@ -3025,6 +3073,7 @@ const PRUEBAS = {
   testPausasAuditoria,
   testPausasSeparacionOficinas,
   testCapturasPlantaEscritorUnico,
+  testQaDiarioCandadoColaborador,
 }
 
 async function correrContra(archivo) {

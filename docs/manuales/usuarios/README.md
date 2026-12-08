@@ -34,6 +34,7 @@ En la app: menú **Manuales**.
 | 24 | [Informe estadístico DA CC](24-INFORME-ESTADISTICO-DA-CC.md) | Excel DA cuadros 1–5 desde SIAC / `DB_DatosCCSIAC` | **Vigente** |
 | 25 | [Solicitudes de inspección CC](25-SOLICITUDES-INSPECCION-CC.md) | Detalle + dashboard periodo → Sheet `SolicitudInspeccion` | **Vigente** |
 | 26 | [Operación detallada CC (7 módulos)](26-SUPERVISION-OPERACION-CC-DETALLE.md) | QA/Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes y Eval. Supervisor | **Vigente** |
+| 27 | [**Manual del Supervisor de Call Center 130**](27-MANUAL-SUPERVISOR-CC.md) | Supervisor novato: rutina diaria/semanal/mensual, cada pestaña paso a paso, Gestión de supervisión, checklist imprimible | **Vigente** |
 | 20 | [Manual de calidad CC](20-CC-MAN-CAL.md) | KPI / monitoreo / coaching ISO 9001·37001 (canal 130) | **Vigente** |
 | 21 | [Requisitos del servicio CC](21-CC-REQUISITOS-SERVICIO.md) | Criterios ISO 8.2 asesoría, inspección, buzón | **Vigente** |
 | 22 | [Kit supervisor piso CC](22-SUP-PISO-CC.md) | Checklist, huddle, semáforo intradía, empoderamiento MTPS | **Vigente** |

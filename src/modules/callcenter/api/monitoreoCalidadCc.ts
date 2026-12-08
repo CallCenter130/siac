@@ -9,12 +9,16 @@ import {
   limit,
   orderBy,
   query,
-  setDoc,
+
   doc,
   where,
+  runTransaction,
 } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import { fechaSvHoy } from './llamadasDiaCc'
+import { idQaDiaColaboradorCc, mensajeDuplicadoQa } from '../lib/qaDiarioCc'
+
+export { idQaDiaColaboradorCc, mensajeDuplicadoQa }
 import {
   LABEL_CANAL_CONTACTO,
   LABEL_MEDIO_EVALUACION,
@@ -30,6 +34,7 @@ import {
 } from './calidadCcConfig'
 
 const COL = 'ccMonitoreoCalidad'
+const COL_CANDADO = 'ccQaDiaColaborador'
 
 /** Criterios oficiales ponderados (total 100%). Nivel 0=sin evaluar, 1–5 conductual. */
 export const ITEMS_MONITOREO_CC = [
@@ -164,6 +169,8 @@ export type MonitoreoCalidadCc = {
   coachingRequerido: boolean
   accionCorrectivaRequerida: boolean
   comentario: string
+  /** El evaluador confirmó que escuchó la llamada completa, de inicio a fin. */
+  escuchoLlamadaCompleta?: boolean
   creadoEn: string
 }
 
@@ -171,9 +178,6 @@ function db() {
   return getSiacFirestore()
 }
 
-function emailKey(email: string): string {
-  return email.trim().toLowerCase().replace(/[.@]/g, '_')
-}
 
 /** Permite 0 (sin evaluar) en UI; al guardar exige 1–5. */
 export function clampNivelUi(n: number): number {
@@ -246,12 +250,17 @@ export async function guardarMonitoreoCalidadCc(input: {
   coachingRequerido?: boolean
   accionCorrectivaRequerida?: boolean
   comentario?: string
+  /** Obligatorio para guardar: confirmación de escucha completa. */
+  escuchoLlamadaCompleta?: boolean
 }): Promise<MonitoreoCalidadCc> {
   const fecha = fechaSvHoy()
   const fechaEvento = (input.fechaEvento || fecha).trim()
   const agenteEmail = input.agenteEmail.trim().toLowerCase()
   const evaluadorEmail = input.evaluadorEmail.trim().toLowerCase()
   if (!agenteEmail || !evaluadorEmail) throw new Error('Agente y evaluador son obligatorios')
+  if (input.escuchoLlamadaCompleta !== true) {
+    throw new Error('Marque «Confirmo que escuché la llamada completa, de inicio a fin» antes de guardar.')
+  }
   if (!criteriosCompletos(input.items)) {
     throw new Error('Complete todos los criterios (1–5). Valores en 0 = sin evaluar.')
   }
@@ -286,7 +295,7 @@ export async function guardarMonitoreoCalidadCc(input: {
   const critico = Boolean(input.incumplimientoCritico) || erroresCriticos.length > 0
   const score = scoreDesdeItems(items)
   const creadoEn = new Date().toISOString()
-  const id = `${fecha}_${emailKey(agenteEmail)}_${Date.now()}`
+  const id = idQaDiaColaboradorCc(fecha, agenteEmail)
   const folio = folioCc('MQ', fecha)
   const refLegacy =
     canalContacto === 'correo'
@@ -334,11 +343,60 @@ export async function guardarMonitoreoCalidadCc(input: {
       Boolean(input.coachingRequerido) || critico || score < UMBRAL_QA_APROBADO,
     accionCorrectivaRequerida: Boolean(input.accionCorrectivaRequerida) || critico,
     comentario: String(input.comentario || '').trim().slice(0, 2000),
+    escuchoLlamadaCompleta: input.escuchoLlamadaCompleta === true,
     creadoEn,
   }
-  await setDoc(doc(db(), COL, id), docRow)
-  return docRow
+
+  // Un monitoreo por colaborador por día hábil (cualquier supervisor): la evaluación se guarda en
+  // un documento con id determinístico `{fecha}_{colaborador}` y, en la misma transacción, se crea
+  // el candado `ccQaDiaColaborador/{fecha}_{colaborador}` que exigen las reglas de Firestore.
+  // Las evaluaciones anteriores (id con timestamp) se detectan con la consulta previa.
+  const previos = await listarQaDiaAgenteCc(fecha, input.agenteEmail)
+  if (previos.length) throw new Error(mensajeDuplicadoQa(previos[0]))
+  const idDia = idQaDiaColaboradorCc(fecha, input.agenteEmail)
+  const candadoRef = doc(db(), COL_CANDADO, idDia)
+  try {
+    await runTransaction(db(), async (tx) => {
+      const [det, cand] = await Promise.all([tx.get(doc(db(), COL, idDia)), tx.get(candadoRef)])
+      if (det.exists()) throw new Error(mensajeDuplicadoQa(det.data() as Partial<MonitoreoCalidadCc>))
+      if (cand.exists()) throw new Error(mensajeDuplicadoQa(cand.data() as Partial<MonitoreoCalidadCc>))
+      tx.set(doc(db(), COL, idDia), { ...docRow, id: idDia })
+      tx.set(candadoRef, {
+        fecha,
+        agenteEmail: docRow.agenteEmail,
+        evaluadorEmail: docRow.evaluadorEmail,
+        folio: docRow.folio,
+        monitoreoId: idDia,
+        creadoEn,
+      })
+    })
+  } catch (e) {
+    const code = e && typeof e === 'object' && 'code' in e ? String((e as { code: unknown }).code) : ''
+    if (code === 'permission-denied') {
+      // Otro supervisor pudo registrarlo al mismo tiempo (el candado ya existe), o faltan reglas.
+      const otra = await listarQaDiaAgenteCc(fecha, input.agenteEmail).catch(() => [])
+      if (otra.length) throw new Error(mensajeDuplicadoQa(otra[0]))
+    }
+    throw e
+  }
+  return { ...docRow, id: idDia }
 }
+
+/** Evaluaciones QA registradas ese día (fecha de registro SV) para un colaborador. */
+export async function listarQaDiaAgenteCc(
+  fecha: string,
+  agenteEmail: string
+): Promise<MonitoreoCalidadCc[]> {
+  const email = agenteEmail.trim().toLowerCase()
+  if (!fecha || !email) return []
+  // Una sola igualdad por `fecha` (sin índice compuesto); el colaborador se filtra en memoria.
+  const q = query(collection(db(), COL), where('fecha', '==', fecha))
+  const snap = await getDocs(q)
+  return snap.docs
+    .map((d) => ({ ...(d.data() as MonitoreoCalidadCc), id: d.id, folio: (d.data() as MonitoreoCalidadCc).folio || d.id }))
+    .filter((r) => String(r.agenteEmail || '').trim().toLowerCase() === email)
+}
+
 
 export async function listarMonitoreoCalidadCc(opts: {
   desde: string

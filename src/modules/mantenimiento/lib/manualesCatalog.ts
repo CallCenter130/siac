@@ -85,6 +85,9 @@ const USER_MANUAL_ACL: Record<string, ManualAcl> = {
   'manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md': {
     modules: ['SUPERVISION', 'MANTENIMIENTO'],
   },
+  'manuales/usuarios/27-MANUAL-SUPERVISOR-CC.md': {
+    modules: ['SUPERVISION', 'MANTENIMIENTO'],
+  },
 }
 
 export const MANUALES_PUBLICOS = [
@@ -114,6 +117,7 @@ export const MANUALES_PUBLICOS = [
   'manuales/usuarios/22-SUP-PISO-CC.md',
   'manuales/usuarios/23-OPS-MAN-CC.md',
   'manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md',
+  'manuales/usuarios/27-MANUAL-SUPERVISOR-CC.md',
 ] as const
 
 export function esManualPublico(id: string): boolean {
@@ -247,6 +251,11 @@ const rawDocs = {
     eager: true,
   }),
   ...import.meta.glob('../../../../docs/manuales/usuarios/26-SUPERVISION-OPERACION-CC-DETALLE.md', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+  ...import.meta.glob('../../../../docs/manuales/usuarios/27-MANUAL-SUPERVISOR-CC.md', {
     query: '?raw',
     import: 'default',
     eager: true,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   useAuth,
   filtrarSedesPorAlcance,
@@ -29,6 +29,10 @@ import { PanelPipCc } from '../components/PanelPipCc'
 import { PanelEvalSupervisorCc } from '../components/PanelEvalSupervisorCc'
 import { PanelCumplimientoCc } from '../components/PanelCumplimientoCc'
 import { PanelReportePausasCc } from '../components/PanelReportePausasCc'
+import { PanelGestionSupervisionCc } from '../components/PanelGestionSupervisionCc'
+import { AyudaPestanaSupCc } from '../components/AyudaPestanaSupCc'
+import { ID_MANUAL_SUPERVISOR_CC } from '../lib/ayudaSupervisionCc'
+import { manualsHref } from '@/modules/mantenimiento/lib/manualesCatalog'
 import { PanelAdminPausas } from '@/modules/pausas/components/PanelAdminPausas'
 import { areasVisiblesPausas } from '@/modules/pausas/lib/configPausas'
 import {
@@ -86,6 +90,7 @@ type TabCc =
   | 'pip'
   | 'eva-sup'
   | 'cumplimiento'
+  | 'gestion-sup'
 
 const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -111,6 +116,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'piso', label: 'Piso' },
   { id: 'incidentes', label: 'Incidentes' },
   { id: 'eva-sup', label: 'Eval. supervisor' },
+  { id: 'gestion-sup', label: 'Gestión de supervisión' },
   { id: 'tablero', label: 'Tablero' },
 ]
 
@@ -322,6 +328,15 @@ export function SupervisionPage() {
                 : 'Toma Turno · en vivo, agentes en línea y productividad por sede'}
             </p>
           </div>
+          {esCallCenter && puedeCallCenter ? (
+            <Link
+              to={manualsHref(ID_MANUAL_SUPERVISOR_CC)}
+              className="rounded-lg border border-mtps-navy px-3 py-1.5 text-sm font-semibold text-mtps-navy hover:bg-mtps-mist"
+              title="Rutina diaria, semanal y mensual paso a paso, con la ubicación de cada función"
+            >
+              Manual del supervisor
+            </Link>
+          ) : null}
           {puedeTomaTurno && !esCallCenter ? (
             <label className="min-w-[16rem] text-sm">
               <span className="siac-field-label">Sede</span>
@@ -393,6 +408,8 @@ export function SupervisionPage() {
           </nav>
         ) : null}
 
+        {esCallCenter && puedeCallCenter ? <AyudaPestanaSupCc tab={subTab} /> : null}
+
         {esCallCenter && puedeCallCenter ? (
           subTab === 'agentes' ? (
             <PanelAgentesActivosCc />
@@ -420,6 +437,8 @@ export function SupervisionPage() {
             <PanelIncidentesCc />
           ) : subTab === 'pip' ? (
             <PanelPipCc />
+          ) : subTab === 'gestion-sup' ? (
+            <PanelGestionSupervisionCc />
           ) : subTab === 'eva-sup' && puedeEvalSupervisor ? (
             <PanelEvalSupervisorCc />
           ) : subTab === 'tablero' ? (

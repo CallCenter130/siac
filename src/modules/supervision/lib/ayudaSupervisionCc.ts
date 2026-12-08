@@ -1,0 +1,170 @@
+/**
+ * Ayuda contextual «¿Qué hago aquí?» para cada pestaña de Supervisión → Call Center.
+ * Cada entrada apunta a un título del Manual del Supervisor (27-MANUAL-SUPERVISOR-CC.md).
+ * El test `ayudaSupervisionCc.test.mjs` verifica que todos los títulos existan en el manual.
+ */
+
+export const ID_MANUAL_SUPERVISOR_CC = 'manuales/usuarios/27-MANUAL-SUPERVISOR-CC.md'
+
+export type AyudaPestanaSup = {
+  /** Una frase: para qué sirve la pestaña. */
+  queEs: string
+  /** Pasos mínimos, en orden. */
+  pasos: string[]
+  /** Título exacto (sin «## ») de la sección del manual. */
+  seccionManual: string
+}
+
+/** Mismo slug que usa el visor de Manuales para los id de los títulos. */
+export function slugTituloManual(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
+  agentes: {
+    queEs: 'Ve en vivo quién está en pausa, en correo o buzón, quién está en llamada y responde las solicitudes de pausa.',
+    pasos: [
+      'Revise el bloque «Solicitudes de pausa pendientes de autorización»: responda cada una con Autorizar o Rechazar en menos de 5 minutos.',
+      'En «Agentes activos · Call Center» vigile la columna «Tiempo / Límite»: si aparece en rojo con (+mm:ss), la pausa se excedió.',
+      'Si alguien se excedió, hable con la persona y pulse «Finalizar» para cerrar la pausa (queda su correo como quien la cerró).',
+      'En «En llamada ahora» cierre las llamadas fantasma (sin FIN de la planta) con «Cerrar».',
+    ],
+    seccionManual: '6. Agente activo: ver al equipo en vivo',
+  },
+  pausas: {
+    queEs: 'Reporte histórico de pausas y estados de calificación, con excesos, para revisar y exportar.',
+    pasos: [
+      'Elija «Desde» y «Hasta» (o un acceso rápido: Hoy, Últimos 7 días, Mes actual).',
+      'Use «Filtro adicional → Solo con exceso de tiempo» para ver quién se pasó.',
+      'Exporte con «Exportar Excel» o «Exportar PDF» si la jefatura lo pide.',
+    ],
+    seccionManual: '9. Reporte de pausas',
+  },
+  'admin-pausas': {
+    queEs: 'Administrador de pausas: en vivo, catálogo de tipos de pausa y bitácora de auditoría.',
+    pasos: [
+      'En vivo: autorice, rechace o use «Forzar cierre» (pide motivo) cuando una pausa se excede y la persona no regresa.',
+      'No cambie el catálogo sin instrucción de la jefatura: afecta a todo el equipo.',
+    ],
+    seccionManual: '7. Autorizar o rechazar pausas (bolsa de descanso de 30 minutos)',
+  },
+  productividad: {
+    queEs: 'Gestiones registradas por colaborador en el día o rango.',
+    pasos: ['Revise quién lleva pocas gestiones a media mañana y a media tarde, y converse con esa persona.'],
+    seccionManual: '18. Otras pestañas de consulta',
+  },
+  'informe-semanal': {
+    queEs: 'Informe oficial del ciclo jueves a miércoles (planta, gestiones, pausas e incidentes).',
+    pasos: [
+      'Cada jueves pulse «Jue–Mié cerrada».',
+      'Revise las 4 secciones; si la planta no cargó, use «Completar / ajustar datos».',
+      'Descargue con «Descargar PDF» o «Descargar Excel» y envíelo a la jefatura.',
+    ],
+    seccionManual: '17. Informe Semanal',
+  },
+  'informe-da': {
+    queEs: 'Informe estadístico mensual para la Dirección Administrativa (cuadros 1–5).',
+    pasos: ['Lo prepara la jefatura a fin de mes; el supervisor solo verifica que los datos del mes estén completos.'],
+    seccionManual: '18. Otras pestañas de consulta',
+  },
+  'solicitud-inspeccion': {
+    queEs: 'Detalle y tablero de solicitudes de inspección derivadas desde el 130.',
+    pasos: ['Revise semanalmente que cada solicitud tenga los datos completos de la empresa y del trabajador.'],
+    seccionManual: '18. Otras pestañas de consulta',
+  },
+  kpi: {
+    queEs: 'Meta diaria por colaborador (KPI), demanda real de la planta y llamadas perdidas por franja.',
+    pasos: [
+      'Pulse «Jue–Mié en curso» y lea la tarjeta «KPI exigido por colaborador».',
+      'Si el equipo de hoy no es de 6, cambie «Colaboradores evaluados» y pulse «Recalcular» (solo vale para su sesión).',
+      'Revise «Demanda perdida por franja»: las franjas en rojo con «Sin agentes disponibles» indican que faltó gente en línea.',
+      'En la tabla de agentes compare «Prom/día» contra «Meta ajustada».',
+    ],
+    seccionManual: '10. KPI semanal',
+  },
+  monitoreo: {
+    queEs: 'Evaluación de calidad de una llamada o correo (QA), con 8 criterios ponderados.',
+    pasos: [
+      'Elija «Agente evaluado» y «Fecha del evento / gestión».',
+      'Escriba la referencia (teléfono o correo) de la gestión evaluada.',
+      'Califique los 8 criterios del 1 al 5 (ninguno puede quedar en 0).',
+      'Escriba «Hecho observado», «Evidencia» y «Observación / recomendación» y pulse «Guardar evaluación».',
+      'Escuche la llamada completa, de inicio a fin, y marque «Confirmo que escuché la llamada completa, de inicio a fin».',
+      'Meta: 3 monitoreos en la mañana y 3 en la tarde cada día hábil, y al menos 1 por colaborador al día. Si dice «ya fue monitoreado hoy», elija otro colaborador.',
+      'Si no aprobó (menos de 80) o hubo error crítico, haga el coaching ese mismo día o el siguiente.',
+    ],
+    seccionManual: '11. QA / Monitoreo: evaluar una llamada',
+  },
+  coaching: {
+    queEs: 'Registro de la retroalimentación al colaborador (formal o informal), vinculada a sus QA.',
+    pasos: [
+      'Elija el agente; el sistema carga sus QA del periodo: marque el QA que origina la sesión.',
+      'Llene Hecho objetivo, Brecha, Comportamiento esperado, Fortalezas y Mejoras.',
+      'Escriba la «Acción de mejora» y el «Compromiso del agente» con sus palabras, y una «Fecha seguimiento».',
+      'Pulse «Guardar coaching».',
+    ],
+    seccionManual: '12. Coaching: cómo dar retroalimentación',
+  },
+  cumplimiento: {
+    queEs: 'Verificación de cumplimiento institucional y acciones correctivas de piso.',
+    pasos: [
+      'Úselo cuando un coaching no fue suficiente o hay un incumplimiento de norma.',
+      'Marque cada punto Cumple / No cumple / N/A, la evidencia y la fecha límite; pulse «Guardar cumplimiento».',
+    ],
+    seccionManual: '13. Cumplimiento',
+  },
+  pip: {
+    queEs: 'Plan de mejora de 30 días cuando, tras coachings documentados, el colaborador no mejora.',
+    pasos: [
+      'Elija el agente y marque los coaching y QA que lo justifican.',
+      'Agregue objetivos medibles con «+ Objetivo» y pulse «Abrir PIP 30 días».',
+      'Al vencer, pida a la jefatura que lo cierre (Cumplió / Parcial / No cumplió).',
+    ],
+    seccionManual: '14. PIP: plan de mejora de 30 días',
+  },
+  piso: {
+    queEs: 'Disciplina del turno: apertura + huddle, flash intradía y cierre con entrega.',
+    pasos: [
+      'Al iniciar: elija el Turno, complete asistencia y checklist y pulse «Guardar apertura / huddle».',
+      'Si el servicio sale de verde: registre un flash con «Registrar flash».',
+      'Al terminar: complete el cierre y el handover y pulse «Guardar cierre».',
+    ],
+    seccionManual: '15. Piso: apertura, flash y cierre de turno',
+  },
+  incidentes: {
+    queEs: 'Bitácora de fallas (planta, SIAC, energía, personal) y comentarios para el Informe Semanal.',
+    pasos: [
+      'Elija una plantilla, describa qué pasó, la acción inmediata y la afectación.',
+      'Pulse «Registrar incidente / comentario».',
+      'Cuando se resuelva, cambie el estado hasta «cerrado» (antes de 72 horas).',
+    ],
+    seccionManual: '16. Incidentes',
+  },
+  'eva-sup': {
+    queEs: 'Evaluación trimestral del supervisor (la llena la jefatura).',
+    pasos: ['Úsela junto con «Gestión de supervisión» como evidencia objetiva del trimestre.'],
+    seccionManual: '20. Gestión de supervisión: cómo se mide su trabajo',
+  },
+  tablero: {
+    queEs: 'Tablero híbrido con la planta en vivo (requiere red del Ministerio y extensión Bridge 1.5.0).',
+    pasos: [
+      'Déjelo abierto o deje abierta cualquier pestaña de Supervisión: su sesión captura la planta cada 15 min.',
+      'Si no ve datos, revise la extensión en chrome://extensions y recargue SIAC con Ctrl+F5.',
+    ],
+    seccionManual: '19. Extensión Bridge 1.5.0 y capturas de planta',
+  },
+  'gestion-sup': {
+    queEs: 'Mide su propio trabajo como supervisor con lo que ya registra en SIAC y da evidencia a la jefatura.',
+    pasos: [
+      'Elija el período (por defecto la semana Jue–Mié en curso).',
+      'Revise su «Índice de supervisión» y qué componentes están en rojo o «Sin datos».',
+      'Abra «Calidad por colaborador»: complete la retroalimentación pendiente y evalúe a quien aparece «sin evaluación».',
+    ],
+    seccionManual: '20. Gestión de supervisión: cómo se mide su trabajo',
+  },
+}
