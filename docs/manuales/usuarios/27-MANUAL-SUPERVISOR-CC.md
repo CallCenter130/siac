@@ -359,7 +359,19 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 - **Productividad:** gestiones por colaborador en el día o rango. Revísela a media mañana y a media tarde.
 - **Informe estadístico DA:** cuadros mensuales para la Dirección Administrativa; lo prepara la jefatura ([manual 24](24-INFORME-ESTADISTICO-DA-CC.md)).
 - **Solicitudes de inspección:** detalle de solicitudes derivadas desde el 130 ([manual 25](25-SOLICITUDES-INSPECCION-CC.md)).
-- **Consulta de gestiones:** pantalla vacía hasta que escribe un teléfono, un correo o un usuario (DUI de 9 dígitos, documento con tipo `PAS-…`/`RES-…`/`DCA-…` o ticket `CC_…`) y pulsa «Consultar». Muestra las 50 gestiones más recientes y, al hacer clic en una fila, el detalle del usuario, la empresa denunciada, otros servicios, el comentario y la respuesta. No muestra totales ni busca por nombre. Consulte solo cuando lo necesite: cada búsqueda gasta cuota.
+- **Consulta de gestiones:** pantalla vacía hasta que escribe un dato en el **único cuadro de búsqueda** y pulsa «Consultar». El tipo se detecta solo y debajo del cuadro aparece «Buscando por: …»:
+  - Empieza con «@» → **colaborador**: `@nombre` busca las gestiones que registró ese colaborador (correo `«nombre» seguido del dominio institucional`; si escribe el correo completo tras la «@», se usa tal cual). Si lo que sigue a la «@» es un documento o ticket (`@00000000-0`, `@PAS-…`, `@CC_…`), se busca ese documento o ticket.
+  - Contiene «@» con texto antes → **correo**.
+  - Ticket `CC_…` → **ticket**.
+  - DUI (`########-#` o 9 dígitos) o documento con tipo `PAS-…`/`RES-…`/`DCA-…` → **documento**. 9 dígitos se toma como DUI: el teléfono local tiene 8 dígitos y con 503 tiene 11.
+  - Solo números (se ignoran espacios, guiones, «+» y paréntesis) → **teléfono**. La búsqueda encuentra el número guardado con 8 dígitos (antiguo) y con 503 (nuevo), y los internacionales con su código de país. Muestra las 50 gestiones más recientes. Al hacer clic en una fila se abre el detalle con la misma estructura del formulario de captura: arriba el ticket, la fecha y hora, el servicio, el canal, el colaborador, el usuario, el documento, el id de la llamada de la planta y, si la gestión lo tiene, «Tiempo de captura» (mm:ss); debajo, solo las secciones que ese servicio usa y solo los campos con dato (no se muestran campos vacíos):
+  - **Asesoría / solicitud de trámite:** trámites y motivos de la consulta (varios, como etiquetas). Si el trámite es Solicitud de Inspección, muestra el tipo de solicitud y los motivos que justifican, sin empresa.
+  - **Solicitud de inspección:** trámite, tipo de solicitud y motivos, datos del denunciante (o la nota de denuncia anónima) y empresa denunciada.
+  - **Conmutador:** tipo de llamada y, en transferencias, la extensión destino. Los comentarios solo existen si el tipo de llamada es OTRO; en los demás casos el formulario guarda un texto automático («Conmutador · …») que no se muestra como comentario.
+  - **Buzón de quejas, centros de recreación y alcaldía municipal:** sus propios datos (sede, área y funcionario; centro; alcaldía, puesto, régimen, años y meses).
+  - Además: persona que contactó, seguimiento (estado, oficina, traslados, cita), mensaje del remitente en correos y los comentarios, con sus saltos de línea.
+
+  No muestra totales ni busca por nombre. Consulte solo cuando lo necesite: cada búsqueda gasta cuota; abrir el detalle no gasta más.
 - **Admin. de pausas:** pausas en vivo con «Forzar cierre», catálogo de tipos de pausa y bitácora. **No cambie el catálogo** sin instrucción de la jefatura.
 - **Tablero:** la planta en vivo dentro de SIAC (requiere red del Ministerio).
 

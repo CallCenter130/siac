@@ -40,6 +40,15 @@ function consultaFirestore(spec: ConsultaGestionSpecCc): Query {
         orderBy('registradoEn', 'desc'),
         lim
       )
+    case 'agenteEmail':
+      // Índice existente: origen + agenteEmail + registradoEn desc.
+      return query(
+        col,
+        where('origen', '==', 'CALLCENTER'),
+        where('agenteEmail', '==', spec.valor),
+        orderBy('registradoEn', 'desc'),
+        lim
+      )
     case 'casoId':
       // Un ticket es único: igualdad simple, sin índice compuesto.
       return query(col, where('casoId', '==', spec.valor), lim)
