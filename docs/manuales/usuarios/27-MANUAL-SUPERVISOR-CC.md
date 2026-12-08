@@ -359,6 +359,7 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 - **Productividad:** gestiones por colaborador en el día o rango. Revísela a media mañana y a media tarde.
 - **Informe estadístico DA:** cuadros mensuales para la Dirección Administrativa; lo prepara la jefatura ([manual 24](24-INFORME-ESTADISTICO-DA-CC.md)).
 - **Solicitudes de inspección:** detalle de solicitudes derivadas desde el 130 ([manual 25](25-SOLICITUDES-INSPECCION-CC.md)).
+- **Consulta de gestiones:** pantalla vacía hasta que escribe un teléfono, un correo o un usuario (DUI de 9 dígitos, documento con tipo `PAS-…`/`RES-…`/`DCA-…` o ticket `CC_…`) y pulsa «Consultar». Muestra las 50 gestiones más recientes y, al hacer clic en una fila, el detalle del usuario, la empresa denunciada, otros servicios, el comentario y la respuesta. No muestra totales ni busca por nombre. Consulte solo cuando lo necesite: cada búsqueda gasta cuota.
 - **Admin. de pausas:** pausas en vivo con «Forzar cierre», catálogo de tipos de pausa y bitácora. **No cambie el catálogo** sin instrucción de la jefatura.
 - **Tablero:** la planta en vivo dentro de SIAC (requiere red del Ministerio).
 

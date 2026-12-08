@@ -140,6 +140,22 @@
       ]
     },
     {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "telefonoLlamada", "order": "ASCENDING" },
+        { "fieldPath": "registradoEn", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "correoRemitenteNotify", "order": "ASCENDING" },
+        { "fieldPath": "registradoEn", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "ccLlamadasDia",
       "queryScope": "COLLECTION",
       "fields": [

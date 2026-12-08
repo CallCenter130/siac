@@ -77,6 +77,16 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     pasos: ['Revise semanalmente que cada solicitud tenga los datos completos de la empresa y del trabajador.'],
     seccionManual: '18. Otras pestañas de consulta',
   },
+  'consulta-gestiones': {
+    queEs: 'Busca las gestiones de un usuario por teléfono, correo o documento/ticket. Empieza vacía y no consulta hasta que usted pulsa «Consultar».',
+    pasos: [
+      'Elija «Buscar por»: Teléfono, Correo electrónico o Usuario (DUI de 9 dígitos, PAS-…, RES-…, DCA-… o ticket CC_…).',
+      'Escriba el dato completo y pulse «Consultar» (o Enter). Se muestran las 50 gestiones más recientes.',
+      'Haga clic en una fila para ver el detalle: usuario, empresa denunciada, otros servicios, comentario y respuesta.',
+      'Consulte solo cuando lo necesite: cada búsqueda gasta cuota de lectura.',
+    ],
+    seccionManual: '18. Otras pestañas de consulta',
+  },
   kpi: {
     queEs: 'Meta diaria por colaborador (KPI), demanda real de la planta y llamadas perdidas por franja.',
     pasos: [

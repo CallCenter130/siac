@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { canAccessBuzonesCc, useAuth } from '@/core'
 import { conteoCeroBuzon } from '../lib/buzonDiaCc'
 import {
+  emailDocKey,
   etiquetaFechaRanking,
   rankingGestionesDia,
 } from '../lib/gestionesDiaCc'
@@ -39,7 +40,7 @@ function Tile({
       className={`flex min-w-0 flex-col items-center justify-center rounded border px-1 py-1 ${tones[tone]}`}
     >
       <span className="text-sm font-bold tabular-nums leading-none sm:text-base">{value}</span>
-      <span className="mt-0.5 max-w-full truncate text-center text-[9px] font-semibold uppercase leading-tight tracking-wide opacity-75">
+      <span className="mt-0.5 max-w-full text-center text-[9px] font-semibold uppercase leading-tight tracking-wide opacity-75">
         {label}
       </span>
     </div>
@@ -97,6 +98,15 @@ export function PanelHistorialAgenteCc({
   const maxCount = filas[0]?.count ?? 0
   const fechaLabel = etiquetaFechaRanking(hoy)
 
+  // Sin lecturas extra: usa el ranking y el resumen de llamadas que ya están suscritos.
+  const yoRanking = ranking.porAgente[emailDocKey(yo)]
+  const formulariosLlamada = yoRanking
+    ? typeof yoRanking.llamadas === 'number'
+      ? yoRanking.llamadas
+      : Math.max(0, (yoRanking.count || 0) - (yoRanking.correos || 0))
+    : 0
+  const llamadasSinFormulario = Math.max(0, resumenLlamadas.contestadas - formulariosLlamada)
+
   return (
     <div className="flex h-full min-h-0 flex-col border border-mtps-line bg-white">
       <div className="border-b border-mtps-line px-2.5 py-1.5">
@@ -138,10 +148,20 @@ export function PanelHistorialAgenteCc({
       ) : null}
 
       <Section title="Llamadas" cols={3}>
-        <Tile label="Contestó" value={resumenLlamadas.contestadas} tone="ok" />
-        <Tile label="No cont." value={resumenLlamadas.noContestadas} tone="warn" />
+        <Tile label="Llamadas recibidas" value={resumenLlamadas.contestadas} tone="ok" />
+        <Tile label="No contestadas" value={resumenLlamadas.noContestadas} tone="warn" />
         <Tile label="Perdidas" value={resumenLlamadas.perdidas} tone="bad" />
       </Section>
+      {llamadasSinFormulario > 0 ? (
+        <p className="mx-2 mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-950">
+          {llamadasSinFormulario === 1
+            ? '1 llamada sin formulario'
+            : `${llamadasSinFormulario} llamadas sin formulario`}
+          <span className="block text-amber-900/80">
+            Recibidas {resumenLlamadas.contestadas} · formularios de llamada {formulariosLlamada}
+          </span>
+        </p>
+      ) : null}
 
       <div className="mt-3 flex min-h-0 flex-1 flex-col px-2 pt-1">
         <p className="mb-1.5 text-[9px] font-semibold uppercase tracking-wide text-mtps-navy/65">
@@ -150,7 +170,7 @@ export function PanelHistorialAgenteCc({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden border border-mtps-line">
           <div className="flex items-center justify-between gap-2 bg-mtps-navy px-2.5 py-1.5 text-white">
             <p className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wide">
-              Gestiones · {fechaLabel}
+              Formularios registrados · {fechaLabel}
             </p>
             <p className="shrink-0 text-lg font-bold tabular-nums leading-none">{ranking.total}</p>
           </div>
@@ -161,7 +181,7 @@ export function PanelHistorialAgenteCc({
               </p>
             ) : filas.length === 0 ? (
               <p className="px-2 py-2 text-[11px] leading-snug text-slate-500">
-                Sin gestiones del equipo hoy. El total y el ranking suben al finalizar cada captura.
+                Sin formularios del equipo hoy. El total y el ranking suben al guardar cada formulario.
               </p>
             ) : (
             <table className="w-full text-left text-[11px]">
@@ -169,7 +189,7 @@ export function PanelHistorialAgenteCc({
                 <tr className="border-b border-mtps-line">
                   <th className="w-6 px-1.5 py-1 font-semibold">#</th>
                   <th className="px-1 py-1 font-semibold">Colaborador</th>
-                  <th className="w-12 px-1.5 py-1 text-right font-semibold">Gestiones</th>
+                  <th className="w-16 px-1.5 py-1 text-right font-semibold">Formularios</th>
                 </tr>
               </thead>
               <tbody>

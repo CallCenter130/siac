@@ -34,6 +34,7 @@ import {
 
   query,
   orderBy,
+  limit,
 
   setDoc,
 
@@ -1715,6 +1716,50 @@ async function testGestionAdminSedePuroTransaccion() {
   }
 }
 
+/** Consulta de gestiones por usuario: jefatura y supervisión CC leen con igualdad exacta; el resto no. */
+async function testConsultaGestionesUsuarioSoloJefaturaSupervision() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'gestiones/CG-1'), {
+      origen: 'CALLCENTER',
+      keyAtus: 'TEL-70001234',
+      tramiteCod: 'CONSULTA',
+      telefonoLlamada: '70001234',
+      correoRemitenteNotify: 'ciudadano@correo.test',
+      casoId: 'CC_ABC12345678',
+      sedeId: 'sede-centro',
+      registradoEn: '2026-12-01T15:00:00.000Z',
+      agenteEmail: 'agente01@mtps.gob.sv',
+    })
+  })
+  const col = (c) => collection(db(c), 'gestiones')
+  const consultas = (c) => [
+    query(col(c), where('origen', '==', 'CALLCENTER'), where('keyAtus', '==', 'TEL-70001234'), orderBy('registradoEn', 'desc'), limit(50)),
+    query(col(c), where('telefonoLlamada', 'in', ['70001234', '50370001234']), orderBy('registradoEn', 'desc'), limit(50)),
+    query(col(c), where('correoRemitenteNotify', '==', 'ciudadano@correo.test'), orderBy('registradoEn', 'desc'), limit(50)),
+    query(col(c), where('casoId', '==', 'CC_ABC12345678'), limit(50)),
+  ]
+  const permitidos = [
+    ['cg-root', ['ROOT'], 'agente01@mtps.gob.sv'],
+    ['cg-admin', ['ADMIN'], 'agente09@mtps.gob.sv'],
+    ['cg-jefe', ['JEFE_CC'], 'agente07@mtps.gob.sv'],
+    ['cg-sup', ['SUPERVISOR_CC'], 'agente11@mtps.gob.sv'],
+  ]
+  for (const [uid, roles, email] of permitidos) {
+    await seedStaff(uid, roles, email)
+    const ctx = ctxStaff(uid, email)
+    for (const q of consultas(ctx)) {
+      const snap = await assertSucceeds(getDocs(q))
+      if (snap.size !== 1) throw new Error(`consulta de gestiones: se esperaba 1 y llegaron ${snap.size}`)
+    }
+  }
+  // Sin sesión, sin rol de personal o con correo ajeno al dominio: sin lectura.
+  await seedStaff('cg-sinrol', ['CIUDADANO'], 'agente12@mtps.gob.sv')
+  for (const q of consultas(ctxStaff('cg-sinrol', 'agente12@mtps.gob.sv'))) await assertFails(getDocs(q))
+  await seedStaff('cg-ajeno', ['JEFE_CC'], 'jefe@dominio.test')
+  for (const q of consultas(ctxStaff('cg-ajeno', 'jefe@dominio.test'))) await assertFails(getDocs(q))
+  for (const q of consultas(testEnv.unauthenticatedContext())) await assertFails(getDocs(q))
+}
+
 /** F7: la consulta del reporte Atención al Usuario respeta rol y sede. */
 async function testF7ReporteAtencionUsuario() {
   await seedStaff('f7-sede', ['ADMIN_SEDE'], 'agente05@mtps.gob.sv', { sedeIds: ['sede-centro'] })
@@ -3017,6 +3062,7 @@ async function testQaDiarioCandadoColaborador() {
 
 
 const PRUEBAS = {
+  testConsultaGestionesUsuarioSoloJefaturaSupervision,
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
   testAtusTelIndexStaffGet,
