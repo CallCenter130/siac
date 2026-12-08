@@ -1,0 +1,257 @@
+/**
+ * Supervisión CC — Consulta de gestiones por usuario.
+ * Arranca vacía y no lee nada hasta que se escribe un teléfono, correo o usuario
+ * y se pulsa «Consultar». Sin totales. Máx. 50 filas por consulta; el detalle
+ * se muestra con los datos ya cargados (sin lecturas extra).
+ */
+import { useState, type FormEvent } from 'react'
+import { consultarGestionesUsuarioCc } from '@/modules/callcenter/api/consultaGestionesCc'
+import {
+  ETIQUETA_MODO_CONSULTA_CC,
+  LIMITE_CONSULTA_GESTIONES_CC,
+  planConsultaGestionesCc,
+  type FilaGestionConsultaCc,
+  type ModoConsultaGestionesCc,
+} from '@/modules/callcenter/lib/consultaGestionesCc'
+
+const PLACEHOLDER: Record<ModoConsultaGestionesCc, string> = {
+  telefono: 'Ej. 7000-1234',
+  correo: 'Ej. usuario@example.com',
+  usuario: 'DUI (9 dígitos), PAS-…, RES-…, DCA-… o ticket CC_…',
+}
+
+function Campo({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/65">{etiqueta}</dt>
+      <dd className="break-words text-sm text-mtps-ink">{valor || '—'}</dd>
+    </div>
+  )
+}
+
+function Bloque({ titulo, campos }: { titulo: string; campos: Array<[string, string]> }) {
+  return (
+    <section className="rounded border border-mtps-line bg-white p-3">
+      <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-mtps-navy">{titulo}</h4>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+        {campos.map(([k, v]) => (
+          <Campo key={k} etiqueta={k} valor={v} />
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+export function PanelConsultaGestionesCc() {
+  const [modo, setModo] = useState<ModoConsultaGestionesCc>('telefono')
+  const [texto, setTexto] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [filas, setFilas] = useState<FilaGestionConsultaCc[] | null>(null)
+  const [sel, setSel] = useState<string | null>(null)
+
+  const consultar = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (busy) return
+    const plan = planConsultaGestionesCc(modo, texto)
+    if (!plan.ok) {
+      setErr(plan.error)
+      setFilas(null)
+      setSel(null)
+      return
+    }
+    setBusy(true)
+    setErr(null)
+    setSel(null)
+    try {
+      const res = await consultarGestionesUsuarioCc(plan.consultas)
+      setFilas(res)
+      setSel(res[0]?.id ?? null)
+    } catch (ex) {
+      const m = ex instanceof Error ? ex.message : String(ex)
+      setErr(
+        /index/i.test(m)
+          ? 'Falta un índice de Firestore para esta consulta. Pida a TI desplegar los índices.'
+          : m
+      )
+      setFilas(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const limpiar = () => {
+    setTexto('')
+    setFilas(null)
+    setErr(null)
+    setSel(null)
+  }
+
+  const actual = filas?.find((f) => f.id === sel) ?? null
+
+  return (
+    <div className="space-y-4">
+      <header>
+        <h2 className="font-display text-lg font-bold uppercase tracking-wide text-mtps-navy">
+          Consulta de gestiones · Call Center
+        </h2>
+        <p className="text-sm text-slate-500">
+          Escriba el teléfono, el correo o el usuario y pulse «Consultar». No se carga nada hasta
+          entonces.
+        </p>
+      </header>
+
+      <form
+        onSubmit={(e) => void consultar(e)}
+        className="flex flex-wrap items-end gap-3 rounded border border-mtps-line bg-white p-3"
+      >
+        <label className="text-xs font-semibold text-mtps-navy">
+          Buscar por
+          <select
+            className="mt-1 block rounded border border-mtps-line px-2 py-1.5 text-sm font-normal"
+            value={modo}
+            onChange={(e) => {
+              setModo(e.target.value as ModoConsultaGestionesCc)
+              setErr(null)
+            }}
+          >
+            {(Object.keys(ETIQUETA_MODO_CONSULTA_CC) as ModoConsultaGestionesCc[]).map((m) => (
+              <option key={m} value={m}>
+                {ETIQUETA_MODO_CONSULTA_CC[m]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="min-w-[16rem] flex-1 text-xs font-semibold text-mtps-navy">
+          {modo === 'telefono' ? 'Teléfono de usuario' : modo === 'correo' ? 'Correo del usuario' : 'Usuario'}
+          <input
+            className="mt-1 block w-full rounded border border-mtps-line px-2 py-1.5 text-sm font-normal"
+            value={texto}
+            placeholder={PLACEHOLDER[modo]}
+            onChange={(e) => setTexto(e.target.value)}
+            autoComplete="off"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={busy || !texto.trim()}
+          className="rounded bg-mtps-navy px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? 'Consultando…' : 'Consultar'}
+        </button>
+        {filas !== null || texto ? (
+          <button
+            type="button"
+            onClick={limpiar}
+            className="rounded border border-mtps-line px-3 py-1.5 text-sm text-mtps-navy hover:bg-mtps-mist"
+          >
+            Limpiar
+          </button>
+        ) : null}
+      </form>
+
+      {err ? (
+        <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">{err}</p>
+      ) : null}
+
+      {filas !== null && filas.length === 0 && !err ? (
+        <p className="rounded border border-mtps-line bg-white px-3 py-3 text-sm text-slate-600">
+          No hay gestiones registradas para ese dato.
+        </p>
+      ) : null}
+
+      {filas && filas.length > 0 ? (
+        <>
+          <div className="overflow-x-auto rounded border border-mtps-line bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-mtps-mist/60 text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/70">
+                <tr>
+                  {[
+                    'Ticket',
+                    'Día gestión',
+                    'Hora',
+                    'Tel. usuario',
+                    'Tipo servicio',
+                    'Tipo contacto',
+                    'Colaborador',
+                    'Nombre usuario',
+                    'Servicio',
+                    'Empresa denunciada',
+                  ].map((h) => (
+                    <th key={h} className="whitespace-nowrap px-2 py-1.5">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((f) => (
+                  <tr
+                    key={f.id}
+                    onClick={() => setSel(f.id)}
+                    className={`cursor-pointer border-t border-mtps-line/70 hover:bg-mtps-mist/40 ${
+                      f.id === sel ? 'bg-sky-50 font-semibold' : ''
+                    }`}
+                  >
+                    <td className="max-w-[10rem] truncate px-2 py-1.5 font-mono" title={f.ticket}>
+                      {f.ticket}
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-1.5">{f.dia}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5">{f.hora}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5">{f.telefono || '—'}</td>
+                    <td className="px-2 py-1.5">{f.tipoServicio || '—'}</td>
+                    <td className="px-2 py-1.5">{f.tipoContacto || '—'}</td>
+                    <td className="px-2 py-1.5">{f.colaborador || '—'}</td>
+                    <td className="px-2 py-1.5">{f.nombreUsuario || '—'}</td>
+                    <td className="max-w-[14rem] truncate px-2 py-1.5" title={f.servicio}>
+                      {f.servicio || '—'}
+                    </td>
+                    <td className="max-w-[14rem] truncate px-2 py-1.5" title={f.empresa}>
+                      {f.empresa || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {filas.length >= LIMITE_CONSULTA_GESTIONES_CC ? (
+            <p className="text-xs text-slate-500">
+              Se muestran las {LIMITE_CONSULTA_GESTIONES_CC} gestiones más recientes.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {actual ? (
+        <div className="space-y-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-mtps-navy/70">
+            Detalle de la gestión · {actual.ticket}
+          </p>
+          <div className="grid gap-3 lg:grid-cols-3">
+            <Bloque titulo="Información del usuario" campos={actual.detalle.usuario} />
+            <Bloque titulo="Empresa denunciada" campos={actual.detalle.empresa} />
+            <Bloque titulo="Otros servicios" campos={actual.detalle.otros} />
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <section className="rounded border border-mtps-line bg-white p-3">
+              <h4 className="mb-1 text-xs font-bold uppercase tracking-wide text-mtps-navy">
+                Comentario del usuario
+              </h4>
+              <p className="whitespace-pre-wrap break-words text-sm">
+                {actual.detalle.comentarioUsuario || '—'}
+              </p>
+            </section>
+            <section className="rounded border border-mtps-line bg-white p-3">
+              <h4 className="mb-1 text-xs font-bold uppercase tracking-wide text-mtps-navy">
+                Respuesta del colaborador
+              </h4>
+              <p className="whitespace-pre-wrap break-words text-sm">
+                {actual.detalle.respuestaColaborador || '—'}
+              </p>
+            </section>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

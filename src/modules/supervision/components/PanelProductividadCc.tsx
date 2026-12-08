@@ -233,9 +233,9 @@ export function PanelProductividadCc() {
                 <tr className="border-b border-mtps-line">
                   <th className="w-10 px-3 py-2">#</th>
                   <th className="px-3 py-2">Colaborador</th>
-                  <th className="px-3 py-2 text-right">Gestiones</th>
-                  <th className="px-3 py-2 text-right">Contestó</th>
-                  <th className="px-3 py-2 text-right">No cont.</th>
+                  <th className="px-3 py-2 text-right">Formularios registrados</th>
+                  <th className="px-3 py-2 text-right">Llamadas recibidas</th>
+                  <th className="px-3 py-2 text-right">No contestadas</th>
                   <th className="px-3 py-2 text-right">Perdidas</th>
                   <th className="px-3 py-2 text-right">Abiertas</th>
                 </tr>
