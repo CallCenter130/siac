@@ -26,14 +26,14 @@ describe('plan de consulta de gestiones', () => {
   })
 
   it('correo: llave MAIL + correoRemitenteNotify en minúsculas', () => {
-    const p = planConsultaGestionesCc('correo', '  Usuario@Correo.COM ')
+    const p = planConsultaGestionesCc('correo', '  Usuario@Example.COM ')
     assert.ok(p.ok)
-    assert.deepEqual(p.consultas[0], { campo: 'keyAtus', valor: 'MAIL-USUARIO@CORREO.COM' })
-    assert.deepEqual(p.consultas[1], { campo: 'correoRemitenteNotify', valor: 'usuario@correo.com' })
+    assert.deepEqual(p.consultas[0], { campo: 'keyAtus', valor: 'MAIL-USUARIO@EXAMPLE.COM' })
+    assert.deepEqual(p.consultas[1], { campo: 'correoRemitenteNotify', valor: 'usuario@example.com' })
   })
 
   it('usuario: DUI, documento con tipo o ticket', () => {
-    assert.deepEqual(planConsultaGestionesCc('usuario', '01234567-8').consultas, [{ campo: 'keyAtus', valor: 'DUI-012345678' }])
+    assert.deepEqual(planConsultaGestionesCc('usuario', '00000000-0').consultas, [{ campo: 'keyAtus', valor: 'DUI-000000000' }])
     assert.deepEqual(planConsultaGestionesCc('usuario', 'pas-ab12345').consultas, [{ campo: 'keyAtus', valor: 'PAS-AB12345' }])
     assert.deepEqual(planConsultaGestionesCc('usuario', 'CC_AbCdEf123456789012').consultas, [{ campo: 'casoId', valor: 'CC_AbCdEf123456789012' }])
     assert.equal(planConsultaGestionesCc('usuario', 'DUI-123').ok, false)

@@ -16,7 +16,7 @@ import {
 
 const PLACEHOLDER: Record<ModoConsultaGestionesCc, string> = {
   telefono: 'Ej. 7000-1234',
-  correo: 'Ej. usuario@correo.com',
+  correo: 'Ej. usuario@example.com',
   usuario: 'DUI (9 dígitos), PAS-…, RES-…, DCA-… o ticket CC_…',
 }
 

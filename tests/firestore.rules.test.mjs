@@ -1724,7 +1724,7 @@ async function testConsultaGestionesUsuarioSoloJefaturaSupervision() {
       keyAtus: 'TEL-70001234',
       tramiteCod: 'CONSULTA',
       telefonoLlamada: '70001234',
-      correoRemitenteNotify: 'ciudadano@correo.test',
+      correoRemitenteNotify: 'ciudadano@example.com',
       casoId: 'CC_ABC12345678',
       sedeId: 'sede-centro',
       registradoEn: '2026-12-01T15:00:00.000Z',
@@ -1735,7 +1735,7 @@ async function testConsultaGestionesUsuarioSoloJefaturaSupervision() {
   const consultas = (c) => [
     query(col(c), where('origen', '==', 'CALLCENTER'), where('keyAtus', '==', 'TEL-70001234'), orderBy('registradoEn', 'desc'), limit(50)),
     query(col(c), where('telefonoLlamada', 'in', ['70001234', '50370001234']), orderBy('registradoEn', 'desc'), limit(50)),
-    query(col(c), where('correoRemitenteNotify', '==', 'ciudadano@correo.test'), orderBy('registradoEn', 'desc'), limit(50)),
+    query(col(c), where('correoRemitenteNotify', '==', 'ciudadano@example.com'), orderBy('registradoEn', 'desc'), limit(50)),
     query(col(c), where('casoId', '==', 'CC_ABC12345678'), limit(50)),
   ]
   const permitidos = [
