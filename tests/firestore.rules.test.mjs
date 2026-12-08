@@ -1737,6 +1737,7 @@ async function testConsultaGestionesUsuarioSoloJefaturaSupervision() {
     query(col(c), where('telefonoLlamada', 'in', ['70001234', '50370001234']), orderBy('registradoEn', 'desc'), limit(50)),
     query(col(c), where('correoRemitenteNotify', '==', 'ciudadano@example.com'), orderBy('registradoEn', 'desc'), limit(50)),
     query(col(c), where('casoId', '==', 'CC_ABC12345678'), limit(50)),
+    query(col(c), where('origen', '==', 'CALLCENTER'), where('agenteEmail', '==', 'agente01@mtps.gob.sv'), orderBy('registradoEn', 'desc'), limit(50)),
   ]
   const permitidos = [
     ['cg-root', ['ROOT'], 'agente01@mtps.gob.sv'],

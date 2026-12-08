@@ -6,6 +6,8 @@ import {
   unirFilasConsultaCc,
   variantesTelefonoCc,
   detectarTipoBusquedaConsultaCc,
+  correoColaboradorConsultaCc,
+  formatoDuracionCapturaCc,
 } from '../src/modules/callcenter/lib/consultaGestionesCc.ts'
 
 describe('detección del tipo de búsqueda (un solo cuadro)', () => {
@@ -18,7 +20,9 @@ describe('detección del tipo de búsqueda (un solo cuadro)', () => {
     ['usuario@example.com', 'correo'],
     ['@00000000-0', 'usuario'],
     ['@PAS-AB12345', 'usuario'],
-    ['@', 'usuario'],
+    ['@agente31', 'colaborador'],
+    ['@Agente31', 'colaborador'],
+    ['@', 'colaborador'],
     ['CC_Prueba12345678', 'ticket'],
     ['00000000-0', 'documento'],
     ['000000000', 'documento'],
@@ -328,5 +332,37 @@ describe('detalle por servicio', () => {
     const f = mapGestionConsultaCc('V', { origen: 'CALLCENTER', tipoServicio: 'ASESORIA', servicios: 'Despido · Motivos: Uno', registradoEn: '2026-12-01T15:30:00Z' })
     assert.equal(campo(sec(f, 'servicio'), 'Servicios'), 'Despido · Motivos: Uno')
     assert.deepEqual(f.detalle.textos, [])
+  })
+})
+
+describe('@colaborador', () => {
+  it('@nombre → agenteEmail «nombre» seguido del dominio institucional (1 consulta); con dominio se usa tal cual', () => {
+    const p = planConsultaGestionesCc('@Agente31')
+    assert.ok(p.ok)
+    assert.equal(p.tipo, 'colaborador')
+    assert.deepEqual(p.consultas, [{ campo: 'agenteEmail', valor: 'agente31@mtps.gob.sv' }])
+    assert.deepEqual(planConsultaGestionesCc('@ Agente31@MTPS.gob.sv '.trim()).consultas, [{ campo: 'agenteEmail', valor: 'agente31@mtps.gob.sv' }])
+    assert.equal(correoColaboradorConsultaCc('@@'), null)
+  })
+
+  it('@documento / @ticket siguen buscando documento o ticket', () => {
+    assert.deepEqual(planConsultaGestionesCc('@000000000').consultas, [{ campo: 'keyAtus', valor: 'DUI-000000000' }])
+    assert.deepEqual(planConsultaGestionesCc('@RES-AB1234').consultas, [{ campo: 'keyAtus', valor: 'RES-AB1234' }])
+    assert.deepEqual(planConsultaGestionesCc('@CC_Prueba12345678').consultas, [{ campo: 'casoId', valor: 'CC_Prueba12345678' }])
+    assert.equal(planConsultaGestionesCc('@').ok, false)
+  })
+})
+
+describe('tiempo de captura (MS-23)', () => {
+  it('duracionCapturaSeg → mm:ss; ausente o inválido → vacío', () => {
+    assert.equal(formatoDuracionCapturaCc(75), '01:15')
+    assert.equal(formatoDuracionCapturaCc(0), '00:00')
+    assert.equal(formatoDuracionCapturaCc(3725), '62:05')
+    assert.equal(formatoDuracionCapturaCc('90'), '01:30')
+    for (const v of [undefined, null, '', -5, 'abc', {}]) assert.equal(formatoDuracionCapturaCc(v), '')
+    const con = mapGestionConsultaCc('T', { origen: 'CALLCENTER', tipoServicio: 'ASESORIA', duracionCapturaSeg: 125 })
+    const sin = mapGestionConsultaCc('T2', { origen: 'CALLCENTER', tipoServicio: 'ASESORIA' })
+    assert.equal(con.tiempoCaptura, '02:05')
+    assert.equal(sin.tiempoCaptura, '')
   })
 })

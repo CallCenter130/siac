@@ -13,12 +13,19 @@ import { analizarTelefonoCc, construirKeyTel } from './telefonoFmtCc'
  * Tipo de búsqueda detectado a partir de lo escrito (un solo cuadro de texto):
  * - `telefono`: dígitos (se ignoran espacios, guiones, +, paréntesis y puntos).
  * - `correo`: contiene «@» con texto antes (usuario@dominio).
- * - `usuario`: empieza con «@» (@documento o @ticket) → el modo «Usuario» anterior:
- *   documento de la ficha (DUI/RES/DCA/PAS, campo `keyAtus`) o ticket (`casoId`).
+ * - `colaborador`: empieza con «@» y lo que sigue NO es documento ni ticket →
+ *   gestiones registradas por ese colaborador (`agenteEmail` = «nombre» seguido del dominio institucional).
+ * - `usuario`: empieza con «@» y lo que sigue es documento o ticket (compatibilidad).
  * - `ticket`: empieza con CC_ / ATUS_ / C_ (`casoId`).
  * - `documento`: DUI (########-# o 9 dígitos) o documento con tipo PAS-/RES-/DCA-.
  */
-export type TipoBusquedaConsultaCc = 'telefono' | 'correo' | 'usuario' | 'ticket' | 'documento'
+export type TipoBusquedaConsultaCc =
+  | 'telefono'
+  | 'correo'
+  | 'colaborador'
+  | 'usuario'
+  | 'ticket'
+  | 'documento'
 
 export const LIMITE_CONSULTA_GESTIONES_CC = 50
 
@@ -28,6 +35,7 @@ export type ConsultaGestionSpecCc =
   | { campo: 'telefonoLlamada'; valores: string[] }
   | { campo: 'correoRemitenteNotify'; valor: string }
   | { campo: 'casoId'; valor: string }
+  | { campo: 'agenteEmail'; valor: string }
 
 export type PlanConsultaGestionesCc =
   | { ok: true; tipo: TipoBusquedaConsultaCc; consultas: ConsultaGestionSpecCc[]; clave: string }
@@ -36,6 +44,7 @@ export type PlanConsultaGestionesCc =
 export const ETIQUETA_TIPO_BUSQUEDA_CC: Record<TipoBusquedaConsultaCc, string> = {
   telefono: 'Teléfono',
   correo: 'Correo electrónico',
+  colaborador: 'Colaborador',
   usuario: 'Usuario (documento o ticket)',
   ticket: 'Ticket',
   documento: 'Documento',
@@ -52,7 +61,7 @@ function compactar(s: string): string {
 
 /**
  * Detecta qué se escribió. Precedencia:
- * 1. Empieza con «@» → usuario (documento o ticket; se quita la arroba).
+ * 1. Empieza con «@» → colaborador; si lo que sigue es documento o ticket, ese documento o ticket (compatibilidad).
  * 2. Contiene «@» → correo.
  * 3. Ticket CC_/ATUS_/C_.
  * 4. Documento con tipo (DUI-/PAS-/RES-/DCA-).
@@ -63,7 +72,11 @@ function compactar(s: string): string {
 export function detectarTipoBusquedaConsultaCc(textoRaw: string): TipoBusquedaConsultaCc | null {
   const texto = String(textoRaw || '').trim()
   if (!texto) return null
-  if (texto.startsWith('@')) return 'usuario'
+  if (texto.startsWith('@')) {
+    const resto = texto.replace(/^@+/, '').trim()
+    if (!resto) return 'colaborador'
+    return esDocumentoOTicketCc(resto) ? 'usuario' : 'colaborador'
+  }
   if (texto.includes('@')) return 'correo'
   const compacto = compactar(texto)
   if (RE_TICKET.test(compacto)) return 'ticket'
@@ -71,6 +84,27 @@ export function detectarTipoBusquedaConsultaCc(textoRaw: string): TipoBusquedaCo
   if (RE_DUI_GUION.test(compacto) || /^\d{9}$/.test(texto.replace(/[\s.]/g, ''))) return 'documento'
   if (RE_SOLO_TEL.test(texto)) return 'telefono'
   return null
+}
+
+export const DOMINIO_COLABORADOR_CC = 'mtps.gob.sv'
+
+/** true si el texto es un ticket (CC_…) o un documento (DUI, PAS-, RES-, DCA-). */
+export function esDocumentoOTicketCc(texto: string): boolean {
+  const compacto = compactar(texto)
+  if (RE_TICKET.test(compacto)) return true
+  if (RE_DOC_PREFIJO.test(compacto)) return true
+  return RE_DUI_GUION.test(compacto) || /^\d{9}$/.test(compacto)
+}
+
+/**
+ * Correo del colaborador a partir de lo escrito tras «@»: `agente31` →
+ * `agente31@mtps.gob.sv`; si ya trae dominio se usa tal cual. Minúsculas.
+ */
+export function correoColaboradorConsultaCc(resto: string): string | null {
+  const t = String(resto || '').trim().replace(/^@+/, '').replace(/\s+/g, '').toLowerCase()
+  if (!t) return null
+  const email = t.includes('@') ? t : `${t}@${DOMINIO_COLABORADOR_CC}`
+  return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) ? email : null
 }
 
 /**
@@ -189,11 +223,15 @@ export function planConsultaGestionesCc(textoRaw: string): PlanConsultaGestiones
   }
 
   if (tipo === 'usuario') {
-    const resto = texto.replace(/^@+/, '').trim()
-    if (!resto) {
-      return { ok: false, tipo, error: 'Después de «@» escriba el documento (DUI, PAS-…) o el ticket (CC_…).' }
+    return planDocumento(texto.replace(/^@+/, '').trim(), 'usuario')
+  }
+
+  if (tipo === 'colaborador') {
+    const email = correoColaboradorConsultaCc(texto)
+    if (!email) {
+      return { ok: false, tipo, error: 'Después de «@» escriba el usuario del colaborador (ej. @nombre) o un documento/ticket.' }
     }
-    return planDocumento(resto, 'usuario')
+    return { ok: true, tipo, clave: email, consultas: [{ campo: 'agenteEmail', valor: email }] }
   }
 
   return planDocumento(texto, tipo)
@@ -262,6 +300,8 @@ export type FilaGestionConsultaCc = {
   /** Documento de la ficha (DUI/RES/DCA/PAS) si la gestión se ligó a uno. */
   documento: string
   callId: string
+  /** «Tiempo de captura: mm:ss» (MS-23 `duracionCapturaSeg`); '' si no existe. */
+  tiempoCaptura: string
   registradoMs: number
   detalle: DetalleGestionConsultaCc
 }
@@ -288,6 +328,16 @@ function partesFechaSv(iso: string): { dia: string; hora: string; ms: number } {
   } catch {
     return { dia: iso.slice(0, 10), hora: iso.slice(11, 16), ms }
   }
+}
+
+/** Segundos → mm:ss (los minutos pueden pasar de 59). '' si no hay número válido. */
+export function formatoDuracionCapturaCc(v: unknown): string {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
+  if (!Number.isFinite(n) || n < 0) return ''
+  const total = Math.round(n)
+  const mm = Math.floor(total / 60)
+  const ss = total % 60
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
 }
 
 function etiquetaNombreColaborador(data: Record<string, unknown>): string {
@@ -653,6 +703,7 @@ export function mapGestionConsultaCc(
     canal,
     documento: documentoDeFicha(keyAtus),
     callId: txt(data.callId),
+    tiempoCaptura: formatoDuracionCapturaCc(data.duracionCapturaSeg),
     registradoMs: ms,
     detalle: { panel, secciones, textos, resumenAutomatico },
   }

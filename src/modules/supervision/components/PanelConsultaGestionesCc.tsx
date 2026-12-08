@@ -82,6 +82,7 @@ function Encabezado({ fila }: { fila: FilaGestionConsultaCc }) {
     ['Usuario', fila.nombreUsuario],
     ['Documento', fila.documento],
     ['Id llamada (planta)', fila.callId],
+    ['Tiempo de captura', fila.tiempoCaptura],
   ].filter(([, v]) => v) as Array<[string, string]>
   return (
     <section className="rounded border border-mtps-line bg-mtps-mist/40 p-3">
@@ -163,7 +164,7 @@ export function PanelConsultaGestionesCc() {
           <input
             className="mt-1 block w-full rounded border border-mtps-line px-2 py-1.5 text-sm font-normal"
             value={texto}
-            placeholder="Teléfono, correo, @documento, ticket CC_ o DUI"
+            placeholder="Teléfono, correo, @colaborador, ticket CC_ o DUI"
             onChange={(e) => {
               setTexto(e.target.value)
               setErr(null)
@@ -179,8 +180,8 @@ export function PanelConsultaGestionesCc() {
             {texto.trim()
               ? tipoDetectado
                 ? `Buscando por: ${ETIQUETA_TIPO_BUSQUEDA_CC[tipoDetectado]}`
-                : 'No se reconoce el dato. Use teléfono, correo, @documento, ticket CC_ o DUI.'
-              : 'El tipo se detecta solo: teléfono, correo, @documento o ticket, CC_… o DUI.'}
+                : 'No se reconoce el dato. Use teléfono, correo, @colaborador, ticket CC_ o DUI.'
+              : 'El tipo se detecta solo: teléfono, correo, @colaborador, ticket CC_… o DUI.'}
           </span>
         </label>
         <button
