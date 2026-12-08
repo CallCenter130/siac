@@ -25,7 +25,7 @@
 </head>
 <body>
   <h2>MTPS Bridge DMS</h2>
-  <p class="ver">v1.4.1 · snapshots de desempeño + pausa del agente</p>
+  <p class="ver">v1.5.0 · ANI + tablero de desempeño (jefatura)</p>
   <div class="status" id="status">Monitoreando DMS. IP LAN de planta, ver configuración local.</div>
 
   <div class="box">
@@ -76,9 +76,10 @@
   <button type="button" class="secondary" id="splitNow">Abrir pestaña planta ahora</button>
 
   <p class="hint">
-    Recargue la extensión → versión <strong>1.4.1</strong>.
-    Consola de agente.php: <code>[MTPS Bridge 1.4.1] estado agente</code>.
-    Los snapshots KPI (06/09/13/15/18) siguen en esta versión.
+    Recargue la extensión → versión <strong>1.5.0</strong>.
+    Consola de agente.php: <code>[MTPS Bridge 1.5.0] ANI activo</code>.
+    El tablero de desempeño lo pide SIAC solo en sesiones de jefatura/supervisión
+    (cada 15 min + cortes 06/09/13/15/18). Ya no lee la pausa: se registra en SIAC.
     Si Edge abre <code>https://172…</code> con «No es seguro», la extensión fuerza
     <code>http://</code> (salvo que marque Preferir HTTPS).
   </p>

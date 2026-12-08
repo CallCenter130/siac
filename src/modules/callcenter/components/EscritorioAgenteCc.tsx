@@ -181,6 +181,33 @@ export function EscritorioAgenteCc({
     return () => window.clearInterval(id)
   }, [pausaActiva])
 
+  // Evidencia de llamada entrante en pausa: el estado sale de la pausa vigente en SIAC
+  // (antes lo leía la extensión desde la planta; desde el bridge 1.5.0 ya no).
+  const { onEstadoPlanta } = evidencia
+  const pausaEvidenciaId =
+    pausaActiva && pausaActiva.categoria === 'PAUSA' ? pausaActiva.id : ''
+  useEffect(() => {
+    if (pausaActiva && pausaEvidenciaId) {
+      const desde = Date.parse(pausaActiva.startedAt)
+      onEstadoPlanta({
+        estadoAgente: 'pausa',
+        tipoPausa: pausaActiva.label || String(pausaActiva.tipo || ''),
+        estadoDesde: pausaActiva.startedAt,
+        estadoDesdeMs: Number.isFinite(desde) ? desde : null,
+        extension: '',
+      })
+    } else {
+      onEstadoPlanta({
+        estadoAgente: 'disponible',
+        tipoPausa: '',
+        estadoDesde: '',
+        estadoDesdeMs: null,
+        extension: '',
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar la pausa vigente
+  }, [pausaEvidenciaId, onEstadoPlanta])
+
   const finalizarPausaActual = useCallback(() => {
     if (!pausaActiva) return
     void finalizarPausaCc({
@@ -205,9 +232,12 @@ export function EscritorioAgenteCc({
 
   const { status: bridgeStatus } = useDmsBridge({
     enabled: vista === 'escritorio' || vista === 'mis',
-    onAgentState: (estado) => evidencia.onEstadoPlanta(estado),
     onCallStart: (call) => {
-      evidencia.onLlamadaEntrante(call, llamadaRef.current)
+      // La pausa sale del registro de SIAC (efecto de abajo), no del texto de la planta (efecto de arriba).
+      evidencia.onLlamadaEntrante(
+        { ...call, estadoAgente: '', tipoPausa: '', estadoDesdeMs: null },
+        llamadaRef.current
+      )
       // Si llega otra llamada distinta, cerrar la abierta en FS antes de abrir la nueva.
       const prevId = llamadaFsId.current
       const prevTel = llamadaRef.current.telefono

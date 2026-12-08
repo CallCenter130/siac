@@ -2916,6 +2916,58 @@ async function testPausasSeparacionOficinas() {
   await assertFails(qa(ccsup, 'VENTANILLA', 'sede-centro'))
 }
 
+
+async function testCapturasPlantaEscritorUnico() {
+  await seedStaff('cap-pl-sup', ['SUPERVISOR_CC'], 'agente41@mtps.gob.sv')
+  await seedStaff('cap-pl-jefe', ['JEFE_CC'], 'agente42@mtps.gob.sv')
+  await seedStaff('cap-pl-ag', ['AGENTE_CC'], 'agente43@mtps.gob.sv')
+  const sup = db(ctxStaff('cap-pl-sup', 'agente41@mtps.gob.sv'))
+  const jefe = db(ctxStaff('cap-pl-jefe', 'agente42@mtps.gob.sv'))
+  const ag = db(ctxStaff('cap-pl-ag', 'agente43@mtps.gob.sv'))
+  const id = '2026-12-08_0745'
+  const reserva = (email) => ({
+    fecha: '2026-12-08',
+    bucket: '0745',
+    hora: '07:45',
+    estado: 'reservado',
+    capturadoPor: email,
+    sesionId: 's-1',
+    reservadoEn: serverTimestamp(),
+  })
+  // Colaborador nunca captura planta
+  await assertFails(setDoc(doc(ag, 'ccDesempenoCapturas', id), reserva('agente43@mtps.gob.sv')))
+  await assertFails(
+    setDoc(doc(ag, 'ccDesempenoDia', '2026-12-08'), {
+      fecha: '2026-12-08', bucket: '0745', hora: '07:45', metricas: { totalLlamadas: 9 },
+      capturadoPor: 'agente43@mtps.gob.sv', actualizadoEn: 'x',
+    })
+  )
+  // Supervisor reserva el bucket
+  await assertSucceeds(setDoc(doc(sup, 'ccDesempenoCapturas', id), reserva('agente41@mtps.gob.sv')))
+  // id debe coincidir con fecha_bucket
+  await assertFails(setDoc(doc(sup, 'ccDesempenoCapturas', '2026-12-08_0800'), reserva('agente41@mtps.gob.sv')))
+  // Otra sesión no puede tomar una reserva vigente
+  await assertFails(setDoc(doc(jefe, 'ccDesempenoCapturas', id), reserva('agente42@mtps.gob.sv')))
+  // Quien reservó completa
+  await assertSucceeds(
+    updateDoc(doc(sup, 'ccDesempenoCapturas', id), {
+      estado: 'ok', capturadoPor: 'agente41@mtps.gob.sv', capturadoEn: 'x', fuente: 'bridge',
+      urlFuente: 'u', metricas: { totalLlamadas: 9, contestadas: 6, noContestadas: 3 },
+    })
+  )
+  // Completada: nadie la pisa
+  await assertFails(setDoc(doc(jefe, 'ccDesempenoCapturas', id), reserva('agente42@mtps.gob.sv')))
+  await assertFails(updateDoc(doc(sup, 'ccDesempenoCapturas', id), { estado: 'ok', metricas: {} }))
+  // Resumen del día: supervisión escribe, colaborador lee
+  await assertSucceeds(
+    setDoc(doc(sup, 'ccDesempenoDia', '2026-12-08'), {
+      fecha: '2026-12-08', bucket: '0745', hora: '07:45', metricas: { totalLlamadas: 9 },
+      capturadoPor: 'agente41@mtps.gob.sv', actualizadoEn: 'x',
+    })
+  )
+  await assertSucceeds(getDoc(doc(ag, 'ccDesempenoDia', '2026-12-08')))
+}
+
 const PRUEBAS = {
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
@@ -2972,6 +3024,7 @@ const PRUEBAS = {
   testPatronosCcRowId,
   testPausasAuditoria,
   testPausasSeparacionOficinas,
+  testCapturasPlantaEscritorUnico,
 }
 
 async function correrContra(archivo) {

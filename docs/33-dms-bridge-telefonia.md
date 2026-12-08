@@ -38,7 +38,7 @@ Duplicados de referencia (no instalar dos veces): `MTPS-Chrome-Bridge - copia`, 
 
 | Archivo | Rol |
 |---------|-----|
-| `content-dms.js` | MutationObserver + poll 1,5 s en `agente.php` → `CALL_EVENT`. Desde v1.4.1 también lee el estado del agente (`ESTADO_AGENTE_CFG`) y manda `AGENT_STATE`. |
+| `content-dms.js` | MutationObserver + poll 1,5 s en `agente.php` → `CALL_EVENT` (ANI). La v1.4.1 leía además el estado del agente (`AGENT_STATE`); **desde v1.5.0 ya no**: las pausas se registran en SIAC y la evidencia de llamada en pausa usa la pausa vigente de SIAC. |
 | `background.js` | Webhook opcional + `INJECT_CALL`. Desde v1.4.0: `FETCH_DESEMPENO` → `parseDesempenoHtml` (9 métricas + «Datos desde») → `INJECT_DESEMPENO`. Desde v1.4.1: `AGENT_STATE` solo a pestañas SIAC (`INJECT_AGENT_STATE`), sin webhook. |
 | `content-crm.js` | Marca `data-mtps-bridge=1`, reenvía la llamada con `window.postMessage`. `MTPS_REQUEST_DESEMPENO` → `FETCH_DESEMPENO`. `MTPS_DESEMPENO_RESULT` y el estado de pausa salen por `postMessage` (el de desempeño también a `window.top`). |
 | `popup.*` | Enable + URL webhook (histórico GAS) |
@@ -210,3 +210,10 @@ Agentes deben **recargar** la extensión en `chrome://extensions` tras actualiza
 
 Manual usuario: `manuales/usuarios/08-CALLCENTER.md`  
 Manual técnico: `manuales/tecnicos/07-INTEGRACIONES.md`
+
+
+## v1.5.0 — tablero de desempeño cada 15 min (solo jefatura)
+
+- SIAC pide `MTPS_REQUEST_DESEMPENO` solo en sesiones ROOT / ADMIN / JEFE_CC / SUPERVISOR_CC (Supervisión y Tablero híbrido): cada 15 min de 06:00 a 19:00 (`ccDesempenoCapturas/{fecha}_{HHMM}`) y en los cortes 06/09/13/15/18 (`ccDesempenoSnapshots`, con la misma lectura). El último acumulado del día queda en `ccDesempenoDia/{fecha}`.
+- Escritor único: antes de consultar la planta, la sesión reserva el bucket con una transacción (`estado: 'reservado'`, vence a los 3 min). Las demás sesiones abiertas no consultan.
+- `MTPS_AGENT_STATE` y los campos de pausa en `MTPS_CALL` se ignoran en SIAC.

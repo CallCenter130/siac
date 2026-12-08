@@ -9,6 +9,9 @@
  * (content-crm.js) y en el evento `mtps-bridge-ready`.
  */
 export const VERSION_BRIDGE_REQUERIDA = '1.4.1'
+// La extensión 1.5.0 (ANI + tablero; sin lectura de pausa) se publica como disponible
+// pero NO es obligatoria en esta entrega: la requerida sigue en 1.4.1 para no mostrar el
+// aviso «desactualizada» a las PCs con 1.4.1. Una 1.5.0 instalada cuenta como al día.
 
 export const PASOS_ACTUALIZAR_BRIDGE = [
   'Descomprima el ZIP en una carpeta fija (por ejemplo C:\\MTPS\\MTPS-Chrome-Bridge), reemplazando la anterior.',

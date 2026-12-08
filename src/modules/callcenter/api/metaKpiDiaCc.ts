@@ -1,4 +1,11 @@
 import { listarSnapshotsDesempenoDiaCc, type DesempenoSnapshotCc } from './desempenoSnapshotsCc'
+import { listarResumenPlantaDiasCc } from './desempenoCapturasCc'
+import {
+  demandaMixtaPorDiaCc,
+  ultimaPlantaDelDiaCc,
+  type DemandaMixtaCc,
+  type PlantaDiaCc,
+} from '../lib/kpiPlantaRealCc'
 import { fetchBuzonRangoCc } from './buzonDiaCc'
 import { fetchGestionesRangoCc } from './gestionesDiaCc'
 import {
@@ -34,12 +41,43 @@ const CACHE_TTL_MS = 5 * 60 * 1000
 const cache = new Map<string, { at: number; res: MetaKpiColaboradorLiveCc }>()
 const hoyDemandaCache = new Map<
   string,
-  { at: number; totalLlamadasPlanta: number; totalLlamadasSiac: number; agentesLlamadas: string[] }
+  {
+    at: number
+    totalLlamadasPlanta: number
+    totalLlamadasSiac: number
+    agentesLlamadas: string[]
+    fuenteDemanda: DemandaMixtaCc['fuente']
+  }
 >()
 
 function pickUltimoSnap(snaps: DesempenoSnapshotCc[]): DesempenoSnapshotCc | null {
   if (!snaps.length) return null
   return [...snaps].sort((a, b) => b.slot.localeCompare(a.slot))[0] ?? null
+}
+
+/**
+ * Demanda de llamadas por día: último acumulado de planta (resumen 15 min o corte fijo)
+ * y, si ese día no hay planta, llamadas registradas en SIAC.
+ */
+async function demandaLlamadasRangoCc(
+  fechas: string[],
+  llamadas: ReadonlyArray<{ fecha: string }>
+): Promise<DemandaMixtaCc> {
+  const [snapsPorFecha, resumen] = await Promise.all([
+    Promise.all(fechas.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))),
+    listarResumenPlantaDiasCc(fechas).catch(() => ({}) as Record<string, PlantaDiaCc | null>),
+  ])
+  const plantaPorDia: Record<string, PlantaDiaCc | null> = {}
+  fechas.forEach((f, i) => {
+    const u = pickUltimoSnap(snapsPorFecha[i] || [])
+    plantaPorDia[f] = ultimaPlantaDelDiaCc(f, [
+      resumen[f] || null,
+      u ? { hora: u.slotLabel, metricas: u.metricas } : null,
+    ])
+  })
+  const siacPorDia: Record<string, number> = {}
+  for (const l of llamadas) siacPorDia[l.fecha] = (siacPorDia[l.fecha] || 0) + 1
+  return demandaMixtaPorDiaCc(fechas, plantaPorDia, siacPorDia)
 }
 
 function etiquetaDeModo(
@@ -145,6 +183,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   const fechas = fechasEntre(targetRange.desde, targetRange.hasta)
   let totalLlamadasPlanta = 0
   let totalLlamadasSiac = 0
+  let fuenteDemanda: DemandaMixtaCc['fuente'] = null
   let gest: GestionesDiaCc
   const agentesSet = new Set<string>()
   let buzones: Awaited<ReturnType<typeof fetchBuzonRangoCc>> = []
@@ -155,19 +194,18 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     if (!opts?.forceRefresh && hoyHit && Date.now() - hoyHit.at < CACHE_TTL_MS) {
       totalLlamadasPlanta = hoyHit.totalLlamadasPlanta
       totalLlamadasSiac = hoyHit.totalLlamadasSiac
+      fuenteDemanda = hoyHit.fuenteDemanda
       for (const em of hoyHit.agentesLlamadas) agentesSet.add(em)
       buzones = await fetchBuzonRangoCc(fechas).catch(() => [])
     } else {
-      const [llamadas, snapsPorFecha, buzonFetched] = await Promise.all([
+      const [llamadas, buzonFetched] = await Promise.all([
         fetchLlamadasRangoEquipoCc(fechas, 120).catch(() => []),
-        Promise.all(fechas.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))),
         fetchBuzonRangoCc(fechas).catch(() => []),
       ])
       buzones = buzonFetched
-      totalLlamadasPlanta = snapsPorFecha.reduce((acc, list) => {
-        const u = pickUltimoSnap(list)
-        return acc + (u ? Number(u.metricas.totalLlamadas) || 0 : 0)
-      }, 0)
+      const demanda = await demandaLlamadasRangoCc(fechas, llamadas)
+      totalLlamadasPlanta = demanda.total
+      fuenteDemanda = demanda.fuente
       totalLlamadasSiac = llamadas.length
       const agLl: string[] = []
       for (const l of llamadas) {
@@ -182,23 +220,22 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
         totalLlamadasPlanta,
         totalLlamadasSiac,
         agentesLlamadas: agLl,
+        fuenteDemanda,
       })
     }
   } else {
-    const [gestFetched, llamadas, snapsPorFecha, buzonFetched] = await Promise.all([
+    const [gestFetched, llamadas, buzonFetched] = await Promise.all([
       fetchGestionesRangoCc(targetRange.desde, targetRange.hasta, fechas),
       fetchLlamadasRangoEquipoCc(fechas, modo === 'AUTO_RANGO' ? 120 : 300).catch(
         () => []
       ),
-      Promise.all(fechas.map((f) => listarSnapshotsDesempenoDiaCc(f).catch(() => []))),
       fetchBuzonRangoCc(fechas).catch(() => []),
     ])
     gest = gestFetched
     buzones = buzonFetched
-    totalLlamadasPlanta = snapsPorFecha.reduce((acc, list) => {
-      const u = pickUltimoSnap(list)
-      return acc + (u ? Number(u.metricas.totalLlamadas) || 0 : 0)
-    }, 0)
+    const demanda = await demandaLlamadasRangoCc(fechas, llamadas)
+    totalLlamadasPlanta = demanda.total
+    fuenteDemanda = demanda.fuente
     totalLlamadasSiac = llamadas.length
     for (const l of llamadas) {
       if (l.agenteEmail) agentesSet.add(l.agenteEmail.trim().toLowerCase())
@@ -214,6 +251,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     manualUmbral,
     totalLlamadasPlanta,
     totalLlamadasSiac,
+    fuenteDemanda,
     totalGestiones: gest.total,
     dias: diasEfectivos,
     agentesActivos,

@@ -155,7 +155,6 @@ export function parseDmsMessage(raw: unknown): {
   }
   call?: DmsCallPayload
   fin?: boolean
-  agentState?: DmsAgentState
 } | null {
   const d0 = tryParse(raw)
   if (!d0) return null
@@ -177,17 +176,9 @@ export function parseDmsMessage(raw: unknown): {
     }
   }
 
-  if (String(d.tipo || '') === 'MTPS_AGENT_STATE') {
-    return {
-      agentState: {
-        estadoAgente: estadoAgenteDesdePayload(d),
-        tipoPausa: tipoPausaDesdePayload(d),
-        estadoDesde: String(d.estadoDesde || d.estado_desde || '').trim(),
-        estadoDesdeMs: estadoDesdeMsDesdePayload(d),
-        extension: String(d.extension || ''),
-      },
-    }
-  }
+  // Desde el bridge 1.5.0 la pausa se registra en SIAC: el estado de agente que mande una
+  // extensión 1.4.1 se ignora.
+  if (String(d.tipo || '') === 'MTPS_AGENT_STATE') return null
 
   const evento = normalizarEvento(d)
   if (esFin(evento)) {
@@ -241,15 +232,13 @@ type Options = {
   probeMs?: number
   onCallStart?: (call: DmsCallPayload) => void
   onCallEnd?: () => void
-  /** Pausa o disponible avisados sin llamada (`MTPS_AGENT_STATE`). */
-  onAgentState?: (state: DmsAgentState) => void
 }
 
 /**
  * Escucha postMessage del content-crm y diagnostica extensión + pestaña DMS.
  */
 export function useDmsBridge(options: Options = {}) {
-  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd, onAgentState } = options
+  const { enabled = true, probeMs = 3500, onCallStart, onCallEnd } = options
   const [status, setStatus] = useState<DmsBridgeStatus>({
     extension: false,
     dmsTab: false,
@@ -260,10 +249,8 @@ export function useDmsBridge(options: Options = {}) {
   const [lastCall, setLastCall] = useState<DmsCallPayload | null>(null)
   const startRef = useRef(onCallStart)
   const endRef = useRef(onCallEnd)
-  const agentRef = useRef(onAgentState)
   startRef.current = onCallStart
   endRef.current = onCallEnd
-  agentRef.current = onAgentState
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return
@@ -307,11 +294,6 @@ export function useDmsBridge(options: Options = {}) {
           version: parsed.status!.version ?? prev.version ?? null,
           probed: true,
         }))
-        return
-      }
-
-      if (parsed.agentState) {
-        agentRef.current?.(parsed.agentState)
         return
       }
 
