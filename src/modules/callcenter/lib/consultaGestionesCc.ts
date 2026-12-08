@@ -9,7 +9,16 @@ import { panelParaTipoServicio, type CcPanelSeccion } from './catalogosCc'
 import { partirMotivosInspeccion, tramiteSeleccionEsInspeccion } from './inspeccionCc'
 import { analizarTelefonoCc, construirKeyTel } from './telefonoFmtCc'
 
-export type ModoConsultaGestionesCc = 'telefono' | 'correo' | 'usuario'
+/**
+ * Tipo de búsqueda detectado a partir de lo escrito (un solo cuadro de texto):
+ * - `telefono`: dígitos (se ignoran espacios, guiones, +, paréntesis y puntos).
+ * - `correo`: contiene «@» con texto antes (usuario@dominio).
+ * - `usuario`: empieza con «@» (@documento o @ticket) → el modo «Usuario» anterior:
+ *   documento de la ficha (DUI/RES/DCA/PAS, campo `keyAtus`) o ticket (`casoId`).
+ * - `ticket`: empieza con CC_ / ATUS_ / C_ (`casoId`).
+ * - `documento`: DUI (########-# o 9 dígitos) o documento con tipo PAS-/RES-/DCA-.
+ */
+export type TipoBusquedaConsultaCc = 'telefono' | 'correo' | 'usuario' | 'ticket' | 'documento'
 
 export const LIMITE_CONSULTA_GESTIONES_CC = 50
 
@@ -21,16 +30,57 @@ export type ConsultaGestionSpecCc =
   | { campo: 'casoId'; valor: string }
 
 export type PlanConsultaGestionesCc =
-  | { ok: true; consultas: ConsultaGestionSpecCc[]; clave: string }
-  | { ok: false; error: string }
+  | { ok: true; tipo: TipoBusquedaConsultaCc; consultas: ConsultaGestionSpecCc[]; clave: string }
+  | { ok: false; tipo: TipoBusquedaConsultaCc | null; error: string }
 
-export const ETIQUETA_MODO_CONSULTA_CC: Record<ModoConsultaGestionesCc, string> = {
+export const ETIQUETA_TIPO_BUSQUEDA_CC: Record<TipoBusquedaConsultaCc, string> = {
   telefono: 'Teléfono',
   correo: 'Correo electrónico',
   usuario: 'Usuario (documento o ticket)',
+  ticket: 'Ticket',
+  documento: 'Documento',
 }
 
-/** Variantes con que la planta o el formulario pudieron guardar `telefonoLlamada`. */
+const RE_TICKET = /^(CC|ATUS|C)_[A-Z0-9]{8,}$/i
+const RE_DOC_PREFIJO = /^(DUI|RES|DCA|PAS)-(.+)$/
+const RE_DUI_GUION = /^\d{8}-\d$/
+const RE_SOLO_TEL = /^[\d\s\-+().]+$/
+
+function compactar(s: string): string {
+  return String(s || '').replace(/\s+/g, '').toUpperCase()
+}
+
+/**
+ * Detecta qué se escribió. Precedencia:
+ * 1. Empieza con «@» → usuario (documento o ticket; se quita la arroba).
+ * 2. Contiene «@» → correo.
+ * 3. Ticket CC_/ATUS_/C_.
+ * 4. Documento con tipo (DUI-/PAS-/RES-/DCA-).
+ * 5. DUI con guion (########-#) o 9 dígitos seguidos → DUI. Un teléfono local SV
+ *    tiene 8 dígitos y con 503 tiene 11, así que 9 dígitos no choca con teléfonos.
+ * 6. Solo dígitos (con separadores) → teléfono.
+ */
+export function detectarTipoBusquedaConsultaCc(textoRaw: string): TipoBusquedaConsultaCc | null {
+  const texto = String(textoRaw || '').trim()
+  if (!texto) return null
+  if (texto.startsWith('@')) return 'usuario'
+  if (texto.includes('@')) return 'correo'
+  const compacto = compactar(texto)
+  if (RE_TICKET.test(compacto)) return 'ticket'
+  if (RE_DOC_PREFIJO.test(compacto)) return 'documento'
+  if (RE_DUI_GUION.test(compacto) || /^\d{9}$/.test(texto.replace(/[\s.]/g, ''))) return 'documento'
+  if (RE_SOLO_TEL.test(texto)) return 'telefono'
+  return null
+}
+
+/**
+ * Variantes con que la planta o el formulario pudieron guardar `telefonoLlamada`:
+ * - SV: 8 dígitos (antiguo), 503 + 8 (nuevo, captura con código de país), +503 + 8,
+ *   y lo escrito tal cual.
+ * - Internacional: número completo con su código, +número, troncal planta 50300 +
+ *   número, y lo escrito tal cual.
+ * Firestore admite hasta 30 valores en `in`; aquí se usan como máximo 6.
+ */
 export function variantesTelefonoCc(raw: string): string[] {
   const a = analizarTelefonoCc(raw)
   const set = new Set<string>()
@@ -41,50 +91,95 @@ export function variantesTelefonoCc(raw: string): string[] {
     set.add(`+503${a.local8}`)
   } else if (a.tipo === 'INTERNACIONAL') {
     set.add(a.digits)
-    set.add(`50300${a.digits}`)
     set.add(`+${a.digits}`)
+    set.add(`50300${a.digits}`)
+    set.add(`+50300${a.digits}`)
   }
-  if (trimmed) set.add(trimmed)
+  if (trimmed && !/[\s\-()]/.test(trimmed)) set.add(trimmed)
+  const soloDigitos = trimmed.replace(/\D/g, '')
+  if (soloDigitos) set.add(soloDigitos)
   return Array.from(set).filter(Boolean).slice(0, 8)
 }
 
-/**
- * Plan de consulta según lo que escribió la persona. Vacío o inválido → error y
- * cero lecturas. «Usuario» = documento de la ficha (DUI/Residencia/DCA/Pasaporte,
- * campo `keyAtus`) o ticket (`casoId`); el nombre no se busca (no hay campo
- * normalizado y buscar por prefijo obligaría a leer de más).
- */
-export function planConsultaGestionesCc(
-  modo: ModoConsultaGestionesCc,
-  textoRaw: string
-): PlanConsultaGestionesCc {
-  const texto = String(textoRaw || '').trim()
-  if (!texto) return { ok: false, error: 'Escriba un dato para consultar.' }
+/** Llaves `keyAtus` telefónicas: TEL-######## (SV) o TEL-INT-… (internacional). */
+function llavesTel(raw: string): string[] {
+  const key = construirKeyTel(raw)
+  return key ? [key] : []
+}
 
-  if (modo === 'telefono') {
-    const key = construirKeyTel(texto)
+function planDocumento(texto: string, tipo: 'documento' | 'usuario' | 'ticket'): PlanConsultaGestionesCc {
+  const compacto = compactar(texto)
+  if (RE_TICKET.test(compacto)) {
+    const t = texto.replace(/\s+/g, '')
+    return { ok: true, tipo, clave: t, consultas: [{ campo: 'casoId', valor: t }] }
+  }
+  const prefijo = RE_DOC_PREFIJO.exec(compacto)
+  if (prefijo) {
+    const resto = prefijo[1] === 'DUI' ? prefijo[2].replace(/\D/g, '') : prefijo[2]
+    if (prefijo[1] === 'DUI' && resto.length !== 9) {
+      return { ok: false, tipo, error: 'El DUI debe tener 9 dígitos.' }
+    }
+    if (resto.length < 5) return { ok: false, tipo, error: 'Documento demasiado corto.' }
+    const key = `${prefijo[1]}-${resto}`
+    return { ok: true, tipo, clave: key, consultas: [{ campo: 'keyAtus', valor: key }] }
+  }
+  const digitos = compacto.replace(/\D/g, '')
+  if (/^[\d.-]+$/.test(compacto) && digitos.length === 9) {
+    const key = `DUI-${digitos}`
+    return { ok: true, tipo, clave: key, consultas: [{ campo: 'keyAtus', valor: key }] }
+  }
+  return {
+    ok: false,
+    tipo,
+    error:
+      'Escriba un documento: DUI (9 dígitos) o con su tipo (PAS-…, RES-…, DCA-…), o un ticket (CC_…). Por ejemplo @00000000-0 o @CC_….',
+  }
+}
+
+/**
+ * Plan de consulta con un solo cuadro de texto (el tipo se detecta solo).
+ * Vacío o no reconocido → error y cero lecturas.
+ * Lecturas: teléfono 2 consultas, correo 2, documento 1, ticket 1, usuario 1.
+ */
+export function planConsultaGestionesCc(textoRaw: string): PlanConsultaGestionesCc {
+  const texto = String(textoRaw || '').trim()
+  const tipo = detectarTipoBusquedaConsultaCc(texto)
+  if (!tipo) {
+    return {
+      ok: false,
+      tipo: null,
+      error: texto
+        ? 'No se reconoce el dato. Escriba un teléfono, un correo, @documento, un ticket CC_ o un DUI.'
+        : 'Escriba un dato para consultar.',
+    }
+  }
+
+  if (tipo === 'telefono') {
     const variantes = variantesTelefonoCc(texto)
-    if (!key || variantes.length === 0) {
-      return { ok: false, error: 'Teléfono no válido. Escriba al menos 8 dígitos (ej. 7000-1234).' }
+    const llaves = llavesTel(texto)
+    if (llaves.length === 0 || variantes.length === 0) {
+      return { ok: false, tipo, error: 'Teléfono no válido. Escriba al menos 8 dígitos (ej. 7000-0000).' }
     }
     return {
       ok: true,
-      clave: key,
+      tipo,
+      clave: llaves[0],
       consultas: [
-        { campo: 'keyAtus', valor: key },
+        { campo: 'keyAtus', valor: llaves[0] },
         { campo: 'telefonoLlamada', valores: variantes },
       ],
     }
   }
 
-  if (modo === 'correo') {
+  if (tipo === 'correo') {
     const email = normalizarCorreoCc(texto)
     const key = construirKeyMail(email)
     if (!correoValidoCc(email) || !key) {
-      return { ok: false, error: 'Correo no válido. Escriba la dirección completa (usuario@dominio).' }
+      return { ok: false, tipo, error: 'Correo no válido. Escriba la dirección completa (usuario@dominio).' }
     }
     return {
       ok: true,
+      tipo,
       clave: email,
       consultas: [
         { campo: 'keyAtus', valor: key },
@@ -93,35 +188,15 @@ export function planConsultaGestionesCc(
     }
   }
 
-  // usuario: documento o ticket
-  const compacto = texto.replace(/\s+/g, '').toUpperCase()
-  if (/^(CC|ATUS|C)_[A-Z0-9]{8,}$/i.test(texto.replace(/\s+/g, ''))) {
-    return {
-      ok: true,
-      clave: texto.replace(/\s+/g, ''),
-      consultas: [{ campo: 'casoId', valor: texto.replace(/\s+/g, '') }],
+  if (tipo === 'usuario') {
+    const resto = texto.replace(/^@+/, '').trim()
+    if (!resto) {
+      return { ok: false, tipo, error: 'Después de «@» escriba el documento (DUI, PAS-…) o el ticket (CC_…).' }
     }
+    return planDocumento(resto, 'usuario')
   }
-  const prefijo = /^(DUI|RES|DCA|PAS)-(.+)$/.exec(compacto)
-  if (prefijo) {
-    const resto = prefijo[1] === 'DUI' ? prefijo[2].replace(/\D/g, '') : prefijo[2]
-    if (prefijo[1] === 'DUI' && resto.length !== 9) {
-      return { ok: false, error: 'El DUI debe tener 9 dígitos.' }
-    }
-    if (resto.length < 5) return { ok: false, error: 'Documento demasiado corto.' }
-    const key = `${prefijo[1]}-${resto}`
-    return { ok: true, clave: key, consultas: [{ campo: 'keyAtus', valor: key }] }
-  }
-  const digitos = compacto.replace(/\D/g, '')
-  if (/^[\d-]+$/.test(compacto) && digitos.length === 9) {
-    const key = `DUI-${digitos}`
-    return { ok: true, clave: key, consultas: [{ campo: 'keyAtus', valor: key }] }
-  }
-  return {
-    ok: false,
-    error:
-      'Escriba el DUI (9 dígitos), un documento con su tipo (PAS-…, RES-…, DCA-…) o el ticket (CC_…). Para buscar por nombre use la ficha del ciudadano.',
-  }
+
+  return planDocumento(texto, tipo)
 }
 
 // ── Mapeo de documentos ────────────────────────────────────────────────────

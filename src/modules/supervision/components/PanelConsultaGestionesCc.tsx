@@ -7,20 +7,15 @@
 import { useState, type FormEvent } from 'react'
 import { consultarGestionesUsuarioCc } from '@/modules/callcenter/api/consultaGestionesCc'
 import {
-  ETIQUETA_MODO_CONSULTA_CC,
+  ETIQUETA_TIPO_BUSQUEDA_CC,
+  detectarTipoBusquedaConsultaCc,
   LIMITE_CONSULTA_GESTIONES_CC,
   etiquetaPanelConsultaCc,
   planConsultaGestionesCc,
   type FilaGestionConsultaCc,
   type SeccionDetalleConsultaCc,
-  type ModoConsultaGestionesCc,
 } from '@/modules/callcenter/lib/consultaGestionesCc'
 
-const PLACEHOLDER: Record<ModoConsultaGestionesCc, string> = {
-  telefono: 'Ej. 7000-1234',
-  correo: 'Ej. usuario@example.com',
-  usuario: 'DUI (9 dígitos), PAS-…, RES-…, DCA-… o ticket CC_…',
-}
 
 function Campo({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   return (
@@ -101,7 +96,6 @@ function Encabezado({ fila }: { fila: FilaGestionConsultaCc }) {
 }
 
 export function PanelConsultaGestionesCc() {
-  const [modo, setModo] = useState<ModoConsultaGestionesCc>('telefono')
   const [texto, setTexto] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -111,7 +105,7 @@ export function PanelConsultaGestionesCc() {
   const consultar = async (e?: FormEvent) => {
     e?.preventDefault()
     if (busy) return
-    const plan = planConsultaGestionesCc(modo, texto)
+    const plan = planConsultaGestionesCc(texto)
     if (!plan.ok) {
       setErr(plan.error)
       setFilas(null)
@@ -146,6 +140,7 @@ export function PanelConsultaGestionesCc() {
   }
 
   const actual = filas?.find((f) => f.id === sel) ?? null
+  const tipoDetectado = detectarTipoBusquedaConsultaCc(texto)
 
   return (
     <div className="space-y-4">
@@ -163,32 +158,30 @@ export function PanelConsultaGestionesCc() {
         onSubmit={(e) => void consultar(e)}
         className="flex flex-wrap items-end gap-3 rounded border border-mtps-line bg-white p-3"
       >
-        <label className="text-xs font-semibold text-mtps-navy">
-          Buscar por
-          <select
-            className="mt-1 block rounded border border-mtps-line px-2 py-1.5 text-sm font-normal"
-            value={modo}
-            onChange={(e) => {
-              setModo(e.target.value as ModoConsultaGestionesCc)
-              setErr(null)
-            }}
-          >
-            {(Object.keys(ETIQUETA_MODO_CONSULTA_CC) as ModoConsultaGestionesCc[]).map((m) => (
-              <option key={m} value={m}>
-                {ETIQUETA_MODO_CONSULTA_CC[m]}
-              </option>
-            ))}
-          </select>
-        </label>
         <label className="min-w-[16rem] flex-1 text-xs font-semibold text-mtps-navy">
-          {modo === 'telefono' ? 'Teléfono de usuario' : modo === 'correo' ? 'Correo del usuario' : 'Usuario'}
+          Buscar
           <input
             className="mt-1 block w-full rounded border border-mtps-line px-2 py-1.5 text-sm font-normal"
             value={texto}
-            placeholder={PLACEHOLDER[modo]}
-            onChange={(e) => setTexto(e.target.value)}
+            placeholder="Teléfono, correo, @documento, ticket CC_ o DUI"
+            onChange={(e) => {
+              setTexto(e.target.value)
+              setErr(null)
+            }}
             autoComplete="off"
+            aria-describedby="consulta-gestiones-deteccion"
           />
+          <span
+            id="consulta-gestiones-deteccion"
+            className="mt-1 block text-[11px] font-normal text-slate-600"
+            aria-live="polite"
+          >
+            {texto.trim()
+              ? tipoDetectado
+                ? `Buscando por: ${ETIQUETA_TIPO_BUSQUEDA_CC[tipoDetectado]}`
+                : 'No se reconoce el dato. Use teléfono, correo, @documento, ticket CC_ o DUI.'
+              : 'El tipo se detecta solo: teléfono, correo, @documento o ticket, CC_… o DUI.'}
+          </span>
         </label>
         <button
           type="submit"

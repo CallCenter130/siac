@@ -5,38 +5,92 @@ import {
   planConsultaGestionesCc,
   unirFilasConsultaCc,
   variantesTelefonoCc,
+  detectarTipoBusquedaConsultaCc,
 } from '../src/modules/callcenter/lib/consultaGestionesCc.ts'
 
+describe('detección del tipo de búsqueda (un solo cuadro)', () => {
+  const casos = [
+    ['70000000', 'telefono'],
+    ['7000-0000', 'telefono'],
+    ['+503 7000 0000', 'telefono'],
+    ['(503) 7000-0000', 'telefono'],
+    ['503007000000000', 'telefono'],
+    ['usuario@example.com', 'correo'],
+    ['@00000000-0', 'usuario'],
+    ['@PAS-AB12345', 'usuario'],
+    ['@', 'usuario'],
+    ['CC_Prueba12345678', 'ticket'],
+    ['00000000-0', 'documento'],
+    ['000000000', 'documento'],
+    ['dui-000000000', 'documento'],
+    ['RES-AB1234', 'documento'],
+    ['Juan Pérez', null],
+    ['', null],
+  ]
+  for (const [t, esperado] of casos) {
+    it(`«${t}» → ${esperado}`, () => {
+      assert.equal(detectarTipoBusquedaConsultaCc(t), esperado)
+    })
+  }
+
+  it('9 dígitos = DUI; 8 u 11 dígitos = teléfono (sin choque)', () => {
+    assert.equal(detectarTipoBusquedaConsultaCc('000000000'), 'documento')
+    assert.equal(detectarTipoBusquedaConsultaCc('70000000'), 'telefono')
+    assert.equal(detectarTipoBusquedaConsultaCc('50370000000'), 'telefono')
+  })
+})
+
 describe('plan de consulta de gestiones', () => {
-  it('vacío o inválido no consulta (cero lecturas)', () => {
-    for (const [m, t] of [['telefono', ''], ['telefono', '123'], ['correo', 'abc'], ['usuario', ''], ['usuario', 'Juan Pérez']]) {
-      assert.equal(planConsultaGestionesCc(m, t).ok, false, `${m}:${t}`)
+  it('vacío o no reconocido no consulta (cero lecturas)', () => {
+    for (const t of ['', '   ', 'Juan Pérez', '@']) {
+      assert.equal(planConsultaGestionesCc(t).ok, false, t)
     }
   })
 
-  it('teléfono: llave TEL + variantes de telefonoLlamada', () => {
-    const p = planConsultaGestionesCc('telefono', '7000-1234')
+  it('teléfono SV: llave TEL + variantes 8 dígitos, 503 y +503 (2 consultas)', () => {
+    const p = planConsultaGestionesCc('7000-0000')
     assert.ok(p.ok)
-    assert.deepEqual(p.consultas[0], { campo: 'keyAtus', valor: 'TEL-70001234' })
+    assert.equal(p.tipo, 'telefono')
+    assert.equal(p.consultas.length, 2)
+    assert.deepEqual(p.consultas[0], { campo: 'keyAtus', valor: 'TEL-70000000' })
     assert.equal(p.consultas[1].campo, 'telefonoLlamada')
-    assert.ok(p.consultas[1].valores.includes('70001234'))
-    assert.ok(p.consultas[1].valores.includes('50370001234'))
+    for (const v of ['70000000', '50370000000', '+50370000000']) {
+      assert.ok(p.consultas[1].valores.includes(v), v)
+    }
     assert.ok(p.consultas[1].valores.length <= 8)
-    assert.ok(variantesTelefonoCc('+503 7000 1234').includes('70001234'))
+    // Escrito con 503 produce las mismas variantes
+    assert.deepEqual(
+      [...variantesTelefonoCc('+503 7000 0000')].sort(),
+      [...variantesTelefonoCc('70000000')].sort()
+    )
   })
 
-  it('correo: llave MAIL + correoRemitenteNotify en minúsculas', () => {
-    const p = planConsultaGestionesCc('correo', '  Usuario@Example.COM ')
+  it('teléfono internacional: número completo con código, + y troncal 50300', () => {
+    const v = variantesTelefonoCc('+1 202 555 0100')
+    for (const x of ['12025550100', '+12025550100', '5030012025550100']) assert.ok(v.includes(x), x)
+    const p = planConsultaGestionesCc('12025550100')
     assert.ok(p.ok)
+    assert.equal(p.tipo, 'telefono')
+    assert.deepEqual(p.consultas[0], { campo: 'keyAtus', valor: 'TEL-INT-12025550100' })
+  })
+
+  it('correo: llave MAIL + correoRemitenteNotify en minúsculas (2 consultas)', () => {
+    const p = planConsultaGestionesCc('  Usuario@Example.COM ')
+    assert.ok(p.ok)
+    assert.equal(p.tipo, 'correo')
+    assert.equal(p.consultas.length, 2)
     assert.deepEqual(p.consultas[0], { campo: 'keyAtus', valor: 'MAIL-USUARIO@EXAMPLE.COM' })
     assert.deepEqual(p.consultas[1], { campo: 'correoRemitenteNotify', valor: 'usuario@example.com' })
   })
 
-  it('usuario: DUI, documento con tipo o ticket', () => {
-    assert.deepEqual(planConsultaGestionesCc('usuario', '00000000-0').consultas, [{ campo: 'keyAtus', valor: 'DUI-000000000' }])
-    assert.deepEqual(planConsultaGestionesCc('usuario', 'pas-ab12345').consultas, [{ campo: 'keyAtus', valor: 'PAS-AB12345' }])
-    assert.deepEqual(planConsultaGestionesCc('usuario', 'CC_AbCdEf123456789012').consultas, [{ campo: 'casoId', valor: 'CC_AbCdEf123456789012' }])
-    assert.equal(planConsultaGestionesCc('usuario', 'DUI-123').ok, false)
+  it('@usuario = documento o ticket (1 consulta); sin arroba también', () => {
+    assert.deepEqual(planConsultaGestionesCc('@00000000-0').consultas, [{ campo: 'keyAtus', valor: 'DUI-000000000' }])
+    assert.deepEqual(planConsultaGestionesCc('@pas-ab12345').consultas, [{ campo: 'keyAtus', valor: 'PAS-AB12345' }])
+    assert.deepEqual(planConsultaGestionesCc('@CC_Prueba12345678').consultas, [{ campo: 'casoId', valor: 'CC_Prueba12345678' }])
+    assert.equal(planConsultaGestionesCc('@00000000-0').tipo, 'usuario')
+    assert.deepEqual(planConsultaGestionesCc('000000000').consultas, [{ campo: 'keyAtus', valor: 'DUI-000000000' }])
+    assert.deepEqual(planConsultaGestionesCc('CC_Prueba12345678').consultas, [{ campo: 'casoId', valor: 'CC_Prueba12345678' }])
+    assert.equal(planConsultaGestionesCc('@DUI-123').ok, false)
   })
 })
 
