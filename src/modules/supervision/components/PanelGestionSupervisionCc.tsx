@@ -20,6 +20,10 @@ import {
   ORDEN_COMPONENTES_SUP,
   PESOS_INDICE_SUPERVISION,
   TEXTO_RETRO,
+  cuadriculaCoberturaColaboradorDia,
+  type DiaQaSup,
+  type EstadoCoberturaDia,
+  type EstadoMitadQa,
   calcularGestionSupervisionCc,
   calidadPorColaborador,
   explicacionComponente,
@@ -55,6 +59,91 @@ function Puntaje({ v }: { v: number | null }) {
   return <span className={`font-mono font-semibold tabular-nums ${c}`}>{v}</span>
 }
 
+const CLASE_MITAD: Record<EstadoMitadQa, string> = {
+  cumplido: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  parcial: 'bg-amber-100 text-amber-900 border-amber-300',
+  incumplido: 'bg-rose-100 text-rose-800 border-rose-300',
+  en_curso: 'bg-sky-50 text-sky-800 border-sky-200',
+  sin_meta: 'bg-slate-100 text-slate-500 border-slate-300',
+}
+
+const TXT_MITAD: Record<EstadoMitadQa, string> = {
+  cumplido: 'Cumplido',
+  parcial: 'Parcial',
+  incumplido: 'No cumplido',
+  en_curso: 'En curso',
+  sin_meta: 'Sin meta',
+}
+
+function CeldaMitad({ n, meta, estado }: { n: number; meta: number; estado: EstadoMitadQa }) {
+  return (
+    <span className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${CLASE_MITAD[estado]}`} title={TXT_MITAD[estado]}>
+      {n}/{meta}
+    </span>
+  )
+}
+
+const TXT_CELDA: Record<EstadoCoberturaDia, string> = {
+  ok: '✓',
+  pendiente: 'Pendiente',
+  no_activo: '—',
+  en_curso: 'Pendiente (hoy)',
+}
+
+const CLASE_CELDA: Record<EstadoCoberturaDia, string> = {
+  ok: 'bg-emerald-100 text-emerald-800',
+  pendiente: 'bg-rose-100 text-rose-800',
+  no_activo: 'text-slate-400',
+  en_curso: 'bg-amber-100 text-amber-900',
+}
+
+function diaCorto(ymd: string): string {
+  const d = new Date(`${ymd}T12:00:00Z`)
+  const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+  return `${dias[d.getUTCDay()]} ${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
+}
+
+/** Cuadrícula por día: mañana x/3 y tarde x/3 con semáforo, activos, cobertura y meta diaria. */
+function CuadriculaDiasQa({ dias, metas }: { dias: DiaQaSup[]; metas: MetasSupervisionCc }) {
+  if (!dias.length) return <p className="mt-2 text-xs text-slate-500">Sin días hábiles transcurridos en el período.</p>
+  return (
+    <div className="mt-2 overflow-x-auto">
+      <table className="min-w-full text-left text-xs">
+        <thead className="bg-mtps-mist/60 uppercase tracking-wide text-slate-600">
+          <tr>
+            <th className="px-2 py-1.5">Día</th>
+            <th className="px-2 py-1.5">Mañana (antes de {metas.horaCorteManana})</th>
+            <th className="px-2 py-1.5">Tarde</th>
+            <th className="px-2 py-1.5">Activos</th>
+            <th className="px-2 py-1.5">Cobertura suya</th>
+            <th className="px-2 py-1.5">Cobertura equipo</th>
+            <th className="px-2 py-1.5">Meta diaria</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dias.map((d) => (
+            <tr key={d.fecha} className="border-t border-mtps-line/60">
+              <td className="px-2 py-1.5 whitespace-nowrap">{diaCorto(d.fecha)}</td>
+              <td className="px-2 py-1.5"><CeldaMitad n={d.manana} meta={metas.qaMananaPorDia} estado={d.estadoManana} /></td>
+              <td className="px-2 py-1.5"><CeldaMitad n={d.tarde} meta={metas.qaTardePorDia} estado={d.estadoTarde} /></td>
+              <td className="px-2 py-1.5 tabular-nums" title={d.fuenteActivos === 'actividad' ? 'Colaboradores con gestiones o llamadas ese día' : 'Sin registro de actividad: se usa el padrón configurado'}>
+                {d.activos}{d.fuenteActivos === 'config' ? '*' : ''}
+              </td>
+              <td className="px-2 py-1.5 tabular-nums">{d.cubiertosSupervisor}/{d.activos}</td>
+              <td className="px-2 py-1.5 tabular-nums">{d.cubiertosEquipo}/{d.activos}</td>
+              <td className="px-2 py-1.5 font-semibold tabular-nums">{d.metaDia}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-[11px] text-slate-500">
+        Meta diaria = el mayor entre {metas.qaMananaPorDia} + {metas.qaTardePorDia} y colaboradores activos × {metas.minQaPorColaboradorDia}.
+        Hoy: la mañana cuenta desde las {metas.horaCorteManana} y la tarde desde las {metas.horaFinJornada}. * Sin registro de actividad.
+      </p>
+    </div>
+  )
+}
+
 function mesActual(hoy: string): { desde: string; hasta: string } {
   return { desde: `${hoy.slice(0, 8)}01`, hasta: hoy }
 }
@@ -70,8 +159,10 @@ function detalleComponente(f: FilaGestionSupervisionCc, id: ComponenteSupId): st
       ]
     case 'qa':
       return [
-        `Monitoreos realizados: ${f.qa.realizados} de ${f.qa.meta} (meta del período)`,
-        `Colaboradores distintos evaluados: ${f.qa.colaboradoresCubiertos} (${f.qa.coberturaPct} %)`,
+        `Monitoreos realizados: ${f.qa.realizados} · meta del período: ${f.qa.meta}`,
+        `Cumplimiento mañana / tarde: ${f.qa.cumplimientoMitadesPct ?? 'Sin datos'} %`,
+        `Cobertura diaria por colaborador (sus QA): ${f.qa.coberturaPct} % · equipo, cualquier supervisor: ${f.qa.coberturaEquipoPct} %`,
+        ...(f.qa.sinHora ? [`QA sin hora de registro (no se ubican en mañana / tarde): ${f.qa.sinHora}`] : []),
         `Puntaje promedio que dio: ${f.qa.promedioScore ?? '—'} · aprobados ${f.qa.aprobados} · críticos ${f.qa.criticos}`,
       ]
     case 'coaching':
@@ -165,10 +256,26 @@ export function PanelGestionSupervisionCc() {
       supervisores,
       datos: carga.datos,
       coachingHastaHoy: carga.coachingHastaHoy,
+      agentes: carga.agentes,
     })
   }, [carga, rango, metas, veTodos, yo, auth.profile?.nombres])
 
   const evaluador = veTodos ? filtroEvaluador : yo
+  const cuadricula = useMemo(() => {
+    if (!carga) return null
+    return cuadriculaCoberturaColaboradorDia({
+      qa: carga.datos.qa,
+      actividad: carga.datos.actividad || [],
+      agentes: carga.agentes,
+      desde: rango.desde,
+      hasta: rango.hasta,
+      hoy: fechaSvHoy(),
+      nowMs: Date.now(),
+      metas,
+      evaluador,
+    })
+  }, [carga, rango, metas, evaluador])
+
   const calidad = useMemo(() => {
     if (!carga) return null
     return calidadPorColaborador({
@@ -361,6 +468,10 @@ export function PanelGestionSupervisionCc() {
               </div>
             ))}
           </div>
+          <div className="rounded border border-mtps-line bg-white p-3">
+            <p className="text-sm font-semibold text-mtps-navy">Monitoreos QA por día · {filaSel.nombre}</p>
+            <CuadriculaDiasQa dias={filaSel.qa.dias} metas={metas} />
+          </div>
           <div className="rounded border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
             <p className="font-semibold text-mtps-navy">No disponible en SIAC (no entra al índice)</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
@@ -483,6 +594,56 @@ export function PanelGestionSupervisionCc() {
                 ))}
               </tbody>
             </table>
+          </div>
+        ) : null}
+
+        {cuadricula ? (
+          <div className="space-y-2">
+            <div className="rounded border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+              <p className="font-semibold">
+                Colaboradores pendientes de monitoreo hoy ({fechaSvHoy()}): {cuadricula.pendientesHoy.length}
+              </p>
+              <p className="mt-1">
+                {cuadricula.pendientesHoy.length
+                  ? cuadricula.pendientesHoy.map((p) => p.nombre).join(' · ')
+                  : 'Todos los colaboradores activos de hoy ya tienen su monitoreo.'}
+              </p>
+            </div>
+            <p className="text-xs font-semibold text-mtps-navy">
+              Cobertura por colaborador y día hábil{evaluador ? ' (solo QA de este evaluador)' : ' (QA de cualquier supervisor)'}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-xs">
+                <thead className="bg-mtps-mist/60 uppercase tracking-wide text-slate-600">
+                  <tr>
+                    <th className="px-2 py-1.5">Colaborador</th>
+                    {cuadricula.fechas.map((f) => (
+                      <th key={f} className="px-2 py-1.5 whitespace-nowrap">{diaCorto(f)}</th>
+                    ))}
+                    <th className="px-2 py-1.5">Días con QA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cuadricula.filas.map((r) => (
+                    <tr key={r.colaboradorEmail} className="border-t border-mtps-line/60">
+                      <td className="px-2 py-1.5 font-semibold">{r.colaborador}</td>
+                      {r.celdas.map((c) => (
+                        <td key={c.fecha} className="px-2 py-1.5">
+                          <span className={`inline-block rounded px-1.5 py-0.5 ${CLASE_CELDA[c.estado]}`} title={TXT_CELDA[c.estado]}>
+                            {TXT_CELDA[c.estado]}
+                          </span>
+                        </td>
+                      ))}
+                      <td className="px-2 py-1.5 tabular-nums">{r.diasOk}/{r.diasActivo}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-1 text-[11px] text-slate-500">
+                ✓ = recibió al menos {metas.minQaPorColaboradorDia} monitoreo ese día · Pendiente = estaba activo y no fue monitoreado ·
+                «—» = no estuvo activo ese día (sin gestiones ni llamadas) · hoy queda «Pendiente (hoy)» hasta el fin de jornada ({metas.horaFinJornada}).
+              </p>
+            </div>
           </div>
         ) : null}
 

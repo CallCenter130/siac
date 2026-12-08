@@ -319,8 +319,9 @@ export function SiacOperativoPanel({
           <h3 className="text-sm font-semibold text-mtps-navy">Metas de gestión de supervisión</h3>
           <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
             Usadas en Supervisión → Gestión de supervisión para calcular el «Índice de supervisión»
-            (0–100) de cada supervisor. Las metas semanales se prorratean por días hábiles del
-            período consultado.
+            (0–100) de cada supervisor. Monitoreo QA: 3 en la mañana y 3 en la tarde por
+            supervisor cada día hábil, y al menos 1 monitoreo por colaborador cada día hábil (valores
+            entre llaves configurables). Las metas semanales (coaching) se prorratean por días hábiles.
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -330,15 +331,18 @@ export function SiacOperativoPanel({
               <input
                 id={`siacoperativopanel-metasup-${key}`}
                 name={`siacoperativopanel-metasup-${key}`}
-                type="number"
-                step="0.5"
+                type={key === 'horaCorteManana' || key === 'horaFinJornada' ? 'time' : 'number'}
+                step={key === 'horaCorteManana' || key === 'horaFinJornada' ? undefined : '1'}
                 className="w-full rounded border border-slate-300 px-2 py-1.5"
                 disabled={!canSave || busy}
                 value={cfg.metasSupervisionCc[key]}
                 onChange={(e) =>
                   setField('metasSupervisionCc', {
                     ...cfg.metasSupervisionCc,
-                    [key]: Number(e.target.value) || 0,
+                    [key]:
+                      key === 'horaCorteManana' || key === 'horaFinJornada'
+                        ? e.target.value
+                        : Number(e.target.value) || 0,
                   })
                 }
               />

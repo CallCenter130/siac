@@ -59,16 +59,18 @@ Horario de referencia del 130. Ajuste las horas a su turno, pero **no se salte n
 | Todo el día | **Responder solicitudes de pausa en menos de 5 minutos.** | Campanita o Agente activo → «Autorizar» / «Rechazar» |
 | Cada 15–30 min | Mirar Agente activo: excesos en rojo, llamadas fantasma. | Agente activo → «Finalizar» / «Cerrar» |
 | 06:00, 09:00, 13:00, 15:00, 18:00 | **Cortes fijos de planta.** Mirar el resultado y la franja perdida. | KPI semanal → «Planta · último corte del día vs umbrales» |
-| 09:30 – 11:30 | **Escuchar y evaluar llamadas** (meta: 2 por colaborador por semana; reparta en la semana). | QA / Monitoreo → «Guardar evaluación» |
+| 08:30 – 11:45 | **3 monitoreos QA en la mañana** (antes de las 12:00), a 3 colaboradores distintos. | QA / Monitoreo → «Guardar evaluación» |
+| 11:45 – 12:00 | Revise en Gestión de supervisión → «Calidad por colaborador» quién falta en la mañana. | Gestión de supervisión |
 | Mismo día del QA | **Retroalimentación** a quien no aprobó. | Coaching → «Guardar coaching» |
 | Si el servicio sale de verde | **Flash intradía** (y, si es una falla concreta, incidente). | Piso → «Registrar flash»; Incidentes → «Registrar incidente / comentario» |
 | 13:00 – 14:00 | Revisar avance de gestiones y pausas de la mañana. | Productividad; Reporte de pausas |
-| 15:00 – 17:00 | Segunda ronda de escuchas/QA o coaching pendiente. | QA / Monitoreo; Coaching |
+| 13:30 – 17:30 | **3 monitoreos QA en la tarde** (después de las 12:00), a los 3 colaboradores que no se monitorearon en la mañana. | QA / Monitoreo → «Guardar evaluación» |
+| 17:30 – 18:00 | Confirmar que **cada colaborador activo recibió su monitoreo del día**; coaching pendiente. | Gestión de supervisión → «Calidad por colaborador» |
 | 18:00 | Verificar que se tomó el corte de las 18:00. | KPI semanal → «Planta · último corte del día vs umbrales» |
 | Antes de salir | **Cierre de turno** con handover; cerrar incidentes resueltos. | Piso → «Guardar cierre»; Incidentes |
 | Antes de salir | Revisar su propio avance. | Gestión de supervisión |
 
-**Ejemplo de un día bien supervisado:** apertura 07:02; 14 pausas respondidas con promedio 1:40; 3 evaluaciones QA; 1 coaching por un QA de 72; 1 flash a las 10:15 porque se perdieron 4 llamadas en la franja 10:00; cierre 18:55 con handover.
+**Ejemplo de un día bien supervisado:** apertura 07:02; 14 pausas respondidas con promedio 1:40; 3 evaluaciones QA en la mañana y 3 en la tarde (los 6 colaboradores, uno cada uno); 1 coaching por un QA de 72; 1 flash a las 10:15 porque se perdieron 4 llamadas en la franja 10:00; cierre 18:55 con handover.
 
 ---
 
@@ -81,8 +83,8 @@ La semana operativa del 130 va **de jueves a miércoles**. El informe se entrega
 | Jueves en la mañana | Generar y revisar el **Informe Semanal** de la semana cerrada. | Informe Semanal → «Jue–Mié cerrada» → «Descargar PDF» |
 | Jueves | Revisar el KPI de la semana cerrada y quiénes quedaron bajo KPI. | KPI semanal → «Jue–Mié cerrada» |
 | Jueves | Revisar su índice de la semana cerrada y exportarlo. | Gestión de supervisión → «Jue–Mié cerrada» → «Exportar PDF» |
-| Lunes | Ver en **Calidad por colaborador** a quién falta evaluar esta semana. | Gestión de supervisión → «Calidad por colaborador» |
-| Miércoles | Confirmar que todos los colaboradores tienen sus 2 QA y que no hay retroalimentación pendiente. Registrar en Incidentes los comentarios para el informe. | Gestión de supervisión; Incidentes |
+| Cada día | Ver en **Calidad por colaborador** quién está pendiente de monitoreo hoy y la cuadrícula colaborador × día. | Gestión de supervisión → «Calidad por colaborador» |
+| Miércoles | Confirmar que cada día hábil se cumplieron los 3 monitoreos de la mañana y los 3 de la tarde, que cada colaborador activo recibió su monitoreo diario y que no hay retroalimentación pendiente. Registrar en Incidentes los comentarios para el informe. | Gestión de supervisión; Incidentes |
 
 ---
 
@@ -200,10 +202,12 @@ Valores por defecto: **colaboradores evaluados = 6**, **piso = 35** gestiones al
 ## 11. QA / Monitoreo: evaluar una llamada
 
 **Qué es:** la evaluación de calidad de una llamada o correo con **8 criterios ponderados** (saludo 10, necesidad 15, escucha 15, exactitud 25, comunicación 10, resolución 15, registro 5, cierre 5).  
-**Por qué importa:** es la principal evidencia de que usted supervisa la calidad. **Meta: 2 evaluaciones por colaborador por semana** y evaluar a **todos** los colaboradores.  
+**Por qué importa:** es la principal evidencia de que usted supervisa la calidad. **Meta diaria por supervisor:** **3 monitoreos en la mañana y 3 en la tarde cada día hábil**. Además, **cada colaborador debe recibir al menos 1 monitoreo cada día hábil**. Con 6 colaboradores, 6 monitoreos al día = uno para cada uno, así que las dos reglas se cumplen juntas.
+
+**Antes de evaluar:** arriba del formulario verá el aviso *«Importante: el monitoreo debe realizarse escuchando la llamada completa, desde que inicia hasta que finaliza…»*. Escuche la llamada completa en la planta DMS (Supervisor V3).  
 **Dónde:** Supervisión → Call Center → **QA / Monitoreo**.
 
-**Antes de evaluar:** escuche la llamada completa en la planta DMS (Supervisor V3) o lea el correo completo. Anote la hora, el teléfono y lo que pasó.
+Si la evaluación es de un correo, léalo completo, de principio a fin. Anote la hora, el teléfono y lo que pasó.
 
 **Paso a paso**
 
@@ -214,11 +218,16 @@ Valores por defecto: **colaboradores evaluados = 6**, **piso = 35** gestiones al
 5. Califique **los 8 criterios del 1 al 5** (ninguno puede quedar en 0; arrancan en 0 para evitar sesgo). 1 = no cumple, 3 = cumple con detalle menor, 5 = ejemplar.
 6. Si hubo un error grave (información incorrecta, trato inadecuado, datos personales…), márquelo en errores críticos o **Alertas de integridad / datos**.
 7. Escriba **Hecho observado** (qué pasó, objetivo), **Evidencia** (minuto, frase), **Impacto** y **Observación / recomendación**.
-8. Pulse **«Guardar evaluación»**. SIAC calcula el puntaje:
+8. Marque **«Confirmo que escuché la llamada completa, de inicio a fin»**. Sin esta casilla no se puede guardar.
+9. Pulse **«Guardar evaluación»**. SIAC calcula el puntaje:
    - 90 o más: *Excelente* · 80–89: *Cumplimiento adecuado* (aprobado desde **80**) · 70–79: *Requiere mejora* · menos de 70: *Incumplimiento / intervención*.
    - Recomendación: 86+ seguimiento normal; 75–85 retroalimentación; 60–74 coaching; menos de 60 intervención formal.
 
-**Qué revisar:** que el colaborador evaluado aparezca luego en **Gestión de supervisión → Calidad por colaborador**.
+**Un solo monitoreo por colaborador por día:** si al elegir el colaborador aparece en rojo *«Este colaborador ya fue monitoreado hoy (folio X, por Y a las HH:MM). Elija otro colaborador para completar la cobertura del día.»*, ese colaborador ya tiene su monitoreo (suyo o de otro supervisor). Elija a otro. SIAC también lo bloquea al guardar.
+
+**Cómo rotar con 6 colaboradores:** en la mañana monitoree a 3 colaboradores distintos y en la tarde a los otros 3. Así cumple 3 + 3 y cada colaborador recibe su monitoreo del día. Al día siguiente puede cambiar el orden (por ejemplo, empezar por quienes quedaron para la tarde).
+
+**Qué revisar:** que el colaborador evaluado aparezca con ✓ en **Gestión de supervisión → Calidad por colaborador → Cobertura por colaborador y día hábil**.
 
 **Ejemplo:** llamada de 6 min sobre cálculo de vacaciones; el agente dio el dato correcto pero no confirmó el nombre ni ofreció otro servicio. Saludo 3, necesidad 4, escucha 4, exactitud 5, comunicación 4, resolución 4, registro 5, cierre 2 → aprobado; retroalimentación informal sobre el cierre.
 
@@ -384,7 +393,7 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 1. Elija el período: **«Jue–Mié en curso»** (por defecto), **«Jue–Mié cerrada»**, **«Mes actual»** o fechas y **«Consultar»**.
 2. Lea su fila en **«Índice de supervisión por supervisor»** y pulse sobre ella para ver el **Detalle**.
 3. En cada tarjeta verá los números, el puntaje y cómo se calcula. «Sin datos» significa que en el período no hubo registros de ese tipo (no le resta).
-4. Baje a **«Calidad por colaborador»**: QA del período con puntaje, observaciones y si ya se dio la retroalimentación; abajo, **colaboradores sin evaluación**.
+4. Baje a **«Calidad por colaborador»**: QA del período con puntaje, observaciones y si ya se dio la retroalimentación; el recuadro **«Colaboradores pendientes de monitoreo hoy»** y la cuadrícula **colaborador × día hábil** (✓ = monitoreado, Pendiente, «—» = no estuvo activo); abajo, colaboradores sin evaluación en el período.
 5. Para entregar evidencia: **«Exportar PDF»** o **«Exportar CSV»**.
 
 **Componentes y pesos**
@@ -392,7 +401,7 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 | Componente | Peso | Cómo se calcula |
 |------------|------|-----------------|
 | Atención de pausas | 25 | % de solicitudes que usted respondió (autorizó o rechazó) en 5 min o menos. |
-| Monitoreo de calidad (QA) | 30 | 60 % avance contra la meta (2 por colaborador por semana × 6 colaboradores) + 40 % de colaboradores distintos evaluados. |
+| Monitoreo de calidad (QA) | 30 | **50 % cumplimiento mañana / tarde + 50 % cobertura diaria por colaborador.** Ver el detalle debajo de la tabla. |
 | Coaching y retroalimentación | 15 | 60 % sesiones contra la meta (3 por semana) + 40 % de QA no aprobados que ya tienen coaching. |
 | Control de piso | 15 | Días con checklist (completo = 1, solo apertura = 0.5) ÷ días con actividad suya en SIAC. |
 | Planes de mejora (PIP) | 5 | PIP activos que no han vencido sin cierre. |
@@ -404,7 +413,15 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 
 **Lo que SIAC no puede medir todavía (aparece como «No disponible»):** quién genera el Informe Semanal, el tiempo con Supervisión abierta (se muestra como indicio el número de capturas de planta de su sesión) y las escuchas en vivo en la planta.
 
-**Cómo subir su índice (en orden de impacto):** responda las pausas en menos de 5 min; evalúe a todos los colaboradores 2 veces por semana; dé coaching a todo QA no aprobado; guarde apertura **y** cierre cada día; reaccione con un flash cuando se pierdan llamadas.
+**Detalle del componente QA**
+
+- **Cumplimiento mañana / tarde:** por cada día hábil del período, mañana = min(monitoreos antes de las 12:00, 3) ÷ 3 y tarde = min(monitoreos desde las 12:00, 3) ÷ 3. Se promedian todas las mitades ya terminadas. Hoy, la mañana cuenta desde las 12:00 y la tarde desde el fin de jornada (18:00), para no castigar una mitad que todavía no termina. La hora en que se hizo cada monitoreo es la hora en que se guardó en SIAC.
+- **Cobertura diaria por colaborador:** por cada día hábil, colaboradores activos del día que recibieron al menos 1 monitoreo suyo ÷ colaboradores activos del día. «Activo» = registró gestiones o llamadas en SIAC ese día; quien faltó no cuenta. Si un día no hay registro de actividad, se usa el número de colaboradores configurado (6).
+- Si hay varios supervisores, la cobertura **del equipo** cuenta los monitoreos de cualquier supervisor; la de **cada supervisor** cuenta solo los suyos.
+- **Meta diaria** = el mayor entre 3 + 3 y colaboradores activos × 1 (se muestra en la cuadrícula por día).
+- En el detalle del supervisor hay una cuadrícula por día: mañana x/3 y tarde x/3 con semáforo (verde cumplido, amarillo parcial, rojo no cumplido, azul «en curso»).
+
+**Cómo subir su índice (en orden de impacto):** responda las pausas en menos de 5 min; haga sus 3 monitoreos de la mañana y 3 de la tarde cada día hábil cubriendo a todos los colaboradores; dé coaching a todo QA no aprobado; guarde apertura **y** cierre cada día; reaccione con un flash cuando se pierdan llamadas.
 
 ---
 
@@ -417,6 +434,8 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 | «Firestore rechazó la lectura» | Sesión vencida o reglas desactualizadas | Cerrar sesión y volver a entrar; avisar a la jefatura |
 | KPI sin capturas de 15 min | Extensión vieja o fuera de la red | [Sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta) |
 | Mi índice salió «Sin datos» | No hay registros suyos en el período | Revise el período; registre sus acciones en SIAC |
+| Al elegir un colaborador: «Este colaborador ya fue monitoreado hoy…» | Ya tiene su monitoreo del día (usted u otro supervisor) | Elija otro colaborador pendiente |
+| No puedo guardar: «Marque “Confirmo que escuché…”» | Falta la casilla de confirmación | Escuche la llamada completa y marque la casilla |
 | Un QA aparece «Retroalimentación pendiente» | No hay coaching del colaborador desde ese QA | Registrar el coaching vinculando el QA |
 | Aviso «se leyeron N registros (tope)» | Período muy largo | Consultar por semanas |
 
@@ -440,7 +459,10 @@ Imprima esta hoja y márquela cada día. Al final de la semana, compárela con *
 - [ ] Corte 06:00 revisado  - [ ] 09:00  - [ ] 13:00  - [ ] 15:00  - [ ] 18:00
 - [ ] Franjas con llamadas perdidas revisadas en **KPI semanal**
 - [ ] Flash registrado si el servicio salió de verde (hora: ______)
-- [ ] Evaluaciones QA del día: ______ (colaboradores: __________________)
+- [ ] **Mañana (antes de 12:00): 3 monitoreos QA** — 1 ☐ 2 ☐ 3 ☐ (colaboradores: __________________)
+- [ ] **Tarde (después de 12:00): 3 monitoreos QA** — 1 ☐ 2 ☐ 3 ☐ (colaboradores: __________________)
+- [ ] Escuché cada llamada **completa, de inicio a fin** y marqué la casilla de confirmación
+- [ ] **Cada colaborador activo recibió su monitoreo del día** (revisado en Gestión de supervisión)
 - [ ] Coaching a cada QA no aprobado (folios: __________________)
 - [ ] Incidentes registrados: ______
 
@@ -479,4 +501,5 @@ Firma supervisor: ____________________  Visto bueno jefatura: __________________
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.1 | 2026-12-08 | Meta QA diaria: 3 monitoreos en la mañana + 3 en la tarde por supervisor y 1 monitoreo por colaborador cada día hábil; bloqueo de monitoreo duplicado por colaborador y día; aviso y confirmación de escucha completa. |
 | 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |

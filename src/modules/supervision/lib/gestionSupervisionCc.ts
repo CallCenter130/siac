@@ -18,9 +18,17 @@
 // ── Metas (configOperativo/siac → metasSupervisionCc) ──────────────────────
 
 export type MetasSupervisionCc = {
-  /** Monitoreos QA por colaborador a la semana. Default 2. */
-  monitoreosPorColaboradorSemana: number
-  /** Colaboradores a cargo de cada supervisor (base de la meta QA y de la cobertura). Default 6. */
+  /** Monitoreos QA por supervisor en la mañana de cada día hábil. Default 3. */
+  qaMananaPorDia: number
+  /** Monitoreos QA por supervisor en la tarde de cada día hábil. Default 3. */
+  qaTardePorDia: number
+  /** Hora SV «HH:MM» que separa mañana y tarde. Default '12:00'. */
+  horaCorteManana: string
+  /** Hora SV «HH:MM» de fin de jornada (desde ahí cuenta la tarde de hoy). Default '18:00'. */
+  horaFinJornada: string
+  /** Monitoreos mínimos que debe recibir cada colaborador por día hábil. Default 1. */
+  minQaPorColaboradorDia: number
+  /** Colaboradores del equipo; se usa si un día no tiene registro de actividad. Default 6. */
   colaboradoresPorSupervisor: number
   /** Minutos máximos para responder una solicitud de pausa. Default 5. */
   respuestaPausaMaxMin: number
@@ -39,7 +47,11 @@ export type MetasSupervisionCc = {
 }
 
 export const METAS_SUPERVISION_DEFAULTS: MetasSupervisionCc = {
-  monitoreosPorColaboradorSemana: 2,
+  qaMananaPorDia: 3,
+  qaTardePorDia: 3,
+  horaCorteManana: '12:00',
+  horaFinJornada: '18:00',
+  minQaPorColaboradorDia: 1,
   colaboradoresPorSupervisor: 6,
   respuestaPausaMaxMin: 5,
   coachingSemana: 3,
@@ -51,8 +63,12 @@ export const METAS_SUPERVISION_DEFAULTS: MetasSupervisionCc = {
 }
 
 export const ETIQUETAS_METAS_SUPERVISION: Record<keyof MetasSupervisionCc, string> = {
-  monitoreosPorColaboradorSemana: 'Monitoreos QA por colaborador / semana',
-  colaboradoresPorSupervisor: 'Colaboradores a cargo por supervisor',
+  qaMananaPorDia: 'Monitoreos QA en la mañana / día hábil',
+  qaTardePorDia: 'Monitoreos QA en la tarde / día hábil',
+  horaCorteManana: 'Hora de corte mañana / tarde',
+  horaFinJornada: 'Fin de jornada (cuenta la tarde de hoy)',
+  minQaPorColaboradorDia: 'Mínimo de QA por colaborador / día hábil',
+  colaboradoresPorSupervisor: 'Colaboradores del equipo (si no hay actividad)',
   respuestaPausaMaxMin: 'Respuesta máx. a solicitud de pausa (min)',
   coachingSemana: 'Sesiones de coaching / semana',
   incidenteCierreHorasMax: 'Cierre máx. de incidente (horas)',
@@ -60,6 +76,16 @@ export const ETIQUETAS_METAS_SUPERVISION: Record<keyof MetasSupervisionCc, strin
   reaccionAlertaMin: 'Reacción máx. ante alerta (min)',
   indiceVerdeMin: 'Índice verde desde',
   indiceAmarilloMin: 'Índice amarillo desde',
+}
+
+/** Normaliza «H:MM» / «HH:MM» a «HH:MM»; si no es válida, devuelve el valor por defecto. */
+export function normalizarHoraHhMm(raw: unknown, fallback: string): string {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(raw ?? ''))
+  if (!m) return fallback
+  const h = Number(m[1])
+  const mi = Number(m[2])
+  if (h > 23 || mi > 59) return fallback
+  return `${String(h).padStart(2, '0')}:${m[2]}`
 }
 
 function numEn(raw: unknown, fallback: number, min: number, max: number): number {
@@ -73,8 +99,15 @@ export function normalizeMetasSupervisionCc(raw: unknown): MetasSupervisionCc {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   const verde = numEn(o.indiceVerdeMin, d.indiceVerdeMin, 1, 100)
   const amarillo = Math.min(verde, numEn(o.indiceAmarilloMin, d.indiceAmarilloMin, 0, 100))
+  const corte = normalizarHoraHhMm(o.horaCorteManana, d.horaCorteManana)
+  let fin = normalizarHoraHhMm(o.horaFinJornada, d.horaFinJornada)
+  if (fin <= corte) fin = d.horaFinJornada > corte ? d.horaFinJornada : '23:59'
   return {
-    monitoreosPorColaboradorSemana: numEn(o.monitoreosPorColaboradorSemana, d.monitoreosPorColaboradorSemana, 0, 50),
+    qaMananaPorDia: numEn(o.qaMananaPorDia, d.qaMananaPorDia, 0, 50),
+    qaTardePorDia: numEn(o.qaTardePorDia, d.qaTardePorDia, 0, 50),
+    horaCorteManana: corte,
+    horaFinJornada: fin,
+    minQaPorColaboradorDia: numEn(o.minQaPorColaboradorDia, d.minQaPorColaboradorDia, 1, 20),
     colaboradoresPorSupervisor: numEn(o.colaboradoresPorSupervisor, d.colaboradoresPorSupervisor, 1, 200),
     respuestaPausaMaxMin: numEn(o.respuestaPausaMaxMin, d.respuestaPausaMaxMin, 1, 120),
     coachingSemana: numEn(o.coachingSemana, d.coachingSemana, 0, 50),
@@ -214,6 +247,8 @@ export type DatosGestionSupervisionCc = {
   incidentes: IncidenteSupIn[]
   cumplimientos: CumplimientoSupIn[]
   capturas: CapturaSupIn[]
+  /** Colaborador-día con gestiones o llamadas en SIAC (para saber quién estuvo activo). */
+  actividad: ActividadDiaColaboradorSup[]
 }
 
 // ── Utilidades de fechas ───────────────────────────────────────────────────
@@ -396,40 +431,316 @@ export function retroDeQa(qa: QaSupIn, coachings: CoachingSupIn[]): RetroQa {
   return { estado: requiere ? 'pendiente' : 'no_requerida' }
 }
 
+export type ActividadDiaColaboradorSup = { fecha: string; agenteEmail: string }
+
+export type EstadoMitadQa = 'cumplido' | 'parcial' | 'incumplido' | 'en_curso' | 'sin_meta'
+
+/** Estado de cobertura diaria de un colaborador. */
+export type EstadoCoberturaDia = 'ok' | 'pendiente' | 'no_activo' | 'en_curso'
+
+export type DiaQaSup = {
+  fecha: string
+  manana: number
+  tarde: number
+  /** La mitad ya terminó (se evalúa). Si no, está «en curso» y no cuenta en el puntaje. */
+  mananaCerrada: boolean
+  tardeCerrada: boolean
+  estadoManana: EstadoMitadQa
+  estadoTarde: EstadoMitadQa
+  /** Colaboradores activos ese día (con gestiones o llamadas en SIAC). */
+  activos: number
+  /** Si los activos salen del registro de actividad o del valor configurado. */
+  fuenteActivos: 'actividad' | 'config'
+  /** Activos con ≥ minQaPorColaboradorDia QA del supervisor. */
+  cubiertosSupervisor: number
+  /** Activos con ≥ minQaPorColaboradorDia QA de cualquier supervisor. */
+  cubiertosEquipo: number
+  coberturaSupervisorPct: number | null
+  coberturaEquipoPct: number | null
+  /** Meta diaria = max(mañana + tarde, activos × mínimo por colaborador). */
+  metaDia: number
+  /** Total de QA del supervisor ese día. */
+  total: number
+}
+
+function minutosDeHora(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
+
+/** Minutos transcurridos del día SV para un epoch ms. */
+function minutosSv(ms: number): number {
+  const d = new Date(ms - 6 * 3600_000)
+  return d.getUTCHours() * 60 + d.getUTCMinutes()
+}
+
+/** Hora SV «HH:MM» en que se registró el QA (creadoEn) o null si no hay hora. */
+export function horaRegistroQa(q: Pick<QaSupIn, 'creadoEn'>): string | null {
+  const ms = Date.parse(String(q.creadoEn || ''))
+  if (!Number.isFinite(ms)) return null
+  const m = minutosSv(ms)
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+function estadoMitad(n: number, meta: number, cerrada: boolean): EstadoMitadQa {
+  if (meta <= 0) return 'sin_meta'
+  if (n >= meta) return 'cumplido'
+  if (!cerrada) return 'en_curso'
+  return n > 0 ? 'parcial' : 'incumplido'
+}
+
 export type ResumenQaSup = {
   realizados: number
+  /** Suma de las metas diarias del período. */
   meta: number
   colaboradoresCubiertos: number
+  /** Promedio de la cobertura diaria del supervisor (%). */
   coberturaPct: number
+  /** Promedio de la cobertura diaria del equipo, cualquier supervisor (%). */
+  coberturaEquipoPct: number
+  cumplimientoMitadesPct: number | null
   promedioScore: number | null
   aprobados: number
   criticos: number
+  /** QA sin hora de registro que no se pueden ubicar en mañana o tarde. */
+  sinHora: number
+  dias: DiaQaSup[]
   score: number | null
-  dias: Set<string>
+  diasActividad: Set<string>
 }
 
 export function resumirQaSup(
   qa: QaSupIn[],
   sup: string,
   metas: MetasSupervisionCc,
-  semanas: number
+  ctx: {
+    desde: string
+    hasta: string
+    hoy: string
+    nowMs: number
+    /** Actividad por colaborador y día (gestiones / llamadas). */
+    actividad: ActividadDiaColaboradorSup[]
+    /** Padrón de colaboradores (respaldo si un día no tiene actividad). */
+    agentes: PersonaSup[]
+  }
 ): ResumenQaSup {
-  const mias = qa.filter((q) => low(q.evaluadorEmail) === low(sup))
-  const meta = Math.round(metas.monitoreosPorColaboradorSemana * metas.colaboradoresPorSupervisor * semanas)
-  const cubiertos = new Set(mias.map((q) => low(q.agenteEmail))).size
-  const cobertura = clamp01(cubiertos / Math.max(1, metas.colaboradoresPorSupervisor))
-  const score = meta > 0 ? r1((0.6 * clamp01(mias.length / meta) + 0.4 * cobertura) * 100) : null
+  const s = low(sup)
+  const corte = minutosDeHora(metas.horaCorteManana)
+  const finJ = minutosDeHora(metas.horaFinJornada)
+  const ahoraMin = minutosSv(ctx.nowMs)
+  const habiles = diasHabilesTranscurridos(ctx.desde, ctx.hasta, ctx.hoy)
+  const padron = new Set(ctx.agentes.map((a) => low(a.email)).filter(Boolean))
+
+  const activosPorDia = new Map<string, Set<string>>()
+  for (const a of ctx.actividad) {
+    const e = low(a.agenteEmail)
+    if (!e || !a.fecha) continue
+    if (padron.size && !padron.has(e)) continue
+    if (!activosPorDia.has(a.fecha)) activosPorDia.set(a.fecha, new Set())
+    activosPorDia.get(a.fecha)!.add(e)
+  }
+
+  const mias = qa.filter((q) => low(q.evaluadorEmail) === s)
+  let sinHora = 0
+  const mananaSup = new Map<string, number>()
+  const tardeSup = new Map<string, number>()
+  const totalSup = new Map<string, number>()
+  const qaSupColDia = new Map<string, number>()
+  const qaEqColDia = new Map<string, number>()
+  const inc = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) || 0) + 1)
+
+  for (const q of qa) {
+    inc(qaEqColDia, `${q.fecha}|${low(q.agenteEmail)}`)
+  }
+  for (const q of mias) {
+    inc(totalSup, q.fecha)
+    inc(qaSupColDia, `${q.fecha}|${low(q.agenteEmail)}`)
+    const h = horaRegistroQa(q)
+    if (h == null) {
+      sinHora++
+      continue
+    }
+    if (minutosDeHora(h) < corte) inc(mananaSup, q.fecha)
+    else inc(tardeSup, q.fecha)
+  }
+
+  const minCol = Math.max(1, metas.minQaPorColaboradorDia)
+  const dias: DiaQaSup[] = habiles.map((fecha) => {
+    const esHoy = fecha === ctx.hoy
+    const mananaCerrada = !esHoy || ahoraMin >= corte
+    const tardeCerrada = !esHoy || ahoraMin >= finJ
+    const act = activosPorDia.get(fecha)
+    const activosSet = act && act.size ? act : padron
+    const fuenteActivos: DiaQaSup['fuenteActivos'] = act && act.size ? 'actividad' : 'config'
+    const activos = activosSet.size || metas.colaboradoresPorSupervisor
+    const cub = (m: Map<string, number>) =>
+      activosSet.size
+        ? [...activosSet].filter((e) => (m.get(`${fecha}|${e}`) || 0) >= minCol).length
+        : 0
+    const cubSup = cub(qaSupColDia)
+    const cubEq = cub(qaEqColDia)
+    const manana = mananaSup.get(fecha) || 0
+    const tarde = tardeSup.get(fecha) || 0
+    return {
+      fecha,
+      manana,
+      tarde,
+      mananaCerrada,
+      tardeCerrada,
+      estadoManana: estadoMitad(manana, metas.qaMananaPorDia, mananaCerrada),
+      estadoTarde: estadoMitad(tarde, metas.qaTardePorDia, tardeCerrada),
+      activos,
+      fuenteActivos,
+      cubiertosSupervisor: cubSup,
+      cubiertosEquipo: cubEq,
+      coberturaSupervisorPct: activosSet.size ? r1((cubSup / activosSet.size) * 100) : null,
+      coberturaEquipoPct: activosSet.size ? r1((cubEq / activosSet.size) * 100) : null,
+      metaDia: Math.max(metas.qaMananaPorDia + metas.qaTardePorDia, activos * minCol),
+      total: totalSup.get(fecha) || 0,
+    }
+  })
+
+  // Cumplimiento mañana/tarde: promedio de las mitades ya terminadas.
+  const mitades: number[] = []
+  for (const d of dias) {
+    if (metas.qaMananaPorDia > 0 && d.mananaCerrada) mitades.push(Math.min(d.manana, metas.qaMananaPorDia) / metas.qaMananaPorDia)
+    if (metas.qaTardePorDia > 0 && d.tardeCerrada) mitades.push(Math.min(d.tarde, metas.qaTardePorDia) / metas.qaTardePorDia)
+  }
+  const cumplimiento = mitades.length ? mitades.reduce((a, b) => a + b, 0) / mitades.length : null
+
+  // Cobertura diaria: días cuya jornada ya terminó; si hoy aún no termina y ya cubrió todo, también suma.
+  const cobDias = dias.filter((d) => {
+    if (d.coberturaSupervisorPct == null) return false
+    const cerrada = d.fecha < ctx.hoy || (d.fecha === ctx.hoy && d.tardeCerrada)
+    return cerrada || (d.coberturaSupervisorPct >= 100)
+  })
+  const cobertura = cobDias.length
+    ? cobDias.reduce((a, d) => a + (d.coberturaSupervisorPct || 0), 0) / cobDias.length
+    : null
+  const cobEqDias = dias.filter((d) => d.coberturaEquipoPct != null && (d.fecha < ctx.hoy || d.tardeCerrada))
+  const coberturaEq = cobEqDias.length
+    ? cobEqDias.reduce((a, d) => a + (d.coberturaEquipoPct || 0), 0) / cobEqDias.length
+    : null
+
+  let score: number | null
+  if (cumplimiento != null && cobertura != null) score = r1(0.5 * cumplimiento * 100 + 0.5 * cobertura)
+  else if (cumplimiento != null) score = r1(cumplimiento * 100)
+  else if (cobertura != null) score = r1(cobertura)
+  else score = null
+
   return {
     realizados: mias.length,
-    meta,
-    colaboradoresCubiertos: cubiertos,
-    coberturaPct: r1(cobertura * 100),
+    meta: dias.reduce((a, d) => a + d.metaDia, 0),
+    colaboradoresCubiertos: new Set(mias.map((q) => low(q.agenteEmail))).size,
+    coberturaPct: cobertura != null ? r1(cobertura) : 0,
+    coberturaEquipoPct: coberturaEq != null ? r1(coberturaEq) : 0,
+    cumplimientoMitadesPct: cumplimiento != null ? r1(cumplimiento * 100) : null,
     promedioScore: mias.length ? r1(mias.reduce((a, q) => a + (Number(q.score) || 0), 0) / mias.length) : null,
     aprobados: mias.filter((q) => q.aprobado === true).length,
     criticos: mias.filter((q) => q.incumplimientoCritico === true).length,
+    sinHora,
+    dias,
     score,
-    dias: new Set(mias.map((q) => q.fecha)),
+    diasActividad: new Set(mias.map((q) => q.fecha)),
   }
+}
+
+/** Cuadrícula colaborador × día hábil: ✓ si recibió ≥ mínimo de QA ese día. */
+/** Antepone la hora del QA al hecho observado cuando la hora de registro coincide con el día del evento. */
+export function observacionesConHoraQa(q: Pick<QaSupIn, 'fecha' | 'fechaEvento' | 'creadoEn'>, texto: string): string {
+  const hora = horaRegistroQa(q)
+  if (!hora || (q.fechaEvento && q.fechaEvento !== q.fecha)) return texto
+  return texto ? `Registrado a las ${hora} · ${texto}` : `Registrado a las ${hora}`
+}
+
+export type CeldaCoberturaColaborador = {
+  fecha: string
+  qa: number
+  estado: EstadoCoberturaDia
+}
+
+export type FilaCoberturaColaborador = {
+  colaboradorEmail: string
+  colaborador: string
+  celdas: CeldaCoberturaColaborador[]
+  diasOk: number
+  diasActivo: number
+}
+
+export function cuadriculaCoberturaColaboradorDia(opts: {
+  qa: QaSupIn[]
+  actividad: ActividadDiaColaboradorSup[]
+  agentes: PersonaSup[]
+  desde: string
+  hasta: string
+  hoy: string
+  nowMs: number
+  metas: MetasSupervisionCc
+  /** Solo QA de este evaluador (vacío = cualquiera). */
+  evaluador?: string
+}): { fechas: string[]; filas: FilaCoberturaColaborador[]; pendientesHoy: PersonaSup[] } {
+  const fechas = diasHabilesTranscurridos(opts.desde, opts.hasta, opts.hoy)
+  const nombres = new Map(opts.agentes.map((a) => [low(a.email), a.nombre]))
+  const padron = new Set(opts.agentes.map((a) => low(a.email)).filter(Boolean))
+  const activosPorDia = new Map<string, Set<string>>()
+  for (const a of opts.actividad) {
+    const e = low(a.agenteEmail)
+    if (!e || (padron.size && !padron.has(e))) continue
+    if (!activosPorDia.has(a.fecha)) activosPorDia.set(a.fecha, new Set())
+    activosPorDia.get(a.fecha)!.add(e)
+  }
+  // Colaboradores: padrón + cualquiera evaluado que no esté en el padrón.
+  for (const q of opts.qa) {
+    const e = low(q.agenteEmail)
+    if (e && !padron.size) nombres.set(e, nombres.get(e) || nombreDesdeEmailSup(e))
+  }
+  const ev = low(opts.evaluador)
+  const cuenta = new Map<string, number>()
+  for (const q of opts.qa) {
+    if (ev && low(q.evaluadorEmail) !== ev) continue
+    const k = `${q.fecha}|${low(q.agenteEmail)}`
+    cuenta.set(k, (cuenta.get(k) || 0) + 1)
+  }
+  const hoyCerrado = minutosSv(opts.nowMs) >= minutosDeHora(opts.metas.horaFinJornada)
+  const minCol = Math.max(1, opts.metas.minQaPorColaboradorDia)
+  const filas: FilaCoberturaColaborador[] = [...padron]
+    .map((email) => {
+      let diasOk = 0
+      let diasActivo = 0
+      const celdas = fechas.map((fecha) => {
+        const act = activosPorDia.get(fecha)
+        const activo = act && act.size ? act.has(email) : true
+        const n = cuenta.get(`${fecha}|${email}`) || 0
+        let estado: EstadoCoberturaDia
+        if (!activo) estado = 'no_activo'
+        else if (n >= minCol) estado = 'ok'
+        else if (fecha === opts.hoy && !hoyCerrado) estado = 'en_curso'
+        else estado = 'pendiente'
+        if (activo) {
+          diasActivo++
+          if (estado === 'ok') diasOk++
+        }
+        return { fecha, qa: n, estado }
+      })
+      return {
+        colaboradorEmail: email,
+        colaborador: nombres.get(email) || nombreDesdeEmailSup(email),
+        celdas,
+        diasOk,
+        diasActivo,
+      }
+    })
+    .sort((a, b) => a.colaborador.localeCompare(b.colaborador, 'es'))
+  const pendientesHoy: PersonaSup[] = []
+  if (fechas.includes(opts.hoy)) {
+    for (const f of filas) {
+      const c = f.celdas.find((x) => x.fecha === opts.hoy)
+      if (c && c.estado !== 'ok' && c.estado !== 'no_activo') {
+        pendientesHoy.push({ email: f.colaboradorEmail, nombre: f.colaborador })
+      }
+    }
+  }
+  return { fechas, filas, pendientesHoy }
 }
 
 export type ResumenCoachingSup = {
@@ -752,6 +1063,8 @@ export type OpcionesGestionSupervisionCc = {
   datos: DatosGestionSupervisionCc
   /** Coaching desde `desde` hasta hoy (para la retro de QA). Si falta, se usa `datos.coaching`. */
   coachingHastaHoy?: CoachingSupIn[]
+  /** Padrón de colaboradores CC (respaldo de activos). */
+  agentes?: PersonaSup[]
 }
 
 export function calcularFilaSupervisor(
@@ -767,7 +1080,14 @@ export function calcularFilaSupervisor(
   const habiles = diasHabilesTranscurridos(o.desde, o.hasta, o.hoy).length
 
   const pausas = resumirPausasSup(datos.pausas, email, metas, o.nowMs)
-  const qa = resumirQaSup(datos.qa, email, metas, semanas)
+  const qa = resumirQaSup(datos.qa, email, metas, {
+    desde: o.desde,
+    hasta: o.hasta,
+    hoy: o.hoy,
+    nowMs: o.nowMs,
+    actividad: datos.actividad || [],
+    agentes: o.agentes || [],
+  })
   const coaching = resumirCoachingSup(datos.coaching, o.coachingHastaHoy || datos.coaching, datos.qa, email, metas, semanas)
   const incidentes = resumirIncidentesSup(datos.incidentes, email, metas, o.nowMs)
   const capt = datos.capturas.filter((c) => low(c.capturadoPor) === email)
@@ -778,7 +1098,7 @@ export function calcularFilaSupervisor(
     for (const f of s) if (f && enRango(f)) dias.add(f)
   }
   add(pausas.dias)
-  add(qa.dias)
+  add(qa.diasActividad)
   add(coaching.dias)
   add(incidentes.dias)
   add(capt.map((c) => c.fecha))
@@ -938,7 +1258,7 @@ export function calidadPorColaborador(opts: {
       clasificacion: q.clasificacion || '',
       aprobado: q.aprobado === true,
       critico: q.incumplimientoCritico === true,
-      observaciones: [q.hechoObservado, q.comentario].map((x) => (x || '').trim()).filter(Boolean).join(' · '),
+      observaciones: observacionesConHoraQa(q, [q.hechoObservado, q.comentario].map((x) => (x || '').trim()).filter(Boolean).join(' · ')),
       retro: retroDeQa(q, opts.coachingHastaHoy),
     }))
     .sort((a, b) => a.colaborador.localeCompare(b.colaborador, 'es') || b.fecha.localeCompare(a.fecha))
@@ -1005,7 +1325,7 @@ export function explicacionComponente(id: ComponenteSupId, m: MetasSupervisionCc
     case 'pausas':
       return `% de solicitudes de pausa respondidas (autorizadas o rechazadas) en ${m.respuestaPausaMaxMin} min o menos. Sin solicitudes atendidas = sin datos.`
     case 'qa':
-      return `60 % avance contra la meta (${m.monitoreosPorColaboradorSemana} por colaborador por semana × ${m.colaboradoresPorSupervisor} colaboradores) + 40 % cobertura de colaboradores distintos evaluados.`
+      return `50 % cumplimiento mañana / tarde (${m.qaMananaPorDia} monitoreos antes de las ${m.horaCorteManana} y ${m.qaTardePorDia} después, por día hábil; hoy la mañana cuenta desde las ${m.horaCorteManana} y la tarde desde las ${m.horaFinJornada}) + 50 % cobertura diaria: colaboradores activos del día con al menos ${m.minQaPorColaboradorDia} QA del supervisor. Meta diaria = max(${m.qaMananaPorDia + m.qaTardePorDia}, activos × ${m.minQaPorColaboradorDia}).`
     case 'coaching':
       return `60 % sesiones contra la meta (${m.coachingSemana} por semana) + 40 % de QA no aprobados o con coaching requerido que ya tienen retroalimentación.`
     case 'piso':
@@ -1044,7 +1364,7 @@ export function csvGestionSupervisionCc(opts: {
   row(
     'Supervisor', 'Correo', 'Índice', 'Semáforo', 'Días con actividad',
     'Pausas atendidas', 'Autorizadas', 'Rechazadas', 'Resp. prom. (min:seg)', 'Resp. máx. (min:seg)', 'Excedidas sin gestionar',
-    'QA realizados', 'Meta QA', 'Colaboradores cubiertos', 'Prom. QA',
+    'QA realizados', 'Meta QA período', 'Cumplimiento mañana/tarde %', 'Cobertura diaria supervisor %', 'Cobertura diaria equipo %', 'Prom. QA',
     'Coaching sesiones', 'Meta coaching', 'Retro hechas', 'Retro requeridas',
     'PIP al día', 'PIP vencidos', 'Checklists completos', 'Huddles', 'Flash',
     'Incidentes registrados', 'Incidentes cerrados', 'Cierre prom. (h)',
@@ -1054,7 +1374,7 @@ export function csvGestionSupervisionCc(opts: {
     row(
       f.nombre, f.email, f.indice ?? 'Sin datos', f.semaforo, f.diasConActividad,
       f.pausas.atendidas, f.pausas.autorizadas, f.pausas.rechazadas, fmtMinSeg(f.pausas.respuestaPromSeg), fmtMinSeg(f.pausas.respuestaMaxSeg), f.pausas.excedidasSinGestionar,
-      f.qa.realizados, f.qa.meta, f.qa.colaboradoresCubiertos, f.qa.promedioScore ?? '',
+      f.qa.realizados, f.qa.meta, f.qa.cumplimientoMitadesPct ?? 'Sin datos', f.qa.coberturaPct, f.qa.coberturaEquipoPct, f.qa.promedioScore ?? '',
       f.coaching.sesiones, f.coaching.meta, f.coaching.retroHechas, f.coaching.retroRequeridas,
       f.pip.activosAlDia, f.pip.vencidos, f.piso.checklistsCompletos, f.piso.huddles, f.piso.flashes,
       f.incidentes.registrados, f.incidentes.cerrados, f.incidentes.cierrePromHoras ?? '',

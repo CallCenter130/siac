@@ -14,8 +14,11 @@ import { listarFlashTurnoCc } from '@/modules/callcenter/api/flashTurnoCc'
 import { listarIncidentesCc } from '@/modules/callcenter/api/incidentesCc'
 import { listarCumplimientoCc } from '@/modules/callcenter/api/cumplimientoCc'
 import { fetchUsers } from '@/modules/mantenimiento/api/usersDevices'
+import { fetchGestionesRangoConDiasCc } from '@/modules/callcenter/api/gestionesDiaCc'
+import { fetchLlamadasRangoEquipoCc } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
   fechasRangoSup,
+  type ActividadDiaColaboradorSup,
   type CapturaSupIn,
   type CoachingSupIn,
   type DatosGestionSupervisionCc,
@@ -76,7 +79,7 @@ export async function cargarGestionSupervisionCc(opts: {
   const vacio: CargaGestionSupervisionCc = {
     datos: {
       pausas: [], qa: [], coaching: [], pip: [], checklists: [], huddles: [],
-      flashes: [], incidentes: [], cumplimientos: [], capturas: [],
+      flashes: [], incidentes: [], cumplimientos: [], capturas: [], actividad: [],
     },
     coachingHastaHoy: [],
     supervisores: [],
@@ -101,7 +104,29 @@ export async function cargarGestionSupervisionCc(opts: {
     }
   }
 
-  const [pausas, qa, coaching, coachingHastaHoy, pip, checklists, huddles, flashes, incidentes, cumplimientos, capturas, users] =
+  const habiles = fechasRangoSup(desde, tope)
+  const actividadP = (async () => {
+    const set = new Map<string, ActividadDiaColaboradorSup>()
+    const add = (fecha: string, email: string) => {
+      const e = String(email || '').trim().toLowerCase()
+      if (fecha && e) set.set(`${fecha}|${e}`, { fecha, agenteEmail: e })
+    }
+    try {
+      const g = await fetchGestionesRangoConDiasCc(desde, tope, habiles)
+      for (const [fecha, dia] of Object.entries(g.porFecha)) {
+        for (const row of Object.values(dia.porAgente || {})) if ((row.count || 0) > 0) add(fecha, row.email)
+      }
+    } catch (e) {
+      avisos.push(`Gestiones (colaboradores activos): no se pudo leer (${e instanceof Error ? e.message : 'error'}).`)
+    }
+    try {
+      for (const l of await fetchLlamadasRangoEquipoCc(habiles)) add(l.fecha, l.agenteEmail)
+    } catch {
+      /* las llamadas son complemento de las gestiones */
+    }
+    return [...set.values()]
+  })()
+  const [pausas, qa, coaching, coachingHastaHoy, pip, checklists, huddles, flashes, incidentes, cumplimientos, capturas, users, actividad] =
     await Promise.all([
       seguro('Pausas', fetchPausasRangoEquipoCc(fechasRangoSup(desde, tope))),
       seguro('QA / Monitoreo', listarMonitoreoCalidadCc({ desde, hasta, max: 200 }), 200),
@@ -115,6 +140,7 @@ export async function cargarGestionSupervisionCc(opts: {
       seguro('Cumplimiento', listarCumplimientoCc({ desde, hasta, max: 100 }), 100),
       seguro('Capturas de planta', capturasConAutor(desde, hasta)),
       seguro('Usuarios', fetchUsers()),
+      actividadP,
     ])
 
   const activos = users.filter((u) => u.activo !== false && u.email)
@@ -146,6 +172,7 @@ export async function cargarGestionSupervisionCc(opts: {
       incidentes,
       cumplimientos,
       capturas,
+      actividad,
     },
     coachingHastaHoy,
     supervisores,

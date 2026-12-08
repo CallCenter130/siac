@@ -15,6 +15,7 @@ import {
   resumirPipSup,
   resumirPisoSup,
   resumirQaSup,
+  cuadriculaCoberturaColaboradorDia,
   retroDeQa,
   semaforoIndiceSup,
 } from '../src/modules/supervision/lib/gestionSupervisionCc.ts'
@@ -52,7 +53,9 @@ describe('metas de supervisión', () => {
     assert.equal(m.respuestaPausaMaxMin, 1)
     assert.equal(m.indiceVerdeMin, 60)
     assert.equal(m.indiceAmarilloMin, 60)
-    assert.equal(normalizeMetasSupervisionCc(null).monitoreosPorColaboradorSemana, 2)
+    assert.equal(normalizeMetasSupervisionCc(null).qaMananaPorDia, 3)
+    assert.equal(normalizeMetasSupervisionCc({ horaCorteManana: '9:30' }).horaCorteManana, '09:30')
+    assert.equal(normalizeMetasSupervisionCc({ horaCorteManana: '25:00' }).horaCorteManana, '12:00')
   })
 })
 
@@ -88,12 +91,84 @@ describe('QA y retroalimentación', () => {
   const qa1 = { id: 'q1', folio: 'QA-1', fecha: '2026-12-04', agenteEmail: A1, evaluadorEmail: SUP, score: 72, aprobado: false }
   const qa2 = { id: 'q2', folio: 'QA-2', fecha: '2026-12-05', agenteEmail: A2, evaluadorEmail: SUP, score: 92, aprobado: true }
 
-  it('meta prorrateada por semanas y cobertura', () => {
-    const r = resumirQaSup([qa1, qa2], SUP, M, 1)
-    assert.equal(r.meta, 12)
-    assert.equal(r.colaboradoresCubiertos, 2)
-    // 0.6 × 2/12 + 0.4 × 2/6 = 0.1 + 0.1333
-    assert.equal(r.score, 23.3)
+  const AGENTES = [
+    { email: A1, nombre: 'Ana' },
+    { email: A2, nombre: 'Beto' },
+    { email: 'agente3@dominio.test', nombre: 'Carla' },
+  ]
+  // SV = UTC-6: 15:00Z = 09:00 SV (mañana); 20:00Z = 14:00 SV (tarde)
+  const q = (id, fecha, agente, hora, ev = SUP) => ({
+    id, folio: id, fecha, agenteEmail: agente, evaluadorEmail: ev, score: 90, aprobado: true,
+    creadoEn: `${fecha}T${hora}:00Z`,
+  })
+  const ctx = (extra = {}) => ({
+    desde: '2026-12-07', hasta: '2026-12-08', hoy: '2026-12-08',
+    nowMs: Date.parse('2026-12-08T16:00:00Z'), // 10:00 SV: mañana de hoy en curso
+    actividad: [], agentes: AGENTES, ...extra,
+  })
+
+  it('mañana / tarde por hora de registro y mitades en curso hoy', () => {
+    const qa = [
+      q('a', '2026-12-07', A1, '15:00'),
+      q('b', '2026-12-07', A2, '16:00'),
+      q('c', '2026-12-07', 'agente3@dominio.test', '20:00'),
+      q('d', '2026-12-08', A1, '15:30'),
+    ]
+    const r = resumirQaSup(qa, SUP, M, ctx())
+    const d7 = r.dias.find((d) => d.fecha === '2026-12-07')
+    const d8 = r.dias.find((d) => d.fecha === '2026-12-08')
+    assert.equal(d7.manana, 2)
+    assert.equal(d7.tarde, 1)
+    assert.equal(d7.estadoManana, 'parcial')
+    assert.equal(d8.estadoManana, 'en_curso')
+    assert.equal(d8.estadoTarde, 'en_curso')
+    // Mitades evaluadas: 07 mañana 2/3, 07 tarde 1/3 → 50 %
+    assert.equal(r.cumplimientoMitadesPct, 50)
+    // Sin actividad: activos = padrón (3). Cobertura evaluada: 07 (3/3). Hoy en curso y no completo → no cuenta.
+    assert.equal(d7.coberturaSupervisorPct, 100)
+    assert.equal(r.score, 75)
+  })
+
+  it('meta diaria = max(3+3, activos × 1) y ausentes excluidos', () => {
+    const act = [
+      { fecha: '2026-12-07', agenteEmail: A1 },
+      { fecha: '2026-12-07', agenteEmail: A2 },
+    ]
+    const r = resumirQaSup([q('a', '2026-12-07', A1, '15:00')], SUP, M, ctx({ actividad: act, hoy: '2026-12-07', nowMs: Date.parse('2026-12-08T02:00:00Z') }))
+    const d7 = r.dias.find((d) => d.fecha === '2026-12-07')
+    assert.equal(d7.activos, 2)
+    assert.equal(d7.metaDia, 6)
+    assert.equal(d7.coberturaSupervisorPct, 50)
+  })
+
+  it('cobertura del equipo cuenta QA de cualquier supervisor; por supervisor solo los suyos', () => {
+    const act = [{ fecha: '2026-12-07', agenteEmail: A1 }, { fecha: '2026-12-07', agenteEmail: A2 }]
+    const qa = [q('a', '2026-12-07', A1, '15:00'), q('b', '2026-12-07', A2, '15:00', 'sup2@dominio.test')]
+    const r = resumirQaSup(qa, SUP, M, ctx({ actividad: act, hoy: '2026-12-07', nowMs: Date.parse('2026-12-08T02:00:00Z') }))
+    const d7 = r.dias[0]
+    assert.equal(d7.cubiertosSupervisor, 1)
+    assert.equal(d7.cubiertosEquipo, 2)
+  })
+
+  it('cuadrícula colaborador × día y pendientes de hoy', () => {
+    const act = [
+      { fecha: '2026-12-07', agenteEmail: A1 },
+      { fecha: '2026-12-08', agenteEmail: A1 },
+      { fecha: '2026-12-08', agenteEmail: A2 },
+    ]
+    const r = cuadriculaCoberturaColaboradorDia({
+      qa: [q('a', '2026-12-07', A1, '15:00')],
+      actividad: act,
+      agentes: AGENTES,
+      desde: '2026-12-07', hasta: '2026-12-08', hoy: '2026-12-08',
+      nowMs: Date.parse('2026-12-08T16:00:00Z'), metas: M,
+    })
+    const ana = r.filas.find((f) => f.colaborador === 'Ana')
+    const carla = r.filas.find((f) => f.colaborador === 'Carla')
+    assert.equal(ana.celdas[0].estado, 'ok')
+    assert.equal(ana.celdas[1].estado, 'en_curso')
+    assert.equal(carla.celdas[0].estado, 'no_activo')
+    assert.deepEqual(r.pendientesHoy.map((p) => p.nombre).sort(), ['Ana', 'Beto'])
   })
 
   it('retro hecha por vínculo o por coaching posterior; pendiente si no aprobó', () => {
@@ -225,5 +300,17 @@ describe('alertas de planta e índice', () => {
     assert.deepEqual(diasHabilesTranscurridos('2026-12-03', '2026-12-09', '2026-12-08'), [
       '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08',
     ])
+  })
+})
+
+describe('anti-duplicado QA diario', () => {
+  it('mensaje indica folio, evaluador y hora SV', async () => {
+    const { mensajeDuplicadoQa, idQaDiaColaboradorCc } = await import('../src/modules/callcenter/lib/qaDiarioCc.ts')
+    const m = mensajeDuplicadoQa({ folio: 'MQ-2026-00012', evaluadorEmail: SUP, creadoEn: '2026-12-08T15:05:00Z' })
+    assert.equal(
+      m,
+      `Este colaborador ya fue monitoreado hoy (folio MQ-2026-00012, por ${SUP} a las 09:05). Elija otro colaborador para completar la cobertura del día.`
+    )
+    assert.equal(idQaDiaColaboradorCc('2026-12-08', 'Ana.Lopez@Dominio.Test'), '2026-12-08_ana_lopez_dominio_test')
   })
 })

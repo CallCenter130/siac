@@ -144,7 +144,7 @@ export function exportarPdfGestionSupervisionCc(o: ExportGestionSupOpts): void {
       { h: 'Semáforo', w: 16 },
       { h: 'Días act.', w: 13 },
       { h: 'Pausas (resp. prom/máx)', w: 34 },
-      { h: 'QA real./meta · cubiertos', w: 32 },
+      { h: 'QA real./meta · cumpl. M/T · cob. diaria', w: 32 },
       { h: 'Coaching · retro', w: 28 },
       { h: 'Piso chk/huddle/flash', w: 28 },
       { h: 'PIP al día/venc.', w: 20 },
@@ -158,7 +158,7 @@ export function exportarPdfGestionSupervisionCc(o: ExportGestionSupOpts): void {
       SEM_TXT[f.semaforo],
       String(f.diasConActividad),
       `${f.pausas.atendidas} (${fmtMinSeg(f.pausas.respuestaPromSeg)} / ${fmtMinSeg(f.pausas.respuestaMaxSeg)}) · exc. sin gest. ${f.pausas.excedidasSinGestionar}`,
-      `${f.qa.realizados}/${f.qa.meta} · ${f.qa.colaboradoresCubiertos}`,
+      `${f.qa.realizados}/${f.qa.meta} · ${f.qa.cumplimientoMitadesPct ?? '—'} % · ${f.qa.coberturaPct} %`,
       `${f.coaching.sesiones}/${f.coaching.meta} · ${f.coaching.retroHechas}/${f.coaching.retroRequeridas}`,
       `${f.piso.diasConChecklist}/${f.piso.diasBase} · ${f.piso.huddles} · ${f.piso.flashes}`,
       `${f.pip.activosAlDia}/${f.pip.vencidos}`,
@@ -178,6 +178,41 @@ export function exportarPdfGestionSupervisionCc(o: ExportGestionSupOpts): void {
   }
   parrafo('No disponible en SIAC (no entra al índice):')
   for (const c of COMPONENTES_NO_DISPONIBLES_SUP) parrafo(`• ${c.nombre}: ${c.motivo}`)
+  y += 2
+
+  titulo('2b. Monitoreos QA por día y supervisor (mañana / tarde / cobertura diaria)')
+  {
+    const rows: string[][] = []
+    for (const f of o.filas) {
+      for (const d of f.qa.dias) {
+        rows.push([
+          f.nombre,
+          d.fecha,
+          `${d.manana}/${o.metas.qaMananaPorDia}${d.estadoManana === 'en_curso' ? ' (en curso)' : ''}`,
+          `${d.tarde}/${o.metas.qaTardePorDia}${d.estadoTarde === 'en_curso' ? ' (en curso)' : ''}`,
+          String(d.activos),
+          `${d.cubiertosSupervisor}/${d.activos}`,
+          `${d.cubiertosEquipo}/${d.activos}`,
+          String(d.metaDia),
+        ])
+      }
+    }
+    if (!rows.length) parrafo('Sin días hábiles transcurridos en el período.')
+    else
+      tabla(
+        [
+          { h: 'Supervisor', w: 40 },
+          { h: 'Día', w: 22 },
+          { h: `Mañana (antes ${o.metas.horaCorteManana})`, w: 26 },
+          { h: 'Tarde', w: 22 },
+          { h: 'Activos', w: 16 },
+          { h: 'Cobertura suya', w: 22 },
+          { h: 'Cobertura equipo', w: 24 },
+          { h: 'Meta diaria', w: 18 },
+        ],
+        rows
+      )
+  }
   y += 2
 
   titulo('3. Calidad por colaborador (evaluaciones QA del período)')

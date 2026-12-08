@@ -31,6 +31,8 @@ import {
   guardarMonitoreoCalidadCc,
   itemsVaciosMonitoreo,
   listarMonitoreoCalidadCc,
+  listarQaDiaAgenteCc,
+  mensajeDuplicadoQa,
   scoreDesdeItems,
   type BanderaRojaCc,
   type ErrorCriticoQa,
@@ -92,6 +94,9 @@ export function PanelMonitoreoCc() {
   const [msg, setMsg] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [ultimo, setUltimo] = useState<MonitoreoCalidadCc | null>(null)
+  const [confirmoEscucha, setConfirmoEscucha] = useState(false)
+  const [duplicado, setDuplicado] = useState<string | null>(null)
+  const [revisionDup, setRevisionDup] = useState(0)
 
   const completo = criteriosCompletos(items)
   const scorePreview = completo ? scoreDesdeItems(items) : 0
@@ -159,6 +164,25 @@ export function PanelMonitoreoCc() {
     void cargarLista()
   }, [cargarLista])
 
+  // Anti-duplicado: avisa al elegir el colaborador si ya fue monitoreado hoy (cualquier supervisor).
+  useEffect(() => {
+    let cancelado = false
+    if (!agenteEmail.trim()) {
+      setDuplicado(null)
+      return
+    }
+    void listarQaDiaAgenteCc(fechaSvHoy(), agenteEmail)
+      .then((rows) => {
+        if (!cancelado) setDuplicado(rows.length ? mensajeDuplicadoQa(rows[0]) : null)
+      })
+      .catch(() => {
+        if (!cancelado) setDuplicado(null)
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [agenteEmail, revisionDup])
+
   const toggleErr = (b: ErrorCriticoQa) => {
     setErrores((prev) => (prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b]))
   }
@@ -175,7 +199,16 @@ export function PanelMonitoreoCc() {
     setErr(null)
     setMsg(null)
     try {
+      if (!confirmoEscucha) {
+        setErr('Marque «Confirmo que escuché la llamada completa, de inicio a fin» antes de guardar.')
+        return
+      }
+      if (duplicado) {
+        setErr(duplicado)
+        return
+      }
       const row = await guardarMonitoreoCalidadCc({
+        escuchoLlamadaCompleta: confirmoEscucha,
         fechaEvento,
         agenteEmail,
         evaluadorEmail: yo,
@@ -198,6 +231,8 @@ export function PanelMonitoreoCc() {
         comentario,
       })
       setUltimo(row)
+      setConfirmoEscucha(false)
+      setRevisionDup((n) => n + 1)
       setMsg(`${row.folio} · ${row.score}/100 · ${row.recomendacion}`)
       setTelefono('')
       setCorreoContacto('')
@@ -289,6 +324,20 @@ export function PanelMonitoreoCc() {
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
           Nueva evaluación
         </h3>
+        <div
+          role="note"
+          className="mb-3 rounded-lg border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          <p className="font-bold">
+            Importante: el monitoreo debe realizarse escuchando la llamada completa, desde que inicia
+            hasta que finaliza. No evalúe llamadas incompletas o escuchadas parcialmente; la evaluación
+            debe reflejar toda la atención brindada al usuario.
+          </p>
+          <p className="mt-1 text-xs">
+            Además, cada colaborador puede recibir <strong>un solo monitoreo por día</strong> (de cualquier
+            supervisor), para que la cobertura del día llegue a todo el equipo.
+          </p>
+        </div>
         <div className="mb-3 rounded border border-slate-100 bg-mtps-mist/40 px-3 py-2 text-xs text-slate-600">
           Evaluador: <strong>{yo || '—'}</strong> · Fecha evaluación (automática):{' '}
           <strong>{hoy}</strong> · Umbral aprobación: {UMBRAL_QA_APROBADO}
@@ -319,6 +368,11 @@ export function PanelMonitoreoCc() {
                 </option>
               ))}
             </select>
+            {duplicado ? (
+              <span role="alert" className="mt-1 block rounded border border-rose-300 bg-rose-50 px-2 py-1.5 text-xs font-semibold text-rose-800">
+                {duplicado}
+              </span>
+            ) : null}
             {agentes.length === 0 ? (
               <span className="mt-0.5 block text-[11px] text-amber-800">
                 No se cargó el listado (permiso users o sin roles AGENTE_CC/CORREO_CC).
@@ -584,10 +638,22 @@ export function PanelMonitoreoCc() {
           />
         </label>
 
+        <label className="mt-3 flex items-start gap-2 rounded border border-amber-300 bg-amber-50/60 px-3 py-2 text-sm text-amber-950">
+          <input
+            id="panelmonitoreocc-confirmoescucha"
+            name="panelmonitoreocc-confirmoescucha"
+            type="checkbox"
+            className="mt-0.5"
+            checked={confirmoEscucha}
+            onChange={(e) => setConfirmoEscucha(e.target.checked)}
+          />
+          <span>Confirmo que escuché la llamada completa, de inicio a fin</span>
+        </label>
+
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={busy || !agenteEmail.trim() || !completo || !medio}
+            disabled={busy || !agenteEmail.trim() || !completo || !medio || !confirmoEscucha || Boolean(duplicado)}
             className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
             onClick={() => void guardar()}
           >
