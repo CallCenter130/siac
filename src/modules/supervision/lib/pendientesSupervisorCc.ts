@@ -7,8 +7,9 @@
  * `metasSupervisionCc` (Mantenimiento → Operativo); no se inventan obligaciones.
  *
  * Cumplimiento: se deduce de los datos (checklist, huddle, QA, coaching, cortes de planta,
- * incidentes, pausas). Solo lo que SIAC no registra (informe semanal, revisión de gestiones
- * largas) se marca a mano en el navegador del supervisor.
+ * incidentes, pausas). Solo lo que SIAC no registra (informe semanal, KPI semanal, revisión de
+ * gestiones largas) lo marca el supervisor y queda guardado con su correo y la hora
+ * (`ccPendientesSupMarcas`), que es lo que usa la vista de eficiencia de la jefatura.
  */
 import {
   CC_TIEMPO_OBJETIVO_CAPTURA_SEG,
@@ -526,25 +527,4 @@ export const ETIQUETA_ESTADO_TAREA_SUP: Record<EstadoTareaSup, string> = {
 /** «mm:ss» de una gestión larga, para listas. */
 export function duracionLargaSup(seg: number): string {
   return formatearMmSs(seg)
-}
-
-// ── Marcas manuales (solo en el navegador del supervisor) ───────────────────
-
-export function claveMarcaSup(email: string, fecha: string): string {
-  return `siac.pendientesSup.${low(email)}.${fecha}`
-}
-
-export function leerMarcasSup(raw: string | null): Record<string, number> {
-  if (!raw) return {}
-  try {
-    const o = JSON.parse(raw) as unknown
-    if (!o || typeof o !== 'object') return {}
-    const out: Record<string, number> = {}
-    for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
-      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
-    }
-    return out
-  } catch {
-    return {}
-  }
 }

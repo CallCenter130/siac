@@ -4,10 +4,8 @@ import { METAS_SUPERVISION_DEFAULTS as M } from '../src/modules/supervision/lib/
 import {
   agruparGestionesLargasSup,
   calcularPendientesSup,
-  claveMarcaSup,
   consultaColaboradorSup,
   horaRevisionCierreSup,
-  leerMarcasSup,
   limiteMsSup,
   resumirPendientesSup,
 } from '../src/modules/supervision/lib/pendientesSupervisorCc.ts'
@@ -290,11 +288,139 @@ describe('pendientes del supervisor: roles, días y orden', () => {
     assert.equal(r.hechas, t.filter((x) => x.estado === 'hecha').length)
   })
 
-  it('limiteMsSup y marcas locales', () => {
+  it('limiteMsSup', () => {
     assert.equal(limiteMsSup(HOY, '07:00'), Date.parse('2026-12-08T13:00:00.000Z'))
-    assert.equal(claveMarcaSup('SUP1@dominio.test', HOY), 'siac.pendientesSup.sup1@dominio.test.2026-12-08')
-    assert.deepEqual(leerMarcasSup('{"a":1,"b":"x","c":2}'), { a: 1, c: 2 })
-    assert.deepEqual(leerMarcasSup('no json'), {})
-    assert.deepEqual(leerMarcasSup(null), {})
+  })
+})
+
+import {
+  calcularEficienciaSupervisoresSup,
+  diasEficienciaSup,
+  rangoEficienciaDefecto,
+} from '../src/modules/supervision/lib/eficienciaSupervisorCc.ts'
+
+describe('eficiencia de supervisores (jefatura)', () => {
+  const P1 = { email: SUP, nombre: 'Sup Uno' }
+  const P2 = { email: 'sup2@dominio.test', nombre: 'Sup Dos' }
+  const iso = (hhmm, dia = HOY) => new Date(sv(hhmm, dia)).toISOString()
+  function ef(extra = {}) {
+    return calcularEficienciaSupervisoresSup({
+      desde: HOY,
+      hasta: HOY,
+      hoy: HOY,
+      ahoraMs: sv('19:00'),
+      metas: M,
+      supervisores: [P1, P2],
+      checklists: [],
+      huddles: [],
+      qa: [],
+      coachings: [],
+      flashes: [],
+      marcas: [],
+      gestionesLargasPorDia: {},
+      ...extra,
+    })
+  }
+  const fila = (r, email) => r.filas.find((f) => f.email === email)
+  const reg = (f, id) => f.registros.find((x) => x.tareaId === id)
+
+  it('rango por defecto: 7 días; solo días hábiles transcurridos y máx. 14', () => {
+    assert.deepEqual(rangoEficienciaDefecto('2026-12-08'), { desde: '2026-12-02', hasta: '2026-12-08' })
+    assert.deepEqual(diasEficienciaSup('2026-12-04', '2026-12-09', '2026-12-08'), ['2026-12-04', '2026-12-07', '2026-12-08'])
+    assert.equal(diasEficienciaSup('2026-10-01', '2026-12-08', '2026-12-08').length, 14)
+  })
+
+  it('clasifica a tiempo, tarde y no cumplida contra la hora límite y calcula los porcentajes', () => {
+    const r = ef({
+      checklists: [
+        // apertura a las 06:55 (a tiempo), cierre a las 18:20 (tarde)
+        { fecha: HOY, supervisorEmail: SUP, fase: 'completo', creadoEn: iso('06:55'), actualizadoEn: iso('18:20') },
+      ],
+      huddles: [{ fecha: HOY, supervisorEmail: SUP, creadoEn: iso('07:25') }], // tarde (+15)
+      qa: [qa('q1', A1, '08:00'), qa('q2', A2, '09:00'), qa('q3', 'agente3@dominio.test', '10:00')],
+    })
+    const f = fila(r, SUP)
+    assert.equal(reg(f, 'apertura').estado, 'a_tiempo')
+    assert.equal(reg(f, 'huddle').estado, 'tarde')
+    assert.equal(reg(f, 'huddle').atrasoMin, 15)
+    assert.equal(reg(f, 'qa-manana').estado, 'a_tiempo')
+    assert.equal(reg(f, 'qa-tarde').estado, 'incumplida')
+    assert.equal(reg(f, 'cierre').estado, 'tarde')
+    assert.equal(reg(f, 'cierre').atrasoMin, 20)
+    assert.equal(f.aTiempo, 2)
+    assert.equal(f.tarde, 2)
+    assert.equal(f.incumplidas, 1)
+    assert.equal(f.eficienciaPct, 40)
+    assert.equal(f.cumplimientoPct, 80)
+    assert.equal(f.atrasoPromMin, 18)
+    assert.equal(f.semaforo, 'rojo')
+    assert.equal(f.diasEnTurno, 1)
+  })
+
+  it('un supervisor sin actividad ese día no suma tareas ni se penaliza', () => {
+    const r = ef({ huddles: [{ fecha: HOY, supervisorEmail: SUP, creadoEn: iso('07:05') }] })
+    const f2 = fila(r, P2.email)
+    assert.equal(f2.diasEnTurno, 0)
+    assert.equal(f2.registros.length, 0)
+    assert.equal(f2.eficienciaPct, null)
+    assert.equal(f2.semaforo, 'sin_datos')
+  })
+
+  it('las tareas cuya hora no llega aún quedan pendientes y no entran al porcentaje', () => {
+    const r = ef({
+      ahoraMs: sv('06:50'),
+      checklists: [{ fecha: HOY, supervisorEmail: SUP, fase: 'apertura', creadoEn: iso('06:48') }],
+    })
+    const f = fila(r, SUP)
+    assert.equal(f.aTiempo, 1)
+    assert.equal(f.incumplidas, 0)
+    assert.ok(f.pendientes >= 3)
+    assert.equal(f.eficienciaPct, 100)
+  })
+
+  it('retroalimentación: mismo día es a tiempo; al día siguiente, tarde; sin coaching, no cumplida', () => {
+    const reprobado = qa('q1', A1, '09:00', { aprobado: false, coachingRequerido: true })
+    const base2 = { checklists: [{ fecha: HOY, supervisorEmail: SUP, fase: 'apertura', creadoEn: iso('06:50') }], qa: [reprobado] }
+    const coach = (fechaSesion, hhmm) => ({ id: 'c1', folio: 'c1', fechaSesion, agenteEmail: A1, coachEmail: SUP, monitoreoIds: ['q1'], creadoEn: new Date(sv(hhmm, fechaSesion)).toISOString() })
+    assert.equal(reg(fila(ef({ ...base2, coachings: [coach(HOY, '15:00')] }), SUP), 'retro-qa').estado, 'a_tiempo')
+    assert.equal(reg(fila(ef({ ...base2, coachings: [coach('2026-12-09', '08:00')] }), SUP), 'retro-qa').estado, 'tarde')
+    assert.equal(reg(fila(ef(base2), SUP), 'retro-qa').estado, 'incumplida')
+  })
+
+  it('marcas manuales: se acreditan a quien las marcó y, si nadie las marcó, quedan sin responsable', () => {
+    const marca = (email, tarea, hhmm, extra = {}) => ({ fecha: HOY, supervisorEmail: email, marcas: { [tarea]: { en: iso(hhmm), ...extra } } })
+    const ok = ef({ gestionesLargasPorDia: { [HOY]: 2 }, marcas: [marca(SUP, 'gestiones-largas', '17:10', { revisadas: 2 })] })
+    assert.equal(reg(fila(ok, SUP), 'gestiones-largas').estado, 'a_tiempo')
+    assert.equal(ok.sinResponsable.length, 0)
+    const tarde = ef({ gestionesLargasPorDia: { [HOY]: 2 }, marcas: [marca(SUP, 'gestiones-largas', '18:10', { revisadas: 2 })] })
+    assert.equal(reg(fila(tarde, SUP), 'gestiones-largas').estado, 'tarde')
+    const nadie = ef({ gestionesLargasPorDia: { [HOY]: 2 } })
+    assert.equal(nadie.sinResponsable.length, 1)
+    assert.equal(nadie.sinResponsable[0].estado, 'incumplida')
+    const parcial = ef({ gestionesLargasPorDia: { [HOY]: 3 }, marcas: [marca(SUP, 'gestiones-largas', '17:10', { revisadas: 2 })] })
+    assert.equal(parcial.sinResponsable.length, 1)
+  })
+
+  it('el jueves exige informe y KPI; la marca de otro supervisor los resuelve', () => {
+    const jue = '2026-12-10'
+    const r = calcularEficienciaSupervisoresSup({
+      desde: jue, hasta: jue, hoy: jue, ahoraMs: sv('15:00', jue), metas: M, supervisores: [P1, P2],
+      checklists: [], huddles: [], qa: [], coachings: [], flashes: [], gestionesLargasPorDia: {},
+      marcas: [{ fecha: jue, supervisorEmail: P2.email, marcas: { 'informe-semanal': { en: iso('11:30', jue) }, 'kpi-semana-cerrada': { en: iso('12:40', jue) } } }],
+    })
+    const f2 = r.filas.find((f) => f.email === P2.email)
+    assert.equal(f2.registros.find((x) => x.tareaId === 'informe-semanal').estado, 'a_tiempo')
+    assert.equal(f2.registros.find((x) => x.tareaId === 'kpi-semana-cerrada').estado, 'tarde')
+    assert.equal(r.sinResponsable.length, 0)
+  })
+
+  it('ordena de menor a mayor eficiencia', () => {
+    const r = ef({
+      checklists: [
+        { fecha: HOY, supervisorEmail: SUP, fase: 'completo', creadoEn: iso('06:55'), actualizadoEn: iso('17:50') },
+        { fecha: HOY, supervisorEmail: P2.email, fase: 'completo', creadoEn: iso('09:00'), actualizadoEn: iso('19:00') },
+      ],
+    })
+    assert.equal(r.filas[0].email, P2.email)
   })
 })

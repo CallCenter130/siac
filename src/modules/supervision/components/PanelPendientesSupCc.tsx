@@ -84,7 +84,7 @@ export function PanelPendientesSupCc({
   onIrPestana: (pestana: string) => void
   onAbrirColaborador: (consulta: string) => void
 }) {
-  const { tareas, resumen, gruposLargos, totalLargas, avisos, cargando, cargada, ultimaCargaMs, marcas, marcar, recargar } = estado
+  const { tareas, resumen, gruposLargos, totalLargas, avisos, errorMarca, cargando, cargada, ultimaCargaMs, marcas, marcar, recargar } = estado
   const [verHechas, setVerHechas] = useState(false)
   const activas = tareas.filter((t) => t.estado !== 'hecha')
   const hechas = tareas.filter((t) => t.estado === 'hecha')
@@ -139,6 +139,10 @@ export function PanelPendientesSupCc({
                 ? `${resumen.proximas} próxima(s) · ${resumen.pendientes} pendiente(s) · ${resumen.hechas} hecha(s)`
                 : `Al día: ${resumen.hechas} hecha(s) · ${resumen.pendientes} pendiente(s) por llegar su hora`}
           </p>
+
+          {errorMarca ? (
+            <p className="rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-900">{errorMarca}</p>
+          ) : null}
 
           {avisos.map((a) => (
             <p key={a} className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">

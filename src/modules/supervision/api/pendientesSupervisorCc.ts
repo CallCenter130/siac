@@ -6,7 +6,7 @@
  * - Incidentes de los últimos 30 días (tope 100).
  * - Usuarios (una vez por hora, se guarda en memoria).
  * - Gestiones largas del día: la consulta filtra por duración, así que solo cuesta lo que devuelve.
- * Las solicitudes de pausa pendientes llegan por un listener que ya usa Agente activo.
+ * Las marcas manuales del día se leen con un get por id. Las solicitudes de pausa pendientes llegan por un listener que ya usa Agente activo.
  */
 import { collection, getDocs, limit, query, where } from 'firebase/firestore'
 import { getSiacFirestore, hasAnyRole, hasFirebaseConfig } from '@/core'

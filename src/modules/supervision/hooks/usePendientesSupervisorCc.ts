@@ -1,7 +1,7 @@
 /**
  * Estado de «Pendientes del supervisor»: carga acotada cada 10 min (y al volver a la pestaña
  * si pasaron ≥ 2 min), listener de solicitudes de pausa pendientes, reloj local de 30 s
- * (sin lecturas) y marcas manuales guardadas en el navegador.
+ * (sin lecturas) y marcas manuales guardadas en Firestore (ccPendientesSupMarcas).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
@@ -9,11 +9,10 @@ import { subscribePausasAbiertasEquipoCc } from '@/modules/callcenter/api/pausas
 import { esPausaPendienteCc } from '@/modules/callcenter/lib/pausasCc'
 import { cargarPendientesSupervisorCc, type CargaPendientesSup } from '../api/pendientesSupervisorCc'
 import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
+import { guardarMarcasSupDia, leerMarcasSupDia, type MarcasSupDia } from '../api/marcasPendientesSupCc'
 import {
   agruparGestionesLargasSup,
   calcularPendientesSup,
-  claveMarcaSup,
-  leerMarcasSup,
   resumirPendientesSup,
   type PausaPendienteSup,
   type TareaSup,
@@ -40,7 +39,8 @@ export function usePendientesSupervisorCc(opts: {
   const [ultimaCargaMs, setUltimaCargaMs] = useState(0)
   const [metas, setMetas] = useState<MetasSupervisionCc>(METAS_SUPERVISION_DEFAULTS)
   const [pausas, setPausas] = useState<PausaPendienteSup[]>([])
-  const [marcas, setMarcas] = useState<Record<string, number>>({})
+  const [marcasDoc, setMarcasDoc] = useState<MarcasSupDia>({})
+  const [errorMarca, setErrorMarca] = useState<string | null>(null)
   const ocupado = useRef(false)
   const ultimaRef = useRef(0)
   useEffect(() => {
@@ -82,14 +82,26 @@ export function usePendientesSupervisorCc(opts: {
     )
   }, [enabled, hoy])
 
+  // Marcas propias del día (una lectura por día y por sesión; se guardan en Firestore).
   useEffect(() => {
-    if (typeof window === 'undefined' || !email) return
-    try {
-      setMarcas(leerMarcasSup(window.localStorage.getItem(claveMarcaSup(email, hoy))))
-    } catch {
-      setMarcas({})
+    if (!enabled || !email) return
+    let off = false
+    void leerMarcasSupDia(hoy, email)
+      .then((m) => {
+        if (!off) setMarcasDoc(m)
+      })
+      .catch(() => {
+        if (!off) setMarcasDoc({})
+      })
+    return () => {
+      off = true
     }
-  }, [email, hoy])
+  }, [enabled, email, hoy])
+
+  const marcas = useMemo(
+    () => Object.fromEntries(Object.entries(marcasDoc).map(([k, v]) => [k, v.revisadas ?? 1])),
+    [marcasDoc]
+  )
 
   const recargar = useCallback(async () => {
     if (!enabled || ocupado.current) return
@@ -160,19 +172,16 @@ export function usePendientesSupervisorCc(opts: {
 
   const marcar = useCallback(
     (id: string, valor: number | null) => {
-      setMarcas((prev) => {
-        const next = { ...prev }
-        if (valor == null) delete next[id]
-        else next[id] = valor
-        try {
-          window.localStorage.setItem(claveMarcaSup(email, hoy), JSON.stringify(next))
-        } catch {
-          /* sin almacenamiento: la marca vale solo mientras la página está abierta */
-        }
-        return next
+      const next: MarcasSupDia = { ...marcasDoc }
+      if (valor == null) delete next[id]
+      else next[id] = { en: new Date().toISOString(), revisadas: valor }
+      setMarcasDoc(next)
+      setErrorMarca(null)
+      void guardarMarcasSupDia(hoy, email, next).catch((e) => {
+        setErrorMarca(`No se pudo guardar la marca: ${e instanceof Error ? e.message : 'error'}`)
       })
     },
-    [email, hoy]
+    [marcasDoc, email, hoy]
   )
 
   return {
@@ -188,6 +197,7 @@ export function usePendientesSupervisorCc(opts: {
     recargar,
     marcar,
     marcas,
+    errorMarca,
   }
 }
 

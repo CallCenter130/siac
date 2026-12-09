@@ -38,7 +38,7 @@ El supervisor **no atiende la cola de forma permanente**. Su trabajo es que el e
 2. Abra SIAC e inicie sesión con su cuenta institucional.
 3. En el menú superior pulse **Supervisión**.
 4. Si su perfil también ve Toma Turno, pulse el botón **Call Center**.
-5. Verá la fila de pestañas: *Pendientes* (se abre primero), *Agente activo, Reporte de pausas, Admin. de pausas, Productividad, Informe Semanal, Informe estadístico DA, Solicitudes de inspección, KPI semanal, QA / Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes, Gestión de supervisión, Tablero* (la jefatura ve además *Eval. supervisor*).
+5. Verá la fila de pestañas: *Pendientes* (se abre primero), *Agente activo, Reporte de pausas, Admin. de pausas, Productividad, Informe Semanal, Informe estadístico DA, Solicitudes de inspección, KPI semanal, QA / Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes, Gestión de supervisión, Tablero* (la jefatura ve además *Eficiencia supervisores* y *Eval. supervisor*).
 6. Arriba a la derecha está el botón **Manual del supervisor**, que abre este documento.
 
 **Deje SIAC abierto en Supervisión toda la jornada.** Mientras su sesión esté abierta, SIAC toma los datos de la planta cada 15 minutos (ver [sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta)).
@@ -545,9 +545,27 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 3. Converse con la persona si corresponde (puede ser una llamada compleja o una transferencia larga) y pulse **«Ya las revisé»**. Si después aparecen más gestiones largas, la tarea vuelve a quedar pendiente.
 4. Las gestiones anteriores a la función de tiempo no tienen dato y no aparecen.
 
-**Cada cuánto se actualiza:** al abrir la pestaña, cada 10 minutos y al volver a la ventana si pasaron más de 2. El botón **«Actualizar ahora»** vuelve a leer. Las solicitudes de pausa se actualizan en el momento. Cada lectura es acotada al día de hoy para cuidar la cuota de Firebase.
+### Eficiencia de los supervisores (solo ROOT, ADMIN y JEFE_CC)
 
-**Si algo sale mal:** si aparece un aviso amarillo «falta un índice de Firestore», pida a TI desplegar los índices. Si un corte de planta sale rojo, revise la extensión Bridge ([sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta)). Las marcas «Ya las revisé» y «Marcar como hecha» se guardan solo en el navegador donde las pulsó.
+**Dónde:** Supervisión → Call Center → **Eficiencia supervisores**. Cada supervisor ve solo su propia pestaña **Pendientes**; esta vista es de la jefatura (no existe un rol de coordinador: el nivel por encima de supervisor es JEFE_CC, y también ADMIN y ROOT).
+
+1. Elija **Desde** y **Hasta** (por defecto, los últimos 7 días; máximo 14 días hábiles) y pulse **«Consultar»**. SIAC solo lee al abrir la pestaña y al consultar.
+2. La tabla trae una fila por supervisor con rol SUPERVISOR_CC: **días en turno**, tareas **a tiempo**, **tarde**, **no cumplidas**, **pendientes**, **eficiencia**, **cumplimiento** y **atraso promedio**. **«Ver detalle»** muestra cada tarea con su hora límite, la hora en que quedó registrada y el resultado.
+3. Debajo aparecen las tareas de equipo (gestiones largas, informe y KPI del jueves) que nadie registró.
+
+**Cómo se calcula** (para cada supervisor y cada día hábil en que tuvo actividad registrada: checklist, huddle, QA, coaching, flash o marca):
+
+- **A tiempo:** la tarea quedó registrada en SIAC antes de su hora límite. La hora sale del propio registro: checklist y huddle (creación; el cierre, su actualización), la evaluación QA número 3 de la mañana o de la tarde, el coaching que responde a cada QA no aprobado (a tiempo si es del mismo día) o la marca que el supervisor pulsó.
+- **Tarde:** quedó registrada después de la hora límite. **No cumplida:** pasó la hora límite y no hay registro. **Pendiente:** aún no llega la hora (no entra en los porcentajes).
+- **Eficiencia** = a tiempo ÷ (a tiempo + tarde + no cumplidas) × 100. **Cumplimiento** = (a tiempo + tarde) ÷ el mismo total × 100. **Atraso promedio** = minutos promedio de las tareas tardías.
+- Semáforo de la eficiencia: verde desde 85 %, amarillo desde 70 %, rojo debajo (las mismas metas de Mantenimiento → Operativo).
+- No entran, porque no se pueden atribuir a una persona: los cortes de planta, las solicitudes de pausa y la cobertura de QA del equipo (mire esas en **Gestión de supervisión**).
+- Un día sin ninguna actividad del supervisor no cuenta (puede estar de vacaciones o permiso); por eso conviene revisar la columna «Días en turno».
+
+
+**Cada cuánto se actualiza (Pendientes):** al abrir la pestaña, cada 10 minutos y al volver a la ventana si pasaron más de 2. El botón **«Actualizar ahora»** vuelve a leer. Las solicitudes de pausa se actualizan en el momento. Cada lectura es acotada al día de hoy para cuidar la cuota de Firebase.
+
+**Si algo sale mal:** si aparece un aviso amarillo «falta un índice de Firestore», pida a TI desplegar los índices. Si un corte de planta sale rojo, revise la extensión Bridge ([sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta)). Las marcas «Ya las revisé» y «Marcar como hecha» se guardan en SIAC con su correo y la hora (la jefatura las usa en la vista de eficiencia); si sale «No se pudo guardar la marca», vuelva a pulsarla.
 
 ---
 
@@ -555,6 +573,6 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
-| 1.2 | 2026-12-08 | Nueva pestaña **Pendientes** con tareas del día, hora límite, resaltado de lo vencido, número en la pestaña, franja de aviso y seguimiento de gestiones de más de 7 minutos de captura. |
+| 1.2 | 2026-12-08 | Nueva pestaña **Eficiencia supervisores** (jefatura): tareas a tiempo, tarde y no cumplidas por supervisor, eficiencia % y atraso; las marcas manuales se guardan en SIAC con quién y cuándo. Nueva pestaña **Pendientes** con tareas del día, hora límite, resaltado de lo vencido, número en la pestaña, franja de aviso y seguimiento de gestiones de más de 7 minutos de captura. |
 | 1.1 | 2026-12-08 | Meta QA diaria: 3 monitoreos en la mañana + 3 en la tarde por supervisor y 1 monitoreo por colaborador cada día hábil; bloqueo de monitoreo duplicado por colaborador y día; aviso y confirmación de escucha completa. |
 | 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |

@@ -992,6 +992,54 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Marcas manuales del supervisor CC (pendientes que SIAC no puede deducir: revisión de
+    // gestiones largas, informe semanal, KPI semanal). Un doc por supervisor y día:
+    // id = «{fecha}_{correo}». Cada supervisor lee y escribe solo el suyo; la jefatura lee todos
+    // (vista de eficiencia). `marcas.{tarea}.en` = instante en que el supervisor la marcó.
+    match /ccPendientesSupMarcas/{marcaId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && (
+          userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+          || (
+            userDoc().roles.hasAny(['SUPERVISOR_CC'])
+            && resource.data.supervisorEmail is string
+            && resource.data.supervisorEmail.lower() == email().lower()
+          )
+        );
+      allow create: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && request.resource.data.keys().hasOnly(['fecha', 'supervisorEmail', 'marcas', 'actualizadoEn'])
+        && request.resource.data.keys().hasAll(['fecha', 'supervisorEmail', 'marcas', 'actualizadoEn'])
+        && request.resource.data.fecha is string
+        && request.resource.data.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && marcaId.matches('^' + request.resource.data.fecha + '_.+')
+        && request.resource.data.marcas is map
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+        && resource.data.supervisorEmail is string
+        && resource.data.supervisorEmail.lower() == email().lower()
+        && request.resource.data.keys().hasOnly(['fecha', 'supervisorEmail', 'marcas', 'actualizadoEn'])
+        && request.resource.data.keys().hasAll(['fecha', 'supervisorEmail', 'marcas', 'actualizadoEn'])
+        && request.resource.data.fecha == resource.data.fecha
+        && request.resource.data.marcas is map
+        && request.resource.data.supervisorEmail.lower() == email().lower();
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Incidentes piso CC (SUP-LOG-004).
     match /ccIncidentes/{incId} {
       allow read: if

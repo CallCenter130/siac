@@ -995,6 +995,54 @@ async function testPresenceListSoloSupervision() {
   await assertSucceeds(getDoc(doc(db(vent), 'agentPresence/pres-list-vent')))
 }
 
+/** Marcas de pendientes del supervisor CC: cada supervisor escribe y lee solo las suyas; la jefatura lee todas. */
+async function testPendientesSupMarcas() {
+  await seedStaff('pm-sup1', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('pm-sup2', ['SUPERVISOR_CC'], 'agente02@mtps.gob.sv')
+  await seedStaff('pm-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('pm-agente', ['AGENTE_CC'], 'agente04@mtps.gob.sv')
+  const sup1 = ctxStaff('pm-sup1', 'agente01@mtps.gob.sv')
+  const sup2 = ctxStaff('pm-sup2', 'agente02@mtps.gob.sv')
+  const jefe = ctxStaff('pm-jefe', 'agente03@mtps.gob.sv')
+  const agente = ctxStaff('pm-agente', 'agente04@mtps.gob.sv')
+  const id1 = '2026-12-08_agente01_mtps_gob_sv'
+  const datos = (email) => ({
+    fecha: '2026-12-08',
+    supervisorEmail: email,
+    marcas: { 'gestiones-largas': { en: '2026-12-08T22:00:00.000Z', revisadas: 2 } },
+    actualizadoEn: '2026-12-08T22:00:00.000Z',
+  })
+
+  await assertSucceeds(setDoc(doc(db(sup1), `ccPendientesSupMarcas/${id1}`), datos('agente01@mtps.gob.sv')))
+  // Actualiza el suyo.
+  await assertSucceeds(setDoc(doc(db(sup1), `ccPendientesSupMarcas/${id1}`), { ...datos('agente01@mtps.gob.sv'), marcas: {} }))
+  // No puede escribir a nombre de otro supervisor ni tocar el de otro.
+  await assertFails(setDoc(doc(db(sup2), 'ccPendientesSupMarcas/2026-12-08_agente01x'), datos('agente01@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(sup2), `ccPendientesSupMarcas/${id1}`), datos('agente02@mtps.gob.sv')))
+  // El id debe empezar con la fecha del documento y no admite campos extra.
+  await assertFails(setDoc(doc(db(sup2), 'ccPendientesSupMarcas/otro_id'), datos('agente02@mtps.gob.sv')))
+  await assertFails(
+    setDoc(doc(db(sup2), 'ccPendientesSupMarcas/2026-12-08_agente02_mtps_gob_sv'), { ...datos('agente02@mtps.gob.sv'), extra: 1 })
+  )
+  // El colaborador no escribe ni lee.
+  await assertFails(setDoc(doc(db(agente), 'ccPendientesSupMarcas/2026-12-08_agente04'), datos('agente04@mtps.gob.sv')))
+  await assertFails(getDoc(doc(db(agente), `ccPendientesSupMarcas/${id1}`)))
+  // Lectura: el dueño y la jefatura sí; otro supervisor no.
+  await assertSucceeds(getDoc(doc(db(sup1), `ccPendientesSupMarcas/${id1}`)))
+  await assertFails(getDoc(doc(db(sup2), `ccPendientesSupMarcas/${id1}`)))
+  await assertSucceeds(getDoc(doc(db(jefe), `ccPendientesSupMarcas/${id1}`)))
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(db(jefe), 'ccPendientesSupMarcas'),
+        where('fecha', '>=', '2026-12-01'),
+        where('fecha', '<=', '2026-12-31')
+      )
+    )
+  )
+  await assertFails(getDocs(collection(db(sup2), 'ccPendientesSupMarcas')))
+}
+
 /** El agente lee su asignación; solo Supervisión recorre todas. */
 async function testAssignmentListSoloSupervision() {
   await seedStaff('asig-list-sup', ['SUPERVISOR'], 'agente01@mtps.gob.sv')
@@ -3129,6 +3177,7 @@ const PRUEBAS = {
   testAssignmentSoloSupervisor,
   testPresenceListSoloSupervision,
   testAssignmentListSoloSupervision,
+  testPendientesSupMarcas,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,

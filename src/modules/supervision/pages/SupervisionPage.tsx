@@ -20,6 +20,7 @@ import { PanelInformeSemanalCc } from '../components/PanelInformeSemanalCc'
 import { PanelInformeEstadisticoCc } from '../components/PanelInformeEstadisticoCc'
 import { PanelSolicitudInspeccionCc } from '../components/PanelSolicitudInspeccionCc'
 import { PanelConsultaGestionesCc } from '../components/PanelConsultaGestionesCc'
+import { PanelEficienciaSupCc } from '../components/PanelEficienciaSupCc'
 import { BannerPendientesSupCc, PanelPendientesSupCc } from '../components/PanelPendientesSupCc'
 import { usePendientesSupervisorCc } from '../hooks/usePendientesSupervisorCc'
 import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
@@ -78,6 +79,7 @@ type AreaId = 'toma-turno' | 'call-center'
 type TabTt = 'dashboard' | 'agentes' | 'productividad' | 'atencion-usuario' | 'admin-pausas'
 type TabCc =
   | 'pendientes'
+  | 'eficiencia-sup'
   | 'tablero'
   | 'agentes'
   | 'pausas'
@@ -122,6 +124,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'pip', label: 'PIP' },
   { id: 'piso', label: 'Piso' },
   { id: 'incidentes', label: 'Incidentes' },
+  { id: 'eficiencia-sup', label: 'Eficiencia supervisores' },
   { id: 'eva-sup', label: 'Eval. supervisor' },
   { id: 'gestion-sup', label: 'Gestión de supervisión' },
   { id: 'tablero', label: 'Tablero' },
@@ -200,6 +203,7 @@ export function SupervisionPage() {
       TABS_CALL_CENTER_BASE.filter(
         (t) =>
           (t.id !== 'eva-sup' || puedeEvalSupervisor) &&
+          (t.id !== 'eficiencia-sup' || puedeEvalSupervisor) &&
           (t.id !== 'admin-pausas' || veAdminPausasCc)
       ),
     [puedeEvalSupervisor, veAdminPausasCc]
@@ -279,7 +283,7 @@ export function SupervisionPage() {
   }
 
   useEffect(() => {
-    if (esCallCenter && tabCc === 'eva-sup' && !puedeEvalSupervisor) {
+    if (esCallCenter && (tabCc === 'eva-sup' || tabCc === 'eficiencia-sup') && !puedeEvalSupervisor) {
       setTabCc(tabsCallCenter[0]?.id || 'agentes')
       return
     }
@@ -487,6 +491,8 @@ export function SupervisionPage() {
             <PanelPipCc />
           ) : subTab === 'gestion-sup' ? (
             <PanelGestionSupervisionCc />
+          ) : subTab === 'eficiencia-sup' && puedeEvalSupervisor ? (
+            <PanelEficienciaSupCc />
           ) : subTab === 'eva-sup' && puedeEvalSupervisor ? (
             <PanelEvalSupervisorCc />
           ) : subTab === 'tablero' ? (
