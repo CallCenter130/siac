@@ -9,11 +9,12 @@ import { subscribePausasAbiertasEquipoCc } from '@/modules/callcenter/api/pausas
 import { esPausaPendienteCc } from '@/modules/callcenter/lib/pausasCc'
 import { cargarPendientesSupervisorCc, type CargaPendientesSup } from '../api/pendientesSupervisorCc'
 import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
-import { guardarMarcasSupDia, leerMarcasSupDia, type MarcasSupDia } from '../api/marcasPendientesSupCc'
+import { guardarMarcasSupDia, guardarRevisionJefaturaSup, leerMarcasSupDia, type MarcasSupDia } from '../api/marcasPendientesSupCc'
 import { cargarAlertasJefaturaSup, type CargaAlertasJefaturaSup } from '../api/alertasJefaturaSupCc'
 import {
   calcularAlertasJefaturaSup,
-  tareaRevisionJefaturaSup,
+  revisionesVerificadasSup,
+  tareasRevisionJefaturaSup,
   type AlertasJefaturaSup,
 } from '../lib/alertasJefaturaSupCc'
 import { ordenarTareasSup } from '../lib/pendientesSupervisorCc'
@@ -151,6 +152,7 @@ export function usePendientesSupervisorCc(opts: {
   const datosDelDia = carga && carga.hoy === hoy ? carga : null
 
   // Alertas de jefatura: se recalculan cuando cambia la carga de «Pendientes» (cada 10 min).
+  const [revisionesLocales, setRevisionesLocales] = useState<Record<string, string | null>>({})
   const [cargaJef, setCargaJef] = useState<(CargaAlertasJefaturaSup & { para: number }) | null>(null)
   useEffect(() => {
     if (!enabled || !esJefatura || !datosDelDia) return
@@ -195,9 +197,16 @@ export function usePendientesSupervisorCc(opts: {
 
   const tareasConJefatura: TareaSup[] = useMemo(() => {
     if (!esJefatura || !datosDelDia) return tareas
-    const t = tareaRevisionJefaturaSup({ hoy, ahoraMs, marcas })
-    return t ? ordenarTareasSup([...tareas, t]) : tareas
-  }, [esJefatura, datosDelDia, tareas, hoy, ahoraMs, marcas])
+    // Revisiones semanales: sin hora límite; se arrastran hasta que el jefe las verifica.
+    const verificadas = revisionesVerificadasSup(cargaJef?.marcas ?? [], email)
+    // Marcas de la sesión aún no reflejadas en la carga de jefatura (recién pulsadas hoy).
+    for (const [jueves, en] of Object.entries(revisionesLocales)) {
+      if (en) verificadas[jueves] = en
+      else delete verificadas[jueves]
+    }
+    const ts = tareasRevisionJefaturaSup({ hoy, verificadas })
+    return ts.length ? ordenarTareasSup([...tareas, ...ts]) : tareas
+  }, [esJefatura, datosDelDia, tareas, hoy, email, cargaJef, revisionesLocales])
 
   const gruposLargos = useMemo(
     () => agruparGestionesLargasSup(datosDelDia?.gestionesLargas ?? []),
@@ -219,6 +228,19 @@ export function usePendientesSupervisorCc(opts: {
     [marcasDoc, email, hoy]
   )
 
+  /** Marca o desmarca una revisión semanal de la jefatura (se guarda en el doc del jueves). */
+  const marcarRevision = useCallback(
+    (id: string, verificada: boolean) => {
+      const jueves = id.slice(id.indexOf(':') + 1)
+      setRevisionesLocales((prev) => ({ ...prev, [jueves]: verificada ? new Date().toISOString() : null }))
+      setErrorMarca(null)
+      void guardarRevisionJefaturaSup(jueves, email, id, verificada).catch((e) => {
+        setErrorMarca(`No se pudo guardar la marca: ${e instanceof Error ? e.message : 'error'}`)
+      })
+    },
+    [email]
+  )
+
   const resumenJef = useMemo(() => resumirPendientesSup(tareasConJefatura), [tareasConJefatura])
 
   return {
@@ -235,6 +257,7 @@ export function usePendientesSupervisorCc(opts: {
     ahoraMs,
     recargar,
     marcar,
+    marcarRevision,
     marcas,
     errorMarca,
   }

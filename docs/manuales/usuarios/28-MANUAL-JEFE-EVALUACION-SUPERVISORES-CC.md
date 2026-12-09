@@ -47,7 +47,7 @@ Cada fila tiene **«Ver eficiencia»**: abre **Eficiencia supervisores** filtrad
 | Momento | Qué hacer | Cuánto tiempo |
 |---------|-----------|---------------|
 | **Durante el día** (en vivo) | Mire el bloque «Hoy, en vivo». Si un supervisor tiene tareas vencidas, pregúntele qué pasó **antes de las 15:00** y ayúdelo a registrar o cerrar lo pendiente. | 5 min |
-| **Jueves** (revisión semanal) | Revise el **último ciclo cerrado** y documente la evaluación de cada supervisor. Su pestaña Pendientes le muestra la tarea **«Revisión semanal de supervisores (jueves)»**, que vence a las **15:00**. | 30–45 min |
+| **Jueves** (revisión semanal) | Revise el **último ciclo cerrado** y documente la evaluación de cada supervisor. Su pestaña Pendientes le muestra la tarea **«Revisión semanal de supervisores (jueves …)»**. **No tiene hora límite:** queda abierta (pendiente, nunca en rojo) hasta que usted la marque como verificada. | 30–45 min |
 | **Primer día hábil del mes** | Compare los ciclos del mes (tendencia). Prepare la evaluación trimestral en **Eval. supervisor**. | 30 min |
 
 La revisión semanal es el jueves porque ese día se genera el **Informe Semanal** del ciclo jueves–miércoles cerrado (manual 27, sección 4).
@@ -90,7 +90,7 @@ La evaluación que documenta queda guardada para el **último ciclo cerrado** (e
 5. Pregunte al supervisor por el contexto (ausencias, fallas de planta o del Bridge, carga del turno).
 6. Pulse **«Documentar evaluación»** y elija la **Acción**, escriba el **Comentario** (hechos y contexto) y el **Compromiso acordado**. Marque **«Se lo comuniqué al supervisor»** cuando lo haya hecho. **«Guardar evaluación»**.
 7. Repita con los demás supervisores, incluidos los verdes (reconocimiento).
-8. Vuelva a **Pendientes** y pulse **«Marcar como hecha»** en **«Revisión semanal de supervisores (jueves)»**. Queda guardado su correo y la hora.
+8. Vuelva a **Pendientes** y pulse **«Marcar como verificada»** en **«Revisión semanal de supervisores (jueves …)»**. Queda guardado su correo y la hora. Si hay revisiones de semanas anteriores sin verificar, cada una aparece por separado con su jueves.
 
 ---
 
@@ -143,7 +143,7 @@ Un solo ciclo en rojo no basta para escalar: revise el contexto y la tendencia.
 
 ## 10. Supuestos abiertos (confirmar con la jefatura)
 
-1. La revisión semanal es el **jueves hasta las 15:00** (después del Informe Semanal de la mañana).
+1. La revisión semanal **no tiene hora límite**: aparece el jueves y queda abierta hasta que el jefe la marque como verificada. Si no la verifica, se arrastra a los días y semanas siguientes y muestra «Pendiente desde el jueves …». Se muestran como máximo 8 semanas hacia atrás, y nunca antes del jueves 10/12/2026 (cuando se publicó la función).
 2. El aviso «sin registro hoy» se muestra desde las **12:00**.
 3. El periodo cerrado es el **último ciclo jueves–miércoles**.
 4. Los umbrales 70 % / 85 % son los de Mantenimiento → Operativo.
@@ -156,4 +156,5 @@ Un solo ciclo en rojo no basta para escalar: revise el contexto y la tendencia.
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.1 | 2026-12-08 | La revisión semanal del jefe no tiene hora límite: queda abierta hasta que la verifica y se arrastra a los días y semanas siguientes. |
 | 1.0 | 2026-12-08 | Primera versión: alertas de jefatura, revisión semanal del jueves, lectura de eficiencia, acciones por semáforo y consideraciones de justicia. |

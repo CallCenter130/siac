@@ -67,7 +67,7 @@ function FilaTarea({
             onClick={() => onMarcar(t)}
             className="rounded border border-emerald-600 px-2 py-0.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
           >
-            {t.estado === 'hecha' ? 'Desmarcar' : t.id === 'gestiones-largas' ? 'Ya las revisé' : 'Marcar como hecha'}
+            {t.estado === 'hecha' ? 'Desmarcar' : t.id === 'gestiones-largas' ? 'Ya las revisé' : t.id.startsWith('revision-jefatura:') ? 'Marcar como verificada' : 'Marcar como hecha'}
           </button>
         ) : null}
         <span className="text-[11px] text-slate-500">{t.accion}</span>
@@ -95,7 +95,9 @@ export function PanelPendientesSupCc({
   const hechas = tareas.filter((t) => t.estado === 'hecha')
 
   const alMarcar = (t: TareaSup) => {
-    if (t.id === 'gestiones-largas') {
+    if (t.id.startsWith('revision-jefatura:')) {
+      estado.marcarRevision(t.id, t.estado !== 'hecha')
+    } else if (t.id === 'gestiones-largas') {
       marcar(t.id, t.estado === 'hecha' ? null : totalLargas)
     } else {
       marcar(t.id, t.estado === 'hecha' ? null : Date.now())

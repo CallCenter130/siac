@@ -8,7 +8,7 @@
  *     (< 70 %) o amarilla (< 85 %, las metas `indiceAmarilloMin` / `indiceVerdeMin`).
  * No envía correos: solo se ve dentro de SIAC.
  */
-import { limiteMsSup, type TareaSup, diaSemanaSup, estadoPorHoraSup } from './pendientesSupervisorCc'
+import { limiteMsSup, type TareaSup, diaSemanaSup } from './pendientesSupervisorCc'
 import { esDiaHabilSup } from './gestionSupervisionCc'
 import {
   type ChecklistEfSup,
@@ -23,8 +23,6 @@ import type { MetasSupervisionCc, PersonaSup, QaSupIn } from './gestionSupervisi
 
 /** Revisión semanal de la jefatura: jueves (mismo día que el Informe Semanal). */
 export const DIA_REVISION_JEFATURA = 4
-/** Hora límite de la revisión semanal de la jefatura (supuesto: después del informe de la mañana). */
-export const HORA_REVISION_JEFATURA = '15:00'
 /** Id de la marca manual «revisión semanal hecha» que guarda el jefe. */
 export const ID_TAREA_REVISION_JEFATURA = 'revision-jefatura'
 /** Días hábiles aproximados del periodo cerrado (jue–mié = 5). */
@@ -183,20 +181,80 @@ export function calcularAlertasJefaturaSup(d: DatosAlertasJefaturaSup): AlertasJ
   return { hoy: d.hoy, vencidasHoy, periodo, periodoAlertas, total }
 }
 
-/** Tarea semanal del jefe: revisión y evaluación de supervisores (jueves, hasta las 15:00). */
-export function tareaRevisionJefaturaSup(opts: { hoy: string; ahoraMs: number; marcas: Record<string, number> }): TareaSup | null {
-  if (diaSemanaSup(opts.hoy) !== DIA_REVISION_JEFATURA) return null
-  const hecha = (opts.marcas[ID_TAREA_REVISION_JEFATURA] ?? 0) > 0
-  return {
-    id: ID_TAREA_REVISION_JEFATURA,
-    titulo: 'Revisión semanal de supervisores (jueves)',
-    detalle:
-      'Revise «Supervisores que requieren atención», abra «Eficiencia supervisores» del último ciclo jueves–miércoles cerrado y documente la evaluación de cada supervisor.',
-    horaLimite: HORA_REVISION_JEFATURA,
-    estado: estadoPorHoraSup(hecha, Date.parse(`${opts.hoy}T${HORA_REVISION_JEFATURA}:00-06:00`), opts.ahoraMs),
-    pestana: 'eficiencia-sup',
-    accion: 'Eficiencia supervisores → «Ver detalle» → «Documentar evaluación»',
-    fuente: 'Manual del Jefe de Call Center (28)',
-    manual: true,
+/**
+ * Revisión semanal de la jefatura: SIN hora límite. Aparece el jueves y queda «pendiente» (nunca
+ * roja ni tarde) hasta que el jefe la marca como verificada; si no la verifica, se arrastra a los
+ * días y semanas siguientes. Cada jueves abre su propia revisión (id `revision-jefatura:AAAA-MM-DD`).
+ * La marca se guarda en `ccPendientesSupMarcas/{jueves}_{correoDelJefe}`.
+ */
+export const SEMANAS_REVISION_JEFATURA_MAX = 8
+/**
+ * Primer jueves con revisión semanal (publicación de la función). Las revisiones anteriores no se
+ * arrastran: no existían.
+ */
+export const INICIO_REVISION_JEFATURA = '2026-12-10'
+
+export function idRevisionJefaturaSup(jueves: string): string {
+  return `${ID_TAREA_REVISION_JEFATURA}:${jueves}`
+}
+
+/** Jueves (YYYY-MM-DD) menor o igual a `hoy`. */
+export function ultimoJuevesSup(hoy: string): string {
+  const dow = diaSemanaSup(hoy)
+  return sumarDias(hoy, -((dow - DIA_REVISION_JEFATURA + 7) % 7))
+}
+
+function fechaLegible(ymd: string): string {
+  const [y, m, d] = ymd.split('-')
+  return `${d}/${m}/${y}`
+}
+
+/**
+ * Revisiones semanales abiertas (y la de esta semana si ya se verificó, como «hecha»).
+ * `verificadas`: jueves → instante ISO en que el jefe la verificó (de sus marcas).
+ */
+export function tareasRevisionJefaturaSup(opts: {
+  hoy: string
+  verificadas: Record<string, string>
+}): TareaSup[] {
+  const ultimo = ultimoJuevesSup(opts.hoy)
+  const out: TareaSup[] = []
+  for (let i = 0; i < SEMANAS_REVISION_JEFATURA_MAX; i++) {
+    const jueves = sumarDias(ultimo, -7 * i)
+    if (jueves < INICIO_REVISION_JEFATURA) break
+    const verificada = Boolean(opts.verificadas[jueves])
+    if (verificada && i > 0) continue // las anteriores ya verificadas no se muestran
+    const desde = fechaLegible(jueves)
+    out.push({
+      id: idRevisionJefaturaSup(jueves),
+      titulo: `Revisión semanal de supervisores (jueves ${desde})`,
+      detalle: verificada
+        ? 'Verificada.'
+        : `Pendiente desde el jueves ${desde}. No tiene hora límite: queda abierta hasta que usted la marque como verificada.${i > 0 ? ' Viene de una semana anterior.' : ''}`,
+      horaLimite: null,
+      estado: verificada ? 'hecha' : 'pendiente',
+      pestana: 'eficiencia-sup',
+      accion: 'Eficiencia supervisores → «Ver detalle» → «Documentar evaluación»',
+      fuente: 'Manual del Jefe de Call Center (28)',
+      manual: true,
+    })
   }
+  return out
+}
+
+/** Jueves verificados por `email` a partir de sus marcas (clave `revision-jefatura:{jueves}`). */
+export function revisionesVerificadasSup(
+  marcas: { supervisorEmail: string; marcas: Record<string, { en: string }> }[],
+  email: string
+): Record<string, string> {
+  const yo = String(email || '').trim().toLowerCase()
+  const out: Record<string, string> = {}
+  const pre = `${ID_TAREA_REVISION_JEFATURA}:`
+  for (const m of marcas) {
+    if (String(m.supervisorEmail || '').trim().toLowerCase() !== yo) continue
+    for (const [k, v] of Object.entries(m.marcas || {})) {
+      if (k.startsWith(pre) && v?.en) out[k.slice(pre.length)] = v.en
+    }
+  }
+  return out
 }

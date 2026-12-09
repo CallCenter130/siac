@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { METAS_SUPERVISION_DEFAULTS as M } from '../src/modules/supervision/lib/gestionSupervisionCc.ts'
 import {
-  HORA_REVISION_JEFATURA,
   ID_TAREA_REVISION_JEFATURA,
+  idRevisionJefaturaSup,
+  revisionesVerificadasSup,
+  tareasRevisionJefaturaSup,
+  ultimoJuevesSup,
   calcularAlertasJefaturaSup,
   periodoCerradoJueMieSup,
-  tareaRevisionJefaturaSup,
 } from '../src/modules/supervision/lib/alertasJefaturaSupCc.ts'
 import { calcularEficienciaSupervisoresSup } from '../src/modules/supervision/lib/eficienciaSupervisorCc.ts'
 
@@ -105,17 +107,52 @@ describe('alertas de jefatura: eficiencia del periodo cerrado', () => {
   })
 })
 
-describe('tarea semanal de la jefatura', () => {
-  it('solo aparece el jueves, vence a las 15:00 y se marca a mano', () => {
-    assert.equal(tareaRevisionJefaturaSup({ hoy: HOY, ahoraMs: sv('10:00'), marcas: {} }), null)
-    const jue = '2026-12-10'
-    const t = tareaRevisionJefaturaSup({ hoy: jue, ahoraMs: sv('15:30', jue), marcas: {} })
-    assert.equal(t.id, ID_TAREA_REVISION_JEFATURA)
-    assert.equal(t.horaLimite, HORA_REVISION_JEFATURA)
-    assert.equal(t.estado, 'vencida')
+describe('revisión semanal de la jefatura (sin hora límite)', () => {
+  it('el último jueves', () => {
+    assert.equal(ultimoJuevesSup('2026-12-10'), '2026-12-10') // jueves
+    assert.equal(ultimoJuevesSup('2026-12-08'), '2026-12-03') // martes
+    assert.equal(ultimoJuevesSup('2026-12-13'), '2026-12-10') // domingo
+  })
+
+  it('aparece el jueves, queda pendiente (nunca vencida), sin hora límite, y dice desde cuándo', () => {
+    const [t] = tareasRevisionJefaturaSup({ hoy: '2026-12-10', verificadas: {} })
+    assert.equal(t.id, idRevisionJefaturaSup('2026-12-10'))
+    assert.equal(t.estado, 'pendiente')
+    assert.equal(t.horaLimite, null)
     assert.equal(t.manual, true)
-    const hecha = tareaRevisionJefaturaSup({ hoy: jue, ahoraMs: sv('15:30', jue), marcas: { [ID_TAREA_REVISION_JEFATURA]: 1 } })
-    assert.equal(hecha.estado, 'hecha')
+    assert.match(t.detalle, /Pendiente desde el jueves 10\/12\/2026/)
+  })
+
+  it('se arrastra a los días y semanas siguientes mientras no se verifique', () => {
+    const viernes = tareasRevisionJefaturaSup({ hoy: '2026-12-11', verificadas: {} })
+    assert.deepEqual(viernes.map((t) => t.id), [idRevisionJefaturaSup('2026-12-10')])
+    assert.equal(viernes[0].estado, 'pendiente')
+    // Dos jueves después sin verificar: dos revisiones abiertas
+    const dosSemanas = tareasRevisionJefaturaSup({ hoy: '2026-12-24', verificadas: {} })
+    assert.deepEqual(dosSemanas.map((t) => t.id), [
+      idRevisionJefaturaSup('2026-12-24'),
+      idRevisionJefaturaSup('2026-12-17'),
+      idRevisionJefaturaSup('2026-12-10'),
+    ])
+    assert.ok(dosSemanas.every((t) => t.estado === 'pendiente'))
+  })
+
+  it('al verificarla desaparece; la de esta semana verificada se muestra como hecha', () => {
+    const r = tareasRevisionJefaturaSup({ hoy: '2026-12-24', verificadas: { '2026-12-10': 'x', '2026-12-17': 'y' } })
+    assert.deepEqual(r.map((t) => t.id), [idRevisionJefaturaSup('2026-12-24')])
+    const hecha = tareasRevisionJefaturaSup({ hoy: '2026-12-24', verificadas: { '2026-12-10': 'x', '2026-12-17': 'y', '2026-12-24': 'z' } })
+    assert.equal(hecha.length, 1)
+    assert.equal(hecha[0].estado, 'hecha')
+  })
+
+  it('solo cuentan las marcas del propio jefe', () => {
+    const marcas = [
+      { supervisorEmail: 'jefe@dominio.test', marcas: { 'revision-jefatura:2026-12-10': { en: 'a' } } },
+      { supervisorEmail: 'otro@dominio.test', marcas: { 'revision-jefatura:2026-12-17': { en: 'b' } } },
+      { supervisorEmail: 'jefe@dominio.test', marcas: { 'informe-semanal': { en: 'c' } } },
+    ]
+    assert.deepEqual(revisionesVerificadasSup(marcas, 'JEFE@dominio.test'), { '2026-12-10': 'a' })
+    assert.equal(ID_TAREA_REVISION_JEFATURA, 'revision-jefatura')
   })
 })
 

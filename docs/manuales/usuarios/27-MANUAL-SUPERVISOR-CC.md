@@ -569,7 +569,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 ---
 
-**Alertas para la jefatura.** La jefatura (JEFE_CC, ADMIN, ROOT) ve además, arriba de esta pestaña, el bloque **«Supervisores que requieren atención»**: supervisores con tareas propias vencidas hoy y supervisores en rojo o amarillo en el último ciclo jueves–miércoles cerrado. Los jueves tiene la tarea **«Revisión semanal de supervisores»** (hasta las 15:00). Cómo usarla: [Manual del Jefe (28)](28-MANUAL-JEFE-EVALUACION-SUPERVISORES-CC.md).
+**Alertas para la jefatura.** La jefatura (JEFE_CC, ADMIN, ROOT) ve además, arriba de esta pestaña, el bloque **«Supervisores que requieren atención»**: supervisores con tareas propias vencidas hoy y supervisores en rojo o amarillo en el último ciclo jueves–miércoles cerrado. Los jueves tiene la tarea **«Revisión semanal de supervisores»**, sin hora límite: queda abierta hasta que la marque como verificada y, si no, se arrastra a los días siguientes. Cómo usarla: [Manual del Jefe (28)](28-MANUAL-JEFE-EVALUACION-SUPERVISORES-CC.md).
 
 ## 25. Historial de cambios
 

@@ -12,7 +12,7 @@ import { listarChecklistTurnoCc } from '@/modules/callcenter/api/checklistTurnoC
 import { listarHuddleCc } from '@/modules/callcenter/api/huddleCc'
 import { listarFlashTurnoCc } from '@/modules/callcenter/api/flashTurnoCc'
 import { diasEficienciaSup } from '../lib/eficienciaSupervisorCc'
-import { periodoCerradoJueMieSup } from '../lib/alertasJefaturaSupCc'
+import { INICIO_REVISION_JEFATURA, SEMANAS_REVISION_JEFATURA_MAX, periodoCerradoJueMieSup } from '../lib/alertasJefaturaSupCc'
 import type { CargaPendientesSup } from './pendientesSupervisorCc'
 import { fetchGestionesLargasDiaCc } from './pendientesSupervisorCc'
 import { listarMarcasSupRango } from './marcasPendientesSupCc'
@@ -48,6 +48,10 @@ export async function cargarAlertasJefaturaSup(opts: {
   const diasPrevios = dias.filter((f) => f < hoy)
   const hayPrevios = diasPrevios.length > 0
   const desde = periodo.desde
+  // Las marcas incluyen las revisiones semanales de la jefatura (hasta 8 semanas atrás).
+  const desdeRevision = restarDias(hoy, 7 * SEMANAS_REVISION_JEFATURA_MAX)
+  const inicioVentana = desdeRevision < INICIO_REVISION_JEFATURA ? INICIO_REVISION_JEFATURA : desdeRevision
+  const desdeMarcas = inicioVentana < desde ? inicioVentana : desde
 
   const [equipo, qaPrev, coachPrev, chkPrev, hudPrev, flashPrev, marcas, largasPrevias] = await Promise.all([
     seguro('Usuarios', cargarEquipoUsuariosSup(), { agentes: [], supervisores: [] }),
@@ -56,7 +60,7 @@ export async function cargarAlertasJefaturaSup(opts: {
     hayPrevios ? seguro('Piso (checklist)', listarChecklistTurnoCc({ desde, hasta: ayer, max: 100 }), []) : Promise.resolve([]),
     hayPrevios ? seguro('Piso (huddle)', listarHuddleCc({ desde, hasta: ayer, max: 80 }), []) : Promise.resolve([]),
     hayPrevios ? seguro('Piso (flash)', listarFlashTurnoCc({ desde, hasta: ayer, max: 100 }), []) : Promise.resolve([]),
-    seguro('Marcas de pendientes', listarMarcasSupRango(desde, hoy), []),
+    seguro('Marcas de pendientes', listarMarcasSupRango(desdeMarcas, hoy), []),
     Promise.all(
       diasPrevios.map(async (f) => [f, (await seguro(`Gestiones largas ${f}`, fetchGestionesLargasDiaCc(f), [])).length] as const)
     ),

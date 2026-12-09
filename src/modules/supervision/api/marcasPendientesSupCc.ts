@@ -3,7 +3,7 @@
  * puede deducir (revisión de gestiones largas, informe semanal, KPI semanal). Guardan quién
  * (supervisorEmail) y cuándo (`en`) para la vista de eficiencia de la jefatura.
  */
-import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import type { MarcaSupDoc } from '../lib/eficienciaSupervisorCc'
 
@@ -51,5 +51,35 @@ export async function listarMarcasSupRango(desde: string, hasta: string): Promis
   return snap.docs.map((d) => {
     const x = d.data() as { fecha?: string; supervisorEmail?: string; marcas?: unknown }
     return { fecha: String(x.fecha || ''), supervisorEmail: String(x.supervisorEmail || ''), marcas: normalizar(x.marcas) }
+  })
+}
+
+/**
+ * Marca o desmarca la revisión semanal de la jefatura en el documento del jueves de esa revisión
+ * (`ccPendientesSupMarcas/{jueves}_{correo}`), para que se pueda saber después de varios días.
+ * Solo toca esa clave (merge); si el documento no existe, lo crea.
+ */
+export async function guardarRevisionJefaturaSup(
+  jueves: string,
+  email: string,
+  clave: string,
+  verificada: boolean
+): Promise<void> {
+  const correo = email.trim().toLowerCase()
+  const ref = doc(getSiacFirestore(), COL, idMarcasSupDia(jueves, correo))
+  const snap = await getDoc(ref)
+  if (snap.exists()) {
+    const actuales = normalizar(snap.data().marcas)
+    if (verificada) actuales[clave] = { en: new Date().toISOString() }
+    else delete actuales[clave]
+    await updateDoc(ref, { marcas: actuales, actualizadoEn: new Date().toISOString() })
+    return
+  }
+  if (!verificada) return
+  await setDoc(ref, {
+    fecha: jueves,
+    supervisorEmail: correo,
+    marcas: { [clave]: { en: new Date().toISOString() } },
+    actualizadoEn: new Date().toISOString(),
   })
 }
