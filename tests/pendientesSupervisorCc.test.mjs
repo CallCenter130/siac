@@ -244,7 +244,7 @@ describe('pendientes del supervisor: gestiones largas', () => {
   })
 
   it('arma la búsqueda @usuario para Consulta de gestiones', () => {
-    assert.equal(consultaColaboradorSup('Agente.Uno@mtps.gob.sv'), '@agente.uno')
+    assert.equal(consultaColaboradorSup('Agente01@mtps.gob.sv'), '@agente01')
     assert.equal(consultaColaboradorSup(''), '')
   })
 })
