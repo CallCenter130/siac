@@ -1043,6 +1043,40 @@ async function testPendientesSupMarcas() {
   await assertFails(getDocs(collection(db(sup2), 'ccPendientesSupMarcas')))
 }
 
+/** Evaluación semanal del supervisor por la jefatura: solo ROOT, ADMIN y JEFE_CC; el jefe firma como él mismo. */
+async function testEvaluacionesJefeSup() {
+  await seedStaff('ej-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('ej-sup', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('ej-agente', ['AGENTE_CC'], 'agente04@mtps.gob.sv')
+  const jefe = ctxStaff('ej-jefe', 'agente03@mtps.gob.sv')
+  const sup = ctxStaff('ej-sup', 'agente01@mtps.gob.sv')
+  const agente = ctxStaff('ej-agente', 'agente04@mtps.gob.sv')
+  const id = '2026-12-03_agente01_mtps_gob_sv'
+  const datos = (jefeEmail) => ({
+    periodo: '2026-12-03',
+    supervisorEmail: 'agente01@mtps.gob.sv',
+    jefeEmail,
+    accion: 'retroalimentacion',
+    comentario: 'Revisar la apertura de turno.',
+    compromiso: 'Apertura antes de las 07:00.',
+    comunicado: true,
+    actualizadoEn: '2026-12-10T20:00:00.000Z',
+  })
+  await assertSucceeds(setDoc(doc(db(jefe), `ccEvaluacionesJefeSup/${id}`), datos('agente03@mtps.gob.sv')))
+  await assertSucceeds(setDoc(doc(db(jefe), `ccEvaluacionesJefeSup/${id}`), { ...datos('agente03@mtps.gob.sv'), comunicado: false }))
+  // El supervisor y el colaborador no leen ni escriben.
+  await assertFails(getDoc(doc(db(sup), `ccEvaluacionesJefeSup/${id}`)))
+  await assertFails(getDocs(query(collection(db(sup), 'ccEvaluacionesJefeSup'), where('periodo', '==', '2026-12-03'))))
+  await assertFails(setDoc(doc(db(sup), 'ccEvaluacionesJefeSup/2026-12-03_x'), datos('agente01@mtps.gob.sv')))
+  await assertFails(getDoc(doc(db(agente), `ccEvaluacionesJefeSup/${id}`)))
+  // No puede firmar a nombre de otro jefe, ni usar una acción desconocida, ni un id con otro periodo.
+  await assertFails(setDoc(doc(db(jefe), 'ccEvaluacionesJefeSup/2026-12-03_otro'), datos('agente09@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(jefe), 'ccEvaluacionesJefeSup/2026-12-03_acc'), { ...datos('agente03@mtps.gob.sv'), accion: 'otra' }))
+  await assertFails(setDoc(doc(db(jefe), 'ccEvaluacionesJefeSup/2026-12-10_per'), datos('agente03@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(jefe), 'ccEvaluacionesJefeSup/2026-12-03_extra'), { ...datos('agente03@mtps.gob.sv'), extra: 1 }))
+  await assertSucceeds(getDocs(query(collection(db(jefe), 'ccEvaluacionesJefeSup'), where('periodo', '==', '2026-12-03'))))
+}
+
 /** El agente lee su asignación; solo Supervisión recorre todas. */
 async function testAssignmentListSoloSupervision() {
   await seedStaff('asig-list-sup', ['SUPERVISOR'], 'agente01@mtps.gob.sv')
@@ -3178,6 +3212,7 @@ const PRUEBAS = {
   testPresenceListSoloSupervision,
   testAssignmentListSoloSupervision,
   testPendientesSupMarcas,
+  testEvaluacionesJefeSup,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,

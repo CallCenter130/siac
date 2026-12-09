@@ -3,10 +3,14 @@
  * Por supervisor: tareas a tiempo, tarde, no cumplidas, eficiencia % y atraso promedio.
  * Lee solo cuando se pulsa «Consultar» (rango máx. 14 días hábiles). Fórmulas en eficienciaSupervisorCc.ts.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
-import { cargarEficienciaSupervisoresCc } from '../api/eficienciaSupervisorCc'
+import { cargarEficienciaSupervisoresCc, type CargaEficienciaSup } from '../api/eficienciaSupervisorCc'
+import { listarEvaluacionesJefeSup, type EvaluacionJefeSup } from '../api/evaluacionesJefeSupCc'
+import { periodoCerradoJueMieSup } from '../lib/alertasJefaturaSupCc'
+import { FormularioEvaluacionJefeSup } from './FormularioEvaluacionJefeSup'
+import { useAuth } from '@/core'
 import {
   ETIQUETA_CUMPLIMIENTO_SUP,
   MAX_DIAS_EFICIENCIA_SUP,
@@ -16,7 +20,7 @@ import {
   type FilaEficienciaSup,
   type ResultadoEficienciaSup,
 } from '../lib/eficienciaSupervisorCc'
-import { METAS_SUPERVISION_DEFAULTS } from '../lib/gestionSupervisionCc'
+import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
 import { hhmmSvDeMs } from '../lib/pendientesSupervisorCc'
 
 const COLOR_ESTADO: Record<EstadoCumplimientoSup, string> = {
@@ -36,11 +40,21 @@ function pct(x: number | null): string {
   return x == null ? '—' : `${x.toLocaleString('es-SV', { maximumFractionDigits: 1 })} %`
 }
 
-function FilaSup({ f }: { f: FilaEficienciaSup }) {
-  const [abierto, setAbierto] = useState(false)
+function FilaSup({
+  f,
+  abrirInicial = false,
+  destacado = false,
+  children,
+}: {
+  f: FilaEficienciaSup
+  abrirInicial?: boolean
+  destacado?: boolean
+  children?: ReactNode
+}) {
+  const [abierto, setAbierto] = useState(abrirInicial)
   return (
     <>
-      <tr className="border-t border-mtps-line/70">
+      <tr className={`border-t border-mtps-line/70 ${destacado ? 'bg-sky-50' : ''}`}>
         <td className="px-2 py-1.5 font-semibold">{f.nombre}</td>
         <td className="px-2 py-1.5">{f.diasEnTurno}</td>
         <td className="px-2 py-1.5 text-emerald-800">{f.aTiempo}</td>
@@ -94,6 +108,7 @@ function FilaSup({ f }: { f: FilaEficienciaSup }) {
                 </tbody>
               </table>
             )}
+            {children}
           </td>
         </tr>
       ) : null}
@@ -101,40 +116,75 @@ function FilaSup({ f }: { f: FilaEficienciaSup }) {
   )
 }
 
-export function PanelEficienciaSupCc() {
+export type FocoEficienciaSup = { supervisorEmail: string; desde: string; hasta: string; n: number }
+
+export function PanelEficienciaSupCc({ foco }: { foco?: FocoEficienciaSup | null }) {
+  const auth = useAuth()
+  const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
   const def = rangoEficienciaDefecto(hoy)
-  const [desde, setDesde] = useState(def.desde)
-  const [hasta, setHasta] = useState(def.hasta)
+  const [desde, setDesde] = useState(foco?.desde ?? def.desde)
+  const [hasta, setHasta] = useState(foco?.hasta ?? def.hasta)
+  const [supervisor, setSupervisor] = useState(foco?.supervisorEmail ?? '')
+  const [incluirSinRegistro, setIncluirSinRegistro] = useState(false)
+  const [carga, setCarga] = useState<CargaEficienciaSup | null>(null)
+  const [metas, setMetas] = useState<MetasSupervisionCc>(METAS_SUPERVISION_DEFAULTS)
+  const [evals, setEvals] = useState<EvaluacionJefeSup[]>([])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [res, setRes] = useState<(ResultadoEficienciaSup & { avisos: string[] }) | null>(null)
 
-  const consultar = useCallback(async () => {
+  const consultar = useCallback(async (rango?: { desde: string; hasta: string }) => {
     if (busy) return
+    const desdeQ = rango?.desde ?? desde
+    const hastaQ = rango?.hasta ?? hasta
     setBusy(true)
     setErr(null)
     try {
       const dia = fechaSvHoy()
-      const [carga, cfg] = await Promise.all([
-        cargarEficienciaSupervisoresCc({ desde, hasta, hoy: dia }),
+      const [c, cfg, ev] = await Promise.all([
+        cargarEficienciaSupervisoresCc({ desde: desdeQ, hasta: hastaQ, hoy: dia }),
         loadSiacOperativo().catch(() => null),
+        listarEvaluacionesJefeSup(periodoCerradoJueMieSup(dia).desde).catch(() => [] as EvaluacionJefeSup[]),
       ])
-      const r = calcularEficienciaSupervisoresSup({
-        ...carga,
-        desde,
-        hasta,
-        hoy: dia,
-        ahoraMs: Date.now(),
-        metas: cfg?.metasSupervisionCc ?? METAS_SUPERVISION_DEFAULTS,
-      })
-      setRes({ ...r, avisos: carga.avisos })
+      setCarga(c)
+      setEvals(ev)
+      if (cfg) setMetas(cfg.metasSupervisionCc)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }, [busy, desde, hasta])
+
+  useEffect(() => {
+    if (!carga) {
+      setRes(null)
+      return
+    }
+    const r = calcularEficienciaSupervisoresSup(
+      { ...carga, desde, hasta, hoy, ahoraMs: Date.now(), metas },
+      { incluirDiasSinRegistro: incluirSinRegistro }
+    )
+    setRes({ ...r, avisos: carga.avisos })
+    // Solo al cambiar los datos o la opción; el rango se aplica con «Consultar».
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [carga, incluirSinRegistro, metas])
+
+  const focoN = foco?.n
+  useEffect(() => {
+    if (!focoN || !foco) return
+    setDesde(foco.desde)
+    setHasta(foco.hasta)
+    setSupervisor(foco.supervisorEmail)
+    setCarga(null)
+    void consultar({ desde: foco.desde, hasta: foco.hasta })
+    // Nueva llegada desde las alertas de jefatura.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focoN])
+
+  const periodoEval = periodoCerradoJueMieSup(hoy).desde
+  const filasVisibles = res ? (supervisor ? res.filas.filter((f) => f.email === supervisor) : res.filas) : []
 
   useEffect(() => {
     void consultar()
@@ -171,6 +221,19 @@ export function PanelEficienciaSupCc() {
         <button type="submit" disabled={busy} className="rounded bg-mtps-navy px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? 'Consultando…' : 'Consultar'}
         </button>
+        <label className="text-xs font-semibold text-mtps-navy">
+          Supervisor
+          <select className="mt-1 block rounded border border-mtps-line px-2 py-1 text-sm font-normal" value={supervisor} onChange={(e) => setSupervisor(e.target.value)}>
+            <option value="">Todos</option>
+            {(carga?.supervisores ?? []).map((s) => (
+              <option key={s.email} value={s.email}>{s.nombre}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 pb-1.5 text-xs text-mtps-navy" title="Por defecto un día sin ningún registro del supervisor no cuenta (puede ser vacaciones o permiso).">
+          <input type="checkbox" checked={incluirSinRegistro} onChange={(e) => setIncluirSinRegistro(e.target.checked)} />
+          Incluir días sin registro del supervisor
+        </label>
         <button
           type="button"
           onClick={() => {
@@ -209,8 +272,17 @@ export function PanelEficienciaSupCc() {
                   </tr>
                 </thead>
                 <tbody>
-                  {res.filas.map((f) => (
-                    <FilaSup key={f.email} f={f} />
+                  {filasVisibles.map((f) => (
+                    <FilaSup key={f.email} f={f} abrirInicial={!!supervisor} destacado={!!supervisor && f.email === supervisor}>
+                      <FormularioEvaluacionJefeSup
+                        periodo={periodoEval}
+                        supervisorEmail={f.email}
+                        supervisorNombre={f.nombre}
+                        jefeEmail={yo}
+                        existente={evals.find((e) => e.supervisorEmail === f.email) ?? null}
+                        onGuardado={(e) => setEvals((prev) => [...prev.filter((x) => x.supervisorEmail !== e.supervisorEmail), e])}
+                      />
+                    </FilaSup>
                   ))}
                 </tbody>
               </table>

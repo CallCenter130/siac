@@ -10,6 +10,13 @@ import { esPausaPendienteCc } from '@/modules/callcenter/lib/pausasCc'
 import { cargarPendientesSupervisorCc, type CargaPendientesSup } from '../api/pendientesSupervisorCc'
 import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
 import { guardarMarcasSupDia, leerMarcasSupDia, type MarcasSupDia } from '../api/marcasPendientesSupCc'
+import { cargarAlertasJefaturaSup, type CargaAlertasJefaturaSup } from '../api/alertasJefaturaSupCc'
+import {
+  calcularAlertasJefaturaSup,
+  tareaRevisionJefaturaSup,
+  type AlertasJefaturaSup,
+} from '../lib/alertasJefaturaSupCc'
+import { ordenarTareasSup } from '../lib/pendientesSupervisorCc'
 import {
   agruparGestionesLargasSup,
   calcularPendientesSup,
@@ -29,10 +36,12 @@ export function usePendientesSupervisorCc(opts: {
   enabled: boolean
   email: string
   esSupervisorOperativo: boolean
+  /** ROOT, ADMIN o JEFE_CC: además carga «Supervisores que requieren atención». */
+  esJefatura?: boolean
   /** Slots de corte guardados hoy ('06', '09', …): salen del scheduler que ya corre en la página. */
   cortesHechos: string[]
 }) {
-  const { enabled, email, esSupervisorOperativo, cortesHechos } = opts
+  const { enabled, email, esSupervisorOperativo, cortesHechos, esJefatura = false } = opts
   const [ahoraMs, setAhoraMs] = useState(() => Date.now())
   const [carga, setCarga] = useState<(CargaPendientesSup & { hoy: string }) | null>(null)
   const [cargando, setCargando] = useState(false)
@@ -140,6 +149,27 @@ export function usePendientesSupervisorCc(opts: {
   }, [enabled, carga, hoy, recargar])
 
   const datosDelDia = carga && carga.hoy === hoy ? carga : null
+
+  // Alertas de jefatura: se recalculan cuando cambia la carga de «Pendientes» (cada 10 min).
+  const [cargaJef, setCargaJef] = useState<(CargaAlertasJefaturaSup & { para: number }) | null>(null)
+  useEffect(() => {
+    if (!enabled || !esJefatura || !datosDelDia) return
+    let off = false
+    void cargarAlertasJefaturaSup({ hoy: datosDelDia.hoy, hoyDatos: datosDelDia })
+      .then((r) => {
+        if (!off) setCargaJef({ ...r, para: ultimaCargaMs })
+      })
+      .catch(() => undefined)
+    return () => {
+      off = true
+    }
+  }, [enabled, esJefatura, datosDelDia, ultimaCargaMs])
+
+  const alertasJefatura: AlertasJefaturaSup | null = useMemo(() => {
+    if (!esJefatura || !cargaJef || cargaJef.hoy !== hoy) return null
+    return calcularAlertasJefaturaSup({ ...cargaJef, ahoraMs, metas })
+  }, [esJefatura, cargaJef, hoy, ahoraMs, metas])
+
   const tareas: TareaSup[] = useMemo(() => {
     if (!enabled || !datosDelDia) return []
     return calcularPendientesSup({
@@ -163,7 +193,12 @@ export function usePendientesSupervisorCc(opts: {
     })
   }, [enabled, datosDelDia, hoy, ahoraMs, email, esSupervisorOperativo, metas, cortesHechos, pausas, marcas])
 
-  const resumen = useMemo(() => resumirPendientesSup(tareas), [tareas])
+  const tareasConJefatura: TareaSup[] = useMemo(() => {
+    if (!esJefatura || !datosDelDia) return tareas
+    const t = tareaRevisionJefaturaSup({ hoy, ahoraMs, marcas })
+    return t ? ordenarTareasSup([...tareas, t]) : tareas
+  }, [esJefatura, datosDelDia, tareas, hoy, ahoraMs, marcas])
+
   const gruposLargos = useMemo(
     () => agruparGestionesLargasSup(datosDelDia?.gestionesLargas ?? []),
     [datosDelDia]
@@ -184,9 +219,13 @@ export function usePendientesSupervisorCc(opts: {
     [marcasDoc, email, hoy]
   )
 
+  const resumenJef = useMemo(() => resumirPendientesSup(tareasConJefatura), [tareasConJefatura])
+
   return {
-    tareas,
-    resumen,
+    tareas: tareasConJefatura,
+    resumen: resumenJef,
+    alertasJefatura,
+    avisosJefatura: cargaJef?.avisos ?? [],
     gruposLargos,
     totalLargas,
     avisos: datosDelDia?.avisos ?? [],

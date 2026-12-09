@@ -334,8 +334,17 @@ export function SupervisionPage() {
     enabled: esCallCenter && puedeCallCenter,
     email: yoEmail,
     esSupervisorOperativo: hasAnyRole(roles, ['SUPERVISOR_CC', 'JEFE_CC']),
+    esJefatura: hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC']),
     cortesHechos,
   })
+  const esJefaturaCc = hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
+  const [focoEficiencia, setFocoEficiencia] = useState<{ supervisorEmail: string; desde: string; hasta: string; n: number } | null>(null)
+  const verEficienciaSupervisor = (supervisorEmail: string, desde: string, hasta: string) => {
+    setFocoEficiencia((prev) => ({ supervisorEmail, desde, hasta, n: (prev?.n ?? 0) + 1 }))
+    setTabCc('eficiencia-sup')
+  }
+  const totalAlertasJefe = pendientes.alertasJefatura?.total ?? 0
+  const badgePendientes = pendientes.resumen.accionables + totalAlertasJefe
   const [consultaInicial, setConsultaInicial] = useState<{ texto: string; n: number } | null>(null)
   const abrirColaboradorEnConsulta = (texto: string) => {
     setConsultaInicial((prev) => ({ texto, n: (prev?.n ?? 0) + 1 }))
@@ -431,14 +440,14 @@ export function SupervisionPage() {
                 onClick={() => setSubTab(t.id)}
               >
                 {t.label}
-                {t.id === 'pendientes' && pendientes.resumen.accionables > 0 ? (
+                {t.id === 'pendientes' && badgePendientes > 0 ? (
                   <span
                     className={`ml-1.5 inline-block min-w-[1.25rem] rounded-full px-1.5 text-center text-xs font-bold text-white ${
-                      pendientes.resumen.vencidas > 0 ? 'bg-red-600' : 'bg-amber-500'
+                      pendientes.resumen.vencidas > 0 || totalAlertasJefe > 0 ? 'bg-red-600' : 'bg-amber-500'
                     }`}
                     title={`${pendientes.resumen.vencidas} vencida(s), ${pendientes.resumen.proximas} próxima(s)`}
                   >
-                    {pendientes.resumen.accionables}
+                    {badgePendientes}
                   </span>
                 ) : null}
               </button>
@@ -460,6 +469,7 @@ export function SupervisionPage() {
                 if (p !== 'pendientes') setTabCc(p)
               }}
               onAbrirColaborador={abrirColaboradorEnConsulta}
+              onVerEficiencia={esJefaturaCc ? verEficienciaSupervisor : undefined}
             />
           ) : subTab === 'agentes' ? (
             <PanelAgentesActivosCc />
@@ -492,7 +502,7 @@ export function SupervisionPage() {
           ) : subTab === 'gestion-sup' ? (
             <PanelGestionSupervisionCc />
           ) : subTab === 'eficiencia-sup' && puedeEvalSupervisor ? (
-            <PanelEficienciaSupCc />
+            <PanelEficienciaSupCc foco={focoEficiencia} />
           ) : subTab === 'eva-sup' && puedeEvalSupervisor ? (
             <PanelEvalSupervisorCc />
           ) : subTab === 'tablero' ? (

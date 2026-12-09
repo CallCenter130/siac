@@ -1040,6 +1040,45 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Evaluación semanal del supervisor por la jefatura (ciclo jue–mié).
+    // id = «{juevesDelPeriodo}_{correoDelSupervisor}». Solo ROOT, ADMIN y JEFE_CC leen y escriben;
+    // el evaluador debe ser quien escribe. Sin datos del ciudadano.
+    match /ccEvaluacionesJefeSup/{evaId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      allow create, update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+        && request.resource.data.keys().hasOnly([
+          'periodo', 'supervisorEmail', 'jefeEmail', 'accion', 'comentario', 'compromiso',
+          'comunicado', 'actualizadoEn'
+        ])
+        && request.resource.data.keys().hasAll([
+          'periodo', 'supervisorEmail', 'jefeEmail', 'accion', 'comentario', 'compromiso',
+          'comunicado', 'actualizadoEn'
+        ])
+        && request.resource.data.periodo is string
+        && request.resource.data.periodo.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && evaId.matches('^' + request.resource.data.periodo + '_.+')
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.jefeEmail is string
+        && request.resource.data.jefeEmail.lower() == email().lower()
+        && request.resource.data.accion in ['reconocimiento', 'retroalimentacion', 'plan_mejora', 'escalamiento']
+        && request.resource.data.comentario is string
+        && request.resource.data.comentario.size() <= 1000
+        && request.resource.data.compromiso is string
+        && request.resource.data.compromiso.size() <= 1000
+        && request.resource.data.comunicado is bool;
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Incidentes piso CC (SUP-LOG-004).
     match /ccIncidentes/{incId} {
       allow read: if

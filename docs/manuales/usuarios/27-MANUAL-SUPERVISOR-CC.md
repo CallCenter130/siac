@@ -569,10 +569,13 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 ---
 
+**Alertas para la jefatura.** La jefatura (JEFE_CC, ADMIN, ROOT) ve además, arriba de esta pestaña, el bloque **«Supervisores que requieren atención»**: supervisores con tareas propias vencidas hoy y supervisores en rojo o amarillo en el último ciclo jueves–miércoles cerrado. Los jueves tiene la tarea **«Revisión semanal de supervisores»** (hasta las 15:00). Cómo usarla: [Manual del Jefe (28)](28-MANUAL-JEFE-EVALUACION-SUPERVISORES-CC.md).
+
 ## 25. Historial de cambios
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.3 | 2026-12-08 | Alertas de jefatura «Supervisores que requieren atención», revisión semanal del jueves y evaluación documentada por la jefatura (manual 28). |
 | 1.2 | 2026-12-08 | Nueva pestaña **Eficiencia supervisores** (jefatura): tareas a tiempo, tarde y no cumplidas por supervisor, eficiencia % y atraso; las marcas manuales se guardan en SIAC con quién y cuándo. Nueva pestaña **Pendientes** con tareas del día, hora límite, resaltado de lo vencido, número en la pestaña, franja de aviso y seguimiento de gestiones de más de 7 minutos de captura. |
 | 1.1 | 2026-12-08 | Meta QA diaria: 3 monitoreos en la mañana + 3 en la tarde por supervisor y 1 monitoreo por colaborador cada día hábil; bloqueo de monitoreo duplicado por colaborador y día; aviso y confirmación de escucha completa. |
 | 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |

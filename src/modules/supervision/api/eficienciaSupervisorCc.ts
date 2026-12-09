@@ -4,13 +4,13 @@
  * propio; marcas (1 doc por supervisor y día); gestiones largas (una consulta filtrada por día,
  * solo cuesta lo que devuelve).
  */
-import { hasAnyRole, hasFirebaseConfig } from '@/core'
+import { hasFirebaseConfig } from '@/core'
 import { listarMonitoreoCalidadCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
 import { listarCoachingCc } from '@/modules/callcenter/api/coachingCc'
 import { listarChecklistTurnoCc } from '@/modules/callcenter/api/checklistTurnoCc'
 import { listarHuddleCc } from '@/modules/callcenter/api/huddleCc'
 import { listarFlashTurnoCc } from '@/modules/callcenter/api/flashTurnoCc'
-import { fetchUsers } from '@/modules/mantenimiento/api/usersDevices'
+import { cargarEquipoUsuariosSup } from './usuariosEquipoSupCc'
 import type { PersonaSup } from '../lib/gestionSupervisionCc'
 import {
   diasEficienciaSup,
@@ -48,7 +48,7 @@ export async function cargarEficienciaSupervisoresCc(opts: {
     }
   }
   const [users, qa, coachings, checklists, huddles, flashes, marcas, largas] = await Promise.all([
-    seguro('Usuarios', fetchUsers(), []),
+    seguro('Usuarios', cargarEquipoUsuariosSup().then((x) => x.supervisores), []),
     seguro('QA / Monitoreo', listarMonitoreoCalidadCc({ desde, hasta, max: 200 }), []),
     seguro('Coaching', listarCoachingCc({ desde, hasta: opts.hoy, max: 200 }), []),
     seguro('Piso (checklist)', listarChecklistTurnoCc({ desde, hasta, max: 100 }), []),
@@ -63,11 +63,6 @@ export async function cargarEficienciaSupervisoresCc(opts: {
     if (rows >= tope) avisos.push(`${n}: se leyeron ${tope} registros (tope). Acorte el rango para ver todo.`)
   }
   const supervisores: PersonaSup[] = users
-    .filter((u) => u.activo !== false && u.email && hasAnyRole(u.roles, ['SUPERVISOR_CC']))
-    .map((u) => ({
-      email: u.email.trim().toLowerCase(),
-      nombre: [u.nombres, u.apellidos].filter(Boolean).join(' ').trim() || u.email,
-    }))
   return {
     supervisores,
     checklists: checklists.map((c) => ({

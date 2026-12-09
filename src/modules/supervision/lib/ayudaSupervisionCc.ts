@@ -168,11 +168,12 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     seccionManual: '16. Incidentes',
   },
   'eficiencia-sup': {
-    queEs: 'Solo jefatura: cuántas tareas de cada supervisor quedaron a tiempo, tarde o sin cumplir, con su eficiencia y atraso promedio.',
+    queEs: 'Solo jefatura: cuántas tareas de cada supervisor quedaron a tiempo, tarde o sin cumplir, con su eficiencia y atraso promedio, y dónde documentar la evaluación.',
     pasos: [
-      'Elija el rango (por defecto los últimos 7 días, máximo 14 días hábiles) y pulse «Consultar».',
+      'Elija el rango (por defecto los últimos 7 días, máximo 14 días hábiles), el supervisor si quiere y pulse «Consultar».',
       'Revise la eficiencia (verde desde 85 %, amarillo desde 70 %) y las columnas «Tarde» y «No cumplidas».',
-      'Use «Ver detalle» para ver cada tarea: hora límite, hora en que se registró y resultado.',
+      'Use «Ver detalle» para ver cada tarea: hora límite, hora en que se registró y resultado. Ahí mismo puede «Documentar evaluación» (acción, comentario, compromiso).',
+      'Antes de concluir, revise el contexto: ausencias, turnos, fallas de planta. Vea el Manual del Jefe (28).',
     ],
     seccionManual: '24. Pendientes del supervisor: alertas con hora límite',
   },

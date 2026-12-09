@@ -14,6 +14,7 @@ import {
   type TareaSup,
 } from '../lib/pendientesSupervisorCc'
 import type { EstadoPendientesSup } from '../hooks/usePendientesSupervisorCc'
+import { SeccionAlertasJefaturaSup } from './AlertasJefaturaSupCc'
 
 const ESTILO_ESTADO: Record<EstadoTareaSup, { caja: string; chip: string; icono: string }> = {
   vencida: { caja: 'border-red-400 bg-red-50', chip: 'bg-red-600 text-white', icono: '⛔' },
@@ -79,14 +80,18 @@ export function PanelPendientesSupCc({
   estado,
   onIrPestana,
   onAbrirColaborador,
+  onVerEficiencia,
 }: {
   estado: EstadoPendientesSup
   onIrPestana: (pestana: string) => void
   onAbrirColaborador: (consulta: string) => void
+  /** Jefatura: abre «Eficiencia supervisores» filtrada. */
+  onVerEficiencia?: (supervisorEmail: string, desde: string, hasta: string) => void
 }) {
   const { tareas, resumen, gruposLargos, totalLargas, avisos, errorMarca, cargando, cargada, ultimaCargaMs, marcas, marcar, recargar } = estado
   const [verHechas, setVerHechas] = useState(false)
   const activas = tareas.filter((t) => t.estado !== 'hecha')
+  const alertasJef = estado.alertasJefatura
   const hechas = tareas.filter((t) => t.estado === 'hecha')
 
   const alMarcar = (t: TareaSup) => {
@@ -149,6 +154,10 @@ export function PanelPendientesSupCc({
               {a}
             </p>
           ))}
+
+          {onVerEficiencia ? (
+            <SeccionAlertasJefaturaSup alertas={alertasJef} avisos={estado.avisosJefatura} onVerEficiencia={onVerEficiencia} />
+          ) : null}
 
           <ul className="space-y-2">
             {activas.map((t) => (
@@ -253,11 +262,12 @@ export function BannerPendientesSupCc({
   estado: EstadoPendientesSup
   onVer: () => void
 }) {
-  const { resumen, tareas, cargada } = estado
-  if (!cargada || resumen.accionables === 0) return null
+  const { resumen, tareas, cargada, alertasJefatura } = estado
+  const alertasJefe = alertasJefatura?.total ?? 0
+  if ((!cargada || resumen.accionables === 0) && alertasJefe === 0) return null
   const rojas = tareas.filter((t) => t.estado === 'vencida')
   const lista = (rojas.length ? rojas : tareas.filter((t) => t.estado === 'proxima')).slice(0, 3)
-  const critico = resumen.vencidas > 0
+  const critico = resumen.vencidas > 0 || alertasJefe > 0
   return (
     <div
       role="alert"
@@ -265,17 +275,26 @@ export function BannerPendientesSupCc({
         critico ? 'border-red-400 bg-red-50 text-red-900' : 'border-amber-400 bg-amber-50 text-amber-900'
       }`}
     >
-      <strong>
-        {critico ? `${resumen.vencidas} pendiente(s) vencido(s)` : `${resumen.proximas} pendiente(s) próximo(s)`}
-      </strong>
-      <span className="min-w-0 flex-1 truncate">
-        {lista.map((t) => t.titulo).join(' · ')}
-        {resumen.accionables > lista.length ? ' · …' : ''}
-      </span>
+      {cargada && resumen.accionables > 0 ? (
+        <>
+          <strong>
+            {resumen.vencidas > 0 ? `${resumen.vencidas} pendiente(s) vencido(s)` : `${resumen.proximas} pendiente(s) próximo(s)`}
+          </strong>
+          <span className="min-w-0 flex-1 truncate">
+            {lista.map((t) => t.titulo).join(' · ')}
+            {resumen.accionables > lista.length ? ' · …' : ''}
+          </span>
+        </>
+      ) : null}
+      {alertasJefe > 0 ? (
+        <strong className="rounded border border-red-500 bg-white px-2 py-0.5">
+          Jefatura: {alertasJefe} supervisor(es) requiere(n) atención
+        </strong>
+      ) : null}
       <button
         type="button"
         onClick={onVer}
-        className="rounded border border-current px-2 py-0.5 text-xs font-semibold hover:bg-white/60"
+        className="ml-auto rounded border border-current px-2 py-0.5 text-xs font-semibold hover:bg-white/60"
       >
         Ver pendientes
       </button>

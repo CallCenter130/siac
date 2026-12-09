@@ -169,7 +169,18 @@ export function rangoEficienciaDefecto(hoy: string): { desde: string; hasta: str
   return { desde: d.toISOString().slice(0, 10), hasta: hoy }
 }
 
-export function calcularEficienciaSupervisoresSup(d: DatosEficienciaSup): ResultadoEficienciaSup {
+export function calcularEficienciaSupervisoresSup(
+  d: DatosEficienciaSup,
+  opts: {
+    /**
+     * true = evalúa cada día hábil aunque el supervisor no tenga registros (apertura, huddle, QA y
+     * cierre salen «no cumplidas»). Lo usa la vista de eficiencia cuando la jefatura lo pide;
+     * por defecto un día sin registros no cuenta (vacaciones, permisos).
+     */
+    incluirDiasSinRegistro?: boolean
+  } = {}
+): ResultadoEficienciaSup {
+  const incluirTodos = opts.incluirDiasSinRegistro === true
   const dias = diasEficienciaSup(d.desde, d.hasta, d.hoy)
   const { ahoraMs, metas } = d
   const horaRev = horaRevisionCierreSup(metas)
@@ -194,7 +205,7 @@ export function calcularEficienciaSupervisoresSup(d: DatosEficienciaSup): Result
       const coachDia = d.coachings.filter((c) => c.fechaSesion === fecha && low(c.coachEmail) === sup)
       const flash = d.flashes.filter((f) => f.fecha === fecha && low(f.supervisorEmail) === sup)
       const marcasDia = d.marcas.filter((m) => m.fecha === fecha && low(m.supervisorEmail) === sup)
-      if (!chk.length && !hud.length && !qaDia.length && !coachDia.length && !flash.length && !marcasDia.length) continue
+      if (!chk.length && !hud.length && !qaDia.length && !coachDia.length && !flash.length && !marcasDia.length && !incluirTodos) continue
       diasEnTurno++
 
       // Apertura (checklist creado) y cierre (checklist actualizado con fase cierre/completo).
