@@ -8,7 +8,7 @@
  *     (< 70 %) o amarilla (< 85 %, las metas `indiceAmarilloMin` / `indiceVerdeMin`).
  * No envía correos: solo se ve dentro de SIAC.
  */
-import { limiteMsSup, type TareaSup, diaSemanaSup } from './pendientesSupervisorCc'
+import { limiteMsSup, type TareaSup, diaSemanaSup, estadoPorHoraSup } from './pendientesSupervisorCc'
 import { esDiaHabilSup } from './gestionSupervisionCc'
 import {
   type ChecklistEfSup,
@@ -182,11 +182,14 @@ export function calcularAlertasJefaturaSup(d: DatosAlertasJefaturaSup): AlertasJ
 }
 
 /**
- * Revisión semanal de la jefatura: SIN hora límite. Aparece el jueves y queda «pendiente» (nunca
- * roja ni tarde) hasta que el jefe la marca como verificada; si no la verifica, se arrastra a los
- * días y semanas siguientes. Cada jueves abre su propia revisión (id `revision-jefatura:AAAA-MM-DD`).
+ * Revisión semanal de la jefatura: aparece el jueves y vence ese jueves a las 15:00. Pasada esa
+ * hora se pone roja («vencida»), pero NO desaparece: sigue visible, en rojo y con «vencida desde
+ * el jueves … 15:00», y se arrastra a los días y semanas siguientes hasta que el jefe la marque
+ * como verificada. Cada jueves abre su propia revisión (id `revision-jefatura:AAAA-MM-DD`).
  * La marca se guarda en `ccPendientesSupMarcas/{jueves}_{correoDelJefe}`.
  */
+/** Hora límite (jueves, hora SV) de la revisión semanal de la jefatura. */
+export const HORA_REVISION_JEFATURA = '15:00'
 export const SEMANAS_REVISION_JEFATURA_MAX = 8
 /**
  * Primer jueves con revisión semanal (publicación de la función). Las revisiones anteriores no se
@@ -215,6 +218,7 @@ function fechaLegible(ymd: string): string {
  */
 export function tareasRevisionJefaturaSup(opts: {
   hoy: string
+  ahoraMs: number
   verificadas: Record<string, string>
 }): TareaSup[] {
   const ultimo = ultimoJuevesSup(opts.hoy)
@@ -225,14 +229,18 @@ export function tareasRevisionJefaturaSup(opts: {
     const verificada = Boolean(opts.verificadas[jueves])
     if (verificada && i > 0) continue // las anteriores ya verificadas no se muestran
     const desde = fechaLegible(jueves)
+    const estado = estadoPorHoraSup(verificada, limiteMsSup(jueves, HORA_REVISION_JEFATURA), opts.ahoraMs)
+    const arrastre = i > 0 ? ' Viene de una semana anterior.' : ''
     out.push({
       id: idRevisionJefaturaSup(jueves),
       titulo: `Revisión semanal de supervisores (jueves ${desde})`,
       detalle: verificada
         ? 'Verificada.'
-        : `Pendiente desde el jueves ${desde}. No tiene hora límite: queda abierta hasta que usted la marque como verificada.${i > 0 ? ' Viene de una semana anterior.' : ''}`,
-      horaLimite: null,
-      estado: verificada ? 'hecha' : 'pendiente',
+        : estado === 'vencida'
+          ? `Vencida desde el jueves ${desde} a las ${HORA_REVISION_JEFATURA}. Sigue abierta hasta que usted la marque como verificada.${arrastre}`
+          : `Pendiente desde el jueves ${desde}. Vence el jueves ${desde} a las ${HORA_REVISION_JEFATURA}; después queda en rojo hasta que la marque como verificada.`,
+      horaLimite: HORA_REVISION_JEFATURA,
+      estado,
       pestana: 'eficiencia-sup',
       accion: 'Eficiencia supervisores → «Ver detalle» → «Documentar evaluación»',
       fuente: 'Manual del Jefe de Call Center (28)',

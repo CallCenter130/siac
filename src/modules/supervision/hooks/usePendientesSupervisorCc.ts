@@ -204,9 +204,9 @@ export function usePendientesSupervisorCc(opts: {
       if (en) verificadas[jueves] = en
       else delete verificadas[jueves]
     }
-    const ts = tareasRevisionJefaturaSup({ hoy, verificadas })
+    const ts = tareasRevisionJefaturaSup({ hoy, ahoraMs, verificadas })
     return ts.length ? ordenarTareasSup([...tareas, ...ts]) : tareas
-  }, [esJefatura, datosDelDia, tareas, hoy, email, cargaJef, revisionesLocales])
+  }, [esJefatura, datosDelDia, tareas, hoy, ahoraMs, email, cargaJef, revisionesLocales])
 
   const gruposLargos = useMemo(
     () => agruparGestionesLargasSup(datosDelDia?.gestionesLargas ?? []),

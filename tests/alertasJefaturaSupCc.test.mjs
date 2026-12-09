@@ -107,40 +107,42 @@ describe('alertas de jefatura: eficiencia del periodo cerrado', () => {
   })
 })
 
-describe('revisión semanal de la jefatura (sin hora límite)', () => {
+describe('revisión semanal de la jefatura (vence el jueves 15:00, no desaparece)', () => {
   it('el último jueves', () => {
-    assert.equal(ultimoJuevesSup('2026-12-10'), '2026-12-10') // jueves
-    assert.equal(ultimoJuevesSup('2026-12-08'), '2026-12-03') // martes
-    assert.equal(ultimoJuevesSup('2026-12-13'), '2026-12-10') // domingo
+    assert.equal(ultimoJuevesSup('2026-12-10'), '2026-12-10')
+    assert.equal(ultimoJuevesSup('2026-12-08'), '2026-12-03')
+    assert.equal(ultimoJuevesSup('2026-12-13'), '2026-12-10')
   })
 
-  it('aparece el jueves, queda pendiente (nunca vencida), sin hora límite, y dice desde cuándo', () => {
-    const [t] = tareasRevisionJefaturaSup({ hoy: '2026-12-10', verificadas: {} })
-    assert.equal(t.id, idRevisionJefaturaSup('2026-12-10'))
-    assert.equal(t.estado, 'pendiente')
-    assert.equal(t.horaLimite, null)
-    assert.equal(t.manual, true)
-    assert.match(t.detalle, /Pendiente desde el jueves 10\/12\/2026/)
+  it('el jueves antes de las 15:00 está pendiente o próxima; después de las 15:00 está vencida y con hora límite 15:00', () => {
+    const antes = tareasRevisionJefaturaSup({ hoy: '2026-12-10', ahoraMs: sv('10:00', '2026-12-10'), verificadas: {} })
+    assert.equal(antes.length, 1)
+    assert.ok(['pendiente', 'proxima'].includes(antes[0].estado))
+    assert.equal(antes[0].horaLimite, '15:00')
+    const despues = tareasRevisionJefaturaSup({ hoy: '2026-12-10', ahoraMs: sv('15:30', '2026-12-10'), verificadas: {} })
+    assert.equal(despues[0].estado, 'vencida')
+    assert.match(despues[0].detalle, /Vencida desde el jueves 10\/12\/2026 a las 15:00/)
   })
 
-  it('se arrastra a los días y semanas siguientes mientras no se verifique', () => {
-    const viernes = tareasRevisionJefaturaSup({ hoy: '2026-12-11', verificadas: {} })
+  it('sigue visible en rojo los días y semanas siguientes mientras no se verifique', () => {
+    const viernes = tareasRevisionJefaturaSup({ hoy: '2026-12-11', ahoraMs: sv('09:00', '2026-12-11'), verificadas: {} })
     assert.deepEqual(viernes.map((t) => t.id), [idRevisionJefaturaSup('2026-12-10')])
-    assert.equal(viernes[0].estado, 'pendiente')
-    // Dos jueves después sin verificar: dos revisiones abiertas
-    const dosSemanas = tareasRevisionJefaturaSup({ hoy: '2026-12-24', verificadas: {} })
+    assert.equal(viernes[0].estado, 'vencida')
+    const dosSemanas = tareasRevisionJefaturaSup({ hoy: '2026-12-24', ahoraMs: sv('09:00', '2026-12-24'), verificadas: {} })
     assert.deepEqual(dosSemanas.map((t) => t.id), [
       idRevisionJefaturaSup('2026-12-24'),
       idRevisionJefaturaSup('2026-12-17'),
       idRevisionJefaturaSup('2026-12-10'),
     ])
-    assert.ok(dosSemanas.every((t) => t.estado === 'pendiente'))
+    assert.equal(dosSemanas[0].estado, 'pendiente') // el jueves 24 a las 09:00 aún no vence
+    assert.equal(dosSemanas[1].estado, 'vencida')
+    assert.equal(dosSemanas[2].estado, 'vencida')
   })
 
   it('al verificarla desaparece; la de esta semana verificada se muestra como hecha', () => {
-    const r = tareasRevisionJefaturaSup({ hoy: '2026-12-24', verificadas: { '2026-12-10': 'x', '2026-12-17': 'y' } })
+    const r = tareasRevisionJefaturaSup({ hoy: '2026-12-24', ahoraMs: sv('18:00', '2026-12-24'), verificadas: { '2026-12-10': 'x', '2026-12-17': 'y' } })
     assert.deepEqual(r.map((t) => t.id), [idRevisionJefaturaSup('2026-12-24')])
-    const hecha = tareasRevisionJefaturaSup({ hoy: '2026-12-24', verificadas: { '2026-12-10': 'x', '2026-12-17': 'y', '2026-12-24': 'z' } })
+    const hecha = tareasRevisionJefaturaSup({ hoy: '2026-12-24', ahoraMs: sv('18:00', '2026-12-24'), verificadas: { '2026-12-10': 'x', '2026-12-17': 'y', '2026-12-24': 'z' } })
     assert.equal(hecha.length, 1)
     assert.equal(hecha[0].estado, 'hecha')
   })

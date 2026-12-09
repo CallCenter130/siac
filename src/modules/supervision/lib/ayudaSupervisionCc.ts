@@ -33,7 +33,7 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
       'Casi todo se marca solo al guardar en SIAC (apertura, huddle, QA, coaching, cierre, cortes de planta, incidentes). Lo que SIAC no registra se marca a mano (queda guardado con su correo y la hora): «Ya las revisé» y, los jueves, «Marcar como hecha».',
       'En «Seguimiento de calidad» vea por colaborador las gestiones que pasaron de 7 min de captura y pulse «Abrir en Consulta» para revisarlas.',
       'Se actualiza cada 10 min; use «Actualizar ahora» si acaba de guardar algo.',
-      'Solo jefatura: arriba aparece «Supervisores que requieren atención». Los jueves aparece además «Revisión semanal de supervisores»: no tiene hora límite, queda abierta hasta que la marque como verificada y, si no, se arrastra a los días y semanas siguientes (muestra desde cuándo está pendiente).',
+      'Solo jefatura: arriba aparece «Supervisores que requieren atención». Los jueves aparece además «Revisión semanal de supervisores»: vence el jueves a las 15:00; después se pone roja pero no desaparece: sigue visible («Vencida desde el jueves …») y se arrastra a los días y semanas siguientes hasta que la marque como verificada.',
     ],
     seccionManual: '24. Pendientes del supervisor: alertas con hora límite',
   },
