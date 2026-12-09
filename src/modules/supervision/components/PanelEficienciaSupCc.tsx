@@ -3,7 +3,7 @@
  * Por supervisor: tareas a tiempo, tarde, no cumplidas, eficiencia % y atraso promedio.
  * Lee solo cuando se pulsa «Consultar» (rango máx. 14 días hábiles). Fórmulas en eficienciaSupervisorCc.ts.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { cargarEficienciaSupervisoresCc, type CargaEficienciaSup } from '../api/eficienciaSupervisorCc'
@@ -22,6 +22,16 @@ import {
 } from '../lib/eficienciaSupervisorCc'
 import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
 import { hhmmSvDeMs } from '../lib/pendientesSupervisorCc'
+import { guardarAlertaQuitadaSup, listarAlertasQuitadasSup } from '../api/alertasQuitadasSupCc'
+import {
+  buscarAlertaQuitadaSup,
+  mapaAlertasQuitadasSup,
+  type AlertaQuitadaSup,
+  contarQuitadasFilaSup,
+  csvEficienciaSup,
+} from '../lib/alertasQuitadasSupCc'
+import { BotonQuitarAlertaSup, NotaAlertaQuitadaSup, type GuardarQuitadaSup } from './QuitarAlertaSupCc'
+
 
 const COLOR_ESTADO: Record<EstadoCumplimientoSup, string> = {
   a_tiempo: 'bg-emerald-100 text-emerald-900',
@@ -45,11 +55,15 @@ function FilaSup({
   abrirInicial = false,
   destacado = false,
   children,
+  quitadas,
+  onGuardarQuitada,
 }: {
   f: FilaEficienciaSup
   abrirInicial?: boolean
   destacado?: boolean
   children?: ReactNode
+  quitadas: Map<string, AlertaQuitadaSup>
+  onGuardarQuitada: GuardarQuitadaSup
 }) {
   const [abierto, setAbierto] = useState(abrirInicial)
   return (
@@ -61,6 +75,7 @@ function FilaSup({
         <td className="px-2 py-1.5 text-amber-800">{f.tarde}</td>
         <td className={`px-2 py-1.5 ${f.incumplidas ? 'font-bold text-red-700' : ''}`}>{f.incumplidas}</td>
         <td className="px-2 py-1.5 text-slate-600">{f.pendientes}</td>
+        <td className="px-2 py-1.5 text-slate-600">{contarQuitadasFilaSup(f, quitadas)}</td>
         <td className="px-2 py-1.5">
           <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${COLOR_SEMAFORO[f.semaforo]}`}>{pct(f.eficienciaPct)}</span>
         </td>
@@ -74,7 +89,7 @@ function FilaSup({
       </tr>
       {abierto ? (
         <tr className="bg-mtps-mist/30">
-          <td colSpan={10} className="px-3 py-2">
+          <td colSpan={11} className="px-3 py-2">
             {f.registros.length === 0 ? (
               <p className="text-xs text-slate-600">Sin tareas evaluables en el rango.</p>
             ) : (
@@ -86,6 +101,7 @@ function FilaSup({
                     <th className="px-1 py-1 text-left">Hora límite</th>
                     <th className="px-1 py-1 text-left">Registrada a las</th>
                     <th className="px-1 py-1 text-left">Resultado</th>
+                    <th className="px-1 py-1 text-left">Alerta</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -102,6 +118,25 @@ function FilaSup({
                             {ETIQUETA_CUMPLIMIENTO_SUP[r.estado]}
                             {r.atrasoMin ? ` (+${r.atrasoMin} min)` : ''}
                           </span>
+                        </td>
+                        <td className="px-1 py-1">
+                          {(() => {
+                            const q = buscarAlertaQuitadaSup(quitadas, r.fecha, r.tareaId, f.email)
+                            if (q) return <NotaAlertaQuitadaSup alerta={q} />
+                            if (r.estado !== 'incumplida' && r.estado !== 'tarde') return null
+                            return (
+                              <BotonQuitarAlertaSup
+                                objetivo={{
+                                  fecha: r.fecha,
+                                  tareaId: r.tareaId,
+                                  supervisorEmail: f.email,
+                                  tipo: 'tarea',
+                                  descripcion: `${f.nombre} · ${r.titulo} · ${r.fecha} (límite ${r.horaLimite})`,
+                                }}
+                                onGuardar={onGuardarQuitada}
+                              />
+                            )
+                          })()}
                         </td>
                       </tr>
                     ))}
@@ -133,6 +168,31 @@ export function PanelEficienciaSupCc({ foco }: { foco?: FocoEficienciaSup | null
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [res, setRes] = useState<(ResultadoEficienciaSup & { avisos: string[] }) | null>(null)
+  const [quitadas, setQuitadas] = useState<AlertaQuitadaSup[]>([])
+  const mapaQuitadas = useMemo(() => mapaAlertasQuitadasSup(quitadas), [quitadas])
+
+  const guardarQuitada: GuardarQuitadaSup = useCallback(
+    async (a) => {
+      if (!yo) return
+      const row = await guardarAlertaQuitadaSup({ ...a, quitadaPorEmail: yo })
+      setQuitadas((prev) => [
+        ...prev.filter((x) => !(x.fecha === row.fecha && x.tareaId === row.tareaId && x.supervisorEmail === row.supervisorEmail)),
+        row,
+      ])
+    },
+    [yo]
+  )
+
+  const descargarCsv = () => {
+    if (!res) return
+    const blob = new Blob([csvEficienciaSup(filasVisibles, mapaQuitadas)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `eficiencia-supervisores_${desde}_${hasta}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   const consultar = useCallback(async (rango?: { desde: string; hasta: string }) => {
     if (busy) return
@@ -142,11 +202,13 @@ export function PanelEficienciaSupCc({ foco }: { foco?: FocoEficienciaSup | null
     setErr(null)
     try {
       const dia = fechaSvHoy()
-      const [c, cfg, ev] = await Promise.all([
+      const [c, cfg, ev, qs] = await Promise.all([
         cargarEficienciaSupervisoresCc({ desde: desdeQ, hasta: hastaQ, hoy: dia }),
         loadSiacOperativo().catch(() => null),
         listarEvaluacionesJefeSup(periodoCerradoJueMieSup(dia).desde).catch(() => [] as EvaluacionJefeSup[]),
+        listarAlertasQuitadasSup(desdeQ, hastaQ).catch(() => [] as AlertaQuitadaSup[]),
       ])
+      setQuitadas(qs)
       setCarga(c)
       setEvals(ev)
       if (cfg) setMetas(cfg.metasSupervisionCc)
@@ -236,6 +298,15 @@ export function PanelEficienciaSupCc({ foco }: { foco?: FocoEficienciaSup | null
         </label>
         <button
           type="button"
+          onClick={descargarCsv}
+          disabled={!res || filasVisibles.length === 0}
+          className="rounded border border-emerald-700 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50"
+          title="Descarga el detalle por tarea y día, con las alertas quitadas por la jefatura"
+        >
+          Descargar CSV
+        </button>
+        <button
+          type="button"
           onClick={() => {
             setDesde(def.desde)
             setHasta(def.hasta)
@@ -266,14 +337,21 @@ export function PanelEficienciaSupCc({ foco }: { foco?: FocoEficienciaSup | null
               <table className="w-full text-left text-xs">
                 <thead className="bg-mtps-mist/60 text-[10px] font-semibold uppercase tracking-wide text-mtps-navy/70">
                   <tr>
-                    {['Supervisor', 'Días en turno', 'A tiempo', 'Tarde', 'No cumplidas', 'Pendientes', 'Eficiencia', 'Cumplimiento', 'Atraso prom.', ''].map((h) => (
+                    {['Supervisor', 'Días en turno', 'A tiempo', 'Tarde', 'No cumplidas', 'Pendientes', 'Alertas quitadas', 'Eficiencia', 'Cumplimiento', 'Atraso prom.', ''].map((h) => (
                       <th key={h} className="whitespace-nowrap px-2 py-1.5">{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {filasVisibles.map((f) => (
-                    <FilaSup key={f.email} f={f} abrirInicial={!!supervisor} destacado={!!supervisor && f.email === supervisor}>
+                    <FilaSup
+                      key={f.email}
+                      f={f}
+                      abrirInicial={!!supervisor}
+                      destacado={!!supervisor && f.email === supervisor}
+                      quitadas={mapaQuitadas}
+                      onGuardarQuitada={guardarQuitada}
+                    >
                       <FormularioEvaluacionJefeSup
                         periodo={periodoEval}
                         supervisorEmail={f.email}
@@ -293,7 +371,24 @@ export function PanelEficienciaSupCc({ foco }: { foco?: FocoEficienciaSup | null
                 <ul className="mt-1 list-disc pl-5 text-xs text-red-900">
                   {res.sinResponsable.map((r) => (
                     <li key={`${r.fecha}-${r.tareaId}`}>
-                      {r.fecha} · {r.titulo} (límite {r.horaLimite})
+                      {r.fecha} · {r.titulo} (límite {r.horaLimite}){' '}
+                      {(() => {
+                        const q = buscarAlertaQuitadaSup(mapaQuitadas, r.fecha, r.tareaId, '')
+                        return q ? (
+                          <NotaAlertaQuitadaSup alerta={q} />
+                        ) : (
+                          <BotonQuitarAlertaSup
+                            objetivo={{
+                              fecha: r.fecha,
+                              tareaId: r.tareaId,
+                              supervisorEmail: '',
+                              tipo: 'tarea',
+                              descripcion: `Equipo · ${r.titulo} · ${r.fecha} (límite ${r.horaLimite})`,
+                            }}
+                            onGuardar={guardarQuitada}
+                          />
+                        )
+                      })()}
                     </li>
                   ))}
                 </ul>

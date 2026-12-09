@@ -1305,6 +1305,68 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // Alertas de pendientes quitadas por la jefatura (con motivo). id = «{fecha}_{tareaId}_{supervisor|equipo}».
+    // Crear/actualizar: solo ROOT, ADMIN y JEFE_CC, firmando como ellos mismos. Sin borrado (salvo ROOT).
+    // Leer: jefatura todo; el supervisor solo las alertas que le corresponden (supervisorEmail = su correo).
+    match /ccAlertasQuitadasSup/{alertaId} {
+      allow read: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && (
+          userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+          || (
+            userDoc().roles.hasAny(['SUPERVISOR_CC'])
+            && resource.data.supervisorEmail is string
+            && (
+              resource.data.supervisorEmail == ''
+              || resource.data.supervisorEmail.lower() == email().lower()
+            )
+          )
+        );
+      allow create, update: if
+        isMtps()
+        && hasUserDoc()
+        && userDoc().activo != false
+        && userDoc().roles is list
+        && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC'])
+        && request.resource.data.keys().hasOnly([
+          'fecha', 'tareaId', 'supervisorEmail', 'tipo', 'motivo', 'comentario',
+          'quitadaPorEmail', 'quitadaEn', 'activa'
+        ])
+        && request.resource.data.keys().hasAll([
+          'fecha', 'tareaId', 'supervisorEmail', 'tipo', 'motivo', 'comentario',
+          'quitadaPorEmail', 'quitadaEn', 'activa'
+        ])
+        && request.resource.data.fecha is string
+        && request.resource.data.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && alertaId.matches('^' + request.resource.data.fecha + '_.+')
+        && request.resource.data.tareaId is string
+        && request.resource.data.tareaId.size() > 0
+        && request.resource.data.tareaId.size() <= 80
+        && request.resource.data.supervisorEmail is string
+        && request.resource.data.supervisorEmail.size() <= 120
+        && request.resource.data.tipo in ['tarea', 'periodo']
+        && request.resource.data.motivo in ['no_registrado', 'ausencia', 'falla', 'turno', 'otro']
+        && request.resource.data.comentario is string
+        && request.resource.data.comentario.size() <= 500
+        && (request.resource.data.motivo != 'otro' || request.resource.data.comentario.size() > 0)
+        && request.resource.data.quitadaPorEmail is string
+        && request.resource.data.quitadaPorEmail.lower() == email().lower()
+        && request.resource.data.quitadaEn is string
+        && request.resource.data.activa is bool
+        && (
+          request.method == 'create'
+          || (
+            request.resource.data.fecha == resource.data.fecha
+            && request.resource.data.tareaId == resource.data.tareaId
+            && request.resource.data.supervisorEmail == resource.data.supervisorEmail
+          )
+        );
+      allow delete: if isMtps() && isRoot();
+    }
+
     // Incidentes piso CC (SUP-LOG-004).
     match /ccIncidentes/{incId} {
       allow read: if

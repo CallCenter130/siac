@@ -141,6 +141,31 @@ Un solo ciclo en rojo no basta para escalar: revise el contexto y la tendencia.
 
 ---
 
+## 9a. Quitar una alerta que ya no se puede corregir
+
+Algunas alertas vencidas ya no se pueden resolver después: por ejemplo, la apertura de **Piso** de un día anterior, porque Piso no tiene campo para elegir la fecha de trabajo (se llena en tiempo real). La alerta es correcta y el resultado queda en el reporte, pero la jefatura puede **quitarla de la vista** para que no siga apareciendo en rojo.
+
+**Qué puede quitar** (solo ROOT, ADMIN y JEFE_CC; el supervisor **no** puede quitar sus propias alertas):
+
+| Dónde | Botón |
+|-------|-------|
+| Lista «Pendientes» de hoy, en una tarea **vencida** (incluidas las revisiones semanales del jefe) | «Quitar alerta» en la fila de la tarea |
+| «Supervisores que requieren atención» → «Hoy, en vivo» | «Quitar alerta» junto a cada tarea vencida del supervisor |
+| «Supervisores que requieren atención» → «Último ciclo cerrado (jue–mié)» | «Quitar alerta» junto al supervisor (quita la alerta del ciclo completo) |
+| «Eficiencia supervisores» → «Ver detalle» | «Quitar alerta» en una tarea **tarde** o **no cumplida** de cualquier día del rango (aquí puede quitar el piso de un día pasado) |
+
+**Cómo:** pulse «Quitar alerta», elija un **motivo obligatorio** (No se registró en la fecha y ya no se puede corregir · Ausencia, permiso, incapacidad o vacaciones del supervisor · Falla de planta, Bridge o SIAC · Turno u horario distinto al supuesto · Otro) y escriba un comentario (obligatorio si el motivo es «Otro»). Pulse «Quitar alerta» para guardar.
+
+**Qué pasa:**
+- La alerta desaparece de «Pendientes», de la franja superior y de los contadores, para todos (también para el supervisor).
+- En «Eficiencia supervisores» la tarea **conserva su resultado** (no cumplida o tarde): **no** pasa a cumplida y los porcentajes no cambian. En el detalle aparece «Alerta quitada por <jefe> el <fecha hora>: <motivo>» y la columna «Alertas quitadas» cuenta cuántas hay por supervisor.
+- «Descargar CSV» en «Eficiencia supervisores» incluye una fila por tarea y día con las columnas de la alerta quitada (quién, cuándo, motivo y comentario), para el reporte.
+- Queda guardado quién la quitó, cuándo, la tarea, el supervisor, la fecha y el motivo (colección `ccAlertasQuitadasSup`). Nadie puede borrar ese registro salvo ROOT.
+
+**Reactivar:** en «Pendientes», la jefatura puede abrir «Ver alertas quitadas por la jefatura» y pulsar «Reactivar» para que la alerta vuelva a mostrarse. Queda el rastro.
+
+---
+
 ## 10. Supuestos abiertos (confirmar con la jefatura)
 
 1. La revisión semanal aparece el jueves y **vence el jueves a las 15:00**. Después de esa hora se pone roja, pero sigue visible («Vencida desde el jueves … a las 15:00») y se arrastra a los días y semanas siguientes hasta que el jefe la marque como verificada. Se muestran como máximo 8 semanas hacia atrás, y nunca antes del jueves 10/12/2026 (cuando se publicó la función).
@@ -156,5 +181,6 @@ Un solo ciclo en rojo no basta para escalar: revise el contexto y la tendencia.
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.2 | 2026-12-09 | «Quitar alerta» (solo jefatura) con motivo obligatorio; la tarea conserva su resultado en eficiencia y queda la marca «Alerta quitada por …»; CSV de eficiencia con las alertas quitadas. |
 | 1.1 | 2026-12-08 | La revisión semanal del jefe vence el jueves a las 15:00 y se pone roja, pero no desaparece: sigue visible y se arrastra a los días y semanas siguientes hasta que la verifica. |
 | 1.0 | 2026-12-08 | Primera versión: alertas de jefatura, revisión semanal del jueves, lectura de eficiencia, acciones por semáforo y consideraciones de justicia. |

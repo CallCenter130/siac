@@ -1077,6 +1077,65 @@ async function testEvaluacionesJefeSup() {
   await assertSucceeds(getDocs(query(collection(db(jefe), 'ccEvaluacionesJefeSup'), where('periodo', '==', '2026-12-03'))))
 }
 
+/** Alertas quitadas por la jefatura: solo ROOT/ADMIN/JEFE_CC escriben firmando como ellos; el supervisor lee solo las suyas. */
+async function testAlertasQuitadasSup() {
+  await seedStaff('aq-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('aq-sup1', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('aq-sup2', ['SUPERVISOR_CC'], 'agente02@mtps.gob.sv')
+  const jefe = ctxStaff('aq-jefe', 'agente03@mtps.gob.sv')
+  const sup1 = ctxStaff('aq-sup1', 'agente01@mtps.gob.sv')
+  const sup2 = ctxStaff('aq-sup2', 'agente02@mtps.gob.sv')
+  const id = '2026-12-08_apertura_agente01_mtps_gob_sv'
+  const datos = (por, extra = {}) => ({
+    fecha: '2026-12-08',
+    tareaId: 'apertura',
+    supervisorEmail: 'agente01@mtps.gob.sv',
+    tipo: 'tarea',
+    motivo: 'no_registrado',
+    comentario: '',
+    quitadaPorEmail: por,
+    quitadaEn: '2026-12-09T15:00:00.000Z',
+    activa: true,
+    ...extra,
+  })
+  await assertSucceeds(setDoc(doc(db(jefe), `ccAlertasQuitadasSup/${id}`), datos('agente03@mtps.gob.sv')))
+  // Reactivar (update) por la jefatura.
+  await assertSucceeds(setDoc(doc(db(jefe), `ccAlertasQuitadasSup/${id}`), datos('agente03@mtps.gob.sv', { activa: false })))
+  // El supervisor no puede quitar alertas (ni las suyas).
+  await assertFails(setDoc(doc(db(sup1), 'ccAlertasQuitadasSup/2026-12-08_huddle_agente01_mtps_gob_sv'), datos('agente01@mtps.gob.sv', { tareaId: 'huddle' })))
+  await assertFails(setDoc(doc(db(sup1), `ccAlertasQuitadasSup/${id}`), datos('agente01@mtps.gob.sv')))
+  // No se puede firmar a nombre de otro jefe; motivo inválido; «otro» sin comentario; id con otra fecha.
+  await assertFails(setDoc(doc(db(jefe), 'ccAlertasQuitadasSup/2026-12-08_firma'), datos('agente09@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(jefe), 'ccAlertasQuitadasSup/2026-12-08_mot'), datos('agente03@mtps.gob.sv', { motivo: 'xxx' })))
+  await assertFails(setDoc(doc(db(jefe), 'ccAlertasQuitadasSup/2026-12-08_otro'), datos('agente03@mtps.gob.sv', { motivo: 'otro' })))
+  await assertFails(setDoc(doc(db(jefe), 'ccAlertasQuitadasSup/2026-12-09_fecha'), datos('agente03@mtps.gob.sv')))
+  // Lectura: jefatura sí; el supervisor al que corresponde sí; otro supervisor no.
+  await assertSucceeds(getDoc(doc(db(jefe), `ccAlertasQuitadasSup/${id}`)))
+  await assertSucceeds(getDoc(doc(db(sup1), `ccAlertasQuitadasSup/${id}`)))
+  await assertFails(getDoc(doc(db(sup2), `ccAlertasQuitadasSup/${id}`)))
+  await assertSucceeds(
+    getDocs(
+      query(
+        collection(db(sup1), 'ccAlertasQuitadasSup'),
+        where('supervisorEmail', '==', 'agente01@mtps.gob.sv')
+      )
+    )
+  )
+  await assertFails(getDocs(collection(db(sup1), 'ccAlertasQuitadasSup')))
+  await assertSucceeds(getDocs(collection(db(jefe), 'ccAlertasQuitadasSup')))
+  // Tarea de equipo (supervisorEmail ''): cualquier supervisor la lee y puede consultarla por supervisorEmail == ''.
+  const idEq = '2026-12-08_cortes-planta_equipo'
+  await assertSucceeds(
+    setDoc(doc(db(jefe), `ccAlertasQuitadasSup/${idEq}`), datos('agente03@mtps.gob.sv', { tareaId: 'cortes-planta', supervisorEmail: '' }))
+  )
+  await assertSucceeds(getDoc(doc(db(sup2), `ccAlertasQuitadasSup/${idEq}`)))
+  await assertSucceeds(getDocs(query(collection(db(sup2), 'ccAlertasQuitadasSup'), where('supervisorEmail', '==', ''))))
+  await assertFails(setDoc(doc(db(sup2), 'ccAlertasQuitadasSup/2026-12-08_pausas_equipo'), datos('agente02@mtps.gob.sv', { tareaId: 'pausas-pendientes', supervisorEmail: '' })))
+  // Nadie borra salvo ROOT.
+  await assertFails(deleteDoc(doc(db(jefe), `ccAlertasQuitadasSup/${id}`)))
+  await assertFails(deleteDoc(doc(db(sup1), `ccAlertasQuitadasSup/${id}`)))
+}
+
 /** El agente lee su asignación; solo Supervisión recorre todas. */
 async function testAssignmentListSoloSupervision() {
   await seedStaff('asig-list-sup', ['SUPERVISOR'], 'agente01@mtps.gob.sv')
@@ -3213,6 +3272,7 @@ const PRUEBAS = {
   testAssignmentListSoloSupervision,
   testPendientesSupMarcas,
   testEvaluacionesJefeSup,
+  testAlertasQuitadasSup,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,
