@@ -3,7 +3,7 @@
  * Lo vencido sale en rojo, lo próximo en ámbar y lo hecho en verde (se deduce de los datos).
  * También incluye el seguimiento de calidad: gestiones que pasaron del tiempo objetivo de captura.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CC_TIEMPO_OBJETIVO_CAPTURA_MIN } from '@/modules/callcenter/lib/tiempoCapturaCc'
 import {
   consultaColaboradorSup,
@@ -15,6 +15,12 @@ import {
 } from '../lib/pendientesSupervisorCc'
 import type { EstadoPendientesSup } from '../hooks/usePendientesSupervisorCc'
 import { SeccionAlertasJefaturaSup } from './AlertasJefaturaSupCc'
+import { BotonQuitarAlertaSup, BotonReactivarAlertaSup, NotaAlertaQuitadaSup } from './QuitarAlertaSupCc'
+import {
+  idAlertaQuitadaSup,
+  type AlertaQuitadaSup,
+  objetivoTareaListaSup,
+} from '../lib/alertasQuitadasSupCc'
 
 const ESTILO_ESTADO: Record<EstadoTareaSup, { caja: string; chip: string; icono: string }> = {
   vencida: { caja: 'border-red-400 bg-red-50', chip: 'bg-red-600 text-white', icono: '⛔' },
@@ -27,10 +33,13 @@ function FilaTarea({
   t,
   onIr,
   onMarcar,
+  extra,
 }: {
   t: TareaSup
   onIr: (pestana: string) => void
   onMarcar?: (t: TareaSup) => void
+  /** Botón «Quitar alerta» (solo jefatura). */
+  extra?: ReactNode
 }) {
   const e = ESTILO_ESTADO[t.estado]
   return (
@@ -70,6 +79,7 @@ function FilaTarea({
             {t.estado === 'hecha' ? 'Desmarcar' : t.id === 'gestiones-largas' ? 'Ya las revisé' : t.id.startsWith('revision-jefatura:') ? 'Marcar como verificada' : 'Marcar como hecha'}
           </button>
         ) : null}
+        {extra}
         <span className="text-[11px] text-slate-500">{t.accion}</span>
       </div>
     </li>
@@ -90,6 +100,15 @@ export function PanelPendientesSupCc({
 }) {
   const { tareas, resumen, gruposLargos, totalLargas, avisos, errorMarca, cargando, cargada, ultimaCargaMs, marcas, marcar, recargar } = estado
   const [verHechas, setVerHechas] = useState(false)
+  const [verQuitadas, setVerQuitadas] = useState(false)
+  const esJef = estado.esJefatura
+  const quitarDe = (t: TareaSup) =>
+    esJef && t.estado === 'vencida' ? (
+      <BotonQuitarAlertaSup objetivo={objetivoTareaListaSup(t, estado.hoy, estado.yoEmail)} onGuardar={estado.guardarQuitada} />
+    ) : null
+  const quitadasActivas = estado.quitadas
+    .filter((q) => q.activa)
+    .sort((a, b) => b.quitadaEn.localeCompare(a.quitadaEn))
   const activas = tareas.filter((t) => t.estado !== 'hecha')
   const alertasJef = estado.alertasJefatura
   const hechas = tareas.filter((t) => t.estado === 'hecha')
@@ -158,12 +177,12 @@ export function PanelPendientesSupCc({
           ))}
 
           {onVerEficiencia ? (
-            <SeccionAlertasJefaturaSup alertas={alertasJef} avisos={estado.avisosJefatura} onVerEficiencia={onVerEficiencia} />
+            <SeccionAlertasJefaturaSup alertas={alertasJef} avisos={estado.avisosJefatura} onVerEficiencia={onVerEficiencia} onGuardarQuitada={estado.guardarQuitada} />
           ) : null}
 
           <ul className="space-y-2">
             {activas.map((t) => (
-              <FilaTarea key={t.id} t={t} onIr={onIrPestana} onMarcar={t.manual ? alMarcar : undefined} />
+              <FilaTarea key={t.id} t={t} onIr={onIrPestana} onMarcar={t.manual ? alMarcar : undefined} extra={quitarDe(t)} />
             ))}
           </ul>
 
@@ -180,6 +199,32 @@ export function PanelPendientesSupCc({
                 <ul className="mt-2 space-y-2">
                   {hechas.map((t) => (
                     <FilaTarea key={t.id} t={t} onIr={onIrPestana} onMarcar={t.manual ? alMarcar : undefined} />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {esJef && quitadasActivas.length > 0 ? (
+            <div className="rounded border border-slate-300 bg-white p-2">
+              <button
+                type="button"
+                onClick={() => setVerQuitadas((v) => !v)}
+                className="text-xs font-semibold text-mtps-navy underline"
+              >
+                {verQuitadas ? 'Ocultar' : 'Ver'} alertas quitadas por la jefatura ({quitadasActivas.length})
+              </button>
+              {verQuitadas ? (
+                <ul className="mt-2 space-y-1">
+                  {quitadasActivas.map((q: AlertaQuitadaSup) => (
+                    <li key={idAlertaQuitadaSup(q.fecha, q.tareaId, q.supervisorEmail)} className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono">
+                        {q.fecha} · {q.tareaId}
+                        {q.supervisorEmail ? ` · ${q.supervisorEmail}` : ' · equipo'}
+                      </span>
+                      <NotaAlertaQuitadaSup alerta={q} />
+                      <BotonReactivarAlertaSup alerta={q} onGuardar={estado.guardarQuitada} />
+                    </li>
                   ))}
                 </ul>
               ) : null}

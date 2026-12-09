@@ -20,6 +20,7 @@ import {
   calcularEficienciaSupervisoresSup,
 } from './eficienciaSupervisorCc'
 import type { MetasSupervisionCc, PersonaSup, QaSupIn } from './gestionSupervisionCc'
+import { buscarAlertaQuitadaSup, mapaAlertasQuitadasSup, type AlertaQuitadaSup } from './alertasQuitadasSupCc'
 
 /** Revisión semanal de la jefatura: jueves (mismo día que el Informe Semanal). */
 export const DIA_REVISION_JEFATURA = 4
@@ -52,6 +53,8 @@ export type VencidasHoySup = {
   email: string
   nombre: string
   tareas: string[]
+  /** Mismas tareas con su id (`apertura`, `huddle`…), para poder quitar la alerta. */
+  tareasDetalle: { tareaId: string; texto: string }[]
   /** No tiene ningún registro suyo hoy (checklist, huddle, QA, coaching, flash o marca). */
   sinRegistro: boolean
 }
@@ -88,6 +91,8 @@ export type DatosAlertasJefaturaSup = {
   coachings: CoachingEfSup[]
   flashes: FlashEfSup[]
   marcas: MarcaSupDoc[]
+  /** Alertas quitadas por la jefatura (activas e inactivas). */
+  quitadas?: AlertaQuitadaSup[]
   /** Gestiones largas de cada día del periodo cerrado y de hoy (para tareas de equipo: no se atribuyen). */
   gestionesLargasPorDia: Record<string, number>
 }
@@ -104,6 +109,11 @@ function tieneRegistroPropio(d: DatosAlertasJefaturaSup, email: string): boolean
     d.flashes.some((f) => f.fecha === hoy && String(f.supervisorEmail || '').trim().toLowerCase() === e) ||
     d.marcas.some((m) => m.fecha === hoy && String(m.supervisorEmail || '').trim().toLowerCase() === e)
   )
+}
+
+function quitada(d: DatosAlertasJefaturaSup, fecha: string, tareaId: string, supervisorEmail: string): boolean {
+  if (!d.quitadas || !d.quitadas.length) return false
+  return Boolean(buscarAlertaQuitadaSup(mapaAlertasQuitadasSup(d.quitadas), fecha, tareaId, supervisorEmail))
 }
 
 function datosEf(d: DatosAlertasJefaturaSup, desde: string, hasta: string): DatosEficienciaSup {
@@ -141,10 +151,12 @@ export function calcularAlertasJefaturaSup(d: DatosAlertasJefaturaSup): AlertasJ
         .map((f) => {
           const sinRegistro = !tieneRegistroPropio(d, f.email)
           if (sinRegistro && d.ahoraMs < limiteSinRegistro) return null
-          const tareas = f.registros
+          const tareasDetalle = f.registros
             .filter((r) => r.fecha === d.hoy && r.estado === 'incumplida')
-            .map((r) => `${r.titulo} (límite ${r.horaLimite})`)
-          return tareas.length ? { email: f.email, nombre: f.nombre, tareas, sinRegistro } : null
+            .filter((r) => !quitada(d, r.fecha, r.tareaId, f.email))
+            .map((r) => ({ tareaId: r.tareaId, texto: `${r.titulo} (límite ${r.horaLimite})` }))
+          const tareas = tareasDetalle.map((x) => x.texto)
+          return tareas.length ? { email: f.email, nombre: f.nombre, tareas, tareasDetalle, sinRegistro } : null
         })
         .filter((x): x is VencidasHoySup => x != null)
         .sort(
@@ -159,6 +171,7 @@ export function calcularAlertasJefaturaSup(d: DatosAlertasJefaturaSup): AlertasJ
   const perRes = calcularEficienciaSupervisoresSup(datosEf(d, periodo.desde, periodo.hasta))
   const periodoAlertas: AlertaPeriodoSup[] = perRes.filas
     .filter((f) => f.semaforo === 'rojo' || f.semaforo === 'amarillo')
+    .filter((f) => !quitada(d, periodo.desde, 'periodo', f.email))
     .map((f) => ({
       email: f.email,
       nombre: f.nombre,

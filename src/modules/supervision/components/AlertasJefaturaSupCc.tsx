@@ -3,6 +3,7 @@
  * sin correos. Ver lib/alertasJefaturaSupCc.ts.
  */
 import type { AlertasJefaturaSup } from '../lib/alertasJefaturaSupCc'
+import { BotonQuitarAlertaSup, type GuardarQuitadaSup } from './QuitarAlertaSupCc'
 
 const pct = (x: number | null) => (x == null ? '—' : `${x.toLocaleString('es-SV', { maximumFractionDigits: 1 })} %`)
 
@@ -10,11 +11,14 @@ export function SeccionAlertasJefaturaSup({
   alertas,
   avisos,
   onVerEficiencia,
+  onGuardarQuitada,
 }: {
   alertas: AlertasJefaturaSup | null
   avisos: string[]
   /** Abre «Eficiencia supervisores» con ese supervisor y el ciclo cerrado. */
   onVerEficiencia: (supervisorEmail: string, desde: string, hasta: string) => void
+  /** Jefatura: guarda «Quitar alerta». */
+  onGuardarQuitada: GuardarQuitadaSup
 }) {
   if (!alertas) {
     return (
@@ -63,7 +67,25 @@ export function SeccionAlertasJefaturaSup({
                       Ver eficiencia
                     </button>
                   </div>
-                  <p className="mt-0.5 text-red-900">{v.tareas.join(' · ')}</p>
+                  <ul className="mt-0.5 space-y-0.5">
+                    {(v.tareasDetalle ?? v.tareas.map((t) => ({ tareaId: '', texto: t }))).map((t) => (
+                      <li key={t.tareaId || t.texto} className="flex flex-wrap items-center gap-2 text-red-900">
+                        <span>{t.texto}</span>
+                        {t.tareaId ? (
+                          <BotonQuitarAlertaSup
+                            objetivo={{
+                              fecha: alertas.hoy,
+                              tareaId: t.tareaId,
+                              supervisorEmail: v.email,
+                              tipo: 'tarea',
+                              descripcion: `${v.nombre} · ${t.texto} · ${alertas.hoy}`,
+                            }}
+                            onGuardar={onGuardarQuitada}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
                 </li>
               ))}
             </ul>
@@ -88,13 +110,25 @@ export function SeccionAlertasJefaturaSup({
                     <span className={`rounded-full px-1.5 text-[10px] font-bold text-white ${a.semaforo === 'rojo' ? 'bg-red-600' : 'bg-amber-500'}`}>
                       {a.semaforo === 'rojo' ? 'Rojo' : 'Amarillo'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => onVerEficiencia(a.email, periodo.desde, periodo.hasta)}
-                      className="ml-auto rounded border border-mtps-navy px-1.5 py-0.5 font-semibold text-mtps-navy hover:bg-mtps-mist"
-                    >
-                      Ver eficiencia
-                    </button>
+                    <span className="ml-auto flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onVerEficiencia(a.email, periodo.desde, periodo.hasta)}
+                        className="rounded border border-mtps-navy px-1.5 py-0.5 font-semibold text-mtps-navy hover:bg-mtps-mist"
+                      >
+                        Ver eficiencia
+                      </button>
+                      <BotonQuitarAlertaSup
+                        objetivo={{
+                          fecha: periodo.desde,
+                          tareaId: 'periodo',
+                          supervisorEmail: a.email,
+                          tipo: 'periodo',
+                          descripcion: `${a.nombre} · ciclo cerrado ${periodo.desde} a ${periodo.hasta}`,
+                        }}
+                        onGuardar={onGuardarQuitada}
+                      />
+                    </span>
                   </div>
                   <p className="mt-0.5 text-slate-800">
                     Eficiencia {pct(a.eficienciaPct)} · Cumplimiento {pct(a.cumplimientoPct)} · {a.tarde} tarde · {a.incumplidas} no cumplidas

@@ -10,6 +10,17 @@ import { esPausaPendienteCc } from '@/modules/callcenter/lib/pausasCc'
 import { cargarPendientesSupervisorCc, type CargaPendientesSup } from '../api/pendientesSupervisorCc'
 import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
 import { guardarMarcasSupDia, guardarRevisionJefaturaSup, leerMarcasSupDia, type MarcasSupDia } from '../api/marcasPendientesSupCc'
+import {
+  listarAlertasQuitadasDeSupervisorSup,
+  listarAlertasQuitadasSup,
+} from '../api/alertasQuitadasSupCc'
+import {
+  buscarAlertaQuitadaSup,
+  mapaAlertasQuitadasSup,
+  type AlertaQuitadaSup,
+} from '../lib/alertasQuitadasSupCc'
+import { guardarAlertaQuitadaSup } from '../api/alertasQuitadasSupCc'
+import type { MotivoQuitarAlertaSup, TipoAlertaQuitadaSup } from '../lib/alertasQuitadasSupCc'
 import { cargarAlertasJefaturaSup, type CargaAlertasJefaturaSup } from '../api/alertasJefaturaSupCc'
 import {
   calcularAlertasJefaturaSup,
@@ -113,6 +124,7 @@ export function usePendientesSupervisorCc(opts: {
     [marcasDoc]
   )
 
+
   const recargar = useCallback(async () => {
     if (!enabled || ocupado.current) return
     ocupado.current = true
@@ -154,6 +166,34 @@ export function usePendientesSupervisorCc(opts: {
   // Alertas de jefatura: se recalculan cuando cambia la carga de «Pendientes» (cada 10 min).
   const [revisionesLocales, setRevisionesLocales] = useState<Record<string, string | null>>({})
   const [cargaJef, setCargaJef] = useState<(CargaAlertasJefaturaSup & { para: number }) | null>(null)
+  const [quitadas, setQuitadas] = useState<AlertaQuitadaSup[]>([])
+  // Alertas quitadas por la jefatura: jefatura lee todas; el supervisor solo las suyas y las del equipo.
+  const cargarQuitadas = useCallback(async () => {
+    if (!enabled || !email) return
+    const dia = fechaSvDeMs(Date.now())
+    const desde = new Date(`${dia}T12:00:00Z`)
+    desde.setUTCDate(desde.getUTCDate() - 70)
+    const d0 = desde.toISOString().slice(0, 10)
+    try {
+      if (esJefatura) {
+        setQuitadas(await listarAlertasQuitadasSup(d0, dia))
+      } else {
+        const [mias, equipo] = await Promise.all([
+          listarAlertasQuitadasDeSupervisorSup(d0, dia, email),
+          listarAlertasQuitadasDeSupervisorSup(d0, dia, ''),
+        ])
+        setQuitadas([...mias, ...equipo])
+      }
+    } catch {
+      setQuitadas([])
+    }
+  }, [enabled, email, esJefatura])
+
+  useEffect(() => {
+    void cargarQuitadas()
+  }, [cargarQuitadas, ultimaCargaMs])
+
+  const mapaQuitadas = useMemo(() => mapaAlertasQuitadasSup(quitadas), [quitadas])
   useEffect(() => {
     if (!enabled || !esJefatura || !datosDelDia) return
     let off = false
@@ -169,8 +209,8 @@ export function usePendientesSupervisorCc(opts: {
 
   const alertasJefatura: AlertasJefaturaSup | null = useMemo(() => {
     if (!esJefatura || !cargaJef || cargaJef.hoy !== hoy) return null
-    return calcularAlertasJefaturaSup({ ...cargaJef, ahoraMs, metas })
-  }, [esJefatura, cargaJef, hoy, ahoraMs, metas])
+    return calcularAlertasJefaturaSup({ ...cargaJef, ahoraMs, metas, quitadas })
+  }, [esJefatura, cargaJef, hoy, ahoraMs, metas, quitadas])
 
   const tareas: TareaSup[] = useMemo(() => {
     if (!enabled || !datosDelDia) return []
@@ -195,8 +235,14 @@ export function usePendientesSupervisorCc(opts: {
     })
   }, [enabled, datosDelDia, hoy, ahoraMs, email, esSupervisorOperativo, metas, cortesHechos, pausas, marcas])
 
+  // Alertas de hoy quitadas por la jefatura: salen de la lista, la franja y los contadores para todos.
+  const tareasFiltradas: TareaSup[] = useMemo(
+    () => tareas.filter((t) => !buscarAlertaQuitadaSup(mapaQuitadas, hoy, t.id, email)),
+    [tareas, mapaQuitadas, hoy, email]
+  )
+
   const tareasConJefatura: TareaSup[] = useMemo(() => {
-    if (!esJefatura || !datosDelDia) return tareas
+    if (!esJefatura || !datosDelDia) return tareasFiltradas
     // Revisiones semanales: sin hora límite; se arrastran hasta que el jefe las verifica.
     const verificadas = revisionesVerificadasSup(cargaJef?.marcas ?? [], email)
     // Marcas de la sesión aún no reflejadas en la carga de jefatura (recién pulsadas hoy).
@@ -204,9 +250,11 @@ export function usePendientesSupervisorCc(opts: {
       if (en) verificadas[jueves] = en
       else delete verificadas[jueves]
     }
-    const ts = tareasRevisionJefaturaSup({ hoy, ahoraMs, verificadas })
-    return ts.length ? ordenarTareasSup([...tareas, ...ts]) : tareas
-  }, [esJefatura, datosDelDia, tareas, hoy, ahoraMs, email, cargaJef, revisionesLocales])
+    const ts = tareasRevisionJefaturaSup({ hoy, ahoraMs, verificadas }).filter(
+      (t) => !buscarAlertaQuitadaSup(mapaQuitadas, t.id.slice(t.id.indexOf(':') + 1), t.id, '')
+    )
+    return ts.length ? ordenarTareasSup([...tareasFiltradas, ...ts]) : tareasFiltradas
+  }, [esJefatura, datosDelDia, tareasFiltradas, hoy, ahoraMs, email, cargaJef, revisionesLocales, mapaQuitadas])
 
   const gruposLargos = useMemo(
     () => agruparGestionesLargasSup(datosDelDia?.gestionesLargas ?? []),
@@ -241,6 +289,35 @@ export function usePendientesSupervisorCc(opts: {
     [email]
   )
 
+  /** Jefatura: quita (activa = true) o reactiva (activa = false) una alerta, con motivo obligatorio. */
+  const guardarQuitada = useCallback(
+    async (a: {
+      fecha: string
+      tareaId: string
+      supervisorEmail: string
+      tipo: TipoAlertaQuitadaSup
+      motivo: MotivoQuitarAlertaSup
+      comentario: string
+      activa: boolean
+    }) => {
+      if (!esJefatura || !email) return
+      setErrorMarca(null)
+      try {
+        const row = await guardarAlertaQuitadaSup({ ...a, quitadaPorEmail: email })
+        setQuitadas((prev) => [
+          ...prev.filter(
+            (x) => !(x.fecha === row.fecha && x.tareaId === row.tareaId && x.supervisorEmail === row.supervisorEmail)
+          ),
+          row,
+        ])
+      } catch (e) {
+        setErrorMarca(`No se pudo guardar: ${e instanceof Error ? e.message : 'error'}`)
+        throw e
+      }
+    },
+    [esJefatura, email]
+  )
+
   const resumenJef = useMemo(() => resumirPendientesSup(tareasConJefatura), [tareasConJefatura])
 
   return {
@@ -258,8 +335,14 @@ export function usePendientesSupervisorCc(opts: {
     recargar,
     marcar,
     marcarRevision,
+    hoy,
     marcas,
     errorMarca,
+    esJefatura,
+    yoEmail: email,
+    quitadas,
+    mapaQuitadas,
+    guardarQuitada,
   }
 }
 
