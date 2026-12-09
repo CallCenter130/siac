@@ -53,7 +53,7 @@ describe('quejas del informe semanal', () => {
     const r = resumirQuejasInformeSemanalCc([
       fila({
         casoId: 'CC_ABCDEFGH1',
-        comentarioUsuario: 'Llamar al 2222-3333 o escribir a usuario@example.com. DUI 01234567-8 ' + largo,
+        comentarioUsuario: 'Llamar al 2222-3333 o escribir a usuario@example.com. DUI 00000000-0 ' + largo,
       }),
     ])
     const d = r.detalle[0]
@@ -62,7 +62,7 @@ describe('quejas del informe semanal', () => {
     assert.equal(d.colaborador, 'AGENTE UNO')
     assert.ok(!d.resumen.includes('2222'))
     assert.ok(!d.resumen.includes('example.com'))
-    assert.ok(!d.resumen.includes('01234567'))
+    assert.ok(!d.resumen.includes("00000000"))
     assert.ok(d.resumen.length <= 220)
   })
 
