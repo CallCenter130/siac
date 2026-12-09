@@ -4,7 +4,7 @@
  * y se pulsa «Consultar». Sin totales. Máx. 50 filas por consulta; el detalle
  * se muestra con los datos ya cargados (sin lecturas extra).
  */
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { consultarGestionesUsuarioCc } from '@/modules/callcenter/api/consultaGestionesCc'
 import {
   ETIQUETA_TIPO_BUSQUEDA_CC,
@@ -96,17 +96,22 @@ function Encabezado({ fila }: { fila: FilaGestionConsultaCc }) {
   )
 }
 
-export function PanelConsultaGestionesCc() {
+export function PanelConsultaGestionesCc({
+  consultaInicial,
+}: {
+  /** Búsqueda que llega desde Pendientes (p. ej. «@colaborador»): se escribe y se consulta una vez. */
+  consultaInicial?: { texto: string; n: number } | null
+}) {
   const [texto, setTexto] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [filas, setFilas] = useState<FilaGestionConsultaCc[] | null>(null)
   const [sel, setSel] = useState<string | null>(null)
 
-  const consultar = async (e?: FormEvent) => {
+  const consultar = async (e?: FormEvent, textoForzado?: string) => {
     e?.preventDefault()
     if (busy) return
-    const plan = planConsultaGestionesCc(texto)
+    const plan = planConsultaGestionesCc(textoForzado ?? texto)
     if (!plan.ok) {
       setErr(plan.error)
       setFilas(null)
@@ -132,6 +137,16 @@ export function PanelConsultaGestionesCc() {
       setBusy(false)
     }
   }
+
+  const nInicial = consultaInicial?.n
+  const textoInicial = consultaInicial?.texto
+  useEffect(() => {
+    if (!nInicial || !textoInicial) return
+    setTexto(textoInicial)
+    void consultar(undefined, textoInicial)
+    // Solo cuando llega una consulta nueva desde Pendientes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nInicial])
 
   const limpiar = () => {
     setTexto('')

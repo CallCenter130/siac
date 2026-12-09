@@ -38,7 +38,7 @@ El supervisor **no atiende la cola de forma permanente**. Su trabajo es que el e
 2. Abra SIAC e inicie sesión con su cuenta institucional.
 3. En el menú superior pulse **Supervisión**.
 4. Si su perfil también ve Toma Turno, pulse el botón **Call Center**.
-5. Verá la fila de pestañas: *Agente activo, Reporte de pausas, Admin. de pausas, Productividad, Informe Semanal, Informe estadístico DA, Solicitudes de inspección, KPI semanal, QA / Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes, Gestión de supervisión, Tablero* (la jefatura ve además *Eval. supervisor*).
+5. Verá la fila de pestañas: *Pendientes* (se abre primero), *Agente activo, Reporte de pausas, Admin. de pausas, Productividad, Informe Semanal, Informe estadístico DA, Solicitudes de inspección, KPI semanal, QA / Monitoreo, Coaching, Cumplimiento, PIP, Piso, Incidentes, Gestión de supervisión, Tablero* (la jefatura ve además *Eval. supervisor*).
 6. Arriba a la derecha está el botón **Manual del supervisor**, que abre este documento.
 
 **Deje SIAC abierto en Supervisión toda la jornada.** Mientras su sesión esté abierta, SIAC toma los datos de la planta cada 15 minutos (ver [sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta)).
@@ -49,7 +49,7 @@ El supervisor **no atiende la cola de forma permanente**. Su trabajo es que el e
 
 ## 3. Rutina diaria con horario
 
-Horario de referencia del 130. Ajuste las horas a su turno, pero **no se salte ningún paso**.
+Horario de referencia del 130. Ajuste las horas a su turno, pero **no se salte ningún paso**. La pestaña **Pendientes** ([sección 24](#24-pendientes-del-supervisor-alertas-con-hora-limite)) le muestra en vivo qué falta de esta tabla y pone en rojo lo que ya pasó de hora.
 
 | Hora | Qué hacer | Dónde (pestaña → botón) |
 |------|-----------|-------------------------|
@@ -463,6 +463,7 @@ Imprima esta hoja y márquela cada día. Al final de la semana, compárela con *
 **Inicio de turno**
 - [ ] SIAC abierto en **Supervisión → Call Center** (Chrome, red del Ministerio)
 - [ ] Extensión Bridge **1.5.0** verificada
+- [ ] Pestaña **Pendientes** abierta y sin tareas en rojo
 - [ ] **Piso → Apertura + huddle** guardado (asistencia + 6 puntos)
 - [ ] Huddle con **un solo foco**: ______________________________
 
@@ -510,9 +511,50 @@ Firma supervisor: ____________________  Visto bueno jefatura: __________________
 
 ---
 
-## 24. Historial de cambios
+## 24. Pendientes del supervisor: alertas con hora límite
+
+**Qué es:** la pestaña **Pendientes** (la primera de Supervisión → Call Center). Convierte la rutina diaria de la [sección 3](#3-rutina-diaria-con-horario) en una lista del día, con hora límite y estado: **Vencida** (rojo, ya pasó la hora), **Próxima** (ámbar, faltan 30 min o menos), **Pendiente** (aún no llega la hora) y **Hecha** (verde).  
+**Por qué importa:** lo que no está registrado en SIAC no ocurrió. Esta lista le dice qué falta registrar antes de que la jefatura lo revise.  
+**Quién la ve:** solo SUPERVISOR_CC, JEFE_CC, ADMIN y ROOT. El colaborador no la ve. Las tareas propias (apertura, huddle, QA, coaching, cierre y las de los jueves) salen solo para SUPERVISOR_CC y JEFE_CC; ADMIN y ROOT ven las del equipo.  
+**Dónde más aparece:** un número rojo (hay vencidas) o ámbar (solo próximas) en la pestaña **Pendientes** y una franja de aviso arriba de las demás pestañas de Call Center.
+
+**Tareas que controla y cómo sabe que están hechas**
+
+| Tarea | Hora límite | Se da por hecha cuando… |
+|-------|-------------|--------------------------|
+| Apertura de turno | 07:00 | Hay un checklist de apertura (o completo) guardado hoy en Piso |
+| Huddle | 07:10 | Hay un huddle guardado hoy en Piso |
+| Monitoreos QA de la mañana | Hora de corte de la meta (12:00) | Usted guardó 3 evaluaciones QA antes de ese corte |
+| Monitoreos QA de la tarde | Fin de jornada (18:00) | Usted guardó 3 evaluaciones QA después del corte |
+| Cada colaborador con su monitoreo del día | 17:30 (fin de jornada − 30 min) | Todos los colaboradores activos del equipo tienen un QA de hoy (de cualquier supervisor) |
+| Retroalimentación a quien no aprobó | 18:00 | Cada QA de hoy no aprobado tiene su coaching |
+| Cierre de turno con handover | 18:00 | Hay un checklist de cierre (o completo) guardado hoy |
+| Cortes fijos de planta (06, 09, 13, 15, 18) | La hora del corte + 15 min | El corte está guardado (lo hace SIAC solo con su sesión abierta y el Bridge) |
+| Responder solicitudes de pausa | Máx. 5 min desde que se solicita | No quedan solicitudes pendientes; en rojo si alguna espera más de 5 min |
+| Reaccionar a franjas con llamadas perdidas | Máx. 30 min desde la franja | Hay un flash o incidente dentro de esa ventana |
+| Gestiones con más de 7 min de captura | 17:30 | Usted pulsa **«Ya las revisé»** (SIAC no puede saber si las revisó) |
+| Cerrar incidentes resueltos | 18:00; rojo si lleva más de 72 h abierto | No hay incidentes abiertos |
+| Informe Semanal y KPI de la semana cerrada (solo jueves) | 12:00 | Usted pulsa **«Marcar como hecha»** (SIAC no registra la entrega) |
+
+Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción son las **metas** que la jefatura puede cambiar en Mantenimiento → Operativo → metas de supervisión. Las demás horas salen de la tabla de la [sección 3](#3-rutina-diaria-con-horario). Dos horas son supuestos del sistema: los 15 min de tolerancia de los cortes y las 12:00 del informe semanal.
+
+**Seguimiento de calidad: gestiones de más de 7 minutos**
+
+1. Abajo de la lista, el cuadro **«Seguimiento de calidad»** agrupa por colaborador las gestiones del día cuya captura pasó de **7 minutos** (el mismo objetivo con el que el formulario avisa al colaborador). Muestra la cantidad, la más larga, el promedio y el detalle (hora, ticket y duración).
+2. Pulse **«Abrir en Consulta»**: SIAC lo lleva a **Consulta de gestiones** con las últimas 50 gestiones de ese colaborador. Busque el ticket y revise el motivo, los comentarios y el «Tiempo de captura».
+3. Converse con la persona si corresponde (puede ser una llamada compleja o una transferencia larga) y pulse **«Ya las revisé»**. Si después aparecen más gestiones largas, la tarea vuelve a quedar pendiente.
+4. Las gestiones anteriores a la función de tiempo no tienen dato y no aparecen.
+
+**Cada cuánto se actualiza:** al abrir la pestaña, cada 10 minutos y al volver a la ventana si pasaron más de 2. El botón **«Actualizar ahora»** vuelve a leer. Las solicitudes de pausa se actualizan en el momento. Cada lectura es acotada al día de hoy para cuidar la cuota de Firebase.
+
+**Si algo sale mal:** si aparece un aviso amarillo «falta un índice de Firestore», pida a TI desplegar los índices. Si un corte de planta sale rojo, revise la extensión Bridge ([sección 19](#19-extension-bridge-1-5-0-y-capturas-de-planta)). Las marcas «Ya las revisé» y «Marcar como hecha» se guardan solo en el navegador donde las pulsó.
+
+---
+
+## 25. Historial de cambios
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.2 | 2026-12-08 | Nueva pestaña **Pendientes** con tareas del día, hora límite, resaltado de lo vencido, número en la pestaña, franja de aviso y seguimiento de gestiones de más de 7 minutos de captura. |
 | 1.1 | 2026-12-08 | Meta QA diaria: 3 monitoreos en la mañana + 3 en la tarde por supervisor y 1 monitoreo por colaborador cada día hábil; bloqueo de monitoreo duplicado por colaborador y día; aviso y confirmación de escucha completa. |
 | 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |

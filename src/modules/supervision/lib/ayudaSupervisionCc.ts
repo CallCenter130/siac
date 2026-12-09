@@ -26,6 +26,16 @@ export function slugTituloManual(text: string): string {
 }
 
 export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
+  pendientes: {
+    queEs: 'Lista del día con las tareas del supervisor y su hora límite: lo vencido sale en rojo, lo próximo en ámbar y lo hecho en verde.',
+    pasos: [
+      'Empiece por lo rojo (vencido) y lo ámbar (próximo): pulse «Ir a resolver» para abrir la pestaña donde se hace.',
+      'Casi todo se marca solo al guardar en SIAC (apertura, huddle, QA, coaching, cierre, cortes de planta, incidentes). Lo que SIAC no registra se marca a mano: «Ya las revisé» y, los jueves, «Marcar como hecha».',
+      'En «Seguimiento de calidad» vea por colaborador las gestiones que pasaron de 7 min de captura y pulse «Abrir en Consulta» para revisarlas.',
+      'Se actualiza cada 10 min; use «Actualizar ahora» si acaba de guardar algo.',
+    ],
+    seccionManual: '24. Pendientes del supervisor: alertas con hora límite',
+  },
   agentes: {
     queEs: 'Ve en vivo quién está en pausa, en correo o buzón, quién está en llamada y responde las solicitudes de pausa.',
     pasos: [

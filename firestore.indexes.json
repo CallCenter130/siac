@@ -126,6 +126,14 @@
       "collectionGroup": "gestiones",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "fechaSv", "order": "ASCENDING" },
+        { "fieldPath": "duracionCapturaSeg", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "gestiones",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "sedeId", "order": "ASCENDING" },
         { "fieldPath": "registradoEn", "order": "ASCENDING" }
       ]
