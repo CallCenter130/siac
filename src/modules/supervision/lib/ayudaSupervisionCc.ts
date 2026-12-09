@@ -26,6 +26,17 @@ export function slugTituloManual(text: string): string {
 }
 
 export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
+  pendientes: {
+    queEs: 'Lista del día con las tareas del supervisor y su hora límite: lo vencido sale en rojo, lo próximo en ámbar y lo hecho en verde.',
+    pasos: [
+      'Empiece por lo rojo (vencido) y lo ámbar (próximo): pulse «Ir a resolver» para abrir la pestaña donde se hace.',
+      'Casi todo se marca solo al guardar en SIAC (apertura, huddle, QA, coaching, cierre, cortes de planta, incidentes). Lo que SIAC no registra se marca a mano (queda guardado con su correo y la hora): «Ya las revisé» y, los jueves, «Marcar como hecha».',
+      'En «Seguimiento de calidad» vea por colaborador las gestiones que pasaron de 7 min de captura y pulse «Abrir en Consulta» para revisarlas.',
+      'Se actualiza cada 10 min; use «Actualizar ahora» si acaba de guardar algo.',
+      'Solo jefatura: arriba aparece «Supervisores que requieren atención». Los jueves aparece además «Revisión semanal de supervisores»: vence el jueves a las 15:00; después se pone roja pero no desaparece: sigue visible («Vencida desde el jueves …») y se arrastra a los días y semanas siguientes hasta que la marque como verificada.',
+    ],
+    seccionManual: '24. Pendientes del supervisor: alertas con hora límite',
+  },
   agentes: {
     queEs: 'Ve en vivo quién está en pausa, en correo o buzón, quién está en llamada y responde las solicitudes de pausa.',
     pasos: [
@@ -156,6 +167,16 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
       'Cuando se resuelva, cambie el estado hasta «cerrado» (antes de 72 horas).',
     ],
     seccionManual: '16. Incidentes',
+  },
+  'eficiencia-sup': {
+    queEs: 'Solo jefatura: cuántas tareas de cada supervisor quedaron a tiempo, tarde o sin cumplir, con su eficiencia y atraso promedio, y dónde documentar la evaluación.',
+    pasos: [
+      'Elija el rango (por defecto los últimos 7 días, máximo 14 días hábiles), el supervisor si quiere y pulse «Consultar».',
+      'Revise la eficiencia (verde desde 85 %, amarillo desde 70 %) y las columnas «Tarde» y «No cumplidas».',
+      'Use «Ver detalle» para ver cada tarea: hora límite, hora en que se registró y resultado. Ahí mismo puede «Documentar evaluación» (acción, comentario, compromiso).',
+      'Antes de concluir, revise el contexto: ausencias, turnos, fallas de planta. Vea el Manual del Jefe (28).',
+    ],
+    seccionManual: '24. Pendientes del supervisor: alertas con hora límite',
   },
   'eva-sup': {
     queEs: 'Evaluación trimestral del supervisor (la llena la jefatura).',

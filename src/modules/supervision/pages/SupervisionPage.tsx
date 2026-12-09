@@ -20,6 +20,9 @@ import { PanelInformeSemanalCc } from '../components/PanelInformeSemanalCc'
 import { PanelInformeEstadisticoCc } from '../components/PanelInformeEstadisticoCc'
 import { PanelSolicitudInspeccionCc } from '../components/PanelSolicitudInspeccionCc'
 import { PanelConsultaGestionesCc } from '../components/PanelConsultaGestionesCc'
+import { PanelEficienciaSupCc } from '../components/PanelEficienciaSupCc'
+import { BannerPendientesSupCc, PanelPendientesSupCc } from '../components/PanelPendientesSupCc'
+import { usePendientesSupervisorCc } from '../hooks/usePendientesSupervisorCc'
 import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
 import { PanelAtencionUsuario } from '../components/PanelAtencionUsuario'
 import { PanelMonitoreoCc } from '../components/PanelMonitoreoCc'
@@ -75,6 +78,8 @@ import {
 type AreaId = 'toma-turno' | 'call-center'
 type TabTt = 'dashboard' | 'agentes' | 'productividad' | 'atencion-usuario' | 'admin-pausas'
 type TabCc =
+  | 'pendientes'
+  | 'eficiencia-sup'
   | 'tablero'
   | 'agentes'
   | 'pausas'
@@ -103,6 +108,7 @@ const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
 ]
 
 const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
+  { id: 'pendientes', label: 'Pendientes' },
   { id: 'agentes', label: 'Agente activo' },
   { id: 'pausas', label: 'Reporte de pausas' },
   { id: 'admin-pausas', label: 'Admin. de pausas' },
@@ -118,6 +124,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'pip', label: 'PIP' },
   { id: 'piso', label: 'Piso' },
   { id: 'incidentes', label: 'Incidentes' },
+  { id: 'eficiencia-sup', label: 'Eficiencia supervisores' },
   { id: 'eva-sup', label: 'Eval. supervisor' },
   { id: 'gestion-sup', label: 'Gestión de supervisión' },
   { id: 'tablero', label: 'Tablero' },
@@ -196,6 +203,7 @@ export function SupervisionPage() {
       TABS_CALL_CENTER_BASE.filter(
         (t) =>
           (t.id !== 'eva-sup' || puedeEvalSupervisor) &&
+          (t.id !== 'eficiencia-sup' || puedeEvalSupervisor) &&
           (t.id !== 'admin-pausas' || veAdminPausasCc)
       ),
     [puedeEvalSupervisor, veAdminPausasCc]
@@ -210,7 +218,7 @@ export function SupervisionPage() {
     puedeCallCenter && !puedeTomaTurno ? 'call-center' : 'toma-turno'
   )
   const [tabTt, setTabTt] = useSeleccionRecordada('supervision.tabTt', 'dashboard')
-  const [tabCc, setTabCc] = useSeleccionRecordada('supervision.tabCc', 'agentes')
+  const [tabCc, setTabCc] = useSeleccionRecordada('supervision.tabCc', 'pendientes')
   const [sedeId, setSedeId] = useSeleccionRecordada(
     'supervision.sede',
     auth.profile?.sedeIds?.[0] || ''
@@ -275,7 +283,7 @@ export function SupervisionPage() {
   }
 
   useEffect(() => {
-    if (esCallCenter && tabCc === 'eva-sup' && !puedeEvalSupervisor) {
+    if (esCallCenter && (tabCc === 'eva-sup' || tabCc === 'eficiencia-sup') && !puedeEvalSupervisor) {
       setTabCc(tabsCallCenter[0]?.id || 'agentes')
       return
     }
@@ -316,6 +324,32 @@ export function SupervisionPage() {
     urlDesempeno: urlDesempenoLan,
     capturadoPor: yoEmail,
   })
+
+  // Pendientes del supervisor (solo supervisor CC y superiores; el colaborador no llega aquí).
+  const cortesHechos = useMemo(
+    () => snapshotScheduler.hoySnaps.map((x) => String(x.slot)),
+    [snapshotScheduler.hoySnaps]
+  )
+  const pendientes = usePendientesSupervisorCc({
+    enabled: esCallCenter && puedeCallCenter,
+    email: yoEmail,
+    esSupervisorOperativo: hasAnyRole(roles, ['SUPERVISOR_CC', 'JEFE_CC']),
+    esJefatura: hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC']),
+    cortesHechos,
+  })
+  const esJefaturaCc = hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
+  const [focoEficiencia, setFocoEficiencia] = useState<{ supervisorEmail: string; desde: string; hasta: string; n: number } | null>(null)
+  const verEficienciaSupervisor = (supervisorEmail: string, desde: string, hasta: string) => {
+    setFocoEficiencia((prev) => ({ supervisorEmail, desde, hasta, n: (prev?.n ?? 0) + 1 }))
+    setTabCc('eficiencia-sup')
+  }
+  const totalAlertasJefe = pendientes.alertasJefatura?.total ?? 0
+  const badgePendientes = pendientes.resumen.accionables + totalAlertasJefe
+  const [consultaInicial, setConsultaInicial] = useState<{ texto: string; n: number } | null>(null)
+  const abrirColaboradorEnConsulta = (texto: string) => {
+    setConsultaInicial((prev) => ({ texto, n: (prev?.n ?? 0) + 1 }))
+    setTabCc('consulta-gestiones')
+  }
 
   return (
     <MaintenanceGate bypassRoot>
@@ -406,15 +440,38 @@ export function SupervisionPage() {
                 onClick={() => setSubTab(t.id)}
               >
                 {t.label}
+                {t.id === 'pendientes' && badgePendientes > 0 ? (
+                  <span
+                    className={`ml-1.5 inline-block min-w-[1.25rem] rounded-full px-1.5 text-center text-xs font-bold text-white ${
+                      pendientes.resumen.vencidas > 0 || totalAlertasJefe > 0 ? 'bg-red-600' : 'bg-amber-500'
+                    }`}
+                    title={`${pendientes.resumen.vencidas} vencida(s), ${pendientes.resumen.proximas} próxima(s)`}
+                  >
+                    {badgePendientes}
+                  </span>
+                ) : null}
               </button>
             ))}
           </nav>
         ) : null}
 
+        {esCallCenter && puedeCallCenter && subTab !== 'pendientes' ? (
+          <BannerPendientesSupCc estado={pendientes} onVer={() => setTabCc('pendientes')} />
+        ) : null}
+
         {esCallCenter && puedeCallCenter ? <AyudaPestanaSupCc tab={subTab} /> : null}
 
         {esCallCenter && puedeCallCenter ? (
-          subTab === 'agentes' ? (
+          subTab === 'pendientes' ? (
+            <PanelPendientesSupCc
+              estado={pendientes}
+              onIrPestana={(p) => {
+                if (p !== 'pendientes') setTabCc(p)
+              }}
+              onAbrirColaborador={abrirColaboradorEnConsulta}
+              onVerEficiencia={esJefaturaCc ? verEficienciaSupervisor : undefined}
+            />
+          ) : subTab === 'agentes' ? (
             <PanelAgentesActivosCc />
           ) : subTab === 'pausas' ? (
             <PanelReportePausasCc />
@@ -427,7 +484,7 @@ export function SupervisionPage() {
           ) : subTab === 'solicitud-inspeccion' ? (
             <PanelSolicitudInspeccionCc />
           ) : subTab === 'consulta-gestiones' ? (
-            <PanelConsultaGestionesCc />
+            <PanelConsultaGestionesCc consultaInicial={consultaInicial} />
           ) : subTab === 'kpi' ? (
             <PanelKpiSemanalCc />
           ) : subTab === 'monitoreo' ? (
@@ -444,6 +501,8 @@ export function SupervisionPage() {
             <PanelPipCc />
           ) : subTab === 'gestion-sup' ? (
             <PanelGestionSupervisionCc />
+          ) : subTab === 'eficiencia-sup' && puedeEvalSupervisor ? (
+            <PanelEficienciaSupCc foco={focoEficiencia} />
           ) : subTab === 'eva-sup' && puedeEvalSupervisor ? (
             <PanelEvalSupervisorCc />
           ) : subTab === 'tablero' ? (
