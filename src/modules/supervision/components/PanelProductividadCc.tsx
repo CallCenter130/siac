@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { fetchGestionesRangoCc } from '@/modules/callcenter/api/gestionesDiaCc'
 import {
   fechaSvHoy,
@@ -44,6 +45,7 @@ function normalizarRango(desde: string, hasta: string, hoy: string): { desde: st
  */
 export function PanelProductividadCc() {
   const hoy = fechaSvHoy()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const [desde, setDesde] = useState(hoy)
   const [hasta, setHasta] = useState(hoy)
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
@@ -245,7 +247,7 @@ export function PanelProductividadCc() {
                   <tr key={f.email} className="border-b border-mtps-line/60">
                     <td className="px-3 py-2 tabular-nums text-slate-500">{i + 1}</td>
                     <td className="px-3 py-2">
-                      <span className="block font-medium text-mtps-navy">{f.nombre}</span>
+                      <span className="block font-medium text-mtps-navy" title={nombreColaborador({ email: f.email, nombreGuardado: f.nombre })}>{nombreColaborador({ email: f.email, nombreGuardado: f.nombre })}</span>
                       <span className="block text-xs text-slate-500">{f.email}</span>
                     </td>
                     <td className="px-3 py-2 text-right font-bold tabular-nums">{f.gestiones}</td>

@@ -4,6 +4,7 @@
  * y se pulsa «Consultar». Sin totales. Máx. 50 filas por consulta; el detalle
  * se muestra con los datos ya cargados (sin lecturas extra).
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useEffect, useState, type FormEvent } from 'react'
 import { consultarGestionesUsuarioCc } from '@/modules/callcenter/api/consultaGestionesCc'
 import {
@@ -74,11 +75,12 @@ function Bloque({ seccion }: { seccion: SeccionDetalleConsultaCc }) {
 }
 
 function Encabezado({ fila }: { fila: FilaGestionConsultaCc }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const pares: Array<[string, string]> = [
     ['Fecha y hora', [fila.dia, fila.hora].filter(Boolean).join(' ')],
     ['Servicio', fila.tipoServicio || etiquetaPanelConsultaCc(fila.detalle.panel)],
     ['Canal', fila.canal],
-    ['Colaborador', fila.colaborador],
+    ['Colaborador', nombreColaborador({ email: fila.colaboradorEmail, nombreGuardado: fila.colaborador })],
     ['Usuario', fila.nombreUsuario],
     ['Documento', fila.documento],
     ['Id llamada (planta)', fila.callId],
@@ -102,6 +104,7 @@ export function PanelConsultaGestionesCc({
   /** Búsqueda que llega desde Pendientes (p. ej. «@colaborador»): se escribe y se consulta una vez. */
   consultaInicial?: { texto: string; n: number } | null
 }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const [texto, setTexto] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -268,7 +271,7 @@ export function PanelConsultaGestionesCc({
                     <td className="whitespace-nowrap px-2 py-1.5">{f.telefono || '—'}</td>
                     <td className="px-2 py-1.5">{f.tipoServicio || '—'}</td>
                     <td className="px-2 py-1.5">{f.tipoContacto || '—'}</td>
-                    <td className="px-2 py-1.5">{f.colaborador || '—'}</td>
+                    <td className="px-2 py-1.5" title={nombreColaborador({ email: f.colaboradorEmail, nombreGuardado: f.colaborador })}>{nombreColaborador({ email: f.colaboradorEmail, nombreGuardado: f.colaborador }) || '—'}</td>
                     <td className="px-2 py-1.5">{f.nombreUsuario || '—'}</td>
                     <td className="max-w-[14rem] truncate px-2 py-1.5" title={f.servicio}>
                       {f.servicio || '—'}

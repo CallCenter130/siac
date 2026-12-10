@@ -3,6 +3,7 @@
  * si pasaron ≥ 2 min), listener de solicitudes de pausa pendientes, reloj local de 30 s
  * (sin lecturas) y marcas manuales guardadas en Firestore (ccPendientesSupMarcas).
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import { subscribePausasAbiertasEquipoCc } from '@/modules/callcenter/api/pausasCc'
@@ -256,9 +257,10 @@ export function usePendientesSupervisorCc(opts: {
     return ts.length ? ordenarTareasSup([...tareasFiltradas, ...ts]) : tareasFiltradas
   }, [esJefatura, datosDelDia, tareasFiltradas, hoy, ahoraMs, email, cargaJef, revisionesLocales, mapaQuitadas])
 
+  const { directorio: directorioNombres } = useDirectorioNombresColaboradores()
   const gruposLargos = useMemo(
-    () => agruparGestionesLargasSup(datosDelDia?.gestionesLargas ?? []),
-    [datosDelDia]
+    () => agruparGestionesLargasSup(datosDelDia?.gestionesLargas ?? [], undefined, directorioNombres),
+    [datosDelDia, directorioNombres]
   )
   const totalLargas = gruposLargos.reduce((a, g) => a + g.cantidad, 0)
 

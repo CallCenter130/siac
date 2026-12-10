@@ -8,6 +8,7 @@
  *    cerrado (puede incluir días del mes nuevo).
  *  - Desde el jueves siguiente a ese corte: pondera en tiempo real desde el 1.º del mes.
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchGestionesRangoConDiasCc } from '@/modules/callcenter/api/gestionesDiaCc'
 import {
@@ -185,6 +186,7 @@ function csvEscape(v: string | number): string {
 
 export function PanelKpiSemanalCc() {
   const hoy = fechaSvHoy()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const mesDefault = useMemo(() => rangoSemanaJueMieCerrada(hoy), [hoy])
   const [desde, setDesde] = useState(mesDefault.desde)
   const [hasta, setHasta] = useState(mesDefault.hasta)
@@ -1716,7 +1718,7 @@ export function PanelKpiSemanalCc() {
                       className={`border-b border-mtps-line/60 ${a.bajoUmbral ? 'bg-amber-50/70' : ''}`}
                     >
                       <td className="px-3 py-2">
-                        <span className="block font-medium text-mtps-navy">{a.nombre}</span>
+                        <span className="block font-medium text-mtps-navy" title={nombreColaborador({ email: a.email, nombreGuardado: a.nombre })}>{nombreColaborador({ email: a.email, nombreGuardado: a.nombre })}</span>
                         <span className="block text-xs text-slate-500">{a.email}</span>
                       </td>
                       <td className="px-3 py-2 text-right font-bold tabular-nums">{a.gestiones}</td>

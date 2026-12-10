@@ -41,8 +41,12 @@ export function exportarExcelPausasCc(opts: {
   resumen: ResumenGeneralPausasCc
   criterios: CriteriosReportePausasCc
   nowMs?: number
+  /** Nombre del colaborador según registro (por correo). */
+  nombreColaborador?: (email: string) => string
 }): void {
   const nowMs = opts.nowMs ?? Date.now()
+  const nombreDe = (email: string) =>
+    opts.nombreColaborador ? opts.nombreColaborador(email) : nombreColaboradorDesdeEmail(email)
   const wb = XLSX.utils.book_new()
 
   const criteriosAoA: (string | number)[][] = [
@@ -77,7 +81,7 @@ export function exportarExcelPausasCc(opts: {
     'Tiempo total',
   ]
   const colRows = opts.resumen.porColaborador.map((c) => [
-    c.nombre,
+    opts.nombreColaborador ? nombreDe(c.email) : c.nombre,
     c.email,
     c.totalRegistros,
     c.pausasBloqueantes,
@@ -145,7 +149,7 @@ export function exportarExcelPausasCc(opts: {
     const exc = calcularExcedidoSeg(dur, r.limiteMin)
     return [
       r.fecha,
-      nombreColaboradorDesdeEmail(r.agenteEmail),
+      nombreDe(r.agenteEmail),
       r.agenteEmail,
       r.label,
       r.estadoAgenteActivo,
@@ -175,8 +179,12 @@ export function exportarPdfPausasCc(opts: {
   resumen: ResumenGeneralPausasCc
   criterios: CriteriosReportePausasCc
   nowMs?: number
+  /** Nombre del colaborador según registro (por correo). */
+  nombreColaborador?: (email: string) => string
 }): void {
   const nowMs = opts.nowMs ?? Date.now()
+  const nombreDe = (email: string) =>
+    opts.nombreColaborador ? opts.nombreColaborador(email) : nombreColaboradorDesdeEmail(email)
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' })
   const margin = 14
   const pageW = doc.internal.pageSize.getWidth()
@@ -241,7 +249,7 @@ export function exportarPdfPausasCc(opts: {
   doc.setTextColor(30, 30, 30)
   for (const c of opts.resumen.porColaborador) {
     checkPage(6)
-    doc.text(`${c.nombre} (${c.email})`.slice(0, 48), margin + 2, y)
+    doc.text(`${opts.nombreColaborador ? nombreDe(c.email) : c.nombre} (${c.email})`.slice(0, 48), margin + 2, y)
     doc.text(String(c.totalRegistros), margin + 88, y)
     doc.text(String(c.pausasBloqueantes), margin + 104, y)
     doc.text(String(c.calificaciones), margin + 124, y)
@@ -280,7 +288,7 @@ export function exportarPdfPausasCc(opts: {
     const dur = duracionPausaSeg(r, nowMs)
     const exc = calcularExcedidoSeg(dur, r.limiteMin)
     doc.text(r.fecha, margin + 2, y)
-    doc.text(nombreColaboradorDesdeEmail(r.agenteEmail).slice(0, 26), margin + 24, y)
+    doc.text(nombreDe(r.agenteEmail).slice(0, 26), margin + 24, y)
     doc.text(r.label.slice(0, 22), margin + 74, y)
     doc.text((r.detalle || '—').slice(0, 34), margin + 114, y)
     doc.text(fmtHoraSv(r.startedAt), margin + 178, y)

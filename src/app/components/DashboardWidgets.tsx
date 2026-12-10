@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { Link } from 'react-router-dom'
 import {
   filtrarSedesPorAlcance,
@@ -28,7 +29,6 @@ import {
 import {
   clasesBadgePausaCc,
   fmtHoraSv,
-  nombreColaboradorDesdeEmail,
   type PausaRegistroCc,
 } from '@/modules/callcenter/lib/pausasCc'
 import {
@@ -63,6 +63,7 @@ function fmtFechaHoraSv(iso?: string): string {
  * - Ventanilla según Cola / Dirección / Integral / Sede
  */
 export function DashboardWidgets() {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const auth = useAuth()
   const { status: systemStatus, loading: loadingStatus } = useSystemStatus()
   const { config: fichaConfig } = useFichaPersonalConfig()
@@ -299,7 +300,7 @@ export function DashboardWidgets() {
       for (const p of pausasScopeCc.slice(0, 4)) {
         items.push({
           id: `pausa-${p.id}`,
-          titulo: nombreColaboradorDesdeEmail(p.agenteEmail),
+          titulo: nombreColaborador({ email: p.agenteEmail }),
           detalle: p.detalle ? `${p.label} · ${p.detalle}` : p.label,
           badge: p.estadoAgenteActivo,
           badgeClass: clasesBadgePausaCc(p),
@@ -309,7 +310,7 @@ export function DashboardWidgets() {
       for (const l of llamadasScopeCc.slice(0, 3)) {
         items.push({
           id: `call-${l.id}`,
-          titulo: nombreColaboradorDesdeEmail(l.agenteEmail),
+          titulo: nombreColaborador({ email: l.agenteEmail }),
           detalle: l.telefono ? `Llamada · ${l.telefono}` : 'Llamada en curso',
           badge: 'En llamada',
           badgeClass: 'bg-emerald-600 text-white',
@@ -356,6 +357,7 @@ export function DashboardWidgets() {
     llamadasScopeCc,
     resumenPresencial,
     alertas,
+    nombreColaborador,
   ])
 
   return (
@@ -770,7 +772,7 @@ export function DashboardWidgets() {
                       key={ag.email}
                       className="flex items-center justify-between border border-mtps-line bg-white px-2.5 py-1.5 text-xs"
                     >
-                      <span className="truncate font-medium text-mtps-navy">{ag.nombre}</span>
+                      <span className="truncate font-medium text-mtps-navy" title={nombreColaborador({ email: ag.email, nombreGuardado: ag.nombre })}>{nombreColaborador({ email: ag.email, nombreGuardado: ag.nombre })}</span>
                       <span className="ml-2 font-mono font-bold tabular-nums text-mtps-navy">
                         {ag.count}
                         {metaKpiCc ? (

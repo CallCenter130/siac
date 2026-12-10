@@ -1,4 +1,5 @@
 import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { fetchPausasRangoEquipoCc } from '@/modules/callcenter/api/pausasCc'
@@ -19,7 +20,6 @@ import {
   fmtDuracionSeg,
   fmtHoraSv,
   getDefinicionPausaCc,
-  nombreColaboradorDesdeEmail,
   resumirPausasCc,
   type PausaRegistroCc,
   type TipoPausaCc,
@@ -55,6 +55,7 @@ function normalizarRango(
  * y exporta a Excel y PDF.
  */
 export function PanelReportePausasCc() {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   useCatalogoPausasCc()
   const hoy = fechaSvHoy()
   const [desde, setDesde] = useState(hoy)
@@ -73,7 +74,7 @@ export function PanelReportePausasCc() {
     if (!hayAbiertas) return
     const id = window.setInterval(() => setNowMs(Date.now()), 2000)
     return () => window.clearInterval(id)
-  }, [registrosRaw])
+  }, [registrosRaw, nombreColaborador])
 
   const cargar = useCallback(
     async (rangoOverride?: { desde: string; hasta: string }) => {
@@ -116,12 +117,12 @@ export function PanelReportePausasCc() {
     const map = new Map<string, string>()
     for (const r of registrosRaw) {
       const e = r.agenteEmail.trim().toLowerCase()
-      if (e && !map.has(e)) map.set(e, nombreColaboradorDesdeEmail(e))
+      if (e && !map.has(e)) map.set(e, nombreColaborador({ email: e }))
     }
     return Array.from(map.entries())
       .map(([email, nombre]) => ({ email, nombre }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-  }, [registrosRaw])
+  }, [registrosRaw, nombreColaborador])
 
   const filtrados = useMemo(() => {
     return registrosRaw.filter((r) => {
@@ -157,7 +158,7 @@ export function PanelReportePausasCc() {
     colaborador:
       colaboradorSel === 'TODOS'
         ? 'Todos'
-        : `${nombreColaboradorDesdeEmail(colaboradorSel)} (${colaboradorSel})`,
+        : `${nombreColaborador({ email: colaboradorSel })} (${colaboradorSel})`,
     tipoPausa: etiquetaTipoSel,
     filtroEstado: filtroExtra,
   }
@@ -180,6 +181,7 @@ export function PanelReportePausasCc() {
             disabled={busy || filtrados.length === 0}
             onClick={() =>
               exportarExcelPausasCc({
+                nombreColaborador: (e) => nombreColaborador({ email: e }),
                 registros: filtrados,
                 resumen,
                 criterios,
@@ -195,6 +197,7 @@ export function PanelReportePausasCc() {
             disabled={busy || filtrados.length === 0}
             onClick={() =>
               exportarPdfPausasCc({
+                nombreColaborador: (e) => nombreColaborador({ email: e }),
                 registros: filtrados,
                 resumen,
                 criterios,
@@ -395,8 +398,8 @@ export function PanelReportePausasCc() {
                   {resumen.porColaborador.map((c) => (
                     <tr key={c.email} className="border-b border-mtps-line/60">
                       <td className="px-3 py-2">
-                        <span className="block font-semibold text-mtps-navy">
-                          {c.nombre}
+                        <span className="block font-semibold text-mtps-navy" title={nombreColaborador({ email: c.email, nombreGuardado: c.nombre })}>
+                          {nombreColaborador({ email: c.email, nombreGuardado: c.nombre })}
                         </span>
                         <span className="block text-[11px] text-slate-500">
                           {c.email}
@@ -522,8 +525,8 @@ export function PanelReportePausasCc() {
                     >
                       <td className="px-3 py-2 font-mono tabular-nums">{r.fecha}</td>
                       <td className="px-3 py-2">
-                        <span className="block font-medium text-mtps-navy">
-                          {nombreColaboradorDesdeEmail(r.agenteEmail)}
+                        <span className="block font-medium text-mtps-navy" title={nombreColaborador({ email: r.agenteEmail })}>
+                          {nombreColaborador({ email: r.agenteEmail })}
                         </span>
                         <span className="block text-[11px] text-slate-500">
                           {r.agenteEmail}

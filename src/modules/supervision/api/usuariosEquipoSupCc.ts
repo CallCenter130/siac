@@ -2,6 +2,10 @@
  * Usuarios del equipo CC (colaboradores y supervisores) con caché en memoria de 1 h, para que
  * «Pendientes», «Eficiencia supervisores» y las alertas de jefatura no repitan la lectura de `users`.
  */
+import {
+  formatearNombreRegistroCc,
+  nombreDesdeUsuarioColaborador,
+} from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { hasAnyRole } from '@/core'
 import { fetchUsers } from '@/modules/mantenimiento/api/usersDevices'
 import type { PersonaSup } from '../lib/gestionSupervisionCc'
@@ -15,7 +19,8 @@ export async function cargarEquipoUsuariosSup(): Promise<{ agentes: PersonaSup[]
   const activos = users.filter((u) => u.activo !== false && u.email)
   const persona = (u: (typeof activos)[number]): PersonaSup => ({
     email: u.email.trim().toLowerCase(),
-    nombre: [u.nombres, u.apellidos].filter(Boolean).join(' ').trim() || u.email,
+    nombre:
+      formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(u.email),
   })
   const agentes = activos
     .filter(

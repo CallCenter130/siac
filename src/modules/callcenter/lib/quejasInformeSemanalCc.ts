@@ -24,6 +24,8 @@ export type DetalleQuejaSemanalCc = {
   canal: string
   tipoServicio: string
   colaborador: string
+  /** Correo del colaborador (para resolver su nombre según registro). */
+  colaboradorEmail?: string
   resumen: string
 }
 
@@ -105,6 +107,7 @@ export function resumirQuejasInformeSemanalCc(filas: FilaCapturaSemanalCc[]): Re
       canal: (f.canal || '').trim(),
       tipoServicio: (f.tipoServicio || '').trim(),
       colaborador: (f.agenteNombre || '').trim() || (f.agenteEmail || '').split('@')[0] || '',
+      colaboradorEmail: (f.agenteEmail || '').trim().toLowerCase(),
       resumen: recortarTextoQueja(ocultarDatosPersonalesQueja(f.comentarioUsuario || '')),
     })
   }

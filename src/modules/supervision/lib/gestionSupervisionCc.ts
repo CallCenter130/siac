@@ -14,6 +14,7 @@
  * reparten entre los componentes con datos). El informe semanal no se registra en SIAC:
  * se muestra como «No disponible».
  */
+import { nombreDesdeUsuarioColaborador } from '../../../core/colaboradores/nombreColaboradorRegistrado'
 
 // ── Metas (configOperativo/siac → metasSupervisionCc) ──────────────────────
 
@@ -311,12 +312,8 @@ function r1(x: number): number {
 }
 
 export function nombreDesdeEmailSup(email: string): string {
-  const user = String(email || '').split('@')[0] || ''
-  return user
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-    .join(' ')
+  // Formato único «NOMBRES APELLIDOS»: último recurso = usuario del correo en mayúsculas.
+  return nombreDesdeUsuarioColaborador(email)
 }
 
 // ── Pausas ─────────────────────────────────────────────────────────────────
