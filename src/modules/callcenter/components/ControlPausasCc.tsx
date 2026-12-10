@@ -569,6 +569,11 @@ export function ControlPausasCc({
                             <p className="mt-1 text-[11px] leading-snug text-slate-600">
                               {!cuota.ok ? cuota.motivo : def.descripcion}
                             </p>
+                            {cuota.ok && cuota.excedeCantidad ? (
+                              <p className="mt-1 text-[10px] font-semibold text-rose-700">
+                                Ya usaste las {def.maxPorDia} permitidas hoy: esta quedará registrada como excedida.
+                              </p>
+                            ) : null}
                             {pideAuth && cuota.ok ? (
                               <p className="mt-1 text-[10px] font-semibold text-amber-800">
                                 {yaPendiente
@@ -673,6 +678,11 @@ export function ControlPausasCc({
                               >
                                 {fmtDuracionSeg(dur)}
                                 {exc > 0 ? ` (+${fmtDuracionSeg(exc)})` : ''}
+                                {r.excedeCantidad ? (
+                                  <span className="block font-sans text-[10px] font-semibold text-rose-700">
+                                    Superó la cantidad diaria
+                                  </span>
+                                ) : null}
                                 {bolsaDeRegistroCc(r, nowMs) ? (
                                   <span className="block font-sans text-[10px] font-normal text-slate-600">
                                     {typeof r.minutosSolicitados === 'number' ? `Solicitaste ${r.minutosSolicitados} min · ` : ''}

@@ -32,8 +32,13 @@ export type DefinicionPausaCc = {
   categoria: CategoriaPausaCc
   modoFormulario: ModoFormularioPausaCc
   bloqueaFormulario: boolean
-  /** Límite de activaciones diarias por colaborador (null = sin límite). */
+  /** «Cantidad»: límite de activaciones diarias por colaborador (null = sin límite). */
   maxPorDia: number | null
+  /**
+   * Qué pasa al superar `maxPorDia`: BLOQUEAR (de fábrica: no deja iniciarla) o EXCESO (la deja
+   * iniciar y esa pausa queda marcada como excedida). Ausente = BLOQUEAR.
+   */
+  alSuperarCantidad?: 'BLOQUEAR' | 'EXCESO'
   /** Duración máxima permitida en minutos (null = según duración real). */
   duracionMaxMin: number | null
   /**
@@ -239,6 +244,13 @@ export type PausaRegistroCc = {
   /** Bolsa (seg) que quedaba al iniciar esta fracción; permite mostrar usado / restante aunque `limiteMin` sea lo solicitado. */
   bolsaRestanteSegAlInicio?: number | null
   excedidoSeg?: number
+  /**
+   * La pausa superó la cantidad diaria permitida del tipo y el tipo estaba configurado para marcar
+   * exceso en lugar de bloquear. Se guarda al iniciarla (foto de la regla de ese momento).
+   */
+  excedeCantidad?: boolean
+  /** Número de la pausa del día en su tipo (1 = primera). Solo informativo. */
+  numeroDelDia?: number
   cerradoPorEmail?: string
   /** Cerrada por Supervisión desde el Administrador de pausas. */
   cierreForzado?: boolean
@@ -382,6 +394,44 @@ export function calcularExcedidoSeg(duracionSeg: number, limiteMin: number | nul
   return duracionSeg > maxSeg ? duracionSeg - maxSeg : 0
 }
 
+/**
+ * Exceso de una pausa según la regla vigente cuando se registró:
+ * - por tiempo: duración mayor que `limiteMin` (por pausa, o lo que quedaba de la bolsa / lo solicitado);
+ * - por cantidad: `excedeCantidad` (la pausa superó la cantidad diaria y el tipo marca exceso).
+ * `excedida` es true si ocurre cualquiera de las dos.
+ */
+export function excesoPausaCc(
+  p: Pick<PausaRegistroCc, 'startedAt' | 'endedAt' | 'duracionSeg' | 'limiteMin' | 'excedeCantidad'>,
+  nowMs = Date.now()
+): { tiempoSeg: number; porCantidad: boolean; excedida: boolean } {
+  const tiempoSeg = calcularExcedidoSeg(duracionPausaSeg(p, nowMs), p.limiteMin)
+  const porCantidad = p.excedeCantidad === true
+  return { tiempoSeg, porCantidad, excedida: tiempoSeg > 0 || porCantidad }
+}
+
+/**
+ * Nota para el informe semanal: cómo se decide una pausa excedida. Los límites los define
+ * Mantenimiento → Pausas (tiempo, cantidad y modo por tipo).
+ */
+export const NOTA_EXCESO_PAUSAS_CC =
+  'Una pausa cuenta como excedida si dura más que su tiempo configurado (por pausa) o, en las de bolsa diaria (Descanso), más que los minutos solicitados / lo que quedaba de la bolsa al iniciarla; y también si supera la cantidad diaria cuando ese tipo está configurado para marcar exceso. Los límites se definen en Mantenimiento → Pausas.'
+
+/** Texto corto del exceso para tablas/exportes: '' si no hay; «+02:10», «Cantidad (#4 de 3)» o ambos. */
+export function textoExcesoPausaCc(
+  p: Pick<PausaRegistroCc, 'startedAt' | 'endedAt' | 'duracionSeg' | 'limiteMin' | 'excedeCantidad' | 'numeroDelDia' | 'maxPorDia'>,
+  nowMs = Date.now()
+): string {
+  const e = excesoPausaCc(p, nowMs)
+  const partes: string[] = []
+  if (e.tiempoSeg > 0) partes.push(`+${fmtDuracionSeg(e.tiempoSeg)}`)
+  if (e.porCantidad) {
+    partes.push(
+      p.numeroDelDia && p.maxPorDia ? `Cantidad (#${p.numeroDelDia} de ${p.maxPorDia})` : 'Cantidad diaria'
+    )
+  }
+  return partes.join(' · ')
+}
+
 export function fmtDuracionSeg(totalSeg: number): string {
   const seg = Math.max(0, Math.round(totalSeg))
   const h = Math.floor(seg / 3600)
@@ -510,10 +560,21 @@ export function puedeIniciarPausaCc(
   registrosHoy: PausaRegistroCc[],
   tipo: TipoPausaCc,
   nowMs = Date.now()
-): { ok: boolean; motivo?: string; usados: number; maximo: number | null; bolsa?: EstadoBolsaPausaCc } {
+): {
+  ok: boolean
+  motivo?: string
+  usados: number
+  maximo: number | null
+  bolsa?: EstadoBolsaPausaCc
+  /** true = esta pausa supera la cantidad diaria y el tipo marca exceso (se deja iniciar). */
+  excedeCantidad?: boolean
+} {
   const def = getDefinicionPausaCc(tipo)
   const usados = contarUsosPorTipo(registrosHoy, tipo)
   const bolsa = estadoBolsaPausaCc(registrosHoy, tipo, nowMs)
+  const superaCantidad = def.maxPorDia != null && usados >= def.maxPorDia
+  const marcaExceso = def.alSuperarCantidad === 'EXCESO'
+  const motivoCantidad = `Límite diario alcanzado para ${def.label} (${usados}/${def.maxPorDia} hoy).`
   if (bolsa) {
     const abierta = pausaAbiertaMismoTipoCc(registrosHoy, tipo)
     if (abierta) {
@@ -536,15 +597,17 @@ export function puedeIniciarPausaCc(
         bolsa,
       }
     }
-    return { ok: true, usados, maximo: null, bolsa }
-  }
-  if (def.maxPorDia != null && usados >= def.maxPorDia) {
-    return {
-      ok: false,
-      motivo: `Límite diario alcanzado para ${def.label} (${usados}/${def.maxPorDia} hoy).`,
-      usados,
-      maximo: def.maxPorDia,
+    if (superaCantidad) {
+      return marcaExceso
+        ? { ok: true, usados, maximo: def.maxPorDia, bolsa, excedeCantidad: true }
+        : { ok: false, motivo: motivoCantidad, usados, maximo: def.maxPorDia, bolsa }
     }
+    return { ok: true, usados, maximo: def.maxPorDia, bolsa }
+  }
+  if (superaCantidad) {
+    return marcaExceso
+      ? { ok: true, usados, maximo: def.maxPorDia, excedeCantidad: true }
+      : { ok: false, motivo: motivoCantidad, usados, maximo: def.maxPorDia }
   }
   return { ok: true, usados, maximo: def.maxPorDia }
 }
@@ -770,7 +833,7 @@ export function resumirPausasCc(
 
   for (const r of registros) {
     const dur = duracionPausaSeg(r, nowMs)
-    const exc = calcularExcedidoSeg(dur, r.limiteMin) > 0
+    const exc = excesoPausaCc(r, nowMs).excedida
     const abierta = !r.endedAt
     const bloquea = esPausaBloqueanteCc(r)
 

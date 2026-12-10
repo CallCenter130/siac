@@ -165,6 +165,8 @@ export type PausaSupIn = {
   duracionSeg?: number
   limiteMin?: number | null
   excedidoSeg?: number
+  /** Superó la cantidad diaria del tipo y el tipo marca exceso. */
+  excedeCantidad?: boolean
   authEstado?: string
   solicitadoEn?: string
   autorizadoPorEmail?: string
@@ -335,6 +337,11 @@ export function excesoPausaSup(p: PausaSupIn, nowMs: number): number {
   return Math.max(0, Math.round(dur - p.limiteMin * 60))
 }
 
+/** Excedida por tiempo (más de su límite) o por cantidad diaria (el tipo marca exceso). */
+export function esPausaExcedidaSup(p: PausaSupIn, nowMs: number): boolean {
+  return p.excedeCantidad === true || excesoPausaSup(p, nowMs) > 0
+}
+
 /** Solicitud resuelta por OTRA persona (excluye la autoautorización del propio supervisor). */
 export function esPausaAtendidaPor(p: PausaSupIn, sup: string): boolean {
   const s = low(sup)
@@ -374,7 +381,7 @@ export function resumirPausasSup(
   const tiempos = mias.map(segundosRespuestaPausa).filter((x): x is number => x != null)
   const limite = metas.respuestaPausaMaxMin * 60
   const autorizadas = mias.filter((p) => p.authEstado === 'AUTORIZADA')
-  const excedidas = autorizadas.filter((p) => excesoPausaSup(p, nowMs) > 0)
+  const excedidas = autorizadas.filter((p) => esPausaExcedidaSup(p, nowMs))
   const sinGestionar = excedidas.filter((p) => {
     if (p.cierreForzado) return false
     const cerr = low(p.cerradoPorEmail)

@@ -205,3 +205,180 @@ test('Alerta de exceso con tolerancia', () => {
   assert.equal(enAlertaExceso(120, 2), false)
   assert.equal(enAlertaExceso(121, 2), true)
 })
+
+// ── Mantenimiento → Pausas: tiempo, cantidad, modo y exceso por cantidad ─────────────────────────
+
+import {
+  excesoPausaCc,
+  resumirPausasCc,
+  textoExcesoPausaCc,
+  NOTA_EXCESO_PAUSAS_CC,
+} from '../src/modules/callcenter/lib/pausasCc'
+import { modoLimitePausa } from '../src/modules/pausas/lib/configPausas'
+
+test('Defaults de fábrica: Baño 7 min por pausa y sin cantidad; Descanso bolsa 30; nada marca exceso por cantidad', () => {
+  const cfg = defaultsConfigPausas('CC')
+  const t = (c) => cfg.tipos.find((x) => x.codigo === c)
+  assert.equal(t('BANO').duracionMaxMin, 7)
+  assert.equal(t('BANO').maxPorDia, null)
+  assert.equal(modoLimitePausa(t('BANO')), 'POR_PAUSA')
+  assert.equal(t('DESCANSO').bolsaDiariaMin, 30)
+  assert.equal(modoLimitePausa(t('DESCANSO')), 'BOLSA_DIARIA')
+  assert.equal(t('ALIMENTACION').maxPorDia, 1)
+  assert.equal(t('ALIMENTACION').duracionMaxMin, 40)
+  for (const x of cfg.tipos) assert.equal(x.alSuperarCantidad, 'BLOQUEAR')
+})
+
+test('Documento sin alSuperarCantidad (guardado antes): queda BLOQUEAR y no cambia nada', () => {
+  const fab = defaultsConfigPausas('CC')
+  const guardado = {
+    area: 'CC',
+    tipos: fab.tipos.map((t) => {
+      const { alSuperarCantidad, ...resto } = t
+      return resto
+    }),
+    tiposAutorizacion: ['DESCANSO'],
+    autorizanRoles: fab.autorizanRoles,
+    alertaExcesoMin: 0,
+  }
+  const cfg = normalizarConfigPausas('CC', guardado)
+  for (const t of cfg.tipos) assert.equal(t.alSuperarCantidad, 'BLOQUEAR')
+  const ali = cfg.tipos.find((t) => t.codigo === 'ALIMENTACION')
+  assert.equal(ali.maxPorDia, 1)
+  assert.equal(cfg.tipos.find((t) => t.codigo === 'BANO').duracionMaxMin, 7)
+})
+
+test('Guardar y leer: cantidad, modo y alSuperarCantidad hacen ida y vuelta', () => {
+  const cfg = defaultsConfigPausas('CC')
+  cfg.tipos = cfg.tipos.map((t) =>
+    t.codigo === 'BANO'
+      ? { ...t, maxPorDia: 8, alSuperarCantidad: 'EXCESO' }
+      : t.codigo === 'DESCANSO'
+        ? { ...t, maxPorDia: 4, alSuperarCantidad: 'EXCESO' }
+        : t
+  )
+  const doc = configPausasParaGuardar(cfg)
+  const vuelta = normalizarConfigPausas('CC', doc)
+  const bano = vuelta.tipos.find((t) => t.codigo === 'BANO')
+  assert.equal(bano.maxPorDia, 8)
+  assert.equal(bano.alSuperarCantidad, 'EXCESO')
+  const desc = vuelta.tipos.find((t) => t.codigo === 'DESCANSO')
+  assert.equal(desc.bolsaDiariaMin, 30)
+  assert.equal(desc.maxPorDia, 4, 'con bolsa también se respeta la cantidad cuando el documento ya es de esta versión')
+  const defs = definicionesDesdeConfig(vuelta)
+  assert.equal(defs.find((d) => d.codigo === 'BANO').alSuperarCantidad, 'EXCESO')
+  assert.equal(defs.find((d) => d.codigo === 'DESCANSO').maxPorDia, 4)
+})
+
+test('Cantidad vacía = sin límite de veces (Baño puede usarse n veces)', () => {
+  aplicarCatalogoPausasCc(null)
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    id: `b${i}`,
+    tipo: 'BANO',
+    startedAt: `2026-12-01T1${i % 10}:00:00.000Z`,
+    endedAt: `2026-12-01T1${i % 10}:03:00.000Z`,
+    duracionSeg: 180,
+  }))
+  const r = puedeIniciarPausaCc(rows, 'BANO', Date.parse('2026-12-01T23:00:00Z'))
+  assert.equal(r.ok, true)
+  assert.equal(r.excedeCantidad, undefined)
+})
+
+test('Cantidad con «No permitir»: bloquea (comportamiento de siempre)', () => {
+  aplicarCatalogoPausasCc(null)
+  const rows = [{ id: 'a1', tipo: 'ALIMENTACION', startedAt: '2026-12-01T12:00:00.000Z', endedAt: '2026-12-01T12:30:00.000Z', duracionSeg: 1800 }]
+  const r = puedeIniciarPausaCc(rows, 'ALIMENTACION')
+  assert.equal(r.ok, false)
+  assert.match(r.motivo, /Límite diario alcanzado/)
+})
+
+test('Cantidad con «Permitir y marcar exceso»: deja iniciar y marca exceso desde la pausa n+1', () => {
+  const cfg = defaultsConfigPausas('CC')
+  cfg.tipos = cfg.tipos.map((t) => (t.codigo === 'BANO' ? { ...t, maxPorDia: 2, alSuperarCantidad: 'EXCESO' } : t))
+  aplicarCatalogoPausasCc(definicionesDesdeConfig(cfg))
+  try {
+    const mk = (n) =>
+      Array.from({ length: n }, (_, i) => ({
+        id: `b${i}`,
+        tipo: 'BANO',
+        startedAt: `2026-12-01T1${i}:00:00.000Z`,
+        endedAt: `2026-12-01T1${i}:03:00.000Z`,
+        duracionSeg: 180,
+      }))
+    assert.equal(puedeIniciarPausaCc(mk(0), 'BANO').excedeCantidad, undefined)
+    assert.equal(puedeIniciarPausaCc(mk(1), 'BANO').excedeCantidad, undefined)
+    const tercera = puedeIniciarPausaCc(mk(2), 'BANO')
+    assert.equal(tercera.ok, true)
+    assert.equal(tercera.excedeCantidad, true)
+    // Las rechazadas / canceladas no cuentan para la cantidad.
+    const conRechazada = [...mk(1), { ...mk(2)[1], authEstado: 'RECHAZADA' }]
+    assert.equal(puedeIniciarPausaCc(conRechazada, 'BANO').excedeCantidad, undefined)
+  } finally {
+    aplicarCatalogoPausasCc(null)
+  }
+})
+
+test('excesoPausaCc: por tiempo, por cantidad, ambos y ninguno', () => {
+  const base = { startedAt: '2026-12-01T14:00:00.000Z', endedAt: '2026-12-01T14:10:00.000Z', duracionSeg: 600 }
+  assert.deepEqual(excesoPausaCc({ ...base, limiteMin: 7 }), { tiempoSeg: 180, porCantidad: false, excedida: true })
+  assert.deepEqual(excesoPausaCc({ ...base, limiteMin: 10 }), { tiempoSeg: 0, porCantidad: false, excedida: false })
+  assert.deepEqual(excesoPausaCc({ ...base, limiteMin: null }), { tiempoSeg: 0, porCantidad: false, excedida: false })
+  assert.deepEqual(excesoPausaCc({ ...base, limiteMin: 10, excedeCantidad: true }), { tiempoSeg: 0, porCantidad: true, excedida: true })
+  const ambos = excesoPausaCc({ ...base, limiteMin: 7, excedeCantidad: true })
+  assert.equal(ambos.tiempoSeg, 180)
+  assert.equal(ambos.porCantidad, true)
+  assert.match(textoExcesoPausaCc({ ...base, limiteMin: 7, excedeCantidad: true, numeroDelDia: 4, maxPorDia: 3 }), /\+03:00 · Cantidad \(#4 de 3\)/)
+  assert.equal(textoExcesoPausaCc({ ...base, limiteMin: 10 }), '')
+})
+
+test('Resumen (informe semanal y cumplimiento): cuenta excedidas por tiempo y por cantidad sin duplicar', () => {
+  const mk = (id, extra) => ({
+    id,
+    fecha: '2026-12-01',
+    agenteEmail: 'agente1@dominio.test',
+    tipo: 'BANO',
+    label: 'Baño',
+    categoria: 'PAUSA',
+    modoFormulario: 'BLOQUEA',
+    bloqueaFormulario: true,
+    estadoAgenteActivo: 'En baño',
+    startedAt: '2026-12-01T14:00:00.000Z',
+    endedAt: '2026-12-01T14:05:00.000Z',
+    duracionSeg: 300,
+    limiteMin: 7,
+    maxPorDia: null,
+    ...extra,
+  })
+  const res = resumirPausasCc([
+    mk('a', {}), // en tiempo
+    mk('b', { duracionSeg: 600 }), // por tiempo
+    mk('c', { excedeCantidad: true }), // por cantidad
+    mk('d', { duracionSeg: 600, excedeCantidad: true }), // ambos: cuenta una vez
+  ])
+  assert.equal(res.total, 4)
+  assert.equal(res.excedidas, 3)
+  assert.equal(res.porTipo[0].excedidas, 3)
+  assert.equal(res.porColaborador[0].excedidas, 3)
+})
+
+test('Presencial: «marcar exceso» deja iniciar la pausa n+1 y «no permitir» la bloquea', () => {
+  const rows = [
+    { id: 'p1', tipo: 'CLINICA', area: 'VENTANILLA', startedAt: 'x', endedAt: 'y' },
+    { id: 'p2', tipo: 'CLINICA', area: 'VENTANILLA', startedAt: 'x', endedAt: 'y' },
+  ]
+  const base = { codigo: 'CLINICA', label: 'Clínica', maxPorDia: 2, activo: true }
+  const bloquea = puedeIniciarPausaPresencial(rows, { ...base, alSuperarCantidad: 'BLOQUEAR' }, 'VENTANILLA')
+  assert.equal(bloquea.ok, false)
+  const marca = puedeIniciarPausaPresencial(rows, { ...base, alSuperarCantidad: 'EXCESO' }, 'VENTANILLA')
+  assert.equal(marca.ok, true)
+  assert.equal(marca.excedeCantidad, true)
+  const libre = puedeIniciarPausaPresencial(rows, { ...base, maxPorDia: null, alSuperarCantidad: 'BLOQUEAR' }, 'VENTANILLA')
+  assert.equal(libre.ok, true)
+  assert.equal(libre.excedeCantidad, undefined)
+})
+
+test('La nota del informe explica el exceso por tiempo, bolsa y cantidad', () => {
+  assert.match(NOTA_EXCESO_PAUSAS_CC, /bolsa diaria/)
+  assert.match(NOTA_EXCESO_PAUSAS_CC, /cantidad diaria/)
+  assert.match(NOTA_EXCESO_PAUSAS_CC, /Mantenimiento → Pausas/)
+})

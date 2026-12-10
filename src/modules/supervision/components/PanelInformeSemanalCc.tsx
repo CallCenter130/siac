@@ -28,7 +28,7 @@ import {
   exportarExcelInformeSemanalCc,
   exportarPdfInformeSemanalCc,
 } from '@/modules/callcenter/lib/exportarInformeSemanalCc'
-import { fmtDuracionSeg } from '@/modules/callcenter/lib/pausasCc'
+import { fmtDuracionSeg, NOTA_EXCESO_PAUSAS_CC } from '@/modules/callcenter/lib/pausasCc'
 import {
   calcularMetaDiariaLlamadasCc,
   describirFormulaMetaKpiCc,
@@ -1402,7 +1402,7 @@ export function PanelInformeSemanalCc() {
               <p className="text-xs text-slate-500">
                 Consolidado semanal de pausas bloqueantes (Alimentación, Baño,
                 Descanso, Capacitación, Misión Oficial, Clínica) y estados de
-                calificación (En Correo / En Buzón). Descanso: bolsa de 30 minutos diarios en fracciones; una fracción cuenta como excedida solo si supera lo que quedaba de la bolsa al iniciarla.
+                calificación (En Correo / En Buzón). {NOTA_EXCESO_PAUSAS_CC}
               </p>
             </div>
 

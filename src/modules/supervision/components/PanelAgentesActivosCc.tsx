@@ -33,6 +33,7 @@ import {
   esPausaPendienteCc,
   nombreColaboradorDesdeEmail,
   puedeAutorizarPausaCc,
+  textoExcesoPausaCc,
   type PausaRegistroCc,
 } from '@/modules/callcenter/lib/pausasCc'
 import {
@@ -465,11 +466,12 @@ export function PanelAgentesActivosCc() {
                 {pausasActivas.map((p) => {
                   const dur = duracionPausaSeg(p, nowMs)
                   const exc = calcularExcedidoSeg(dur, p.limiteMin)
+                  const excC = p.excedeCantidad === true
                   return (
                     <tr
                       key={p.id}
                       className={`border-b border-mtps-line/60 ${
-                        exc > 0 ? 'bg-rose-50/70' : ''
+                        exc > 0 || excC ? 'bg-rose-50/70' : ''
                       }`}
                     >
                       <td className="px-3 py-2 font-medium text-mtps-navy">
@@ -479,7 +481,7 @@ export function PanelAgentesActivosCc() {
                         <span
                           className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold ${clasesBadgePausaCc(
                             p,
-                            exc > 0
+                            exc > 0 || excC
                           )}`}
                         >
                           {p.estadoAgenteActivo}
@@ -511,6 +513,11 @@ export function PanelAgentesActivosCc() {
                         {exc > 0 ? (
                           <span className="ml-1 text-[11px] font-bold">
                             (+{fmtDuracionSeg(exc)})
+                          </span>
+                        ) : null}
+                        {excC ? (
+                          <span className="block text-[11px] font-bold text-rose-700">
+                            {textoExcesoPausaCc({ ...p, limiteMin: null }, nowMs)}
                           </span>
                         ) : null}
                       </td>
@@ -614,7 +621,7 @@ export function PanelAgentesActivosCc() {
                   const pausa = pausaPorAgente.get(row.email)
                   const durPausa = pausa ? duracionPausaSeg(pausa, nowMs) : 0
                   const excPausa = pausa
-                    ? calcularExcedidoSeg(durPausa, pausa.limiteMin)
+                    ? calcularExcedidoSeg(durPausa, pausa.limiteMin) || (pausa.excedeCantidad ? 1 : 0)
                     : 0
                   const rowBg = pausa
                     ? pausa.modoFormulario === 'EN_CORREO'

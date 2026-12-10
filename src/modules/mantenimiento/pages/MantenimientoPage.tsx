@@ -4,6 +4,7 @@ import { MOTIVOS_ALERTA } from '@/modules/alertas/lib/motivosAlerta'
 import { MOTIVOS_ACCESO } from '@/core/ticketMotivo'
 import { TicketMotivoCampos } from '@/modules/shared-ui/TicketMotivoCampos'
 import { AuditLogPanel } from '../components/AuditLogPanel'
+import { PanelAdminPausas } from '@/modules/pausas/components/PanelAdminPausas'
 import { ConfigPanel } from '../components/ConfigPanel'
 import { CopyPanel } from '../components/CopyPanel'
 import { DispositivosPanel } from '../components/DispositivosPanel'
@@ -41,6 +42,7 @@ type TabId =
   | 'alertas'
   | 'roadmap'
   | 'manuales'
+  | 'pausas'
 type IdentidadSubTabId = 'marca' | 'textos' | 'medios' | 'documento'
 
 const TABS: { id: TabId; label: string }[] = [
@@ -52,6 +54,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'identidad', label: 'Identidad' },
   { id: 'usuarios', label: 'Usuarios' },
   { id: 'alertas', label: 'Alertas' },
+  { id: 'pausas', label: 'Pausas' },
   { id: 'auditoria', label: 'Auditoría' },
   { id: 'config', label: 'CONFIG' },
   { id: 'roadmap', label: 'Roadmap' },
@@ -73,6 +76,8 @@ export function MantenimientoPage() {
   const sedeClave = adminSedePuro ? (auth.profile?.sedeIds || []).slice(0, 30).join(',') : ''
   const tabsVisibles = TABS.filter((t) => {
     if (t.id === 'auditoria') return auth.hasRole('ROOT') || auth.hasRole('AUDITOR')
+    // Pausas: tiempos, cantidades y excesos. Edita ROOT/ADMIN (JEFE_CC lo hace desde Supervisión → Admin. de pausas).
+    if (t.id === 'pausas') return auth.hasRole('ROOT') || auth.hasRole('ADMIN')
     if (!adminSedePuro) return true
     return t.id === 'sedes' || t.id === 'dispositivos' || t.id === 'usuarios' || t.id === 'alertas' || t.id === 'roadmap' || t.id === 'manuales'
   })
@@ -313,6 +318,12 @@ export function MantenimientoPage() {
             currentUid={auth.user?.uid || undefined}
             canWrite={auth.canWrite}
             currentEmail={currentEmail}
+          />
+        ) : null}
+        {tabActiva === 'pausas' ? (
+          <PanelAdminPausas
+            areas={['CC', 'VENTANILLA', 'TOMA_TURNO']}
+            vistas={['catalogo', 'autoriza', 'auditoria']}
           />
         ) : null}
         {tabActiva === 'roadmap' ? <RoadmapPanel /> : null}

@@ -2,9 +2,9 @@
 
 **Módulo:** Mantenimiento general  
 **Audiencia:** ADMINISTRADOR, SEDE ADMINISTRADOR  
-**Versión:** 0.1  
+**Versión:** 0.4  
 **Estado:** Borrador  
-**Última actualización:** 2026-07-24  
+**Última actualización:** 2026-12-10  
 
 > Completar siguiendo [`_PLANTILLA.md`](_PLANTILLA.md).  
 > Capturas: pegar solo URLs del contenedor externo.
@@ -46,6 +46,17 @@ _(Capturas UAT pendientes.)_
 - [ ] Pantalla principal — `https://…`  
 - [ ] Flujo completo — `https://…`  
 
+### Pausas (ROOT / ADMIN)
+
+Pestaña **Pausas**: tiempo, cantidad y modo de cada tipo de pausa (Call Center, Ventanilla, Toma Turno).
+
+1. Elija el área y abra **Catálogo**.
+2. Por tipo: **Modo** (*Por pausa* o *Bolsa diaria*), **Tiempo (min)** (vacío = sin límite), **Cantidad por día** (vacío = sin límite de veces) y **Al superar la cantidad** (*No permitir* o *Permitir y marcar exceso*).
+3. Escriba el motivo (mín. 5 caracteres) y guarde. Queda en la bitácora (Auditoría).
+4. Valores de fábrica: Baño 7 min sin cantidad; Alimentación 1 al día de 40 min; Descanso bolsa de 30 min.
+
+Aplica a las pausas iniciadas después de guardar. JEFE_CC edita Call Center desde Supervisión → Admin. de pausas.
+
 ## 5. Campos y listas que administra
 
 | Campo / lista | Origen | Editable |
@@ -83,3 +94,4 @@ El kiosco no muestra el modo: solo el nombre del servicio. El modo limita quién
 | 2026-07-24 | 0.1 | Alta borrador estructura | Equipo |
 | 2026-08-18 | 0.2 | Modo de cola (directo / integral / mixto) F05.15 | Equipo |
 | 2026-08-18 | 0.3 | Alta EDITOR/REVISOR de Dirección (catálogo F8) | Equipo |
+| 2026-12-10 | 0.4 | Pestaña Pausas: modo, tiempo, cantidad y exceso por cantidad | Equipo |

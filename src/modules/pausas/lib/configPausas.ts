@@ -64,6 +64,15 @@ export function areasVisiblesPausas(roles: readonly string[] | null | undefined)
   return AREAS_PAUSA.filter((a) => puedeSupervisarPausas(roles, a) || puedeEditarPausas(roles, a))
 }
 
+export type AlSuperarCantidadPausa = 'BLOQUEAR' | 'EXCESO'
+
+export type ModoLimitePausa = 'POR_PAUSA' | 'BOLSA_DIARIA'
+
+/** Modo de límite de un tipo: «bolsa diaria» si tiene bolsa; si no, «por pausa». */
+export function modoLimitePausa(t: Pick<TipoPausaConfig, 'bolsaDiariaMin'>): ModoLimitePausa {
+  return t.bolsaDiariaMin != null ? 'BOLSA_DIARIA' : 'POR_PAUSA'
+}
+
 export type TipoPausaConfig = {
   codigo: string
   label: string
@@ -72,8 +81,17 @@ export type TipoPausaConfig = {
   /** null = sin límite. */
   duracionMaxMin: number | null
   maxPorDia: number | null
-  /** Bolsa diaria de minutos (fracciones libres). null = sin bolsa. DESCANSO: 30. */
+  /**
+   * Bolsa diaria de minutos (fracciones libres). null = sin bolsa. DESCANSO: 30.
+   * Define el modo del tipo: con bolsa = «bolsa diaria»; sin bolsa = «por pausa» (`duracionMaxMin`).
+   */
   bolsaDiariaMin: number | null
+  /**
+   * Qué pasa cuando la pausa del día supera `maxPorDia` («cantidad»):
+   * BLOQUEAR (de fábrica, como siempre: no deja iniciarla) o EXCESO (la deja iniciar y queda marcada como excedida).
+   * Sin cantidad no tiene efecto.
+   */
+  alSuperarCantidad: AlSuperarCantidadPausa
   requiereAutorizacion: boolean
   requiereDetalle: boolean
   permiteDetalleOpcional: boolean
@@ -111,6 +129,7 @@ function tipoDesdeDefCc(d: DefinicionPausaCc, orden: number): TipoPausaConfig {
     duracionMaxMin: d.duracionMaxMin,
     maxPorDia: d.maxPorDia,
     bolsaDiariaMin: d.bolsaDiariaMin ?? null,
+    alSuperarCantidad: d.alSuperarCantidad === 'EXCESO' ? 'EXCESO' : 'BLOQUEAR',
     requiereAutorizacion: d.requiereAutorizacion === true,
     requiereDetalle: d.requiereDetalle,
     permiteDetalleOpcional: d.permiteDetalleOpcional,
@@ -172,6 +191,31 @@ function bolsaDesdeGuardado(
   return anteriorFabrica || sinLimites ? fab.bolsaDiariaMin : null
 }
 
+/**
+ * Límites guardados de un tipo. Con bolsa, el tiempo por pausa no aplica. La cantidad solo se respeta en
+ * documentos guardados con el campo `alSuperarCantidad` (versión que ya permite cantidad con bolsa): antes,
+ * con bolsa la cantidad se ignoraba y podía quedar un valor viejo (p. ej. 2) que no debe empezar a limitar.
+ */
+function limitesDesdeGuardado(
+  x: Record<string, unknown>,
+  codigo: string,
+  fab: TipoPausaConfig | undefined
+): Pick<TipoPausaConfig, 'duracionMaxMin' | 'maxPorDia' | 'bolsaDiariaMin'> {
+  const bolsaDiariaMin = bolsaDesdeGuardado(x, codigo, fab)
+  if (bolsaDiariaMin == null) {
+    return {
+      duracionMaxMin: numONull(x.duracionMaxMin, 600),
+      maxPorDia: numONull(x.maxPorDia, 50),
+      bolsaDiariaMin,
+    }
+  }
+  return {
+    duracionMaxMin: null,
+    maxPorDia: 'alSuperarCantidad' in x ? numONull(x.maxPorDia, 50) : null,
+    bolsaDiariaMin,
+  }
+}
+
 /** Une lo guardado con los valores de fábrica. Lo inválido se descarta y queda el de fábrica. */
 export function normalizarConfigPausas(area: AreaPausa, raw: unknown): ConfigPausasArea {
   const base = defaultsConfigPausas(area)
@@ -195,9 +239,8 @@ export function normalizarConfigPausas(area: AreaPausa, raw: unknown): ConfigPau
       label,
       shortLabel: texto(x.shortLabel, 30) || fab?.shortLabel || label,
       categoria,
-      duracionMaxMin: numONull(x.duracionMaxMin, 600),
-      maxPorDia: numONull(x.maxPorDia, 50),
-      bolsaDiariaMin: bolsaDesdeGuardado(x, codigo, fab),
+      ...limitesDesdeGuardado(x, codigo, fab),
+      alSuperarCantidad: x.alSuperarCantidad === 'EXCESO' ? 'EXCESO' : 'BLOQUEAR',
       requiereAutorizacion: categoria === 'PAUSA' && x.requiereAutorizacion === true,
       requiereDetalle: x.requiereDetalle === true,
       permiteDetalleOpcional: x.permiteDetalleOpcional === true || x.requiereDetalle === true,
@@ -294,6 +337,7 @@ export function configPausasParaGuardar(cfg: ConfigPausasArea): Record<string, u
       duracionMaxMin: t.duracionMaxMin,
       maxPorDia: t.maxPorDia,
       bolsaDiariaMin: t.bolsaDiariaMin,
+      alSuperarCantidad: t.alSuperarCantidad,
       requiereAutorizacion: t.requiereAutorizacion,
       requiereDetalle: t.requiereDetalle,
       permiteDetalleOpcional: t.permiteDetalleOpcional,
@@ -321,6 +365,7 @@ export function nuevoTipoPausa(codigo: string, orden: number): TipoPausaConfig {
     duracionMaxMin: 15,
     maxPorDia: 1,
     bolsaDiariaMin: null,
+    alSuperarCantidad: 'BLOQUEAR',
     requiereAutorizacion: false,
     requiereDetalle: false,
     permiteDetalleOpcional: true,
@@ -337,6 +382,7 @@ function descripcionAuto(t: TipoPausaConfig): string {
   const partes: string[] = []
   if (t.bolsaDiariaMin != null) {
     partes.push(`Bolsa de ${t.bolsaDiariaMin} minutos diarios, en las fracciones que necesites`)
+    if (t.maxPorDia != null) partes.push(`hasta ${t.maxPorDia} al día`)
     if (t.requiereAutorizacion) partes.push('Requiere autorización del supervisor')
     return partes.join('. ') + '.'
   }
@@ -362,6 +408,7 @@ export function definicionesDesdeConfig(cfg: ConfigPausasArea): DefinicionPausaC
       fab.maxPorDia === t.maxPorDia &&
       fab.duracionMaxMin === t.duracionMaxMin &&
       (fab.bolsaDiariaMin ?? null) === (t.bolsaDiariaMin ?? null) &&
+      (t.alSuperarCantidad === 'BLOQUEAR') &&
       (fab.requiereAutorizacion === true) === t.requiereAutorizacion
     // Tipo nuevo con descripción propia: se respeta. De fábrica con límites cambiados: se rehace.
     const cambiado = fab ? !limitesDeFabrica : !t.descripcion
@@ -372,9 +419,10 @@ export function definicionesDesdeConfig(cfg: ConfigPausasArea): DefinicionPausaC
       categoria: t.categoria,
       modoFormulario: modo,
       bloqueaFormulario: modo === 'BLOQUEA',
-      maxPorDia: t.bolsaDiariaMin != null ? null : t.maxPorDia,
+      maxPorDia: t.maxPorDia,
       duracionMaxMin: t.bolsaDiariaMin != null ? null : t.duracionMaxMin,
       bolsaDiariaMin: t.bolsaDiariaMin,
+      alSuperarCantidad: t.alSuperarCantidad,
       requiereDetalle: t.requiereDetalle,
       permiteDetalleOpcional: t.permiteDetalleOpcional,
       detalleLabel: t.detalleLabel || (t.requiereDetalle ? `${t.label} — detalle *` : undefined),

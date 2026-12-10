@@ -19,7 +19,7 @@ import {
   PISO_GESTIONES_DIA_DEFAULT,
   type ModoMetaDiariaCc,
 } from './kpiSemanalCc'
-import { fmtDuracionSeg } from './pausasCc'
+import { fmtDuracionSeg, NOTA_EXCESO_PAUSAS_CC } from './pausasCc'
 
 export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
   const wb = XLSX.utils.book_new()
@@ -1754,7 +1754,7 @@ export function exportarPdfInformeSemanalCc(
 
   drawSectionHeader(
     '3. ESTADÍSTICO DE PAUSAS Y ESTADOS DE CALIFICACIÓN',
-    'Consolidado semanal de pausas bloqueantes (Alimentación, Baño, Descanso, Capacitación, Misión Oficial, Clínica) y estados de calificación (En Correo / En Buzón). Descanso: bolsa de 30 minutos diarios en fracciones; una fracción cuenta como excedida solo si supera lo que quedaba de la bolsa al iniciarla.'
+    `Consolidado semanal de pausas bloqueantes (Alimentación, Baño, Descanso, Capacitación, Misión Oficial, Clínica) y estados de calificación (En Correo / En Buzón). ${NOTA_EXCESO_PAUSAS_CC}`
   )
 
   const gap5 = 2.4

@@ -31,6 +31,9 @@ export type PausaPresencial = {
   endedAt?: string
   duracionSeg?: number
   excedidoSeg?: number
+  /** Superó la cantidad diaria del tipo y el tipo marca exceso (ver `alSuperarCantidad`). */
+  excedeCantidad?: boolean
+  numeroDelDia?: number
   limiteMin: number | null
   maxPorDia: number | null
   /** Bolsa diaria (min) con la que se registró; presente = `limiteMin` es lo que quedaba de la bolsa. */
@@ -117,11 +120,21 @@ export function usosHoyPresencial(rows: readonly PausaPresencial[], tipo: string
 export function puedeIniciarPausaPresencial(
   rowsHoy: readonly PausaPresencial[],
   tipo: Pick<TipoPausaConfig, 'codigo' | 'label' | 'maxPorDia' | 'activo'> &
-    Partial<Pick<TipoPausaConfig, 'bolsaDiariaMin'>>,
+    Partial<Pick<TipoPausaConfig, 'bolsaDiariaMin' | 'alSuperarCantidad'>>,
   area?: AreaPresencial,
   nowMs = Date.now()
-): { ok: boolean; motivo?: string; usados: number; maximo: number | null; bolsa?: EstadoBolsaPresencial } {
+): {
+  ok: boolean
+  motivo?: string
+  usados: number
+  maximo: number | null
+  bolsa?: EstadoBolsaPresencial
+  /** true = supera la cantidad diaria y el tipo marca exceso (se deja iniciar). */
+  excedeCantidad?: boolean
+} {
   const usados = usosHoyPresencial(rowsHoy, tipo.codigo, area)
+  const superaCantidad = tipo.maxPorDia != null && usados >= tipo.maxPorDia
+  const marcaExceso = tipo.alSuperarCantidad === 'EXCESO'
   const bolsaMin = tipo.bolsaDiariaMin
   if (typeof bolsaMin === 'number' && bolsaMin > 0 && tipo.activo) {
     const bolsa = estadoBolsaPresencial(rowsHoy, tipo.codigo, bolsaMin, area, nowMs)
@@ -156,13 +169,27 @@ export function puedeIniciarPausaPresencial(
         bolsa,
       }
     }
-    return { ok: true, usados, maximo: null, bolsa }
+    if (superaCantidad) {
+      return marcaExceso
+        ? { ok: true, usados, maximo: tipo.maxPorDia, bolsa, excedeCantidad: true }
+        : {
+            ok: false,
+            motivo: `Límite diario alcanzado para ${tipo.label} (${usados}/${tipo.maxPorDia} hoy).`,
+            usados,
+            maximo: tipo.maxPorDia,
+            bolsa,
+          }
+    }
+    return { ok: true, usados, maximo: tipo.maxPorDia, bolsa }
   }
   if (!tipo.activo) return { ok: false, motivo: `${tipo.label} está desactivada.`, usados, maximo: tipo.maxPorDia }
   if (rowsHoy.some((r) => r.impuesta && !r.endedAt)) {
     return { ok: false, motivo: 'Supervisión pausó su atención.', usados, maximo: tipo.maxPorDia }
   }
-  if (tipo.maxPorDia != null && usados >= tipo.maxPorDia) {
+  if (superaCantidad && marcaExceso) {
+    return { ok: true, usados, maximo: tipo.maxPorDia, excedeCantidad: true }
+  }
+  if (superaCantidad) {
     return {
       ok: false,
       motivo: `Límite diario alcanzado para ${tipo.label} (${usados}/${tipo.maxPorDia} hoy).`,
