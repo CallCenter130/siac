@@ -34,6 +34,7 @@ import {
 import {
   esConmutadorNoContesta,
   panelRequiereTramitesMotivos,
+  validarQuejaCaptura,
 } from '../lib/validacionCapturaCc'
 import { validarEmpresaInspeccionCc } from '../lib/validacionEmpresaInspeccionCc'
 import { normalizarEmpresaParaGuardarCc } from '../lib/patronoRowIdCc'
@@ -1060,6 +1061,17 @@ export function FormularioCapturaCc({
         datosUsuario: seccion?.datosUsuario,
       })
       if (empErr) return empErr
+    }
+    if (!noContesta) {
+      const quejaErr = validarQuejaCaptura({
+        tipoServicio,
+        sede: seccion?.quejas?.sede,
+        direccion: seccion?.quejas?.direccion,
+        motivos: seccion?.motivos,
+        comentarioUsuario,
+        respuestaColaborador,
+      })
+      if (quejaErr) return quejaErr
     }
     if (panel === 'conmutador') {
       const tipo = (seccion?.tipoLlamada || '').toUpperCase()

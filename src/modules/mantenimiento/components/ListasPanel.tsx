@@ -23,7 +23,11 @@ import { MotivosParaguasPanel } from './MotivosParaguasPanel'
 import { moverListTramAMotivoCc } from '../api/moverListTramAMotivoCc'
 import { SelectorFichasKb130 } from './SelectorFichasKb130'
 import { fetchKbPublicado, type KbPublicado } from '@/modules/conocimiento/api/kbPublicado'
-import { CC_CAT_DIRECCION_DENUNCIADA, CC_CAT_SEDE } from '@/modules/callcenter/lib/catalogosCc'
+import {
+  CC_CAT_DIRECCION_DENUNCIADA,
+  CC_CAT_MOTIVO_QUEJA,
+  CC_CAT_SEDE,
+} from '@/modules/callcenter/lib/catalogosCc'
 import { CC_CAT_PAIS } from '../lib/seedPaisesIso'
 import { GEO_LISTAS_CATEGORIAS, parseGeoValorExtra } from '../lib/seedGeografiaSv'
 import {
@@ -811,14 +815,14 @@ export function ListasPanel({
   async function cargarQuejas() {
     const ok = await confirm(
       '¿Cargar / actualizar listas del buzón de quejas?\n\n' +
-        `Categorías: ${CC_CAT_SEDE} (14 sedes MTPS) y ${CC_CAT_DIRECCION_DENUNCIADA} (direcciones).\n` +
+        `Categorías: ${CC_CAT_SEDE} (14 sedes MTPS), ${CC_CAT_DIRECCION_DENUNCIADA} (direcciones) y ${CC_CAT_MOTIVO_QUEJA} (motivos de queja).\n` +
         'No borra otras listas.',
       { title: 'Buzón de quejas' }
     )
     if (!ok) return
     await run(async () => {
       const { escritas } = await cargarListasQuejasCc(currentEmail)
-      setMsg(`Listas de quejas listas (${escritas} ítems en SEDE + DIRECCION_DENUNCIADA).`)
+      setMsg(`Listas de quejas listas (${escritas} ítems en SEDE + DIRECCION_DENUNCIADA + MOTIVO_QUEJA).`)
     })
   }
 

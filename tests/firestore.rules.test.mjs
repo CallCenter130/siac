@@ -1077,6 +1077,75 @@ async function testEvaluacionesJefeSup() {
   await assertSucceeds(getDocs(query(collection(db(jefe), 'ccEvaluacionesJefeSup'), where('periodo', '==', '2026-12-03'))))
 }
 
+/** Revisión de quejas (control de calidad): supervisor y jefatura revisan; historial inmutable ligado al cambio. */
+async function testQuejasRevision() {
+  await seedStaff('qr-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('qr-sup', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('qr-sup2', ['SUPERVISOR_CC'], 'agente05@mtps.gob.sv')
+  await seedStaff('qr-ag', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  const jefe = ctxStaff('qr-jefe', 'agente03@mtps.gob.sv')
+  const sup = ctxStaff('qr-sup', 'agente01@mtps.gob.sv')
+  const sup2 = ctxStaff('qr-sup2', 'agente05@mtps.gob.sv')
+  const ag = ctxStaff('qr-ag', 'agente02@mtps.gob.sv')
+  const base = (por, extra = {}) => ({
+    gestionId: 'G1',
+    fechaSv: '2026-12-08',
+    ticket: 'CC_TEST0001',
+    agenteEmail: 'agente02@mtps.gob.sv',
+    estado: 'APROBADA',
+    comentario: '',
+    resultado: '',
+    observacionMonitoreo: '',
+    revisadoPorEmail: por,
+    revisadoPorNombre: 'REVISOR DE PRUEBA',
+    revisadoEn: '2026-12-10T15:00:00.000Z',
+    version: 1,
+    ...extra,
+  })
+  const hist = (por, accion, estadoAnterior, extra = {}) => ({ ...base(por, extra), accion, estadoAnterior })
+  const escribir = async (ctx, id, actual, h) => {
+    const b = writeBatch(db(ctx))
+    b.set(doc(db(ctx), `ccQuejasRevision/${id}`), actual)
+    b.set(doc(db(ctx), `ccQuejasRevision/${id}/historial/${actual.version}`), h)
+    await b.commit()
+  }
+  const sinHist = (ctx, id, actual) => setDoc(doc(db(ctx), `ccQuejasRevision/${id}`), actual)
+
+  // El supervisor aprueba con su historial en el mismo lote.
+  await assertSucceeds(escribir(sup, 'G1', base('agente01@mtps.gob.sv'), hist('agente01@mtps.gob.sv', 'APROBAR', 'PENDIENTE_REVISION')))
+  // Sin entrada de historial no se puede cambiar el estado.
+  await assertFails(sinHist(sup, 'G2', base('agente01@mtps.gob.sv', { gestionId: 'G2' })))
+  // El colaborador no revisa ni lee; nadie firma a nombre de otro; no se revisa la queja propia.
+  await assertFails(escribir(ag, 'G3', base('agente02@mtps.gob.sv', { gestionId: 'G3' }), hist('agente02@mtps.gob.sv', 'APROBAR', 'PENDIENTE_REVISION', { gestionId: 'G3' })))
+  await assertFails(getDoc(doc(db(ag), 'ccQuejasRevision/G1')))
+  await assertFails(escribir(sup, 'G4', base('agente09@mtps.gob.sv', { gestionId: 'G4' }), hist('agente09@mtps.gob.sv', 'APROBAR', 'PENDIENTE_REVISION', { gestionId: 'G4' })))
+  await assertFails(escribir(sup, 'G5', base('agente01@mtps.gob.sv', { gestionId: 'G5', agenteEmail: 'agente01@mtps.gob.sv' }), hist('agente01@mtps.gob.sv', 'APROBAR', 'PENDIENTE_REVISION', { gestionId: 'G5', agenteEmail: 'agente01@mtps.gob.sv' })))
+  // Pasar a Monitoreo exige un motivo de 10+ caracteres.
+  await assertFails(escribir(sup, 'G6', base('agente01@mtps.gob.sv', { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'corto' }), hist('agente01@mtps.gob.sv', 'ENVIAR_MONITOREO', 'PENDIENTE_REVISION', { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'corto' })))
+  const mon = { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'Trato indebido según la grabación' }
+  await assertSucceeds(escribir(sup, 'G6', base('agente01@mtps.gob.sv', mon), hist('agente01@mtps.gob.sv', 'ENVIAR_MONITOREO', 'PENDIENTE_REVISION', mon)))
+  // El historial es inmutable.
+  await assertFails(setDoc(doc(db(jefe), 'ccQuejasRevision/G6/historial/1'), hist('agente03@mtps.gob.sv', 'ENVIAR_MONITOREO', 'PENDIENTE_REVISION', mon)))
+  await assertFails(deleteDoc(doc(db(jefe), 'ccQuejasRevision/G6/historial/1')))
+  await assertFails(deleteDoc(doc(db(jefe), 'ccQuejasRevision/G6')))
+  // El supervisor no registra el resultado de Monitoreo; la jefatura sí (con resultado y observación).
+  const res = { ...mon, estado: 'MONITOREADA', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el trato indebido', version: 2 }
+  await assertFails(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', res), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res)))
+  await assertFails(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', { ...res, observacionMonitoreo: 'corta' }), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res, observacionMonitoreo: 'corta' })))
+  await assertFails(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', { ...res, version: 5 }), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res, version: 5 })))
+  await assertSucceeds(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', res), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res)))
+  // Una queja ya aprobada no la cambia el supervisor; la jefatura la reabre con comentario.
+  const cambio = { estado: 'EN_MONITOREO', comentario: 'Quiero cambiarla a monitoreo', version: 2 }
+  await assertFails(escribir(sup2, 'G1', base('agente05@mtps.gob.sv', cambio), hist('agente05@mtps.gob.sv', 'ENVIAR_MONITOREO', 'APROBADA', cambio)))
+  const reabre = { estado: 'PENDIENTE_REVISION', comentario: 'Falta revisar el audio', version: 2 }
+  await assertSucceeds(escribir(jefe, 'G1', base('agente03@mtps.gob.sv', reabre), hist('agente03@mtps.gob.sv', 'REABRIR', 'APROBADA', reabre)))
+  // Lectura: jefatura y supervisores.
+  await assertSucceeds(getDoc(doc(db(sup2), 'ccQuejasRevision/G1')))
+  await assertSucceeds(getDocs(query(collection(db(sup), 'ccQuejasRevision'), where('fechaSv', '>=', '2026-12-03'), where('fechaSv', '<=', '2026-12-09'))))
+  await assertSucceeds(getDocs(collection(db(jefe), 'ccQuejasRevision/G6/historial')))
+  await assertFails(getDocs(collection(db(ag), 'ccQuejasRevision/G6/historial')))
+}
+
 /** KPI recálculo aplicado: leen los usuarios activos; escriben ROOT/ADMIN/JEFE_CC; historial solo se crea. */
 async function testKpiRecalculoAplicado() {
   await seedStaff('kr-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
@@ -3305,6 +3374,7 @@ const PRUEBAS = {
   testEvaluacionesJefeSup,
   testAlertasQuitadasSup,
   testKpiRecalculoAplicado,
+  testQuejasRevision,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,

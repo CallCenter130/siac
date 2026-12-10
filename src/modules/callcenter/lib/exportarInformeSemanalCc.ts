@@ -20,6 +20,11 @@ import {
   type ModoMetaDiariaCc,
 } from './kpiSemanalCc'
 import { fmtDuracionSeg } from './pausasCc'
+import {
+  LABEL_ESTADO_REVISION_QUEJA,
+  LABEL_RESULTADO_MONITOREO_QUEJA,
+  fechaHoraSvLegible,
+} from './quejasRevisionCc'
 
 export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
   const wb = XLSX.utils.book_new()
@@ -224,9 +229,19 @@ export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
   // Hoja: Quejas (sección final del informe)
   const q = inf.quejas
   const pctTxt = (x: number) => Math.round(x * 10) / 10
+  const rc = q.revisionConteo
   const quejasAoA: (string | number)[][] = [
     ['5. QUEJAS'],
     ['Total de quejas', q.total],
+    ...(q.revisionDisponible
+      ? [
+          ['Pendientes de revisión', rc.PENDIENTE_REVISION],
+          ['Aprobadas por el supervisor', rc.APROBADA],
+          ['En monitoreo', rc.EN_MONITOREO],
+          ['Monitoreadas (con resultado)', rc.MONITOREADA],
+        ]
+      : [['Revisión de calidad', 'No disponible al generar el informe']]),
+    ['Con datos incompletos (dirección, sede o motivo)', q.incompletas],
     [],
     ['POR DIRECCIÓN DENUNCIADA'],
     ['Dirección', 'Cantidad', '%'],
@@ -237,7 +252,27 @@ export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
     ...q.porMotivo.map((r) => [r.label, r.count, pctTxt(r.pct)]),
     [],
     ['DETALLE DE LAS QUEJAS'],
-    ['Fecha', 'Hora', 'Ticket', 'Dirección', 'Sede', 'Motivos', 'Canal', 'Servicio', 'Colaborador', 'Resumen / comentario'],
+    [
+      'Fecha',
+      'Hora',
+      'Ticket',
+      'Dirección',
+      'Sede',
+      'Motivos',
+      'Canal',
+      'Servicio',
+      'Colaborador',
+      'Resumen / comentario del usuario',
+      'Comentario del colaborador',
+      'Estado de revisión',
+      'Revisado por',
+      'Fecha de revisión',
+      'Comentario del supervisor',
+      'Resultado de Monitoreo',
+      'Observación de Monitoreo',
+      'Datos faltantes',
+      'Modificada tras la revisión',
+    ],
     ...q.detalle.map((d) => [
       d.fechaSv,
       d.hora,
@@ -249,9 +284,24 @@ export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
       d.tipoServicio,
       d.colaborador,
       d.resumen,
+      d.comentarioColaborador,
+      d.estadoRevision ? LABEL_ESTADO_REVISION_QUEJA[d.estadoRevision] : '',
+      d.revision?.revisadoPorNombre || d.revision?.revisadoPorEmail || '',
+      d.revision?.revisadoEn ? fechaHoraSvLegible(d.revision.revisadoEn) : '',
+      d.revision?.comentario || '',
+      d.revision?.resultado ? LABEL_RESULTADO_MONITOREO_QUEJA[d.revision.resultado] : '',
+      d.revision?.observacionMonitoreo || '',
+      d.datosFaltantes.join(', '),
+      d.revision?.modificadaTrasRevision ? 'Sí' : '',
     ]),
   ]
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(quejasAoA), 'Quejas')
+  const wsQuejas = XLSX.utils.aoa_to_sheet(quejasAoA)
+  wsQuejas['!cols'] = [
+    { wch: 12 }, { wch: 7 }, { wch: 24 }, { wch: 36 }, { wch: 28 }, { wch: 34 }, { wch: 18 }, { wch: 18 },
+    { wch: 26 }, { wch: 70 }, { wch: 70 }, { wch: 22 }, { wch: 26 }, { wch: 17 }, { wch: 50 }, { wch: 20 },
+    { wch: 50 }, { wch: 22 }, { wch: 14 },
+  ]
+  XLSX.utils.book_append_sheet(wb, wsQuejas, 'Quejas')
 
   XLSX.writeFile(wb, `INFORME_SEMANAL_CC_${inf.desde}_${inf.hasta}.xlsx`)
 }
@@ -2146,37 +2196,21 @@ export function exportarPdfInformeSemanalCc(
     y = Math.max(y1, y2) + 5
   }
 
-  const qCols = [
-    { label: 'FECHA / HORA', w: 20 },
-    { label: 'TICKET', w: 24 },
-    { label: 'DIRECCIÓN', w: 30 },
-    { label: 'MOTIVOS', w: 32 },
-    { label: 'CANAL / SERVICIO', w: 24 },
-    { label: 'COLABORADOR', w: 22 },
-    { label: 'RESUMEN / COMENTARIO', w: contentW - 152 },
-  ]
-  const drawQHeader = () => {
-    setFill(PDF_COLORS.BG_SOFT)
-    setDraw(PDF_COLORS.LINE)
-    doc.setLineWidth(0.25)
-    doc.rect(margin, y, contentW, 6, 'FD')
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(6.1)
-    setColor(PDF_COLORS.SLATE_700)
-    let cx = margin
-    for (const col of qCols) {
-      doc.text(col.label, cx + 1.5, y + 4.1)
-      cx += col.w
-    }
-    y += 6
-  }
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(7.5)
   setColor(PDF_COLORS.NAVY)
   checkPage(16)
   doc.text('Detalle de las quejas', margin, y + 3)
-  y += 4.5
-  drawQHeader()
+  y += 5
+  if (quejas.revisionDisponible && quejas.total > 0) {
+    const rcp = quejas.revisionConteo
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(6.8)
+    setColor(PDF_COLORS.SLATE_700)
+    const txt = `Revisión de calidad: pendientes ${rcp.PENDIENTE_REVISION} · aprobadas ${rcp.APROBADA} · en monitoreo ${rcp.EN_MONITOREO} · monitoreadas ${rcp.MONITOREADA} · con datos incompletos ${quejas.incompletas}`
+    doc.text(pdfSafeText(txt), margin, y + 2)
+    y += 5
+  }
   if (quejas.detalle.length === 0) {
     doc.rect(margin, y, contentW, 8, 'D')
     doc.setFont('helvetica', 'normal')
@@ -2185,32 +2219,70 @@ export function exportarPdfInformeSemanalCc(
     doc.text('Sin quejas en este período.', margin + contentW / 2, y + 5.2, { align: 'center' })
     y += 10
   } else {
-    doc.setFontSize(6.3)
+    const LH = 3.1
+    // Escribe texto completo, con ajuste de línea y salto de página línea por línea (nunca se recorta).
+    const escribir = (texto: string, x: number, w: number, bold = false, color: Rgb = PDF_COLORS.SLATE_700) => {
+      doc.setFont('helvetica', bold ? 'bold' : 'normal')
+      doc.setFontSize(6.6)
+      setColor(color)
+      const lines = doc.splitTextToSize(pdfSafeText(texto), w) as string[]
+      for (const ln of lines) {
+        checkPage(LH + 1)
+        doc.text(ln, x, y + 2.4)
+        y += LH
+      }
+    }
     quejas.detalle.forEach((d, idx) => {
-      doc.setFont('helvetica', 'normal')
-      const vals = [
-        `${d.fechaSv}${d.hora ? `\n${d.hora}` : ''}`,
-        d.ticket || '—',
-        d.sede ? `${d.direccion}\nSede: ${d.sede}` : d.direccion,
-        d.motivos.length ? d.motivos.join(' · ') : '—',
-        d.canal ? `${d.canal}\n${d.tipoServicio}` : d.tipoServicio || '—',
-        d.colaborador || '—',
-        d.resumen || '—',
-      ]
-      const cells = vals.map((v, i) => doc.splitTextToSize(pdfSafeText(v), qCols[i].w - 2.5) as string[])
-      const rowH = Math.max(6, Math.max(...cells.map((c) => c.length)) * 3.1 + 2.4)
-      if (checkPage(rowH + 1)) drawQHeader()
-      setFill(idx % 2 === 1 ? PDF_COLORS.BG_SOFT : PDF_COLORS.WHITE)
-      setDraw(PDF_COLORS.LINE_SOFT)
-      doc.setLineWidth(0.18)
-      doc.rect(margin, y, contentW, rowH, 'FD')
-      let cx = margin
-      cells.forEach((lines, i) => {
-        setColor(PDF_COLORS.SLATE_700)
-        doc.text(lines, cx + 1.5, y + 3.6)
-        cx += qCols[i].w
-      })
-      y += rowH
+      checkPage(34)
+      // Encabezado de la queja: fondo suave
+      setFill(idx % 2 === 1 ? PDF_COLORS.BG_SOFT : PDF_COLORS.MIST)
+      setDraw(PDF_COLORS.LINE)
+      doc.setLineWidth(0.2)
+      doc.rect(margin, y, contentW, 6.4, 'FD')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7)
+      setColor(PDF_COLORS.NAVY)
+      doc.text(pdfSafeText(`${idx + 1}. ${d.fechaSv}${d.hora ? ' ' + d.hora : ''}`), margin + 1.5, y + 4.3)
+      // Ticket completo en una sola línea (se reduce la letra hasta que quepa)
+      doc.setFont('courier', 'normal')
+      let fs = 7
+      const maxTicketW = 62
+      doc.setFontSize(fs)
+      while (fs > 4.5 && doc.getTextWidth(d.ticket || '—') > maxTicketW) {
+        fs -= 0.3
+        doc.setFontSize(fs)
+      }
+      setColor(PDF_COLORS.SLATE_800)
+      doc.text(d.ticket || '—', margin + 34, y + 4.3)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(6.6)
+      const estadoTxt = d.estadoRevision ? LABEL_ESTADO_REVISION_QUEJA[d.estadoRevision] : 'Revisión no disponible'
+      setColor(d.estadoRevision === 'APROBADA' ? PDF_COLORS.EMERALD_TEXT : d.estadoRevision === 'PENDIENTE_REVISION' ? PDF_COLORS.AMBER_TEXT : PDF_COLORS.NAVY)
+      doc.text(pdfSafeText(estadoTxt), pageW - margin - 1.5, y + 4.3, { align: 'right' })
+      y += 7.2
+      const w = contentW - 3
+      const x = margin + 1.5
+      escribir(`Dirección: ${d.direccion}${d.sede ? ` · Sede: ${d.sede}` : ''}`, x, w, true)
+      escribir(`Motivos: ${d.motivos.length ? d.motivos.join(' · ') : '—'}`, x, w)
+      escribir(`Canal / servicio: ${d.canal || '—'} / ${d.tipoServicio || '—'} · Colaborador: ${d.colaborador || '—'}`, x, w)
+      if (d.datosFaltantes.length) escribir(`Datos incompletos: falta ${d.datosFaltantes.join(', ')}`, x, w, true, PDF_COLORS.ROSE_TEXT)
+      escribir('Resumen / comentario del usuario:', x, w, true, PDF_COLORS.SLATE_500)
+      escribir(d.resumen || '—', x + 2, w - 2)
+      escribir('Comentario del colaborador:', x, w, true, PDF_COLORS.SLATE_500)
+      escribir(d.comentarioColaborador || '—', x + 2, w - 2)
+      const r = d.revision
+      if (r) {
+        escribir(
+          `Revisión: ${LABEL_ESTADO_REVISION_QUEJA[r.estado]} · ${r.revisadoPorNombre || r.revisadoPorEmail}${r.revisadoEn ? ' · ' + fechaHoraSvLegible(r.revisadoEn) : ''}`,
+          x, w, true, PDF_COLORS.SLATE_500
+        )
+        if (r.comentario) escribir(`Comentario del supervisor: ${r.comentario}`, x + 2, w - 2)
+        if (r.resultado) escribir(`Resultado de Monitoreo: ${LABEL_RESULTADO_MONITOREO_QUEJA[r.resultado]}${r.observacionMonitoreo ? ' — ' + r.observacionMonitoreo : ''}`, x + 2, w - 2)
+        if (r.modificadaTrasRevision) escribir('Modificada después de esta revisión: conviene revisarla de nuevo.', x + 2, w - 2, true, PDF_COLORS.AMBER_TEXT)
+      } else if (d.estadoRevision) {
+        escribir('Sin revisión del supervisor todavía.', x, w, false, PDF_COLORS.AMBER_TEXT)
+      }
+      y += 2.5
     })
   }
 

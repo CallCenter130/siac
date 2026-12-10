@@ -26,6 +26,7 @@ import { usePendientesSupervisorCc } from '../hooks/usePendientesSupervisorCc'
 import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
 import { PanelAtencionUsuario } from '../components/PanelAtencionUsuario'
 import { PanelMonitoreoCc } from '../components/PanelMonitoreoCc'
+import { PanelRevisionQuejasCc } from '../components/PanelRevisionQuejasCc'
 import { PanelCoachingCc } from '../components/PanelCoachingCc'
 import { PanelPisoSupervisorCc } from '../components/PanelPisoSupervisorCc'
 import { PanelIncidentesCc } from '../components/PanelIncidentesCc'
@@ -91,6 +92,7 @@ type TabCc =
   | 'consulta-gestiones'
   | 'kpi'
   | 'monitoreo'
+  | 'quejas-revision'
   | 'coaching'
   | 'piso'
   | 'incidentes'
@@ -119,6 +121,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'consulta-gestiones', label: 'Consulta de gestiones' },
   { id: 'kpi', label: 'KPI semanal' },
   { id: 'monitoreo', label: 'QA / Monitoreo' },
+  { id: 'quejas-revision', label: 'Quejas (revisión)' },
   { id: 'coaching', label: 'Coaching' },
   { id: 'cumplimiento', label: 'Cumplimiento' },
   { id: 'pip', label: 'PIP' },
@@ -489,6 +492,8 @@ export function SupervisionPage() {
             <PanelKpiSemanalCc />
           ) : subTab === 'monitoreo' ? (
             <PanelMonitoreoCc />
+          ) : subTab === 'quejas-revision' ? (
+            <PanelRevisionQuejasCc />
           ) : subTab === 'coaching' ? (
             <PanelCoachingCc />
           ) : subTab === 'cumplimiento' ? (

@@ -7,10 +7,35 @@
  *   KPI «Quejas» de la sección 2.
  * - Dirección = «Dirección denunciada» del buzón de quejas (`seccionServicio.quejas.direccion`).
  * - Motivos = motivos de la gestión; una queja con varios motivos cuenta en cada uno.
+ * - Los textos (resumen del usuario y comentario del colaborador) van COMPLETOS: los verán los
+ *   involucrados y no se recortan; solo se ocultan teléfonos, correos y documentos.
+ * - Revisión de calidad: si se pasan las revisiones (`ccQuejasRevision`), cada queja muestra su estado.
  */
 import type { ConteoEtiquetaPct, FilaCapturaSemanalCc } from './informeSemanalCc'
+import {
+  contarRevisionQuejas,
+  datosFaltantesQueja,
+  estadoEfectivoRevisionQueja,
+  modificadaTrasRevisionQueja,
+  type ConteoRevisionQuejas,
+  type EstadoRevisionQueja,
+  type ResultadoMonitoreoQueja,
+  type RevisionQueja,
+} from './quejasRevisionCc'
 
-export const MAX_RESUMEN_QUEJA = 220
+/** Revisión de una queja tal como se muestra en pantalla, PDF y Excel. */
+export type RevisionQuejaDetalle = {
+  estado: EstadoRevisionQueja
+  comentario: string
+  resultado: ResultadoMonitoreoQueja | ''
+  observacionMonitoreo: string
+  revisadoPorNombre: string
+  revisadoPorEmail: string
+  /** ISO UTC; '' si aún no hay decisión. */
+  revisadoEn: string
+  /** La gestión se editó después de la última decisión. */
+  modificadaTrasRevision: boolean
+}
 
 export type DetalleQuejaSemanalCc = {
   gestionId: string
@@ -24,7 +49,17 @@ export type DetalleQuejaSemanalCc = {
   canal: string
   tipoServicio: string
   colaborador: string
+  /** Correo del colaborador (para resolver su nombre según registro). */
+  colaboradorEmail?: string
+  /** Resumen / comentario del usuario, completo y sin datos personales. */
   resumen: string
+  /** Comentario (respuesta) del colaborador, completo y sin datos personales. */
+  comentarioColaborador: string
+  /** Datos obligatorios que faltan (dirección, sede, motivo). */
+  datosFaltantes: string[]
+  /** Estado de revisión; '' si las revisiones no estaban disponibles al armar el informe. */
+  estadoRevision: EstadoRevisionQueja | ''
+  revision: RevisionQuejaDetalle | null
 }
 
 export type ResumenQuejasSemanalCc = {
@@ -32,6 +67,13 @@ export type ResumenQuejasSemanalCc = {
   porDireccion: ConteoEtiquetaPct[]
   porMotivo: ConteoEtiquetaPct[]
   detalle: DetalleQuejaSemanalCc[]
+  /** false si no se pudo leer `ccQuejasRevision` (el informe no muestra estados). */
+  revisionDisponible: boolean
+  revisionConteo: ConteoRevisionQuejas
+  /** Quejas con dirección, sede o motivo faltante. */
+  incompletas: number
+  /** Quejas editadas después de su última revisión. */
+  modificadasTrasRevision: number
 }
 
 const fold = (s: string) =>
@@ -45,20 +87,30 @@ export function esQuejaSemanalCc(tipoServicio: string): boolean {
   return fold(tipoServicio).includes('QUEJA')
 }
 
+const RE_CORREO = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g
+const RE_NIT = /\b\d{4}-\d{6}-\d{3}-\d\b/g
+const RE_DUI = /\b\d{8}-\d\b/g
+const RE_DUI_SIN_GUION = /(?<!\d)\d{9}(?!\d)/g
+/**
+ * Teléfonos de El Salvador: 8 dígitos que empiezan con 2 (fijo) o 6/7 (celular), con o sin +503 y con
+ * espacio, guion o punto en medio. Las extensiones internas del 130 (4 dígitos, p. ej. 3823) NO se tocan:
+ * no son datos personales y el supervisor las necesita para entender la llamada.
+ */
+const RE_TELEFONO =
+  /(?<!\d)(?:(?:\+|00)?\(?503\)?[\s.-]?)?(?:[267]\d{3}[\s.-]?\d{4}|[267]\d[\s.-]\d{2}[\s.-]\d{2}[\s.-]\d{2}|(?!20\d{2}[\s.-]\d{2}[\s.-]\d{2})[267]\d{3}[\s.-]\d{2}[\s.-]\d{2})(?!\d)/g
+
 /** Oculta correos, teléfonos y documentos (DUI/NIT) que el usuario haya escrito en su comentario. */
 export function ocultarDatosPersonalesQueja(texto: string): string {
   return String(texto || '')
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[correo]')
-    .replace(/\b\d{4}-\d{6}-\d{3}-\d\b/g, '[documento]')
-    .replace(/\b\d{8}-\d\b/g, '[documento]')
-    .replace(/(?<!\d)(?:\+?503[\s-]?)?\d{4}[\s-]?\d{4}(?!\d)/g, '[teléfono]')
+    .replace(RE_CORREO, '[correo]')
+    .replace(RE_NIT, '[documento]')
+    .replace(RE_DUI, '[documento]')
+    .replace(RE_DUI_SIN_GUION, '[documento]')
+    .replace(RE_TELEFONO, '[teléfono]')
+    // «[teléfono], [teléfono] y [teléfono]» → un solo marcador (no dejar rastros del número de cada uno).
+    .replace(/\[teléfono\](?:\s*(?:,|;|\/|\by\b|\be\b|\bo\b)\s*\[teléfono\])+/gi, '[teléfono]')
     .replace(/\s+/g, ' ')
     .trim()
-}
-
-export function recortarTextoQueja(texto: string, max = MAX_RESUMEN_QUEJA): string {
-  const t = String(texto || '').trim()
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t
 }
 
 function horaSvDeIso(iso?: string): string {
@@ -82,11 +134,16 @@ function aLista(mapa: Map<string, { label: string; count: number }>, base: numbe
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'es'))
 }
 
-export function resumirQuejasInformeSemanalCc(filas: FilaCapturaSemanalCc[]): ResumenQuejasSemanalCc {
+export function resumirQuejasInformeSemanalCc(
+  filas: FilaCapturaSemanalCc[],
+  /** Revisiones por gestionId. `undefined` = no se pudieron leer (no se muestran estados). */
+  revisiones?: Record<string, RevisionQueja> | null
+): ResumenQuejasSemanalCc {
   const quejas = filas.filter((f) => esQuejaSemanalCc(f.tipoServicio))
   const dir = new Map<string, { label: string; count: number }>()
   const mot = new Map<string, { label: string; count: number }>()
   const detalle: DetalleQuejaSemanalCc[] = []
+  const revisionDisponible = !!revisiones
 
   for (const f of quejas) {
     const direccion = (f.quejaDireccion || '').trim()
@@ -94,18 +151,37 @@ export function resumirQuejasInformeSemanalCc(filas: FilaCapturaSemanalCc[]): Re
     const motivos = Array.from(new Set((f.motivos || []).map((m) => m.trim()).filter(Boolean)))
     if (motivos.length === 0) contar(mot, 'Sin motivo')
     else for (const m of motivos) contar(mot, m)
+    const rev = revisiones?.[f.gestionId || ''] ?? null
+    const sede = (f.quejaSede || '').trim()
     detalle.push({
       gestionId: f.gestionId || '',
       fechaSv: f.fechaSv,
       hora: horaSvDeIso(f.registradoEn),
       ticket: (f.casoId || '').trim() || f.gestionId || '',
       direccion: direccion || 'Sin dirección',
-      sede: (f.quejaSede || '').trim(),
+      sede,
       motivos,
       canal: (f.canal || '').trim(),
       tipoServicio: (f.tipoServicio || '').trim(),
       colaborador: (f.agenteNombre || '').trim() || (f.agenteEmail || '').split('@')[0] || '',
-      resumen: recortarTextoQueja(ocultarDatosPersonalesQueja(f.comentarioUsuario || '')),
+      colaboradorEmail: (f.agenteEmail || '').trim().toLowerCase(),
+      resumen: ocultarDatosPersonalesQueja(f.comentarioUsuario || ''),
+      comentarioColaborador: ocultarDatosPersonalesQueja(f.respuestaColaborador || ''),
+      datosFaltantes: datosFaltantesQueja({ direccion, sede, motivos }),
+      estadoRevision: revisionDisponible ? estadoEfectivoRevisionQueja(rev) : '',
+      revision:
+        revisionDisponible && rev
+          ? {
+              estado: rev.estado,
+              comentario: rev.comentario,
+              resultado: rev.resultado,
+              observacionMonitoreo: rev.observacionMonitoreo,
+              revisadoPorNombre: rev.revisadoPorNombre,
+              revisadoPorEmail: rev.revisadoPorEmail,
+              revisadoEn: rev.revisadoEn,
+              modificadaTrasRevision: modificadaTrasRevisionQueja(rev, f.actualizadoEn),
+            }
+          : null,
     })
   }
   detalle.sort((a, b) => a.fechaSv.localeCompare(b.fechaSv) || a.hora.localeCompare(b.hora))
@@ -114,5 +190,9 @@ export function resumirQuejasInformeSemanalCc(filas: FilaCapturaSemanalCc[]): Re
     porDireccion: aLista(dir, quejas.length),
     porMotivo: aLista(mot, quejas.length),
     detalle,
+    revisionDisponible,
+    revisionConteo: contarRevisionQuejas(detalle.map((d) => d.estadoRevision)),
+    incompletas: detalle.filter((d) => d.datosFaltantes.length > 0).length,
+    modificadasTrasRevision: detalle.filter((d) => d.revision?.modificadaTrasRevision).length,
   }
 }

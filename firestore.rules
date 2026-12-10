@@ -1361,6 +1361,120 @@ service cloud.firestore {
       }
     }
 
+    // Control de calidad de quejas: revisión del supervisor (visto bueno o paso a Monitoreo).
+    // Doc `ccQuejasRevision/{gestionId}` = estado vigente; `historial/{version}` = auditoría inmutable
+    // (quién, cuándo, acción y comentario). Leen y escriben ROOT, ADMIN, JEFE_CC y SUPERVISOR_CC;
+    // el resultado de Monitoreo y la reapertura solo ROOT/ADMIN/JEFE_CC. Nadie revisa una queja que capturó.
+    // Cada cambio del estado vigente exige, en el mismo lote, su entrada de historial (getAfter).
+    match /ccQuejasRevision/{gestionId} {
+      function qrStaff() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list;
+      }
+      function qrJefatura() {
+        return qrStaff() && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      function qrRevisor() {
+        return qrJefatura() || (qrStaff() && userDoc().roles.hasAny(['SUPERVISOR_CC']));
+      }
+      function qrCampos(d) {
+        return d.keys().hasAll([
+          'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+          'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version'
+        ]);
+      }
+      function qrValores(d) {
+        return d.gestionId == gestionId
+          && d.estado in ['PENDIENTE_REVISION', 'APROBADA', 'EN_MONITOREO', 'MONITOREADA']
+          && d.fechaSv is string
+          && d.fechaSv.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.ticket is string
+          && d.ticket.size() <= 100
+          && d.agenteEmail is string
+          && d.agenteEmail.size() <= 200
+          && d.agenteEmail.lower() != email().lower()
+          && d.comentario is string
+          && d.comentario.size() <= 1000
+          && d.resultado in ['', 'PROCEDE', 'NO_PROCEDE', 'SEGUIMIENTO']
+          && d.observacionMonitoreo is string
+          && d.observacionMonitoreo.size() <= 1000
+          && d.revisadoPorEmail is string
+          && d.revisadoPorEmail.lower() == email().lower()
+          && d.revisadoPorNombre is string
+          && d.revisadoPorNombre.size() <= 200
+          && d.revisadoEn is string
+          && d.revisadoEn.size() <= 40
+          && d.version is int
+          && d.version >= 1
+          && d.version <= 1000
+          && (d.estado != 'EN_MONITOREO' || d.comentario.size() >= 10)
+          && (d.estado != 'MONITOREADA' || (d.resultado != '' && d.observacionMonitoreo.size() >= 10))
+          && (d.estado == 'MONITOREADA' || d.resultado == '');
+      }
+      function qrHistorialEnLote(d) {
+        return getAfter(/databases/$(database)/documents/ccQuejasRevision/$(gestionId)/historial/$(string(d.version))).data.estado == d.estado
+          && getAfter(/databases/$(database)/documents/ccQuejasRevision/$(gestionId)/historial/$(string(d.version))).data.revisadoPorEmail == d.revisadoPorEmail;
+      }
+      allow read: if qrRevisor();
+      allow create: if
+        qrRevisor()
+        && request.resource.data.keys().hasOnly([
+          'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+          'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version'
+        ])
+        && qrCampos(request.resource.data)
+        && qrValores(request.resource.data)
+        && request.resource.data.version == 1
+        && request.resource.data.estado in ['APROBADA', 'EN_MONITOREO']
+        && qrHistorialEnLote(request.resource.data);
+      allow update: if
+        qrRevisor()
+        && request.resource.data.keys().hasOnly([
+          'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+          'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version'
+        ])
+        && qrCampos(request.resource.data)
+        && qrValores(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.fechaSv == resource.data.fechaSv
+        && request.resource.data.agenteEmail == resource.data.agenteEmail
+        && (
+          (resource.data.estado == 'PENDIENTE_REVISION'
+            && request.resource.data.estado in ['APROBADA', 'EN_MONITOREO'])
+          || (qrJefatura()
+            && resource.data.estado == 'EN_MONITOREO'
+            && request.resource.data.estado == 'MONITOREADA')
+          || (qrJefatura()
+            && resource.data.estado in ['APROBADA', 'EN_MONITOREO', 'MONITOREADA']
+            && request.resource.data.estado == 'PENDIENTE_REVISION'
+            && request.resource.data.comentario.size() >= 10)
+        )
+        && qrHistorialEnLote(request.resource.data);
+      allow delete: if false;
+
+      match /historial/{histId} {
+        allow read: if qrRevisor();
+        allow create: if
+          qrRevisor()
+          && request.resource.data.keys().hasOnly([
+            'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+            'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
+            'accion', 'estadoAnterior'
+          ])
+          && request.resource.data.keys().hasAll(['accion', 'estadoAnterior'])
+          && qrCampos(request.resource.data)
+          && qrValores(request.resource.data)
+          && histId == string(request.resource.data.version)
+          && request.resource.data.estadoAnterior in ['PENDIENTE_REVISION', 'APROBADA', 'EN_MONITOREO', 'MONITOREADA']
+          && (
+            (request.resource.data.accion == 'APROBAR' && request.resource.data.estado == 'APROBADA')
+            || (request.resource.data.accion == 'ENVIAR_MONITOREO' && request.resource.data.estado == 'EN_MONITOREO')
+            || (request.resource.data.accion == 'REGISTRAR_RESULTADO' && request.resource.data.estado == 'MONITOREADA' && qrJefatura())
+            || (request.resource.data.accion == 'REABRIR' && request.resource.data.estado == 'PENDIENTE_REVISION' && qrJefatura())
+          );
+        allow update, delete: if false;
+      }
+    }
+
     match /ccAlertasQuitadasSup/{alertaId} {
       allow read: if
         isMtps()

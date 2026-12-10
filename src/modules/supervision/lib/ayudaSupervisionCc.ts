@@ -127,6 +127,18 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     ],
     seccionManual: '11. QA / Monitoreo: evaluar una llamada',
   },
+  'quejas-revision': {
+    queEs: 'Control de calidad de las quejas del Buzón: usted da su visto bueno a cada queja o la pasa a Monitoreo.',
+    pasos: [
+      'Elija el ciclo (jueves a miércoles) y filtre por «Pendiente de revisión».',
+      'Pulse «Ver y revisar»: lea el resumen del usuario y el comentario del colaborador completos.',
+      'Pulse «Aprobar (OK)» si está bien, o «Pasar a Monitoreo» con el motivo (mínimo 10 caracteres) para que se evalúe.',
+      'Si la queja tiene datos incompletos (dirección, sede o motivo) debe justificar por qué la aprueba.',
+      'Solo jefatura: registra el resultado de Monitoreo (con observación) y puede reabrir una revisión con comentario.',
+      'Cada decisión queda en un historial que no se puede editar (quién, cuándo y con qué comentario). No puede revisar una queja que usted mismo capturó.',
+    ],
+    seccionManual: '26. Quejas: revisión de calidad',
+  },
   coaching: {
     queEs: 'Registro de la retroalimentación al colaborador (formal o informal), vinculada a sus QA.',
     pasos: [
