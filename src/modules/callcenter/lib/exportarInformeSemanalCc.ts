@@ -25,6 +25,7 @@ import {
   LABEL_RESULTADO_MONITOREO_QUEJA,
   fechaHoraSvLegible,
 } from './quejasRevisionCc'
+import { notaExcluidasQuejasCc } from './quejasInformeSemanalCc'
 
 export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
   const wb = XLSX.utils.book_new()
@@ -82,7 +83,10 @@ export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
     ['Tiempo promedio por registro', fmtDuracionSeg(inf.pausas.tiempoPromedioSeg)],
     [],
     ['5. QUEJAS (ver hoja «Quejas»)'],
-    ['Total de quejas', inf.quejas.total],
+    ['Quejas incluidas (aprobadas o monitoreadas)', inf.quejas.total],
+    ...(inf.quejas.excluidas && inf.quejas.excluidas.total > 0
+      ? [['Nota', notaExcluidasQuejasCc(inf.quejas.excluidas)]]
+      : []),
   ]
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumenAoA), 'Resumen')
 
@@ -232,15 +236,15 @@ export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
   const rc = q.revisionConteo
   const quejasAoA: (string | number)[][] = [
     ['5. QUEJAS'],
-    ['Total de quejas', q.total],
+    ['Quejas incluidas (aprobadas o monitoreadas)', q.total],
+    ['Quejas registradas en el período', q.totalRegistradas ?? q.total],
     ...(q.revisionDisponible
       ? [
-          ['Pendientes de revisión', rc.PENDIENTE_REVISION],
           ['Aprobadas por el supervisor', rc.APROBADA],
-          ['En monitoreo', rc.EN_MONITOREO],
           ['Monitoreadas (con resultado)', rc.MONITOREADA],
+          ...(q.excluidas && q.excluidas.total > 0 ? [['Nota', notaExcluidasQuejasCc(q.excluidas)]] : []),
         ]
-      : [['Revisión de calidad', 'No disponible al generar el informe']]),
+      : [['Revisión de calidad', 'No disponible al generar el informe: se muestran todas las quejas registradas']]),
     ['Con datos incompletos (dirección, sede o motivo)', q.incompletas],
     [],
     ['POR DIRECCIÓN DENUNCIADA'],
@@ -263,7 +267,7 @@ export function exportarExcelInformeSemanalCc(inf: InformeSemanalCc): void {
       'Servicio',
       'Colaborador',
       'Resumen / comentario del usuario',
-      'Comentario del colaborador',
+      'Comentario del agente',
       'Estado de revisión',
       'Revisado por',
       'Fecha de revisión',
@@ -2141,8 +2145,22 @@ export function exportarPdfInformeSemanalCc(
   y += 4
   drawSectionHeader(
     '5. QUEJAS',
-    `Quejas registradas en SIAC (tipo de servicio «Buzón de quejas») en el período del informe · ${quejas.total} queja(s). Una queja con varios motivos cuenta en cada motivo.`
+    `Quejas registradas en SIAC (tipo de servicio «Buzón de quejas») en el período del informe · ${quejas.total} queja(s) incluida(s)${typeof quejas.totalRegistradas === 'number' && quejas.totalRegistradas !== quejas.total ? ` de ${quejas.totalRegistradas} registrada(s)` : ''}. Solo se incluyen las quejas ya revisadas (aprobadas o monitoreadas). Una queja con varios motivos cuenta en cada motivo.`
   )
+  {
+    const nota = quejas.excluidas ? notaExcluidasQuejasCc(quejas.excluidas) : ''
+    const aviso = !quejas.revisionDisponible && quejas.total > 0
+      ? 'No se pudo leer el estado de revisión: se muestran todas las quejas registradas.'
+      : nota
+    if (aviso) {
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7)
+      setColor(PDF_COLORS.AMBER_TEXT)
+      const lines = doc.splitTextToSize(pdfSafeText(aviso), contentW) as string[]
+      doc.text(lines, margin, y + 2)
+      y += lines.length * 3.2 + 2
+    }
+  }
 
   const drawMiniTabla = (
     x: number,
@@ -2207,7 +2225,7 @@ export function exportarPdfInformeSemanalCc(
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(6.8)
     setColor(PDF_COLORS.SLATE_700)
-    const txt = `Revisión de calidad: pendientes ${rcp.PENDIENTE_REVISION} · aprobadas ${rcp.APROBADA} · en monitoreo ${rcp.EN_MONITOREO} · monitoreadas ${rcp.MONITOREADA} · con datos incompletos ${quejas.incompletas}`
+    const txt = `Revisión de calidad: aprobadas ${rcp.APROBADA} · monitoreadas ${rcp.MONITOREADA} · con datos incompletos ${quejas.incompletas}`
     doc.text(pdfSafeText(txt), margin, y + 2)
     y += 5
   }
@@ -2268,7 +2286,7 @@ export function exportarPdfInformeSemanalCc(
       if (d.datosFaltantes.length) escribir(`Datos incompletos: falta ${d.datosFaltantes.join(', ')}`, x, w, true, PDF_COLORS.ROSE_TEXT)
       escribir('Resumen / comentario del usuario:', x, w, true, PDF_COLORS.SLATE_500)
       escribir(d.resumen || '—', x + 2, w - 2)
-      escribir('Comentario del colaborador:', x, w, true, PDF_COLORS.SLATE_500)
+      escribir('Comentario del agente:', x, w, true, PDF_COLORS.SLATE_500)
       escribir(d.comentarioColaborador || '—', x + 2, w - 2)
       const r = d.revision
       if (r) {

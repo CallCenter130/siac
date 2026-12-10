@@ -3,8 +3,11 @@
  *
  * Cada queja (gestión de «Buzón de quejas») pasa por una revisión del supervisor:
  *   PENDIENTE_REVISION → APROBADA (visto bueno) | EN_MONITOREO (se envía a Monitoreo)
- *   EN_MONITOREO → MONITOREADA (la jefatura registra resultado y observación)
+ *   EN_MONITOREO → MONITOREADA (supervisor o jefatura registra resultado y observación; nunca quien
+ *     pasó la queja a Monitoreo)
  *   APROBADA / EN_MONITOREO / MONITOREADA → PENDIENTE_REVISION (la jefatura reabre, con comentario)
+ *   CORREGIR_DATOS: el revisor completa o corrige dirección, sede y motivo sin cambiar el estado
+ *     (los valores corregidos se guardan en la revisión, no en la gestión; quedan en el historial)
  *
  * No existe documento hasta la primera decisión: «sin documento» = PENDIENTE_REVISION.
  * Cada cambio guarda además una entrada inmutable en `ccQuejasRevision/{gestionId}/historial/{version}`.
@@ -23,6 +26,7 @@ export type AccionRevisionQueja =
   | 'ENVIAR_MONITOREO'
   | 'REGISTRAR_RESULTADO'
   | 'REABRIR'
+  | 'CORREGIR_DATOS'
 
 export const ESTADOS_REVISION_QUEJA: EstadoRevisionQueja[] = [
   'PENDIENTE_REVISION',
@@ -55,6 +59,7 @@ export const LABEL_ACCION_REVISION_QUEJA: Record<AccionRevisionQueja, string> = 
   ENVIAR_MONITOREO: 'Pasó la queja a Monitoreo',
   REGISTRAR_RESULTADO: 'Registró el resultado de Monitoreo',
   REABRIR: 'Reabrió la revisión',
+  CORREGIR_DATOS: 'Corrigió los datos de la queja',
 }
 
 /** Largo mínimo de los comentarios obligatorios (evita «ok», «.», «ya»). */
@@ -79,11 +84,22 @@ export type RevisionQueja = {
   revisadoEn: string
   /** 1, 2, 3… Cada versión tiene su entrada inmutable en el historial. */
   version: number
+  /** Quién pasó la queja a Monitoreo (la última vez). Esa persona no puede registrar el resultado. */
+  enviadoMonitoreoPorEmail: string
+  enviadoMonitoreoPorNombre: string
+  /** Valores corregidos por el revisor; null = se usa lo capturado. */
+  correccionDireccion: string | null
+  correccionSede: string | null
+  correccionMotivos: string[] | null
 }
+
+export type CambioDatoQueja = { campo: 'direccion' | 'sede' | 'motivos'; antes: string; despues: string }
 
 export type HistorialRevisionQueja = RevisionQueja & {
   accion: AccionRevisionQueja
   estadoAnterior: EstadoRevisionQueja
+  /** Qué datos cambió esta entrada (antes → después). */
+  cambiosDatos: CambioDatoQueja[]
 }
 
 export const CAMPOS_REVISION_QUEJA = [
@@ -99,6 +115,11 @@ export const CAMPOS_REVISION_QUEJA = [
   'revisadoPorNombre',
   'revisadoEn',
   'version',
+  'enviadoMonitoreoPorEmail',
+  'enviadoMonitoreoPorNombre',
+  'correccionDireccion',
+  'correccionSede',
+  'correccionMotivos',
 ] as const
 
 export function esEstadoRevisionQueja(v: unknown): v is EstadoRevisionQueja {
@@ -120,7 +141,13 @@ export type RolesRevisionQueja = {
 export function accionesPermitidasRevisionQueja(
   estado: EstadoRevisionQueja,
   roles: RolesRevisionQueja,
-  opts: { esPropia?: boolean } = {}
+  opts: {
+    esPropia?: boolean
+    /** Correo de quien pasó la queja a Monitoreo. */
+    enviadoMonitoreoPorEmail?: string
+    /** Correo de quien actúa. */
+    actorEmail?: string
+  } = {}
 ): AccionRevisionQueja[] {
   const revisor = roles.jefatura || roles.supervisor
   if (!revisor) return []
@@ -128,9 +155,20 @@ export function accionesPermitidasRevisionQueja(
   if (opts.esPropia) return []
   const out: AccionRevisionQueja[] = []
   if (estado === 'PENDIENTE_REVISION') out.push('APROBAR', 'ENVIAR_MONITOREO')
-  if (estado === 'EN_MONITOREO' && roles.jefatura) out.push('REGISTRAR_RESULTADO')
+  if (estado === 'EN_MONITOREO' && !esQuienEnvioAMonitoreo(opts.enviadoMonitoreoPorEmail, opts.actorEmail)) {
+    out.push('REGISTRAR_RESULTADO')
+  }
   if (estado !== 'PENDIENTE_REVISION' && roles.jefatura) out.push('REABRIR')
+  // Completar / corregir dirección, sede y motivo: en cualquier estado, mientras no sea su propia queja.
+  out.push('CORREGIR_DATOS')
   return out
+}
+
+/** ¿El actor es quien pasó la queja a Monitoreo? Sin dato del envío no se bloquea. */
+export function esQuienEnvioAMonitoreo(enviadoPor: string | undefined, actor: string | undefined): boolean {
+  const a = (enviadoPor || '').trim().toLowerCase()
+  const b = (actor || '').trim().toLowerCase()
+  return !!a && !!b && a === b
 }
 
 export type EntradaDecisionQueja = {
@@ -140,6 +178,56 @@ export type EntradaDecisionQueja = {
   observacionMonitoreo?: string
   /** La queja tiene datos faltantes (dirección, sede o motivo): el visto bueno exige justificarlo. */
   datosIncompletos?: boolean
+  /** Datos capturados de la queja (para calcular el antes → después de una corrección). */
+  datosCapturados?: DatosQueja
+  /** Datos corregidos propuestos (dirección, sede, motivos); undefined = no se toca. */
+  correccion?: Partial<DatosQueja>
+}
+
+export type DatosQueja = { direccion: string; sede: string; motivos: string[] }
+
+const norm = (s: string) => String(s || '').trim().replace(/\s+/g, ' ')
+const mismaLista = (a: string[], b: string[]) =>
+  a.map((x) => norm(x).toUpperCase()).join('|') === b.map((x) => norm(x).toUpperCase()).join('|')
+
+/** Datos efectivos de una queja: lo corregido por el revisor o, si no hay, lo capturado. */
+export function datosEfectivosQueja(capturados: DatosQueja, r: RevisionQueja | null | undefined): DatosQueja {
+  return {
+    direccion: r?.correccionDireccion ?? capturados.direccion,
+    sede: r?.correccionSede ?? capturados.sede,
+    motivos: r?.correccionMotivos ?? capturados.motivos,
+  }
+}
+
+/** Cambios de datos de una corrección respecto de lo efectivo anterior. */
+export function calcularCambiosDatosQueja(
+  anterior: DatosQueja,
+  propuesta: Partial<DatosQueja> | undefined,
+  previa: RevisionQueja | null
+): { correccionDireccion: string | null; correccionSede: string | null; correccionMotivos: string[] | null; cambios: CambioDatoQueja[] } {
+  const out = {
+    correccionDireccion: previa?.correccionDireccion ?? null,
+    correccionSede: previa?.correccionSede ?? null,
+    correccionMotivos: previa?.correccionMotivos ?? null,
+  }
+  const cambios: CambioDatoQueja[] = []
+  if (!propuesta) return { ...out, cambios }
+  if (propuesta.direccion !== undefined && norm(propuesta.direccion) !== norm(anterior.direccion)) {
+    out.correccionDireccion = norm(propuesta.direccion)
+    cambios.push({ campo: 'direccion', antes: norm(anterior.direccion), despues: out.correccionDireccion })
+  }
+  if (propuesta.sede !== undefined && norm(propuesta.sede) !== norm(anterior.sede)) {
+    out.correccionSede = norm(propuesta.sede)
+    cambios.push({ campo: 'sede', antes: norm(anterior.sede), despues: out.correccionSede })
+  }
+  if (propuesta.motivos !== undefined) {
+    const m = Array.from(new Set(propuesta.motivos.map(norm).filter(Boolean)))
+    if (!mismaLista(m, anterior.motivos)) {
+      out.correccionMotivos = m
+      cambios.push({ campo: 'motivos', antes: anterior.motivos.join(' · '), despues: m.join(' · ') })
+    }
+  }
+  return { ...out, cambios }
 }
 
 /** Valida lo que escribió la persona. Devuelve el mensaje de error o null. */
@@ -169,6 +257,9 @@ export function validarDecisionQueja(e: EntradaDecisionQueja): string | null {
         ? `Escriba la observación de Monitoreo (mínimo ${min} caracteres).`
         : null
     }
+    case 'CORREGIR_DATOS':
+      if (!e.correccion || Object.keys(e.correccion).length === 0) return 'Cambie al menos un dato.'
+      return null
     case 'REABRIR':
       return comentario.length < min
         ? `Indique por qué reabre la revisión (mínimo ${min} caracteres).`
@@ -178,15 +269,15 @@ export function validarDecisionQueja(e: EntradaDecisionQueja): string | null {
   }
 }
 
-const ESTADO_DESTINO: Record<AccionRevisionQueja, EstadoRevisionQueja> = {
+const ESTADO_DESTINO: Record<Exclude<AccionRevisionQueja, 'CORREGIR_DATOS'>, EstadoRevisionQueja> = {
   APROBAR: 'APROBADA',
   ENVIAR_MONITOREO: 'EN_MONITOREO',
   REGISTRAR_RESULTADO: 'MONITOREADA',
   REABRIR: 'PENDIENTE_REVISION',
 }
 
-export function estadoDestinoRevisionQueja(a: AccionRevisionQueja): EstadoRevisionQueja {
-  return ESTADO_DESTINO[a]
+export function estadoDestinoRevisionQueja(a: AccionRevisionQueja, estadoAnterior: EstadoRevisionQueja = 'PENDIENTE_REVISION'): EstadoRevisionQueja {
+  return a === 'CORREGIR_DATOS' ? estadoAnterior : ESTADO_DESTINO[a]
 }
 
 export type ContextoQuejaRevisada = {
@@ -210,10 +301,14 @@ export function armarDecisionRevisionQueja(args: {
 }): { actual: RevisionQueja; historial: HistorialRevisionQueja } {
   const { queja, previa, entrada, actorEmail, actorNombre, ahoraIso } = args
   const estadoAnterior = previa?.estado ?? 'PENDIENTE_REVISION'
-  const estado = estadoDestinoRevisionQueja(entrada.accion)
+  const estado = estadoDestinoRevisionQueja(entrada.accion, estadoAnterior)
   const comentario = entrada.comentario.trim()
   const registraResultado = entrada.accion === 'REGISTRAR_RESULTADO'
   const reabre = entrada.accion === 'REABRIR'
+  const corrige = entrada.accion === 'CORREGIR_DATOS'
+  const capturados = entrada.datosCapturados ?? { direccion: '', sede: '', motivos: [] }
+  const anteriorEfectivo = datosEfectivosQueja(capturados, previa)
+  const corr = calcularCambiosDatosQueja(anteriorEfectivo, entrada.correccion, previa)
   const actual: RevisionQueja = {
     gestionId: queja.gestionId,
     fechaSv: queja.fechaSv,
@@ -232,6 +327,25 @@ export function armarDecisionRevisionQueja(args: {
     revisadoPorNombre: actorNombre.trim(),
     revisadoEn: ahoraIso,
     version: (previa?.version ?? 0) + 1,
+    enviadoMonitoreoPorEmail:
+      entrada.accion === 'ENVIAR_MONITOREO'
+        ? actorEmail.trim().toLowerCase()
+        : reabre
+          ? ''
+          : previa?.enviadoMonitoreoPorEmail ?? '',
+    enviadoMonitoreoPorNombre:
+      entrada.accion === 'ENVIAR_MONITOREO'
+        ? actorNombre.trim()
+        : reabre
+          ? ''
+          : previa?.enviadoMonitoreoPorNombre ?? '',
+    correccionDireccion: corr.correccionDireccion,
+    correccionSede: corr.correccionSede,
+    correccionMotivos: corr.correccionMotivos,
+  }
+  // Corregir datos no cambia el estado ni borra comentarios de la decisión vigente.
+  if (corrige) {
+    actual.comentario = previa?.comentario ?? ''
   }
   const historial: HistorialRevisionQueja = {
     ...actual,
@@ -239,6 +353,7 @@ export function armarDecisionRevisionQueja(args: {
     comentario,
     accion: entrada.accion,
     estadoAnterior,
+    cambiosDatos: corr.cambios,
   }
   return { actual, historial }
 }

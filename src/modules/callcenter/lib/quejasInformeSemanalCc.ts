@@ -13,6 +13,7 @@
  */
 import type { ConteoEtiquetaPct, FilaCapturaSemanalCc } from './informeSemanalCc'
 import {
+  datosEfectivosQueja,
   contarRevisionQuejas,
   datosFaltantesQueja,
   estadoEfectivoRevisionQueja,
@@ -35,6 +36,9 @@ export type RevisionQuejaDetalle = {
   revisadoEn: string
   /** La gestión se editó después de la última decisión. */
   modificadaTrasRevision: boolean
+  /** Quién pasó la queja a Monitoreo (no puede registrar el resultado). */
+  enviadoMonitoreoPorEmail: string
+  enviadoMonitoreoPorNombre: string
 }
 
 export type DetalleQuejaSemanalCc = {
@@ -74,6 +78,10 @@ export type ResumenQuejasSemanalCc = {
   incompletas: number
   /** Quejas editadas después de su última revisión. */
   modificadasTrasRevision: number
+  /** Solo en el informe: quejas no incluidas (pendientes de revisión y en monitoreo). */
+  excluidas?: ExcluidasInformeQuejas
+  /** Solo en el informe: total de quejas registradas en el período, incluidas las no incluidas. */
+  totalRegistradas?: number
 }
 
 const fold = (s: string) =>
@@ -82,6 +90,24 @@ const fold = (s: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .trim()
+
+/**
+ * Comentario del agente tal como lo guarda el formulario de captura: campo `respuestaColaborador`
+ * de `gestiones`. Se admiten nombres anteriores o anidados por si alguna queja antigua los usa.
+ */
+export function comentarioAgenteDeFila(f: FilaCapturaSemanalCc): string {
+  const candidatos = [
+    f.respuestaColaborador,
+    f.comentarioAgente,
+    f.respuestaAgente,
+    f.respuestaColaboradorAnidada,
+  ]
+  for (const c of candidatos) {
+    const t = String(c || '').trim()
+    if (t) return t
+  }
+  return ''
+}
 
 export function esQuejaSemanalCc(tipoServicio: string): boolean {
   return fold(tipoServicio).includes('QUEJA')
@@ -146,13 +172,23 @@ export function resumirQuejasInformeSemanalCc(
   const revisionDisponible = !!revisiones
 
   for (const f of quejas) {
-    const direccion = (f.quejaDireccion || '').trim()
+    const rev = revisiones?.[f.gestionId || ''] ?? null
+    // Datos efectivos: lo corregido por el revisor (guardado en la revisión) o lo capturado.
+    const efectivos = datosEfectivosQueja(
+      {
+        direccion: (f.quejaDireccion || '').trim(),
+        sede: (f.quejaSede || '').trim(),
+        motivos: Array.from(new Set((f.motivos || []).map((m) => m.trim()).filter(Boolean))),
+      },
+      rev
+    )
+    const direccion = efectivos.direccion.trim()
+    const sede = efectivos.sede.trim()
+    const motivos = Array.from(new Set(efectivos.motivos.map((m) => m.trim()).filter(Boolean)))
+    const revEstado = revisionDisponible ? estadoEfectivoRevisionQueja(rev) : ''
     contar(dir, direccion || 'Sin dirección')
-    const motivos = Array.from(new Set((f.motivos || []).map((m) => m.trim()).filter(Boolean)))
     if (motivos.length === 0) contar(mot, 'Sin motivo')
     else for (const m of motivos) contar(mot, m)
-    const rev = revisiones?.[f.gestionId || ''] ?? null
-    const sede = (f.quejaSede || '').trim()
     detalle.push({
       gestionId: f.gestionId || '',
       fechaSv: f.fechaSv,
@@ -166,9 +202,9 @@ export function resumirQuejasInformeSemanalCc(
       colaborador: (f.agenteNombre || '').trim() || (f.agenteEmail || '').split('@')[0] || '',
       colaboradorEmail: (f.agenteEmail || '').trim().toLowerCase(),
       resumen: ocultarDatosPersonalesQueja(f.comentarioUsuario || ''),
-      comentarioColaborador: ocultarDatosPersonalesQueja(f.respuestaColaborador || ''),
+      comentarioColaborador: ocultarDatosPersonalesQueja(comentarioAgenteDeFila(f)),
       datosFaltantes: datosFaltantesQueja({ direccion, sede, motivos }),
-      estadoRevision: revisionDisponible ? estadoEfectivoRevisionQueja(rev) : '',
+      estadoRevision: revEstado,
       revision:
         revisionDisponible && rev
           ? {
@@ -180,6 +216,8 @@ export function resumirQuejasInformeSemanalCc(
               revisadoPorEmail: rev.revisadoPorEmail,
               revisadoEn: rev.revisadoEn,
               modificadaTrasRevision: modificadaTrasRevisionQueja(rev, f.actualizadoEn),
+              enviadoMonitoreoPorEmail: rev.enviadoMonitoreoPorEmail,
+              enviadoMonitoreoPorNombre: rev.enviadoMonitoreoPorNombre,
             }
           : null,
     })
@@ -195,4 +233,61 @@ export function resumirQuejasInformeSemanalCc(
     incompletas: detalle.filter((d) => d.datosFaltantes.length > 0).length,
     modificadasTrasRevision: detalle.filter((d) => d.revision?.modificadaTrasRevision).length,
   }
+}
+
+/** Queja ya revisada = aprobada por el supervisor o monitoreada (con resultado). */
+export function esQuejaRevisadaCc(estado: EstadoRevisionQueja | ''): boolean {
+  return estado === 'APROBADA' || estado === 'MONITOREADA'
+}
+
+export type ExcluidasInformeQuejas = {
+  pendientes: number
+  enMonitoreo: number
+  total: number
+}
+
+/**
+ * Informe (pantalla, PDF y Excel): solo las quejas ya revisadas. Los conteos por dirección y por motivo
+ * se recalculan solo con las incluidas, para que cuadren con el detalle. La pestaña de revisión usa el
+ * resumen completo, sin este filtro.
+ * Si las revisiones no se pudieron leer no se puede saber cuáles están revisadas: se devuelve todo y
+ * `revisionDisponible` queda en false (la nota avisa).
+ */
+export function quejasRevisadasParaInformeCc(
+  r: ResumenQuejasSemanalCc
+): ResumenQuejasSemanalCc & { excluidas: ExcluidasInformeQuejas; totalRegistradas: number } {
+  const vacias: ExcluidasInformeQuejas = { pendientes: 0, enMonitoreo: 0, total: 0 }
+  if (!r.revisionDisponible) return { ...r, excluidas: vacias, totalRegistradas: r.total }
+  const incluidas = r.detalle.filter((d) => esQuejaRevisadaCc(d.estadoRevision))
+  const fuera = r.detalle.filter((d) => !esQuejaRevisadaCc(d.estadoRevision))
+  const pendientes = fuera.filter((d) => d.estadoRevision !== 'EN_MONITOREO').length
+  const enMonitoreo = fuera.filter((d) => d.estadoRevision === 'EN_MONITOREO').length
+  const dir = new Map<string, { label: string; count: number }>()
+  const mot = new Map<string, { label: string; count: number }>()
+  for (const d of incluidas) {
+    contar(dir, d.direccion || 'Sin dirección')
+    if (d.motivos.length === 0) contar(mot, 'Sin motivo')
+    else for (const m of d.motivos) contar(mot, m)
+  }
+  return {
+    ...r,
+    total: incluidas.length,
+    porDireccion: aLista(dir, incluidas.length),
+    porMotivo: aLista(mot, incluidas.length),
+    detalle: incluidas,
+    revisionConteo: contarRevisionQuejas(incluidas.map((d) => d.estadoRevision)),
+    incompletas: incluidas.filter((d) => d.datosFaltantes.length > 0).length,
+    modificadasTrasRevision: incluidas.filter((d) => d.revision?.modificadaTrasRevision).length,
+    excluidas: { pendientes, enMonitoreo, total: fuera.length },
+    totalRegistradas: r.total,
+  }
+}
+
+/** Nota para el informe: «N quejas pendientes de revisión no incluidas». */
+export function notaExcluidasQuejasCc(ex: ExcluidasInformeQuejas): string {
+  if (ex.total === 0) return ''
+  const partes: string[] = []
+  if (ex.pendientes > 0) partes.push(`${ex.pendientes} pendiente${ex.pendientes === 1 ? '' : 's'} de revisión`)
+  if (ex.enMonitoreo > 0) partes.push(`${ex.enMonitoreo} en monitoreo`)
+  return `${ex.total} queja${ex.total === 1 ? '' : 's'} no incluida${ex.total === 1 ? '' : 's'} (${partes.join(' y ')}). El informe solo incluye las quejas aprobadas o monitoreadas; los conteos por dirección y por motivo se calculan solo con las incluidas.`
 }

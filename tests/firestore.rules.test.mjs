@@ -1100,9 +1100,14 @@ async function testQuejasRevision() {
     revisadoPorNombre: 'REVISOR DE PRUEBA',
     revisadoEn: '2026-12-10T15:00:00.000Z',
     version: 1,
+    enviadoMonitoreoPorEmail: '',
+    enviadoMonitoreoPorNombre: '',
+    correccionDireccion: null,
+    correccionSede: null,
+    correccionMotivos: null,
     ...extra,
   })
-  const hist = (por, accion, estadoAnterior, extra = {}) => ({ ...base(por, extra), accion, estadoAnterior })
+  const hist = (por, accion, estadoAnterior, extra = {}) => ({ ...base(por, extra), accion, estadoAnterior, cambiosDatos: [] })
   const escribir = async (ctx, id, actual, h) => {
     const b = writeBatch(db(ctx))
     b.set(doc(db(ctx), `ccQuejasRevision/${id}`), actual)
@@ -1122,23 +1127,36 @@ async function testQuejasRevision() {
   await assertFails(escribir(sup, 'G5', base('agente01@mtps.gob.sv', { gestionId: 'G5', agenteEmail: 'agente01@mtps.gob.sv' }), hist('agente01@mtps.gob.sv', 'APROBAR', 'PENDIENTE_REVISION', { gestionId: 'G5', agenteEmail: 'agente01@mtps.gob.sv' })))
   // Pasar a Monitoreo exige un motivo de 10+ caracteres.
   await assertFails(escribir(sup, 'G6', base('agente01@mtps.gob.sv', { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'corto' }), hist('agente01@mtps.gob.sv', 'ENVIAR_MONITOREO', 'PENDIENTE_REVISION', { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'corto' })))
-  const mon = { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'Trato indebido según la grabación' }
+  const mon = { gestionId: 'G6', estado: 'EN_MONITOREO', comentario: 'Trato indebido según la grabación', enviadoMonitoreoPorEmail: 'agente01@mtps.gob.sv' }
   await assertSucceeds(escribir(sup, 'G6', base('agente01@mtps.gob.sv', mon), hist('agente01@mtps.gob.sv', 'ENVIAR_MONITOREO', 'PENDIENTE_REVISION', mon)))
   // El historial es inmutable.
   await assertFails(setDoc(doc(db(jefe), 'ccQuejasRevision/G6/historial/1'), hist('agente03@mtps.gob.sv', 'ENVIAR_MONITOREO', 'PENDIENTE_REVISION', mon)))
   await assertFails(deleteDoc(doc(db(jefe), 'ccQuejasRevision/G6/historial/1')))
   await assertFails(deleteDoc(doc(db(jefe), 'ccQuejasRevision/G6')))
-  // El supervisor no registra el resultado de Monitoreo; la jefatura sí (con resultado y observación).
-  const res = { ...mon, estado: 'MONITOREADA', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el trato indebido', version: 2 }
-  await assertFails(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', res), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res)))
+  // El supervisor que pasó la queja a Monitoreo (sup) no registra su resultado; otro supervisor (sup2) y la jefatura sí.
+  const res = { ...mon, estado: 'MONITOREADA', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el trato indebido', version: 2, enviadoMonitoreoPorEmail: 'agente01@mtps.gob.sv' }
+  await assertFails(escribir(sup, 'G6', base('agente01@mtps.gob.sv', res), hist('agente01@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res)))
+  const res2 = { ...res, version: 2 }
+  await assertSucceeds(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', res2), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res2)))
   await assertFails(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', { ...res, observacionMonitoreo: 'corta' }), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res, observacionMonitoreo: 'corta' })))
   await assertFails(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', { ...res, version: 5 }), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res, version: 5 })))
-  await assertSucceeds(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', res), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res)))
   // Una queja ya aprobada no la cambia el supervisor; la jefatura la reabre con comentario.
   const cambio = { estado: 'EN_MONITOREO', comentario: 'Quiero cambiarla a monitoreo', version: 2 }
   await assertFails(escribir(sup2, 'G1', base('agente05@mtps.gob.sv', cambio), hist('agente05@mtps.gob.sv', 'ENVIAR_MONITOREO', 'APROBADA', cambio)))
   const reabre = { estado: 'PENDIENTE_REVISION', comentario: 'Falta revisar el audio', version: 2 }
   await assertSucceeds(escribir(jefe, 'G1', base('agente03@mtps.gob.sv', reabre), hist('agente03@mtps.gob.sv', 'REABRIR', 'APROBADA', reabre)))
+  // Corrección de datos: el supervisor completa motivo/dirección/sede sin cambiar el estado; queda en el historial.
+  const corr = { gestionId: 'G7', estado: 'PENDIENTE_REVISION', correccionDireccion: 'DIRECCIÓN GENERAL DE TRABAJO', correccionMotivos: ['DEMORA EN EL TRÁMITE O EN LA RESPUESTA'] }
+  await assertSucceeds(escribir(sup, 'G7', base('agente01@mtps.gob.sv', corr), hist('agente01@mtps.gob.sv', 'CORREGIR_DATOS', 'PENDIENTE_REVISION', corr)))
+  // Pendiente sin ser corrección no se puede crear.
+  const pend = { gestionId: 'G8', estado: 'PENDIENTE_REVISION' }
+  await assertFails(escribir(sup, 'G8', base('agente01@mtps.gob.sv', pend), hist('agente01@mtps.gob.sv', 'APROBAR', 'PENDIENTE_REVISION', pend)))
+  const corr2 = { ...corr, version: 2, correccionSede: 'Sede Central — San Salvador' }
+  await assertSucceeds(escribir(sup2, 'G7', base('agente05@mtps.gob.sv', corr2), hist('agente05@mtps.gob.sv', 'CORREGIR_DATOS', 'PENDIENTE_REVISION', corr2)))
+  // Historial con más de 3 cambios de datos no se permite.
+  const corr3 = { ...corr, version: 3 }
+  await assertFails(escribir(sup, 'G7', base('agente01@mtps.gob.sv', corr3), { ...hist('agente01@mtps.gob.sv', 'CORREGIR_DATOS', 'PENDIENTE_REVISION', corr3), cambiosDatos: [1, 2, 3, 4] }))
+
   // Lectura: jefatura y supervisores.
   await assertSucceeds(getDoc(doc(db(sup2), 'ccQuejasRevision/G1')))
   await assertSucceeds(getDocs(query(collection(db(sup), 'ccQuejasRevision'), where('fechaSv', '>=', '2026-12-03'), where('fechaSv', '<=', '2026-12-09'))))

@@ -2,7 +2,7 @@
  * Informe Semanal → «5. Quejas» (pantalla). Los textos van completos y con ajuste de línea:
  * los verán los involucrados, no se recortan con «…».
  */
-import type { DetalleQuejaSemanalCc, ResumenQuejasSemanalCc } from '@/modules/callcenter/lib/quejasInformeSemanalCc'
+import { notaExcluidasQuejasCc, type DetalleQuejaSemanalCc, type ResumenQuejasSemanalCc } from '@/modules/callcenter/lib/quejasInformeSemanalCc'
 import {
   CLASE_ESTADO_REVISION_QUEJA,
   LABEL_ESTADO_REVISION_QUEJA,
@@ -61,8 +61,16 @@ export function SeccionQuejasInformeCc({ quejas }: { quejas: ResumenQuejasSemana
           <h3 className="font-display text-sm font-bold uppercase tracking-wide text-mtps-navy">5. Quejas</h3>
           <p className="text-xs text-slate-500">
             Quejas registradas en SIAC (tipo de servicio «Buzón de quejas») en el mismo período del informe ·{' '}
-            <strong>{quejas.total}</strong> queja{quejas.total === 1 ? '' : 's'}.
+            <strong>{quejas.total}</strong> queja{quejas.total === 1 ? '' : 's'} incluida{quejas.total === 1 ? '' : 's'}
+            {typeof quejas.totalRegistradas === 'number' && quejas.totalRegistradas !== quejas.total
+              ? ` de ${quejas.totalRegistradas} registrada${quejas.totalRegistradas === 1 ? '' : 's'}`
+              : ''}. Solo se incluyen las quejas ya revisadas (aprobadas o monitoreadas).
           </p>
+          {quejas.excluidas && notaExcluidasQuejasCc(quejas.excluidas) ? (
+            <p className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-950">
+              {notaExcluidasQuejasCc(quejas.excluidas)}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -71,7 +79,7 @@ export function SeccionQuejasInformeCc({ quejas }: { quejas: ResumenQuejasSemana
           {quejas.revisionDisponible ? (
             <>
               <span className="font-semibold text-slate-600">Revisión de calidad:</span>
-              {(['PENDIENTE_REVISION', 'APROBADA', 'EN_MONITOREO', 'MONITOREADA'] as const).map((e) => (
+              {(['APROBADA', 'MONITOREADA'] as const).map((e) => (
                 <span
                   key={e}
                   className={`rounded-full px-2 py-0.5 font-semibold ring-1 ${CLASE_ESTADO_REVISION_QUEJA[e]}`}
@@ -190,7 +198,7 @@ export function SeccionQuejasInformeCc({ quejas }: { quejas: ResumenQuejasSemana
                         <p className="whitespace-pre-wrap break-words text-xs text-slate-800">{q.resumen || '—'}</p>
                       </div>
                       <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Comentario del colaborador</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">Comentario del agente</p>
                         <p className="whitespace-pre-wrap break-words text-xs text-slate-800">{q.comentarioColaborador || '—'}</p>
                       </div>
                       <div className="md:col-span-2">

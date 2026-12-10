@@ -182,6 +182,9 @@ function mapDocCaptura(
       quejaSede: String(asRecord(sec.quejas).sede || empresa.quejaOficina || ''),
       comentarioUsuario: String(data.comentarioUsuario || ''),
       respuestaColaborador: String(data.respuestaColaborador || ''),
+      comentarioAgente: String(data.comentarioAgente || ''),
+      respuestaAgente: String(data.respuestaAgente || data.respuesta_colaborador || ''),
+      respuestaColaboradorAnidada: String(extra.respuestaColaborador || sec.respuestaColaborador || ''),
       actualizadoEn: String(data.actualizadoEn || ''),
     },
   }

@@ -50,6 +50,11 @@ export function mapRevisionQueja(id: string, d: Record<string, unknown>): Revisi
     revisadoPorNombre: texto(d.revisadoPorNombre),
     revisadoEn: texto(d.revisadoEn),
     version: typeof d.version === 'number' ? d.version : 1,
+    enviadoMonitoreoPorEmail: texto(d.enviadoMonitoreoPorEmail),
+    enviadoMonitoreoPorNombre: texto(d.enviadoMonitoreoPorNombre),
+    correccionDireccion: typeof d.correccionDireccion === 'string' ? d.correccionDireccion : null,
+    correccionSede: typeof d.correccionSede === 'string' ? d.correccionSede : null,
+    correccionMotivos: Array.isArray(d.correccionMotivos) ? d.correccionMotivos.map((m) => String(m || '')) : null,
   }
 }
 
@@ -83,8 +88,17 @@ export async function listarHistorialRevisionQueja(
     const base = mapRevisionQueja(gestionId, data)
     const accion = texto(data.accion) as AccionRevisionQueja
     const ant = data.estadoAnterior
+    const cambios = Array.isArray(data.cambiosDatos)
+      ? (data.cambiosDatos as Array<Record<string, unknown>>)
+          .filter((c) => c && ['direccion', 'sede', 'motivos'].includes(String(c.campo)))
+          .map((c) => ({
+            campo: String(c.campo) as 'direccion' | 'sede' | 'motivos',
+            antes: texto(c.antes),
+            despues: texto(c.despues),
+          }))
+      : []
     if (!base || !accion || !esEstadoRevisionQueja(ant)) continue
-    out.push({ ...base, accion, estadoAnterior: ant })
+    out.push({ ...base, accion, estadoAnterior: ant, cambiosDatos: cambios })
   }
   return out.sort((a, b) => b.version - a.version)
 }

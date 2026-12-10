@@ -17,7 +17,7 @@ import type { IncidenteCc } from '../api/incidentesCc'
 import type { ChecklistTurnoCc } from '../api/checklistTurnoCc'
 import type { HuddleCc } from '../api/huddleCc'
 import type { FlashTurnoCc } from '../api/flashTurnoCc'
-import { resumirQuejasInformeSemanalCc, type ResumenQuejasSemanalCc } from './quejasInformeSemanalCc'
+import { quejasRevisadasParaInformeCc, resumirQuejasInformeSemanalCc, type ResumenQuejasSemanalCc } from './quejasInformeSemanalCc'
 import type { RevisionQueja } from './quejasRevisionCc'
 
 /** Último corte Jue–Mié cerrado. Definido en kpiSemanalCc para compartir la regla con el KPI. */
@@ -249,6 +249,10 @@ export type FilaCapturaSemanalCc = {
   comentarioUsuario?: string
   /** Comentario / respuesta del colaborador (completo; sin datos personales en el detalle de quejas). */
   respuestaColaborador?: string
+  /** Nombres anteriores o alternativos del comentario del agente (quejas antiguas). */
+  comentarioAgente?: string
+  respuestaAgente?: string
+  respuestaColaboradorAnidada?: string
   /** Última edición de la gestión (ISO): permite avisar si se editó después de la revisión. */
   actualizadoEn?: string
 }
@@ -1092,7 +1096,7 @@ export function construirInformeSemanalCc(opts: {
     pausasRegistros: pausasFiltradas,
     comentarios: comentariosFiltrados,
     comentariosUnificados,
-    quejas: resumirQuejasInformeSemanalCc(capturaFiltrada, opts.revisionesQuejas),
+    quejas: quejasRevisadasParaInformeCc(resumirQuejasInformeSemanalCc(capturaFiltrada, opts.revisionesQuejas)),
   }
 }
 
