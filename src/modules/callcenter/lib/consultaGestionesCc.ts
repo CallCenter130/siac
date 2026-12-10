@@ -293,6 +293,8 @@ export type FilaGestionConsultaCc = {
   tipoServicio: string
   tipoContacto: string
   colaborador: string
+  /** Correo del colaborador (para resolver su nombre según registro). */
+  colaboradorEmail?: string
   nombreUsuario: string
   servicio: string
   empresa: string
@@ -697,6 +699,7 @@ export function mapGestionConsultaCc(
     tipoServicio,
     tipoContacto,
     colaborador: etiquetaNombreColaborador(data),
+    colaboradorEmail: txt(data.agenteEmail).toLowerCase(),
     nombreUsuario: anonimo && !nombre ? 'ANÓNIMO' : nombre.toUpperCase(),
     servicio,
     empresa: empresaNombre.toUpperCase(),

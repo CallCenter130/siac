@@ -223,7 +223,7 @@ describe('pendientes del supervisor: gestiones largas', () => {
     assert.equal(r[0].promedioSeg, 1450)
     assert.equal(r[0].gestiones[0].id, '2')
     assert.equal(r[1].cantidad, 1)
-    assert.equal(r[1].nombre, 'Agente2')
+    assert.equal(r[1].nombre, 'AGENTE2')
   })
 
   it('la tarea se resuelve con la marca «ya las revisé» y reaparece si hay más', () => {

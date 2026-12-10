@@ -12,6 +12,10 @@
  * (`ccPendientesSupMarcas`), que es lo que usa la vista de eficiencia de la jefatura.
  */
 import {
+  resolverNombreColaborador,
+  type DirectorioNombresColaboradores,
+} from '../../../core/colaboradores/nombreColaboradorRegistrado'
+import {
   CC_TIEMPO_OBJETIVO_CAPTURA_SEG,
   formatearMmSs,
 } from '../../callcenter/lib/tiempoCapturaCc'
@@ -21,7 +25,6 @@ import {
   esDiaHabilSup,
   esIncidenteCerrado,
   horaRegistroQa,
-  nombreDesdeEmailSup,
   reaccionoA,
   retroDeQa,
   type CapturaSupIn,
@@ -168,7 +171,8 @@ export type ColaboradorGestionesLargasSup = {
 /** Gestiones de hoy que pasaron del objetivo de captura, agrupadas por colaborador. */
 export function agruparGestionesLargasSup(
   filas: GestionLargaSup[],
-  limiteSeg: number = CC_TIEMPO_OBJETIVO_CAPTURA_SEG
+  limiteSeg: number = CC_TIEMPO_OBJETIVO_CAPTURA_SEG,
+  directorio?: DirectorioNombresColaboradores | null
 ): ColaboradorGestionesLargasSup[] {
   const grupos = new Map<string, GestionLargaSup[]>()
   for (const f of filas) {
@@ -183,7 +187,10 @@ export function agruparGestionesLargasSup(
       const total = ord.reduce((a, r) => a + r.duracionCapturaSeg, 0)
       return {
         agenteEmail,
-        nombre: ord[0].agenteNombre?.trim() || nombreDesdeEmailSup(agenteEmail),
+        nombre: resolverNombreColaborador(
+          { email: agenteEmail, nombreGuardado: ord[0].agenteNombre },
+          directorio
+        ),
         cantidad: ord.length,
         maxSeg: ord[0].duracionCapturaSeg,
         promedioSeg: Math.round(total / ord.length),
@@ -203,6 +210,13 @@ export function consultaColaboradorSup(email: string): string {
 
 function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`
+}
+
+/** Nombre del colaborador según el padrón de usuarios cargado; si no está, usuario del correo. */
+function nombreAgentePendienteSup(email: string, agentes: PersonaSup[]): string {
+  const e = low(email)
+  const p = agentes.find((a) => low(a.email) === e)
+  return resolverNombreColaborador({ email: e, nombreGuardado: p?.nombre }, null)
 }
 
 export function calcularPendientesSup(d: DatosPendientesSup): TareaSup[] {
@@ -301,7 +315,7 @@ export function calcularPendientesSup(d: DatosPendientesSup): TareaSup[] {
         id: 'retro-qa',
         titulo: 'Retroalimentación a quien no aprobó el QA',
         detalle: retroPend.length
-          ? `Pendiente: ${[...new Set(retroPend.map((q) => nombreDesdeEmailSup(q.agenteEmail)))].join(', ')}.`
+          ? `Pendiente: ${[...new Set(retroPend.map((q) => nombreAgentePendienteSup(q.agenteEmail, d.agentes)))].join(', ')}.`
           : 'Sin retroalimentación pendiente de los QA de hoy.',
         horaLimite: metas.horaFinJornada,
         estado: estadoPorHoraSup(retroPend.length === 0, lim(metas.horaFinJornada), ahoraMs),
