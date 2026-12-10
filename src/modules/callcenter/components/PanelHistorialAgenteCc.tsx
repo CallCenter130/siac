@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { canAccessBuzonesCc, useAuth } from '@/core'
 import { conteoCeroBuzon } from '../lib/buzonDiaCc'
 import {
@@ -9,12 +9,18 @@ import {
 import type { BuzonDiaCc } from '../api/buzonDiaCc'
 import type { KpiAgenteLiveCc } from '../hooks/useKpiAgenteLiveCc'
 import { TarjetaKpiAgenteCc } from './TarjetaKpiAgenteCc'
+import { ModalLlamadasSinFormularioCc } from './ModalLlamadasSinFormularioCc'
+import type { LlamadaDiaCc } from '../api/llamadasDiaCc'
 
 type Props = {
   agenteEmail: string
   refreshToken?: number
   buzonDia?: BuzonDiaCc | null
   kpi: KpiAgenteLiveCc
+  /** Carga una llamada sin formulario en el formulario de captura. Sin esto el aviso es solo informativo. */
+  onRegistrarLlamada?: (llamada: LlamadaDiaCc) => void
+  /** Hay una llamada en curso (no se carga otra hasta que termine). */
+  llamadaEnCurso?: boolean
 }
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral'
@@ -86,8 +92,11 @@ export function PanelHistorialAgenteCc({
   agenteEmail,
   buzonDia,
   kpi,
+  onRegistrarLlamada,
+  llamadaEnCurso = false,
 }: Props) {
   const auth = useAuth()
+  const [modalSinForm, setModalSinForm] = useState(false)
   const showCorreos = canAccessBuzonesCc(auth.profile?.roles)
   const { ranking, rankingErr, resumenLlamadas, hoy } = kpi
   const cero = conteoCeroBuzon()
@@ -105,7 +114,10 @@ export function PanelHistorialAgenteCc({
       ? yoRanking.llamadas
       : Math.max(0, (yoRanking.count || 0) - (yoRanking.correos || 0))
     : 0
-  const llamadasSinFormulario = Math.max(0, resumenLlamadas.contestadas - formulariosLlamada)
+  // Cada llamada contestada se empareja con su formulario (por id de llamada o, si no hay, por
+  // teléfono y hora); las que sobran son las pendientes. Sin lecturas extra.
+  const pendientes = kpi.llamadasSinFormulario
+  const llamadasSinFormulario = pendientes.length
 
   return (
     <div className="flex h-full min-h-0 flex-col border border-mtps-line bg-white">
@@ -153,14 +165,34 @@ export function PanelHistorialAgenteCc({
         <Tile label="Perdidas" value={resumenLlamadas.perdidas} tone="bad" />
       </Section>
       {llamadasSinFormulario > 0 ? (
-        <p className="mx-2 mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-950">
+        <div className="mx-2 mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] leading-snug text-amber-950">
           {llamadasSinFormulario === 1
             ? '1 llamada sin formulario'
             : `${llamadasSinFormulario} llamadas sin formulario`}
           <span className="block text-amber-900/80">
             Recibidas {resumenLlamadas.contestadas} · formularios de llamada {formulariosLlamada}
           </span>
-        </p>
+          {onRegistrarLlamada ? (
+            <button
+              type="button"
+              onClick={() => setModalSinForm(true)}
+              className="mt-1 rounded border border-amber-400 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950 hover:bg-amber-100"
+            >
+              Ver y registrar
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {modalSinForm && onRegistrarLlamada ? (
+        <ModalLlamadasSinFormularioCc
+          llamadas={pendientes}
+          bloqueadoPorLlamadaActiva={llamadaEnCurso}
+          onRegistrar={(l) => {
+            setModalSinForm(false)
+            onRegistrarLlamada(l)
+          }}
+          onCerrar={() => setModalSinForm(false)}
+        />
       ) : null}
 
       <div className="mt-3 flex min-h-0 flex-1 flex-col px-2 pt-1">

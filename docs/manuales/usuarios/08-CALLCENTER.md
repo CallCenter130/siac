@@ -3,9 +3,9 @@
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, CORREO_CC, SUPERVISOR_CC, ADMINISTRADOR  
-**Versión:** 1.7  
+**Versión:** 1.8  
 **Estado:** Vigente (producción Hosting)  
-**Última actualización:** 2026-12-09  
+**Última actualización:** 2026-12-10  
 
 ---
 
@@ -55,6 +55,14 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
    - **Reloj flotante (pie del formulario, a la derecha de «Finalizar gestión»):** mientras hay una captura en curso, el mismo tiempo se muestra en grande en el pie fijo del formulario, así sigue visible aunque baje por el formulario. Solo muestra el ícono ⏱ y los dígitos mm:ss, con fondo suave mientras no pasa de 7 minutos; al pasar de 07:00 se pone en **rojo** y agrega «+7 min». No tapa campos ni el botón, no parpadea y no agrega sonidos. Con **▾** lo minimiza (y con ▴ lo vuelve a agrandar); la preferencia dura la sesión.  
    - **Finalizar gestión**.  
 3. **Derecha — Mis registros / Alertas.**
+   - **Llamadas sin formulario (aviso ámbar, bajo «Llamadas»).** Si aparece «1 llamada sin formulario», es una llamada que usted contestó hoy y que aún no tiene su formulario. Para recuperarla:  
+     1. Pulse **Ver y registrar**. Se abre una ventana con cada llamada pendiente: teléfono, fecha y hora de inicio, duración, id de llamada y extensión.  
+     2. En la llamada que quiere completar pulse **Registrar en formulario**. El formulario de captura se abre con esos datos ya cargados: teléfono (con la búsqueda del ciudadano), canal «Llamada entrante» y un cuadro azul «Registrando una llamada anterior».  
+     3. Complete el resto (comentario, respuesta, trámite, estado) y pulse **Finalizar gestión**. La llamada queda vinculada a la gestión y el aviso baja de uno en uno hasta desaparecer.  
+     - **Reloj de captura:** en una llamada recuperada el reloj de 7 minutos arranca **al pulsar «Registrar en formulario»** (cuando la llamada se carga en el formulario), no desde la hora en que se atendió la llamada.  
+     - Si el formulario tiene una captura sin guardar, el sistema se lo pregunta antes de reemplazarla. Si entra una llamada nueva mientras tanto, el formulario pasa a esa llamada y se suelta el vínculo con la recuperada (puede volver a elegirla después).  
+     - Mientras hay una llamada en curso los botones están desactivados: primero termine de atender y registrar esa llamada.  
+     - **Cómo se cuenta:** cada llamada contestada se empareja con un formulario por el id de llamada o, si no lo tiene, por el teléfono y la hora. «Sin formulario» son las llamadas contestadas que quedan sin pareja. Solo cuentan los formularios de canal llamada (no los de correo ni presencial). Una llamada **no contestada** o **perdida** no exige formulario.  
 
 ### Mis gestiones
 
@@ -101,6 +109,7 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | Número automático incompleto | Falta extensión o planta cerrada | Abrir planta telefónica / pedir extensión a soporte; o digitar el número |
 | Trámites sin sugerencias | Catálogo incompleto | Escribir el trámite y Enter; avisar a Mant. si faltan opciones |
 | Extensión pedida | Tipo = TRANSFERENCIA INTERNA | Indicar extensión destino |
+| «N llamadas sin formulario» | Contestó llamadas hoy que no tienen formulario (se cortó, olvidó registrarla o la registró con otro canal) | Pulse **Ver y registrar** y use **Registrar en formulario** en cada una; si no requiere formulario, avise a su supervisor |
 | Aviso «superó los 7 minutos» | La gestión lleva más de 7 minutos desde que se cargó la llamada, el correo o se escribió el primer campo | Cierre cuanto antes; el aviso no impide guardar. Si es una consulta larga, finalícela y abra otra gestión |
 
 ## 7. Relacionado
@@ -121,3 +130,4 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | 2026-08-12 | 1.5 | Enlace a módulo Normativa (calculadora laboral) | SIAC |
 | 2026-12-08 | 1.6 | Reloj de captura con aviso a los 7 minutos y duración guardada en la gestión | SIAC |
 | 2026-12-09 | 1.7 | Reloj de captura flotante en el pie del formulario (visible al desplazarse, rojo y «+7 min» al pasar el objetivo, minimizable) | SIAC |
+| 2026-12-10 | 1.8 | Llamadas sin formulario: ventana con los datos de cada llamada y «Registrar en formulario» (carga la llamada en la captura y la vincula al guardar) | SIAC |

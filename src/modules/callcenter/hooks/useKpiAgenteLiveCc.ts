@@ -8,6 +8,7 @@ import {
   fechaSvHoy,
   resumirLlamadasDia,
   subscribeLlamadasDiaAgenteCc,
+  type LlamadaDiaCc,
   type ResumenLlamadasDiaCc,
 } from '../api/llamadasDiaCc'
 import {
@@ -20,6 +21,10 @@ import {
   rankingGestionesDia,
   type GestionesDiaCc,
 } from '../lib/gestionesDiaCc'
+import {
+  emparejarLlamadasConGestionesCc,
+  type GestionEmparejableCc,
+} from '../lib/llamadasSinFormularioCc'
 import {
   formatearRangoCortoSv,
   resumirAvanceKpiCanalCc,
@@ -39,6 +44,8 @@ export type KpiAgenteLiveCc = {
   ranking: GestionesDiaCc
   rankingErr: string | null
   resumenLlamadas: ResumenLlamadasDiaCc
+  /** Contestadas de hoy sin formulario (emparejadas con las gestiones del propio colaborador). */
+  llamadasSinFormulario: LlamadaDiaCc[]
   llamadasHoy: number
   correosHoy: number
   avanceLlamadas: AvanceKpiCanalCc
@@ -56,29 +63,37 @@ export function useKpiAgenteLiveCc(
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
   const [rankingErr, setRankingErr] = useState<string | null>(null)
   const [resumenLlamadas, setResumenLlamadas] = useState<ResumenLlamadasDiaCc>(RESUMEN_VACIO)
+  const [llamadasDia, setLlamadasDia] = useState<LlamadaDiaCc[]>([])
+  const [gestionesPropias, setGestionesPropias] = useState<GestionEmparejableCc[]>([])
   const [meta, setMeta] = useState<MetaKpiColaboradorLiveCc | null>(null)
 
   useEffect(() => {
     setRanking(gestionesDiaVacio(hoy))
     setRankingErr(null)
+    setGestionesPropias([])
     return subscribeGestionesDiaCc(
       (doc) => {
         setRanking(doc)
         setRankingErr(null)
       },
       (e) => setRankingErr(e.message),
-      hoy
+      hoy,
+      yo ? { agenteEmail: yo, onData: setGestionesPropias } : undefined
     )
-  }, [hoy])
+  }, [hoy, yo])
 
   useEffect(() => {
     if (!yo) {
       setResumenLlamadas(RESUMEN_VACIO)
+      setLlamadasDia([])
       return
     }
     return subscribeLlamadasDiaAgenteCc(
       yo,
-      (rows) => setResumenLlamadas(resumirLlamadasDia(rows)),
+      (rows) => {
+        setResumenLlamadas(resumirLlamadasDia(rows))
+        setLlamadasDia(rows)
+      },
       undefined,
       hoy
     )
@@ -98,6 +113,13 @@ export function useKpiAgenteLiveCc(
       cancelled = true
     }
   }, [hoy, ranking])
+
+  // Sin lecturas extra: las llamadas y las gestiones propias ya vienen de las dos
+  // suscripciones de arriba.
+  const llamadasSinFormulario = useMemo(
+    () => emparejarLlamadasConGestionesCc(llamadasDia, gestionesPropias).sinFormulario,
+    [llamadasDia, gestionesPropias]
+  )
 
   const me = ranking.porAgente[emailDocKey(yo)]
   const correosHoy = me?.correos || 0
@@ -126,6 +148,7 @@ export function useKpiAgenteLiveCc(
     ranking,
     rankingErr,
     resumenLlamadas,
+    llamadasSinFormulario,
     llamadasHoy,
     correosHoy,
     avanceLlamadas,
