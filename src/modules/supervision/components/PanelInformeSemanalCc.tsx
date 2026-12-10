@@ -1,3 +1,4 @@
+import { leerKpiRecalculoAplicadoCc } from '@/modules/callcenter/api/kpiRecalculoAplicadoCc'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
@@ -287,7 +288,15 @@ export function PanelInformeSemanalCc() {
   useEffect(() => {
     void cargar()
     void loadSiacOperativo()
-      .then((cfg) => setUmbralesKpi(cfg.kpiUmbralesCc))
+      .then(async (cfg) => {
+        // Recálculo aplicado por la jefatura (divisor y piso) tiene prioridad sobre Mantenimiento → Operativo.
+        const ap = await leerKpiRecalculoAplicadoCc().catch(() => null)
+        setUmbralesKpi(
+          ap
+            ? { ...cfg.kpiUmbralesCc, colaboradoresEvaluados: ap.colaboradoresEvaluados, pisoGestionesDia: ap.pisoGestionesDia }
+            : cfg.kpiUmbralesCc
+        )
+      })
       .catch(() => undefined)
     // Carga inicial de últimos 7 días.
     // eslint-disable-next-line react-hooks/exhaustive-deps

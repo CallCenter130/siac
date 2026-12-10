@@ -1308,6 +1308,59 @@ service cloud.firestore {
     // Alertas de pendientes quitadas por la jefatura (con motivo). id = «{fecha}_{tareaId}_{supervisor|equipo}».
     // Crear/actualizar: solo ROOT, ADMIN y JEFE_CC, firmando como ellos mismos. Sin borrado (salvo ROOT).
     // Leer: jefatura todo; el supervisor solo las alertas que le corresponden (supervisorEmail = su correo).
+    // KPI: recálculo aplicado a los colaboradores (doc «actual») e historial (quién, cuándo, anterior vs nuevo).
+    // Leen todos los usuarios activos (los colaboradores ven su KPI). Escriben ROOT, ADMIN y JEFE_CC.
+    match /ccKpiRecalculoAplicado/{docId} {
+      function kpiRecalcStaff() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list;
+      }
+      function kpiRecalcJefatura() {
+        return kpiRecalcStaff() && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      function kpiRecalcValores(d) {
+        return d.colaboradoresEvaluados is int
+          && d.colaboradoresEvaluados >= 1
+          && d.colaboradoresEvaluados <= 100
+          && d.pisoGestionesDia is number
+          && d.pisoGestionesDia >= 0
+          && d.pisoGestionesDia <= 500
+          && d.cicloDesde is string
+          && d.cicloDesde.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.cicloHasta is string
+          && d.cicloHasta.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.aplicadoPorEmail is string
+          && d.aplicadoPorEmail.lower() == email().lower()
+          && d.aplicadoEn is string;
+      }
+      allow read: if kpiRecalcStaff();
+      allow create, update: if
+        kpiRecalcJefatura()
+        && docId == 'actual'
+        && request.resource.data.keys().hasOnly([
+          'colaboradoresEvaluados', 'pisoGestionesDia', 'cicloDesde', 'cicloHasta',
+          'aplicadoPorEmail', 'aplicadoEn'
+        ])
+        && request.resource.data.keys().hasAll([
+          'colaboradoresEvaluados', 'pisoGestionesDia', 'cicloDesde', 'cicloHasta',
+          'aplicadoPorEmail', 'aplicadoEn'
+        ])
+        && kpiRecalcValores(request.resource.data);
+      allow delete: if isMtps() && isRoot();
+
+      match /historial/{histId} {
+        allow read: if kpiRecalcStaff();
+        allow create: if
+          kpiRecalcJefatura()
+          && request.resource.data.keys().hasOnly([
+            'colaboradoresEvaluados', 'pisoGestionesDia', 'cicloDesde', 'cicloHasta',
+            'aplicadoPorEmail', 'aplicadoEn', 'anterior'
+          ])
+          && kpiRecalcValores(request.resource.data)
+          && (request.resource.data.anterior == null || request.resource.data.anterior is map);
+        allow update, delete: if false;
+      }
+    }
+
     match /ccAlertasQuitadasSup/{alertaId} {
       allow read: if
         isMtps()

@@ -106,11 +106,11 @@ describe('kpiSemanalCc', () => {
       assert.equal(r.desde, '2026-11-26', dia)
       assert.equal(r.hasta, '2026-12-02', dia)
     }
-    // Desde el jueves 10: tiempo real del 1.º a hoy
+    // Regla vigente: ciclo Jue–Mié siempre. Desde el jueves 10: último ciclo cerrado 3–9 dic (ya no el mes).
     const dia10 = resolverVentanaMetaKpiCc('2026-12-10', { modo: 'AUTO_HIBRIDO_MES' })
-    assert.equal(dia10.fase, 'MES_ACTUAL_TIEMPO_REAL')
-    assert.equal(dia10.desde, '2026-12-01')
-    assert.equal(dia10.hasta, '2026-12-10')
+    assert.equal(dia10.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
+    assert.equal(dia10.desde, '2026-12-03')
+    assert.equal(dia10.hasta, '2026-12-09')
   })
 
   it('cubre meses que inician en miércoles, jueves, viernes y domingo', () => {
@@ -122,8 +122,8 @@ describe('kpiSemanalCc', () => {
     assert.equal(jul8.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
     assert.deepEqual({ desde: jul8.desde, hasta: jul8.hasta }, { desde: '2026-06-25', hasta: '2026-07-01' })
     const jul9 = resolverVentanaMetaKpiCc('2026-07-09', { modo: 'AUTO_HIBRIDO_MES' })
-    assert.equal(jul9.fase, 'MES_ACTUAL_TIEMPO_REAL')
-    assert.deepEqual({ desde: jul9.desde, hasta: jul9.hasta }, { desde: '2026-07-01', hasta: '2026-07-09' })
+    assert.equal(jul9.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
+    assert.deepEqual({ desde: jul9.desde, hasta: jul9.hasta }, { desde: '2026-07-02', hasta: '2026-07-08' })
 
     // Oct 2026 (jue 1): el corte previo cierra mié 30 sep (no cruza a octubre). Califica mié 7. Cambio jue 8.
     const oct1 = resolverVentanaMetaKpiCc('2026-10-01', { modo: 'AUTO_HIBRIDO_MES' })
@@ -133,8 +133,8 @@ describe('kpiSemanalCc', () => {
     assert.equal(oct7.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
     assert.deepEqual({ desde: oct7.desde, hasta: oct7.hasta }, { desde: '2026-09-24', hasta: '2026-09-30' })
     const oct8 = resolverVentanaMetaKpiCc('2026-10-08', { modo: 'AUTO_HIBRIDO_MES' })
-    assert.equal(oct8.fase, 'MES_ACTUAL_TIEMPO_REAL')
-    assert.deepEqual({ desde: oct8.desde, hasta: oct8.hasta }, { desde: '2026-10-01', hasta: '2026-10-08' })
+    assert.equal(oct8.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
+    assert.deepEqual({ desde: oct8.desde, hasta: oct8.hasta }, { desde: '2026-10-01', hasta: '2026-10-07' })
 
     // May 2026 (vie 1): califica mié 6 (6 días). Cambio jue 7. El último corte no cruza a mayo.
     const may1 = resolverVentanaMetaKpiCc('2026-05-01', { modo: 'AUTO_HIBRIDO_MES' })
@@ -144,8 +144,8 @@ describe('kpiSemanalCc', () => {
     assert.equal(may6.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
     assert.deepEqual({ desde: may6.desde, hasta: may6.hasta }, { desde: '2026-04-23', hasta: '2026-04-29' })
     const may7 = resolverVentanaMetaKpiCc('2026-05-07', { modo: 'AUTO_HIBRIDO_MES' })
-    assert.equal(may7.fase, 'MES_ACTUAL_TIEMPO_REAL')
-    assert.deepEqual({ desde: may7.desde, hasta: may7.hasta }, { desde: '2026-05-01', hasta: '2026-05-07' })
+    assert.equal(may7.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
+    assert.deepEqual({ desde: may7.desde, hasta: may7.hasta }, { desde: '2026-04-30', hasta: '2026-05-06' })
 
     // Nov 2026 (dom 1): mié 4 tiene 4 días (<5); califica mié 11. Cambio jue 12.
     const nov4 = resolverVentanaMetaKpiCc('2026-11-04', { modo: 'AUTO_HIBRIDO_MES' })
@@ -158,8 +158,8 @@ describe('kpiSemanalCc', () => {
     assert.equal(nov11.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
     assert.deepEqual({ desde: nov11.desde, hasta: nov11.hasta }, { desde: '2026-10-29', hasta: '2026-11-04' })
     const nov12 = resolverVentanaMetaKpiCc('2026-11-12', { modo: 'AUTO_HIBRIDO_MES' })
-    assert.equal(nov12.fase, 'MES_ACTUAL_TIEMPO_REAL')
-    assert.deepEqual({ desde: nov12.desde, hasta: nov12.hasta }, { desde: '2026-11-01', hasta: '2026-11-12' })
+    assert.equal(nov12.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
+    assert.deepEqual({ desde: nov12.desde, hasta: nov12.hasta }, { desde: '2026-11-05', hasta: '2026-11-11' })
   })
 
   it('respeta diasCalendarioUmbral y el alias legado diasHabilesUmbral', () => {
@@ -175,9 +175,10 @@ describe('kpiSemanalCc', () => {
       modo: 'AUTO_HIBRIDO_MES',
       diasHabilesUmbral: 2,
     })
-    assert.equal(dia3.fase, 'MES_ACTUAL_TIEMPO_REAL')
-    assert.equal(dia3.desde, '2026-12-01')
-    assert.equal(dia3.hasta, '2026-12-03')
+    // El umbral ya no cambia la ventana: siempre el último ciclo Jue–Mié cerrado.
+    assert.equal(dia3.fase, 'ULTIMA_SEMANA_MES_ANTERIOR')
+    assert.equal(dia3.desde, '2026-11-26')
+    assert.equal(dia3.hasta, '2026-12-02')
   })
 
   it('divide un rango mensual en ciclos semanales Jueves→Miércoles', () => {

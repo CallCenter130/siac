@@ -256,7 +256,7 @@ export function SiacOperativoPanel({
             Usados en Supervisión → KPI semanal (CC-PCD-KPI-001). KPI por colaborador/día =
             max(llamadas recibidas ÷ días hábiles ÷ colaboradores evaluados, piso mínimo). Valores
             por defecto: 6 colaboradores y piso 35. En Supervisión → KPI semanal se pueden ajustar
-            solo para la sesión con «Recalcular».
+            solo para la sesión con «Recalcular»; la jefatura puede guardarlos para todos los colaboradores con «Aplicar recálculo».
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -303,7 +303,7 @@ export function SiacOperativoPanel({
               }
             >
               <option value="AUTO_HIBRIDO_MES">
-                Automático · último corte Jue–Mié → Mes actual (recomendado)
+                Automático · ciclo Jue–Mié (último cerrado o seleccionado) (recomendado)
               </option>
               <option value="AUTO_RANGO">Automático · llamadas del rango</option>
               <option value="AUTO_MES_ACTUAL">Automático · acumulado mes actual</option>
