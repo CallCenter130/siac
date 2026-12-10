@@ -34,7 +34,7 @@ test('histórico «APELLIDOS, NOMBRES» se reordena; usuario del correo como úl
     'SONIA MIRNA OSEGUEDA'
   )
   assert.equal(resolverNombreColaborador({ email: 'agente09@mtps.gob.sv', nombreGuardado: 'AGENTE09' }, dir), 'AGENTE09')
-  assert.equal(resolverNombreColaborador({ email: 'agente.diez@mtps.gob.sv' }, null), 'AGENTE DIEZ')
+  assert.equal(resolverNombreColaborador({ email: 'agente10@mtps.gob.sv' }, null), 'AGENTE10')
   assert.equal(nombreDesdeUsuarioColaborador('callcenter'), 'CALLCENTER')
 })
 
