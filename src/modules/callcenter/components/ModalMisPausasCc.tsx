@@ -297,7 +297,7 @@ export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
                             <span
                               className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold ${clasesBadgePausaCc(
                                 r,
-                                dur.excedidoSeg > 0
+                                dur.excedidoSeg > 0 || dur.porCantidad === true
                               )}`}
                             >
                               {r.label || def.label}
@@ -326,6 +326,11 @@ export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
                             {dur.excedidoSeg > 0
                               ? ` (+${fmtDuracionSeg(dur.excedidoSeg)})`
                               : ''}
+                            {dur.porCantidad ? (
+                              <span className="block font-sans text-[10px] font-semibold text-rose-700">
+                                Superó la cantidad diaria
+                              </span>
+                            ) : null}
                             {bolsaDeRegistroCc(r, nowMs) ? (
                               <span className="block font-sans text-[10px] font-normal text-slate-600">
                                 {typeof r.minutosSolicitados === 'number' ? `Solicitó ${r.minutosSolicitados} min · ` : ''}

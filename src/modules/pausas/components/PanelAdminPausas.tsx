@@ -44,6 +44,7 @@ import {
   areasVisiblesPausas,
   defaultsConfigPausas,
   enAlertaExceso,
+  modoLimitePausa,
   nuevoTipoPausa,
   puedeEditarPausas,
   puedeSupervisarPausas,
@@ -74,6 +75,10 @@ type FilaVivo = {
   /** Bolsa diaria (min) si la pausa se registró con bolsa; `limiteMin` = lo que quedaba al iniciar. */
   bolsaDiariaMin?: number | null
   minutosSolicitados?: number | null
+  /** Superó la cantidad diaria del tipo y el tipo marca exceso. */
+  excedeCantidad?: boolean
+  numeroDelDia?: number
+  maxPorDia?: number | null
   estado: 'PENDIENTE' | 'VIGENTE' | 'IMPUESTA'
   detalle?: string
   lugar?: string
@@ -91,6 +96,9 @@ function filaDesdeCc(p: PausaRegistroCc): FilaVivo {
     limiteMin: p.limiteMin,
     bolsaDiariaMin: p.bolsaDiariaMin,
     minutosSolicitados: p.minutosSolicitados,
+    excedeCantidad: p.excedeCantidad,
+    numeroDelDia: p.numeroDelDia,
+    maxPorDia: p.maxPorDia,
     estado: p.authEstado === 'PENDIENTE' ? 'PENDIENTE' : 'VIGENTE',
     detalle: p.detalle,
     calificacion: p.categoria === 'CALIFICACION',
@@ -107,6 +115,9 @@ function filaDesdePresencial(p: PausaPresencial): FilaVivo {
     limiteMin: p.limiteMin,
     bolsaDiariaMin: p.bolsaDiariaMin,
     minutosSolicitados: p.minutosSolicitados,
+    excedeCantidad: p.excedeCantidad,
+    numeroDelDia: p.numeroDelDia,
+    maxPorDia: p.maxPorDia,
     estado: p.impuesta ? 'IMPUESTA' : p.authEstado === 'PENDIENTE' ? 'PENDIENTE' : 'VIGENTE',
     detalle: p.detalle,
     lugar: [p.puestoEtiqueta, p.colaId].filter(Boolean).join(' · '),
@@ -149,7 +160,14 @@ function useAlcanceSedePausas() {
   return { nacional, sedes, seleccion, setElegida, sedeIds, sinSede: !nacional && propias.length === 0 }
 }
 
-export function PanelAdminPausas({ areas: areasPermitidas }: { areas: readonly AreaPausa[] }) {
+export function PanelAdminPausas({
+  areas: areasPermitidas,
+  vistas = VISTAS.map((v) => v.id),
+}: {
+  areas: readonly AreaPausa[]
+  /** Pestañas a mostrar (Mantenimiento solo muestra la configuración y la auditoría). */
+  vistas?: readonly Vista[]
+}) {
   const auth = useAuth()
   const roles = auth.profile?.roles
   const alcance = useAlcanceSedePausas()
@@ -159,7 +177,8 @@ export function PanelAdminPausas({ areas: areasPermitidas }: { areas: readonly A
     [roles, areasPermitidas]
   )
   const [area, setArea] = useState<AreaPausa>(areasPermitidas[0])
-  const [vista, setVista] = useState<Vista>('vivo')
+  const vistasVisibles = VISTAS.filter((v) => vistas.includes(v.id))
+  const [vista, setVista] = useState<Vista>(vistasVisibles[0]?.id ?? 'vivo')
   useCatalogoPausasCc()
 
   useEffect(() => {
@@ -209,7 +228,7 @@ export function PanelAdminPausas({ areas: areasPermitidas }: { areas: readonly A
             </select>
           </label>
         ) : null}
-        {VISTAS.map((v) => (
+        {vistasVisibles.map((v) => (
           <button
             key={v.id}
             type="button"
@@ -281,7 +300,15 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
       visibles.map((f) => {
         const dur = f.estado === 'PENDIENTE' ? 0 : duracionPausaSeg(f, ahora)
         const exc = f.estado === 'VIGENTE' ? calcularExcedidoSeg(dur, f.limiteMin) : 0
-        return { f, dur, exc, alerta: f.estado === 'VIGENTE' && enAlertaExceso(exc, cfg.alertaExcesoMin) }
+        const porCantidad = f.estado === 'VIGENTE' && f.excedeCantidad === true
+        // Exceso por cantidad: la pausa ya nació excedida, no hay tolerancia de minutos que esperar.
+        return {
+          f,
+          dur,
+          exc,
+          porCantidad,
+          alerta: f.estado === 'VIGENTE' && (porCantidad || enAlertaExceso(exc, cfg.alertaExcesoMin)),
+        }
       }),
     [visibles, ahora, cfg.alertaExcesoMin]
   )
@@ -424,7 +451,7 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
                 </td>
               </tr>
             ) : (
-              conExceso.map(({ f, dur, exc, alerta }) => (
+              conExceso.map(({ f, dur, exc, porCantidad, alerta }) => (
                 <tr key={f.id} className={`border-t border-mtps-line ${alerta ? 'bg-rose-50' : ''}`}>
                   <td className="px-3 py-2">
                     <span className="font-semibold text-mtps-navy">{nombreColaboradorDesdeEmail(f.agenteEmail)}</span>
@@ -456,8 +483,13 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
                       <span className="block text-[10px] text-slate-500">Bolsa de {f.bolsaDiariaMin} min/día</span>
                     ) : null}
                   </td>
-                  <td className={`px-3 py-2 tabular-nums ${exc > 0 ? 'font-semibold text-rose-700' : 'text-slate-400'}`}>
-                    {exc > 0 ? `+${fmtDuracionSeg(exc)}` : '—'}
+                  <td className={`px-3 py-2 tabular-nums ${exc > 0 || porCantidad ? 'font-semibold text-rose-700' : 'text-slate-400'}`}>
+                    {exc > 0 ? `+${fmtDuracionSeg(exc)}` : porCantidad ? '' : '—'}
+                    {porCantidad ? (
+                      <span className="block text-[11px]">
+                        {f.numeroDelDia && f.maxPorDia ? `Cantidad (#${f.numeroDelDia} de ${f.maxPorDia})` : 'Supera la cantidad diaria'}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
@@ -603,16 +635,46 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
       </p>
 
       {modo === 'catalogo' ? (
+        <div className="space-y-2">
+        <div className="rounded border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-950">
+          <p className="font-semibold">Cómo se deciden los excesos</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            <li>
+              <strong>Por pausa:</strong> cada pausa se compara con su <em>Tiempo</em> (p. ej. Baño: 7 min por pausa). Si
+              se pasa, queda como excedida.
+            </li>
+            <li>
+              <strong>Bolsa diaria:</strong> el <em>Tiempo</em> es la bolsa del día (p. ej. Descanso: 30 min) y se reparte
+              en las fracciones que se necesiten; una fracción excede si dura más que lo que pidió o que lo que quedaba de la bolsa.
+            </li>
+            <li>
+              <strong>Cantidad por día:</strong> vacío = sin límite de veces (como Baño). Si se llena, elija qué pasa al
+              superarla: <em>No permitir</em> (no deja iniciarla) o <em>Permitir y marcar exceso</em> (la deja iniciar y
+              cuenta como excedida).
+            </li>
+            <li>Sin tiempo y sin «marcar exceso», el tipo nunca genera excesos. Los cambios aplican a las pausas que se inicien desde que se guarda.</li>
+          </ul>
+        </div>
         <div className="overflow-x-auto rounded border border-mtps-line bg-white">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-mtps-mist/60 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-2 py-2">Orden</th>
                 <th className="px-2 py-2">Pausa</th>
-                <th className="px-2 py-2">Máx. minutos</th>
-                <th className="px-2 py-2">Máx. por día</th>
-                <th className="px-2 py-2" title="Minutos diarios que se usan en las fracciones que se necesiten">
-                  Bolsa diaria (min)
+                <th
+                  className="px-2 py-2"
+                  title="«Por pausa»: cada pausa tiene su tiempo. «Bolsa diaria»: minutos del día que se gastan en las fracciones que se necesiten (como Descanso)."
+                >
+                  Modo
+                </th>
+                <th className="px-2 py-2" title="Minutos de cada pausa (por pausa) o minutos de la bolsa del día (bolsa diaria). Vacío = sin límite de tiempo.">
+                  Tiempo (min)
+                </th>
+                <th className="px-2 py-2" title="Cuántas veces al día se puede usar. Vacío = sin límite de cantidad.">
+                  Cantidad por día
+                </th>
+                <th className="px-2 py-2" title="Qué pasa cuando alguien usa la pausa más veces que la cantidad.">
+                  Al superar la cantidad
                 </th>
                 <th className="px-2 py-2">Autorización</th>
                 <th className="px-2 py-2">Exige detalle</th>
@@ -647,6 +709,26 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
                       </span>
                     </td>
                     <td className="px-2 py-1">
+                      <select
+                        id={`pausa-modo-${t.codigo}`}
+                        name={`pausa-modo-${t.codigo}`}
+                        className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs"
+                        value={modoLimitePausa(t)}
+                        disabled={!editable || calif}
+                        onChange={(e) =>
+                          cambiarTipo(
+                            t.codigo,
+                            e.target.value === 'BOLSA_DIARIA'
+                              ? { bolsaDiariaMin: t.duracionMaxMin ?? 30, duracionMaxMin: null }
+                              : { duracionMaxMin: t.bolsaDiariaMin ?? 15, bolsaDiariaMin: null }
+                          )
+                        }
+                      >
+                        <option value="POR_PAUSA">Por pausa</option>
+                        <option value="BOLSA_DIARIA">Bolsa diaria</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-1">
                       <input
                         id={`pausa-min-${t.codigo}`}
                         name={`pausa-min-${t.codigo}`}
@@ -655,10 +737,20 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
                         max={600}
                         className="w-20 rounded border border-slate-300 px-1 py-0.5"
                         placeholder="sin límite"
-                        value={t.duracionMaxMin ?? ''}
+                        value={(t.bolsaDiariaMin ?? t.duracionMaxMin) ?? ''}
                         disabled={!editable}
-                        onChange={(e) => cambiarTipo(t.codigo, { duracionMaxMin: num(e.target.value) })}
+                        onChange={(e) =>
+                          cambiarTipo(
+                            t.codigo,
+                            t.bolsaDiariaMin != null
+                              ? { bolsaDiariaMin: num(e.target.value) }
+                              : { duracionMaxMin: num(e.target.value) }
+                          )
+                        }
                       />
+                      <span className="block text-[10px] text-slate-500">
+                        {t.bolsaDiariaMin != null ? 'al día, en fracciones libres' : 'cada pausa'}
+                      </span>
                     </td>
                     <td className="px-2 py-1">
                       <input
@@ -675,21 +767,21 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
                       />
                     </td>
                     <td className="px-2 py-1">
-                      <input
-                        id={`pausa-bolsa-${t.codigo}`}
-                        name={`pausa-bolsa-${t.codigo}`}
-                        type="number"
-                        min={1}
-                        max={600}
-                        className="w-20 rounded border border-slate-300 px-1 py-0.5"
-                        placeholder="sin bolsa"
-                        value={t.bolsaDiariaMin ?? ''}
-                        disabled={!editable || calif}
-                        onChange={(e) => cambiarTipo(t.codigo, { bolsaDiariaMin: num(e.target.value) })}
-                      />
-                      {t.bolsaDiariaMin != null ? (
-                        <span className="block text-[10px] text-slate-500">Fracciones libres; reemplaza los máximos</span>
-                      ) : null}
+                      <select
+                        id={`pausa-superar-${t.codigo}`}
+                        name={`pausa-superar-${t.codigo}`}
+                        className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs disabled:opacity-50"
+                        value={t.alSuperarCantidad}
+                        disabled={!editable || t.maxPorDia == null}
+                        onChange={(e) =>
+                          cambiarTipo(t.codigo, {
+                            alSuperarCantidad: e.target.value === 'EXCESO' ? 'EXCESO' : 'BLOQUEAR',
+                          })
+                        }
+                      >
+                        <option value="BLOQUEAR">No permitir</option>
+                        <option value="EXCESO">Permitir y marcar exceso</option>
+                      </select>
                     </td>
                     {(['requiereAutorizacion', 'requiereDetalle', 'cuentaComoProductiva', 'activo'] as const).map((k) => (
                       <td key={k} className="px-2 py-1 text-center">
@@ -744,6 +836,7 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
               </span>
             </div>
           ) : null}
+        </div>
         </div>
       ) : (
         <div className="space-y-3 rounded border border-mtps-line bg-white p-3 text-sm">
