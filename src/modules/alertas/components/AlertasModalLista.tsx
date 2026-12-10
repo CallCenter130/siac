@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/core'
 import { FichaPersonalModal } from '@/app/layout/FichaPersonalModal'
@@ -16,6 +17,7 @@ type Props = {
 }
 
 export function AlertasModalLista({ onClose }: Props) {
+  const { directorio: directorioNombres } = useDirectorioNombresColaboradores()
   const auth = useAuth()
   const nav = useNavigate()
   const {
@@ -62,7 +64,7 @@ export function AlertasModalLista({ onClose }: Props) {
     let motivo: string | undefined
     if (decision === 'RECHAZAR') {
       const m = window.prompt(
-        `Motivo del rechazo para ${nombreAgenteSolicitudPausa(p)} (opcional):`,
+        `Motivo del rechazo para ${nombreAgenteSolicitudPausa(p, directorioNombres)} (opcional):`,
         ''
       )
       if (m === null) return
@@ -143,7 +145,7 @@ export function AlertasModalLista({ onClose }: Props) {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-semibold text-mtps-navy">
-                        {nombreAgenteSolicitudPausa(p)}
+                        {nombreAgenteSolicitudPausa(p, directorioNombres)}
                       </p>
                       <span className="shrink-0 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950">
                         {p.label}

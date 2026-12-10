@@ -44,6 +44,8 @@ import {
 } from '@/modules/mantenimiento/api/siacOperativo'
 import { fechasEntre } from '../api/productividad'
 import { MapaElSalvadorZonasCc } from './MapaElSalvadorZonasCc'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
+import { aplicarNombresRegistradosInformeSemanalCc } from '@/modules/callcenter/lib/nombresInformeSemanalCc'
 
 const MAX_DIAS_SEMANAL = 31
 
@@ -314,10 +316,12 @@ export function PanelInformeSemanalCc() {
 
   const trabajando = busy || plantaCargando
 
+  const { directorio: directorioNombres } = useDirectorioNombresColaboradores()
+
   const informe = useMemo(() => {
     if (!base) return null
     const plantaEfectiva = plantaManual ?? base.plantaAuto
-    return construirInformeSemanalCc({
+    return aplicarNombresRegistradosInformeSemanalCc(construirInformeSemanalCc({
       desde: base.desde,
       hasta: base.hasta,
       fechas: base.fechas,
@@ -329,8 +333,8 @@ export function PanelInformeSemanalCc() {
       flashesPiso: base.flashesPiso,
       planta: plantaEfectiva,
       colaboradorEmail: colaboradorSel,
-    })
-  }, [base, plantaManual, colaboradorSel])
+    }), directorioNombres)
+  }, [base, plantaManual, colaboradorSel, directorioNombres])
 
   const abrirModalPlanta = () => {
     const p = informe?.planta
@@ -1167,7 +1171,7 @@ export function PanelInformeSemanalCc() {
                                 )
                               }
                               className="text-left hover:text-mtps-navy hover:underline"
-                              title={row.email}
+                              title={`${row.nombre} (${row.email})`}
                             >
                               {row.nombre}
                             </button>
@@ -1345,7 +1349,7 @@ export function PanelInformeSemanalCc() {
                                 <span className="w-4 shrink-0 tabular-nums text-[11px] text-slate-400">
                                   {idx + 1}.
                                 </span>
-                                <span className="truncate">{r.nombre}</span>
+                                <span className="truncate" title={r.nombre}>{r.nombre}</span>
                                 {esMax && (
                                   <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                                     Más alto
@@ -1564,7 +1568,7 @@ export function PanelInformeSemanalCc() {
                     ) : (
                       resPausas.porColaborador.map((c) => (
                         <tr key={c.email} className="hover:bg-slate-50">
-                          <td className="px-3 py-2 font-medium text-slate-800">
+                          <td className="px-3 py-2 font-medium text-slate-800" title={c.nombre}>
                             {c.nombre}
                           </td>
                           <td className="px-2 py-2 text-right tabular-nums text-slate-700">
@@ -1828,7 +1832,7 @@ export function PanelInformeSemanalCc() {
                             {q.canal || '—'}
                             <div className="text-[11px] text-slate-400">{q.tipoServicio}</div>
                           </td>
-                          <td className="px-3 py-1.5 text-slate-700">{q.colaborador || '—'}</td>
+                          <td className="px-3 py-1.5 text-slate-700" title={q.colaborador || undefined}>{q.colaborador || '—'}</td>
                           <td className="max-w-sm px-3 py-1.5 text-slate-700">{q.resumen || '—'}</td>
                         </tr>
                       ))

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useAuth } from '@/core'
 import {
   SIAC_OPERATIVO_DEFAULTS,
@@ -122,6 +123,7 @@ export function PanelTableroHibridoCc(props?: {
 }) {
   const auth = useAuth()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const hoy = fechaSvHoy()
   const [planta, setPlanta] = useState<PlantaUrlsResueltas>(defaultsPlanta)
   /** URL LAN cmstat para Bridge (nunca reescribir a proxy público). */
@@ -418,11 +420,11 @@ export function PanelTableroHibridoCc(props?: {
                             className={`border-b border-mtps-line/60 ${
                               esYo ? 'bg-sky-50 font-semibold' : ''
                             }`}
-                            title={row.email}
+                            title={`${nombreColaborador({ email: row.email, nombreGuardado: row.nombre })} · ${row.email}`}
                           >
                             <td className="px-2 py-2 tabular-nums text-slate-500">{i + 1}</td>
                             <td className="max-w-0 truncate px-2 py-2 font-medium text-mtps-navy">
-                              {row.nombre}
+                              {nombreColaborador({ email: row.email, nombreGuardado: row.nombre })}
                             </td>
                             <td className="px-2 py-2 text-right">
                               <span

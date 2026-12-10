@@ -2,6 +2,10 @@
  * Carga de datos para Supervisión → Gestión de supervisión (solo lectura).
  * Reutiliza las consultas de cada pestaña; no escribe nada ni requiere reglas nuevas.
  */
+import {
+  formatearNombreRegistroCc,
+  nombreDesdeUsuarioColaborador,
+} from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore, hasAnyRole, hasFirebaseConfig } from '@/core'
 import { fetchPausasRangoEquipoCc } from '@/modules/callcenter/api/pausasCc'
@@ -59,7 +63,7 @@ async function capturasConAutor(desde: string, hasta: string): Promise<CapturaSu
 }
 
 function nombreUsuario(u: { nombres?: string; apellidos?: string; email: string }): string {
-  return [u.nombres, u.apellidos].filter(Boolean).join(' ').trim() || u.email
+  return formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(u.email)
 }
 
 export type CargaGestionSupervisionCc = {

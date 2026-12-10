@@ -4,9 +4,12 @@
  * Sin alcance por campaña/equipo: igual que Supervisión → Agente activo.
  */
 import {
+  resolverNombreColaborador,
+  type DirectorioNombresColaboradores,
+} from '../../../core/colaboradores/nombreColaboradorRegistrado'
+import {
   esPausaPendienteCc,
   fmtDuracionSeg,
-  nombreColaboradorDesdeEmail,
   puedeAutorizarPausaCc,
   type PausaRegistroCc,
 } from '../../callcenter/lib/pausasCc'
@@ -46,6 +49,9 @@ export function textoEsperaSolicitudPausa(
   return `hace ${fmtDuracionSeg(seg)}`
 }
 
-export function nombreAgenteSolicitudPausa(p: Pick<PausaRegistroCc, 'agenteEmail'>): string {
-  return nombreColaboradorDesdeEmail(p.agenteEmail)
+export function nombreAgenteSolicitudPausa(
+  p: Pick<PausaRegistroCc, 'agenteEmail'>,
+  dir?: DirectorioNombresColaboradores | null
+): string {
+  return resolverNombreColaborador({ email: p.agenteEmail }, dir)
 }
