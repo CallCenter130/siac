@@ -17,10 +17,15 @@ import {
   type EstadoLlamadaCc,
 } from '../lib/faseLlamadaCc'
 import {
+  prefillDesdeLlamadaCc,
+  type PrefillLlamadaCc,
+} from '../lib/llamadasSinFormularioCc'
+import {
   cerrarLlamadaDiaCc,
   cerrarLlamadasAbiertasAgenteCc,
   fechaSvHoy,
   marcarLlamadaAtendidaCc,
+  type LlamadaDiaCc,
   registrarInicioLlamadaCc,
   vincularGestionALlamadaCc,
   msStaleLlamadaCc,
@@ -135,6 +140,10 @@ export function EscritorioAgenteCc({
   const kpiAgente = useKpiAgenteLiveCc(agenteEmail, { refreshToken: refreshLista })
   const [telefonoCaptura, setTelefonoCaptura] = useState(init.telefonoCaptura)
   const [prefillCorreo, setPrefillCorreo] = useState<PrefillCorreoCc | null>(null)
+  /** Llamada ya terminada sin formulario que se cargó en la captura («Registrar en formulario»). */
+  const [llamadaRecuperada, setLlamadaRecuperada] = useState<PrefillLlamadaCc | null>(null)
+  const llamadaRecuperadaRef = useRef<PrefillLlamadaCc | null>(null)
+  llamadaRecuperadaRef.current = llamadaRecuperada
   const [buzonDia, setBuzonDia] = useState<BuzonDiaCc | null>(null)
   const [pausasHoyLocal, setPausasHoyLocal] = useState<PausaRegistroCc[]>([])
   const [nowPausaMs, setNowPausaMs] = useState(() => Date.now())
@@ -252,6 +261,8 @@ export function EscritorioAgenteCc({
         llamadaFsId.current = null
       }
       atendidaUiRef.current = false
+      // Entró una llamada nueva: la captura pasa a ser de esa llamada, no de la recuperada.
+      setLlamadaRecuperada(null)
       setLlamada((prev) => {
         const sameCall =
           prev.enCurso &&
@@ -443,6 +454,12 @@ export function EscritorioAgenteCc({
 
   const onIdentificado = useCallback((c: CiudadanoDoc | null) => {
     setKeyHistorial(c?.keyAtus || '')
+  }, [])
+
+  const onRegistrarLlamadaPendiente = useCallback((l: LlamadaDiaCc) => {
+    setLlamadaRecuperada(prefillDesdeLlamadaCc(l))
+    setOmniTab('llamada')
+    setVista('escritorio')
   }, [])
 
   const onAtenderCorreo = useCallback((pre: PrefillCorreoCc) => {
@@ -640,10 +657,28 @@ export function EscritorioAgenteCc({
               origenOmni={omniTab}
               prefillCorreo={prefillCorreo}
               onPrefillConsumido={() => setPrefillCorreo(null)}
+              llamadaRecuperada={llamadaRecuperada}
+              onQuitarLlamadaRecuperada={() => setLlamadaRecuperada(null)}
+              getLlamadaDiaId={() => llamadaFsId.current}
               onIdentificado={onIdentificado}
               bloqueadoPausa={pausaBloqueante}
               onFinalizarPausa={finalizarPausaActual}
               onRegistrada={(gid, _caso, key) => {
+                const recuperada = llamadaRecuperadaRef.current
+                if (recuperada) {
+                  // Llamada anterior registrada a posteriori: solo se vincula ESA llamada.
+                  // No se tocan la llamada en curso ni las abiertas del colaborador.
+                  setLlamadaRecuperada(null)
+                  if (key) setKeyHistorial(key)
+                  setRefreshHist((n) => n + 1)
+                  setRefreshLista((n) => n + 1)
+                  if (gid) {
+                    void vincularGestionALlamadaCc(recuperada.llamadaId, gid).catch(
+                      () => undefined
+                    )
+                  }
+                  return
+                }
                 evidencia.onGestionCerrada()
                 if (key) setKeyHistorial(key)
                 setRefreshHist((n) => n + 1)
@@ -715,6 +750,8 @@ export function EscritorioAgenteCc({
                 refreshToken={refreshLista}
                 buzonDia={buzonDia}
                 kpi={kpiAgente}
+                onRegistrarLlamada={onRegistrarLlamadaPendiente}
+                llamadaEnCurso={llamada.enCurso}
               />
             </div>
             <div

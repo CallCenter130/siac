@@ -54,6 +54,11 @@ import {
 } from '@/modules/mantenimiento/lib/seedPaisesIso'
 import type { PrefillCorreoCc } from '../lib/prefillCorreoCc'
 import {
+  fmtDuracionLlamadaCc,
+  fmtFechaHoraLlamadaCc,
+  type PrefillLlamadaCc,
+} from '../lib/llamadasSinFormularioCc'
+import {
   citaProgramadaAtIso,
   emailValido,
   escribirCitaSeguimientoPublico,
@@ -149,6 +154,14 @@ type Props = {
   origenOmni?: 'llamada' | 'buzones'
   prefillCorreo?: PrefillCorreoCc | null
   onPrefillConsumido?: () => void
+  /**
+   * Llamada ya terminada sin formulario («Registrar en formulario»): se cargan sus datos, se
+   * reinicia el reloj de captura y la gestión queda vinculada a esa llamada al guardar.
+   */
+  llamadaRecuperada?: PrefillLlamadaCc | null
+  onQuitarLlamadaRecuperada?: () => void
+  /** Id (ccLlamadasDia) de la llamada en curso, leído al guardar para vincularla al formulario. */
+  getLlamadaDiaId?: () => string | null
   onIdentificado?: (ciudadano: CiudadanoDoc | null) => void
   onRegistrada?: (gestionId: string, casoId?: string, keyAtus?: string) => void
   /** Pausa operativa en curso que bloquea el formulario hasta finalizar. */
@@ -175,6 +188,9 @@ export function FormularioCapturaCc({
   origenOmni = 'llamada',
   prefillCorreo = null,
   onPrefillConsumido,
+  llamadaRecuperada = null,
+  onQuitarLlamadaRecuperada,
+  getLlamadaDiaId,
   onIdentificado,
   onRegistrada,
   bloqueadoPausa = null,
@@ -251,6 +267,7 @@ export function FormularioCapturaCc({
   const scrollCapturaRef = useRef<HTMLDivElement>(null)
   const ultimoAniBuscado = useRef('')
   const ultimoPrefillId = useRef('')
+  const ultimaLlamadaRecuperadaId = useRef('')
   const estadoDefaultAplicado = useRef(false)
   /** Tras guardar, no rellenar el teléfono de la misma llamada/ANI. */
   const aniIgnoradoTrasGuardar = useRef('')
@@ -498,6 +515,47 @@ export function FormularioCapturaCc({
     void resolverLugarTelefono(raw)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ANI / callId
   }, [telefonoLlamada, callId])
+
+  // Llamada recuperada desde «llamadas sin formulario»: se carga como si acabara de entrar.
+  useEffect(() => {
+    if (!llamadaRecuperada) {
+      ultimaLlamadaRecuperadaId.current = ''
+      return
+    }
+    if (ultimaLlamadaRecuperadaId.current === llamadaRecuperada.llamadaId) return
+    // Captura a medias (reloj en marcha): no se pisa sin preguntar.
+    if (
+      tiempo.activo &&
+      !window.confirm(
+        'Hay una captura sin guardar en el formulario. Si continúa, se reemplazará por la llamada seleccionada. ¿Continuar?'
+      )
+    ) {
+      onQuitarLlamadaRecuperada?.()
+      return
+    }
+    ultimaLlamadaRecuperadaId.current = llamadaRecuperada.llamadaId
+    resetCapturaTrasGuardar()
+    setCanal('LLAMADA ENTRANTE')
+    setSubcanal('')
+    const raw = llamadaRecuperada.telefono.trim()
+    const analisis = analizarTelefonoCc(raw)
+    if (raw && analisis.tipo !== 'INVALIDO') {
+      const tel = normalizarTelefonoCc(raw)
+      setTelefonoId(tel)
+      setModoId('telefono')
+      ultimoAniBuscado.current = tel
+      void buscarTelefono(tel, true)
+      void resolverLugarTelefono(raw)
+    }
+    // Inicio de captura: la llamada se cargó en el formulario (mismo criterio que una llamada en vivo).
+    tiempo.reiniciar()
+    setMsg(
+      `Llamada del ${fmtFechaHoraLlamadaCc(llamadaRecuperada.startedAt)} (${fmtDuracionLlamadaCc(
+        llamadaRecuperada.duracionSeg
+      )}) cargada: complete el formulario y finalice la gestión.`
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia la llamada recuperada
+  }, [llamadaRecuperada])
 
   useEffect(() => {
     if (!prefillCorreo) return
@@ -1240,7 +1298,8 @@ export function FormularioCapturaCc({
         comentarioUsuario: comentarioUsuarioFinal,
         respuestaColaborador: respuestaColaboradorFinal,
         telefonoLlamada: telefonoLlamada || telefonoId || undefined,
-        callId: callId || undefined,
+        callId: callId || llamadaRecuperada?.callId || undefined,
+        llamadaDiaId: llamadaRecuperada?.llamadaId || getLlamadaDiaId?.() || undefined,
         emailThreadId: emailThreadId || undefined,
         ...(tiempoCaptura ?? {}),
         estado,
@@ -1460,6 +1519,35 @@ export function FormularioCapturaCc({
           onDeAcuerdo={aplicarNoContestaDeAcuerdo}
           onCancelar={cancelarNoContesta}
         />
+      ) : null}
+
+      {llamadaRecuperada ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-xs text-sky-950"
+        >
+          <div>
+            <p className="font-bold uppercase tracking-wide">Registrando una llamada anterior</p>
+            <p className="mt-0.5 text-[11px] opacity-90">
+              {llamadaRecuperada.telefono || 'Sin teléfono'} ·{' '}
+              {fmtFechaHoraLlamadaCc(llamadaRecuperada.startedAt)} ·{' '}
+              {fmtDuracionLlamadaCc(llamadaRecuperada.duracionSeg)}
+              {llamadaRecuperada.callId ? ` · id ${llamadaRecuperada.callId}` : ''}
+            </p>
+            <p className="mt-0.5 text-[11px] opacity-80">
+              Al finalizar la gestión, esta llamada deja de contar como «sin formulario».
+            </p>
+          </div>
+          {onQuitarLlamadaRecuperada ? (
+            <button
+              type="button"
+              onClick={onQuitarLlamadaRecuperada}
+              className="rounded-md border border-sky-400 bg-white px-3 py-1.5 text-xs font-semibold text-sky-950 hover:bg-sky-100"
+            >
+              Quitar vínculo
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {estaBloqueadoPorPausa && bloqueadoPausa ? (

@@ -13,6 +13,10 @@ import {
   nombreRankingColaborador,
   type GestionesDiaCc,
 } from '../lib/gestionesDiaCc'
+import {
+  gestionEmparejableDesdeDocCc,
+  type GestionEmparejableCc,
+} from '../lib/llamadasSinFormularioCc'
 
 function db() {
   return getSiacFirestore()
@@ -41,17 +45,31 @@ function acumularGestionesSnap(
   return next
 }
 
-/** Escucha las gestiones CC del día y arma el ranking (mayor → menor). */
+/**
+ * Escucha las gestiones CC del día y arma el ranking (mayor → menor).
+ * Con `propias`, entrega además las gestiones de ese colaborador (mismos documentos de la
+ * misma consulta: no suma lecturas) para emparejarlas con sus llamadas.
+ */
 export function subscribeGestionesDiaCc(
   onData: (doc: GestionesDiaCc) => void,
   onError?: (err: Error) => void,
-  fecha = fechaSvHoy()
+  fecha = fechaSvHoy(),
+  propias?: { agenteEmail: string; onData: (rows: GestionEmparejableCc[]) => void }
 ): () => void {
   const q = query(collection(db(), 'gestiones'), where('fechaSv', '==', fecha))
+  const yo = propias?.agenteEmail.trim().toLowerCase() || ''
   return onSnapshot(
     q,
     (snap) => {
       onData(acumularGestionesSnap(fecha, snap.docs))
+      if (propias && yo) {
+        const rows: GestionEmparejableCc[] = []
+        for (const d of snap.docs) {
+          const g = gestionEmparejableDesdeDocCc(d.id, d.data() as Record<string, unknown>, yo)
+          if (g) rows.push(g)
+        }
+        propias.onData(rows)
+      }
     },
     (err) => onError?.(err)
   )

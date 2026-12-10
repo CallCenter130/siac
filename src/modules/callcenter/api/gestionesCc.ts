@@ -183,6 +183,8 @@ export type GestionCcInput = {
   respuestaColaborador: string
   telefonoLlamada?: string
   callId?: string
+  /** Id del documento de la llamada en `ccLlamadasDia`: vínculo explícito llamada ↔ formulario. */
+  llamadaDiaId?: string
   emailThreadId?: string
   estado?: CcEstado | string
   prioridad?: CcPrioridad | string
@@ -272,6 +274,7 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
     respuestaColaborador,
     telefonoLlamada: input.telefonoLlamada?.trim() || null,
     callId: input.callId?.trim() || null,
+    llamadaDiaId: input.llamadaDiaId?.trim() || null,
     emailThreadId: input.emailThreadId?.trim() || null,
     estado,
     prioridad,
