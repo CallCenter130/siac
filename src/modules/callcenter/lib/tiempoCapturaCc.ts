@@ -74,3 +74,12 @@ export function etiquetaTiempoCaptura(seg: unknown): string {
   if (typeof seg !== 'number' || !Number.isFinite(seg) || seg < 0) return ''
   return `Tiempo de captura: ${formatearMmSs(seg)}`
 }
+
+/**
+ * Texto que se anuncia (aria-live) al cruzar el objetivo; vacío si no hay captura o no se
+ * excedió. No depende de los segundos, así el lector de pantalla no lo repite cada segundo.
+ */
+export function anuncioRelojCapturaCc(activo: boolean, excedido: boolean): string {
+  if (!activo || !excedido) return ''
+  return `El tiempo de captura superó los ${CC_TIEMPO_OBJETIVO_CAPTURA_MIN} minutos.`
+}

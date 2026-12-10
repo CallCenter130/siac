@@ -7,6 +7,7 @@ import {
   calcularTiempoCaptura,
   capturaExcedida,
   claveLlamadaCaptura,
+  anuncioRelojCapturaCc,
   etiquetaTiempoCaptura,
   formatearMmSs,
   segundosCaptura,
@@ -88,4 +89,36 @@ test('las reglas validan los tres campos y el servicio los envía solo si existe
   const form = readFileSync('src/modules/callcenter/components/FormularioCapturaCc.tsx', 'utf8')
   assert.match(form, /calcularTiempoCaptura\(/)
   assert.match(form, /tiempo\.detener\(\)/)
+})
+
+test('anuncioRelojCapturaCc: solo anuncia al cruzar el objetivo y con captura activa', () => {
+  assert.equal(anuncioRelojCapturaCc(false, false), '')
+  assert.equal(anuncioRelojCapturaCc(false, true), '')
+  assert.equal(anuncioRelojCapturaCc(true, false), '')
+  assert.equal(anuncioRelojCapturaCc(true, true), 'El tiempo de captura superó los 7 minutos.')
+})
+
+test('reloj flotante: solo con captura en curso, en el pie fijo junto a «Finalizar gestión»', () => {
+  const flotante = readFileSync('src/modules/callcenter/components/RelojFlotanteCapturaCc.tsx', 'utf8')
+  assert.match(flotante, /if \(!activo\) return regionAnuncio/)
+  assert.match(flotante, /text-\[1\.875rem\]/)
+  assert.match(flotante, /excedido\s*\?\s*'border-red-700 bg-red-600 text-white'/)
+  assert.match(flotante, /\+\{CC_TIEMPO_OBJETIVO_CAPTURA_MIN\} min/)
+  assert.match(flotante, /aria-live="polite"/)
+  assert.match(flotante, /pointer-events-none/)
+  assert.match(flotante, /pointer-events-auto rounded/)
+  assert.doesNotMatch(flotante, /animate-/)
+  assert.doesNotMatch(flotante, /sonar/)
+
+  const form = readFileSync('src/modules/callcenter/components/FormularioCapturaCc.tsx', 'utf8')
+  // El contenido se desplaza en un contenedor interno; el pie (botón + reloj) queda fuera.
+  assert.match(form, /ref=\{scrollCapturaRef\} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"/)
+  assert.match(form, /className="relative flex h-full flex-col overflow-hidden/)
+  const cierreScroll = form.indexOf('</fieldset>\n      </div>')
+  const reloj = form.indexOf('<RelojFlotanteCapturaCc')
+  const boton = form.indexOf("'Finalizar gestión'}")
+  assert.ok(cierreScroll > 0 && reloj > cierreScroll, 'el reloj va después del área desplazable')
+  assert.ok(boton > cierreScroll && boton < reloj, 'el reloj va a la derecha del botón')
+  // El aviso ámbar existente se mantiene.
+  assert.match(form, /Esta gestión superó los \{CC_TIEMPO_OBJETIVO_CAPTURA_MIN\} minutos\./)
 })

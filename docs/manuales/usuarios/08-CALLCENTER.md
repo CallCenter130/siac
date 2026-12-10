@@ -3,9 +3,9 @@
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, CORREO_CC, SUPERVISOR_CC, ADMINISTRADOR  
-**Versión:** 1.5  
+**Versión:** 1.7  
 **Estado:** Vigente (producción Hosting)  
-**Última actualización:** 2026-08-09  
+**Última actualización:** 2026-12-09  
 
 ---
 
@@ -52,6 +52,7 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
      - **Derivada presencial:** agenda cita (fecha, hora, sede y correo del ciudadano). El ciudadano recibe un correo con enlace para ver el estado de su cita.  
      - **En proceso:** solo indica que usted sigue trabajando el caso.  
    - **Reloj de captura (⏱ mm:ss, arriba a la derecha del formulario):** mide cuánto tarda en atender cada gestión. Arranca solo cuando se carga la llamada en el formulario, cuando pasa un correo con «Atender en formulario» o, en atención sin llamada ni correo, cuando escribe el primer campo. El **objetivo es de 7 minutos por gestión**: al llegar a 07:00 el reloj se pone en rojo, aparece un aviso ámbar «Esta gestión superó los 7 minutos» y suena un tono suave una vez. El aviso **no bloquea**: puede seguir escribiendo y guardar con normalidad. Al guardar, el reloj vuelve a cero y la gestión queda con su hora de inicio, hora de fin y duración.  
+   - **Reloj flotante (pie del formulario, a la derecha de «Finalizar gestión»):** mientras hay una captura en curso, el mismo tiempo se muestra en grande en el pie fijo del formulario, así sigue visible aunque baje por el formulario. Solo muestra el ícono ⏱ y los dígitos mm:ss, con fondo suave mientras no pasa de 7 minutos; al pasar de 07:00 se pone en **rojo** y agrega «+7 min». No tapa campos ni el botón, no parpadea y no agrega sonidos. Con **▾** lo minimiza (y con ▴ lo vuelve a agrandar); la preferencia dura la sesión.  
    - **Finalizar gestión**.  
 3. **Derecha — Mis registros / Alertas.**
 
@@ -119,3 +120,4 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | 2026-08-07 | 1.4 | F2.2d captura Colson · pestaña Buzones F2.3b | SIAC |
 | 2026-08-12 | 1.5 | Enlace a módulo Normativa (calculadora laboral) | SIAC |
 | 2026-12-08 | 1.6 | Reloj de captura con aviso a los 7 minutos y duración guardada en la gestión | SIAC |
+| 2026-12-09 | 1.7 | Reloj de captura flotante en el pie del formulario (visible al desplazarse, rojo y «+7 min» al pasar el objetivo, minimizable) | SIAC |

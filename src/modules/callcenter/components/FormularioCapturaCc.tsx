@@ -101,6 +101,7 @@ import {
   formatearMmSs,
 } from '../lib/tiempoCapturaCc'
 import { sonarAvisoTiempoCapturaCc } from '../lib/faseLlamadaCc'
+import { RelojFlotanteCapturaCc } from './RelojFlotanteCapturaCc'
 
 const field =
   'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm'
@@ -246,6 +247,8 @@ export function FormularioCapturaCc({
     panelServicio !== 'conmutador' || tipoLlamadaConmutador === 'OTRO'
 
   const formRef = useRef<HTMLFormElement>(null)
+  /** Contenedor con desplazamiento del formulario (el <form> ya no se desplaza). */
+  const scrollCapturaRef = useRef<HTMLDivElement>(null)
   const ultimoAniBuscado = useRef('')
   const ultimoPrefillId = useRef('')
   const estadoDefaultAplicado = useRef(false)
@@ -785,6 +788,7 @@ export function FormularioCapturaCc({
     const el = formRef.current
     if (!el) return
     const subir = () => {
+      scrollCapturaRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
       el.scrollTo({ top: 0, behavior: 'smooth' })
       el.scrollIntoView({ block: 'start', behavior: 'smooth' })
       let nodo: HTMLElement | null = el.parentElement
@@ -1438,8 +1442,11 @@ export function FormularioCapturaCc({
       noValidate
       onSubmit={(ev) => void onFinalizar(ev)}
       onChangeCapture={tiempo.iniciarSiNoIniciada}
-      className="relative flex h-full flex-col gap-3 overflow-y-auto border border-mtps-line bg-white p-3"
+      className="relative flex h-full flex-col overflow-hidden border border-mtps-line bg-white"
     >
+      {/* Área desplazable: el contenido se desplaza aquí, y el pie (reloj flotante +
+          «Finalizar gestión») queda fuera, así el reloj nunca tapa campos ni el botón. */}
+      <div ref={scrollCapturaRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
       {modalCandidatos ? (
         <ModalCandidatosTelCc
           telefono={normalizarTelefonoCc(telMostrado)}
@@ -2189,7 +2196,7 @@ export function FormularioCapturaCc({
       {err ? (
         <p
           role="alert"
-          className="sticky bottom-16 z-10 border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"
+          className="sticky bottom-0 z-10 border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"
         >
           {err}
         </p>
@@ -2197,7 +2204,7 @@ export function FormularioCapturaCc({
       {msg ? (
         <p
           role="status"
-          className={`sticky bottom-16 z-10 border px-3 py-2 text-sm ${
+          className={`sticky bottom-0 z-10 border px-3 py-2 text-sm ${
             busy
               ? 'border-sky-200 bg-sky-50 text-sky-950'
               : 'border-emerald-200 bg-emerald-50 text-emerald-950'
@@ -2217,18 +2224,22 @@ export function FormularioCapturaCc({
         </p>
       ) : null}
 
-      <div className="sticky bottom-0 z-10 -mx-3 mt-auto border-t border-mtps-line bg-white px-3 pb-1 pt-2">
+      </fieldset>
+      </div>
+
+      <div className="shrink-0 border-t border-mtps-line bg-white px-3 pb-2 pt-2">
         {!ciudadano && !busy ? (
           <p className="mb-1.5 text-[11px] text-slate-500">
             Puede finalizar sin búsqueda previa: se creará/asociará la ficha al guardar
             (teléfono, documento o anónimo).
           </p>
         ) : null}
+        <div className="flex items-stretch gap-2">
         <button
           type="submit"
           disabled={busy || estaBloqueadoPorPausa}
           aria-busy={busy}
-          className="w-full rounded-lg bg-mtps-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-mtps-navy-mid disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-w-0 flex-1 rounded-lg bg-mtps-navy px-5 py-2.5 text-sm font-semibold text-white hover:bg-mtps-navy-mid disabled:cursor-not-allowed disabled:opacity-60"
         >
           {estaBloqueadoPorPausa
             ? 'Formulario bloqueado por pausa activa'
@@ -2236,8 +2247,13 @@ export function FormularioCapturaCc({
               ? 'Registrando gestión…'
               : 'Finalizar gestión'}
         </button>
+        <RelojFlotanteCapturaCc
+          activo={tiempo.activo}
+          segundos={tiempo.segundos}
+          excedido={excedido}
+        />
+        </div>
       </div>
-      </fieldset>
     </form>
   )
 }
