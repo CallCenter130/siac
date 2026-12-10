@@ -1,3 +1,5 @@
+import { leerKpiRecalculoAplicadoCc } from '@/modules/callcenter/api/kpiRecalculoAplicadoCc'
+import { cicloVigenteRecalculoAplicadoCc, type KpiRecalculoAplicadoCc } from '@/modules/callcenter/lib/kpiRecalculoAplicadoCc'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import {
@@ -198,6 +200,8 @@ export function PanelInformeSemanalCc() {
   const semanaDefault = useMemo(() => rangoSemanaJueMieCerrada(hoy), [hoy])
   const [desde, setDesde] = useState(semanaDefault.desde)
   const [hasta, setHasta] = useState(semanaDefault.hasta)
+  const [aplicadoKpi, setAplicadoKpi] = useState<KpiRecalculoAplicadoCc | null>(null)
+  const rangoInformeTocadoRef = useRef(false)
   const [colaboradorSel, setColaboradorSel] = useState<string>('TODOS')
   const [modoPlantaDist, setModoPlantaDist] = useState<'dia' | 'hora'>('dia')
   const [soloDiasHabilesColab, setSoloDiasHabilesColab] = useState(true)
@@ -287,7 +291,16 @@ export function PanelInformeSemanalCc() {
   useEffect(() => {
     void cargar()
     void loadSiacOperativo()
-      .then((cfg) => setUmbralesKpi(cfg.kpiUmbralesCc))
+      .then(async (cfg) => {
+        // Recálculo aplicado por la jefatura (divisor y piso) tiene prioridad sobre Mantenimiento → Operativo.
+        const ap = await leerKpiRecalculoAplicadoCc().catch(() => null)
+        setAplicadoKpi(ap)
+        setUmbralesKpi(
+          ap
+            ? { ...cfg.kpiUmbralesCc, colaboradoresEvaluados: ap.colaboradoresEvaluados, pisoGestionesDia: ap.pisoGestionesDia }
+            : cfg.kpiUmbralesCc
+        )
+      })
       .catch(() => undefined)
     // Carga inicial de últimos 7 días.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -346,7 +359,20 @@ export function PanelInformeSemanalCc() {
     setModalPlantaOpen(false)
   }
 
+  // Ciclo por defecto: el elegido en la última aplicación hasta el siguiente jueves; luego el último cerrado.
+  useEffect(() => {
+    if (rangoInformeTocadoRef.current) return
+    const c = cicloVigenteRecalculoAplicadoCc(aplicadoKpi, hoy)
+    if (!c || c.origen !== 'aplicado') return
+    if (c.desde === desde && c.hasta === hasta) return
+    setDesde(c.desde)
+    setHasta(c.hasta)
+    void cargar({ desde: c.desde, hasta: c.hasta })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aplicadoKpi])
+
   const aplicarPreset = (r: { desde: string; hasta: string }) => {
+    rangoInformeTocadoRef.current = true
     setDesde(r.desde)
     setHasta(r.hasta)
     void cargar(r)
@@ -536,7 +562,10 @@ export function PanelInformeSemanalCc() {
                 type="date"
                 value={desde}
                 max={hoy}
-                onChange={(e) => setDesde(e.target.value)}
+                onChange={(e) => {
+                  rangoInformeTocadoRef.current = true
+                  setDesde(e.target.value)
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
               />
             </label>
@@ -548,7 +577,10 @@ export function PanelInformeSemanalCc() {
                 type="date"
                 value={hasta}
                 max={hoy}
-                onChange={(e) => setHasta(e.target.value)}
+                onChange={(e) => {
+                  rangoInformeTocadoRef.current = true
+                  setHasta(e.target.value)
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800"
               />
             </label>

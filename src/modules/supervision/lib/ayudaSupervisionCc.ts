@@ -107,6 +107,8 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     pasos: [
       'Pulse «Jue–Mié en curso» y lea la tarjeta «KPI exigido por colaborador».',
       'Si el equipo de hoy no es de 6, cambie «Colaboradores evaluados» y pulse «Recalcular» (solo vale para su sesión).',
+      'Solo jefatura: «Aplicar recálculo» guarda el divisor, el piso y el ciclo Jue–Mié para todos los colaboradores, con confirmación e historial.',
+      'El ciclo elegido al aplicar vale hasta el siguiente jueves; después el KPI avanza solo al último ciclo Jue–Mié cerrado. El divisor y el piso aplicados siguen vigentes hasta la próxima aplicación. Puede aplicar a mano cualquier día.',
       'Revise «Demanda perdida por franja»: las franjas en rojo con «Sin agentes disponibles» indican que faltó gente en línea.',
       'En la tabla de agentes compare «Prom/día» contra «Meta ajustada».',
     ],

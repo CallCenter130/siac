@@ -1,3 +1,4 @@
+import { cicloKpiRecalculoCc } from './kpiRecalculoAplicadoCc'
 /**
  * Lógica pura de meta diaria automática (promedio de llamadas recibidas)
  * para Supervisión → KPI semanal Call Center.
@@ -324,25 +325,19 @@ export function resolverVentanaMetaKpiCc(
     }
   }
 
-  // AUTO_HIBRIDO_MES
-  const corteCalificado = primerCorteJueMieCalificadoMesSv(hoyYmd, umbralDiasCalendario)
-  if (!corteCalificado || hoyYmd <= corteCalificado.hasta) {
-    const ultimoCerrado = rangoSemanaJueMieCerrada(hoyYmd)
-    return {
-      desde: ultimoCerrado.desde,
-      hasta: ultimoCerrado.hasta,
-      fase: 'ULTIMA_SEMANA_MES_ANTERIOR',
-      diasHabilesMesTranscurridos,
-      descripcion: `Antes del primer corte Jue–Mié del mes con ≥ ${umbralDiasCalendario} días calendario (cierra ${corteCalificado?.hasta || '—'}): último corte cerrado (${ultimoCerrado.desde} a ${ultimoCerrado.hasta})`,
-    }
-  }
-
+  // AUTO_HIBRIDO_MES → regla vigente: ciclo semanal Jueves–Miércoles (ya no se pondera con el mes).
+  // Si el rango consultado es exactamente un ciclo Jue–Mié se usa ese; si no, el último ciclo cerrado.
+  void umbralDiasCalendario
+  const ciclo = cicloKpiRecalculoCc(hoyYmd, opts?.rangoDesde && opts?.rangoHasta ? { desde: opts.rangoDesde, hasta: opts.rangoHasta } : null)
   return {
-    desde: mesActual.desde,
-    hasta: mesActual.hasta,
-    fase: 'MES_ACTUAL_TIEMPO_REAL',
+    desde: ciclo.desde,
+    hasta: ciclo.hasta,
+    fase: 'ULTIMA_SEMANA_MES_ANTERIOR',
     diasHabilesMesTranscurridos,
-    descripcion: `Tras el corte del ${corteCalificado.hasta}: tiempo real desde el 1.º del mes (${mesActual.desde} a ${mesActual.hasta})`,
+    descripcion:
+      ciclo.origen === 'seleccionado'
+        ? `Ciclo Jue–Mié seleccionado (${ciclo.desde} a ${ciclo.hasta})`
+        : `Último ciclo Jue–Mié cerrado (${ciclo.desde} a ${ciclo.hasta})`,
   }
 }
 

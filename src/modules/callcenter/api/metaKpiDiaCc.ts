@@ -1,3 +1,5 @@
+import { cicloVigenteRecalculoAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
+import { leerKpiRecalculoAplicadoCc } from './kpiRecalculoAplicadoCc'
 import { listarSnapshotsDesempenoDiaCc, type DesempenoSnapshotCc } from './desempenoSnapshotsCc'
 import { listarResumenPlantaDiasCc } from './desempenoCapturasCc'
 import {
@@ -115,15 +117,29 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   forceRefresh?: boolean
 }): Promise<MetaKpiColaboradorLiveCc> {
   const hoy = opts?.hoy || fechaSvHoy()
-  const cfg = await loadSiacOperativo().catch(() => null)
-  const umbrales = cfg?.kpiUmbralesCc
+  const [cfg, aplicadoRecalculo] = await Promise.all([
+    loadSiacOperativo().catch(() => null),
+    leerKpiRecalculoAplicadoCc().catch(() => null),
+  ])
+  // El recálculo aplicado por la jefatura (divisor y piso) tiene prioridad sobre Mantenimiento → Operativo.
+  const umbralesBase = cfg?.kpiUmbralesCc
+  const umbrales = aplicadoRecalculo
+    ? {
+        ...(umbralesBase ?? {}),
+        colaboradoresEvaluados: aplicadoRecalculo.colaboradoresEvaluados,
+        pisoGestionesDia: aplicadoRecalculo.pisoGestionesDia,
+      }
+    : umbralesBase
   const modo: ModoMetaDiariaCc = umbrales?.gestionesDiaModo || 'AUTO_HIBRIDO_MES'
   const manualUmbral = umbrales?.gestionesDiaMin ?? 8
 
+  // Ciclo elegido al aplicar: vale hasta el siguiente jueves; después avanza solo al último ciclo cerrado.
+  const cicloVigente = cicloVigenteRecalculoAplicadoCc(aplicadoRecalculo, hoy)
+  const cicloAplicado = cicloVigente && modo === 'AUTO_HIBRIDO_MES' && !opts?.rangoDesde ? cicloVigente : null
   const ventana = resolverVentanaMetaKpiCc(hoy, {
     modo,
-    rangoDesde: opts?.rangoDesde,
-    rangoHasta: opts?.rangoHasta,
+    rangoDesde: cicloAplicado?.desde ?? opts?.rangoDesde,
+    rangoHasta: cicloAplicado?.hasta ?? opts?.rangoHasta,
   })
   const etiquetaModo = etiquetaDeModo(modo, ventana.fase)
 

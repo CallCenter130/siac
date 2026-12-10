@@ -73,6 +73,20 @@ import {
   type SiacKpiUmbralesCc,
 } from '@/modules/mantenimiento/api/siacOperativo'
 import { fechasEntre } from '../api/productividad'
+import { useAuth } from '@/core'
+import { hasAnyRole } from '@/core/auth/roles'
+import {
+  aplicarKpiRecalculoCc,
+  leerKpiRecalculoAplicadoCc,
+  listarHistorialKpiRecalculoCc,
+} from '@/modules/callcenter/api/kpiRecalculoAplicadoCc'
+import {
+  cicloKpiRecalculoCc,
+  cicloVigenteRecalculoAplicadoCc,
+  mismosValoresKpiRecalculoCc,
+  type HistorialKpiRecalculoCc,
+  type KpiRecalculoAplicadoCc,
+} from '@/modules/callcenter/lib/kpiRecalculoAplicadoCc'
 
 const MAX_DIAS = 31
 
@@ -171,7 +185,7 @@ function csvEscape(v: string | number): string {
 
 export function PanelKpiSemanalCc() {
   const hoy = fechaSvHoy()
-  const mesDefault = useMemo(() => rangoMesActualSv(hoy), [hoy])
+  const mesDefault = useMemo(() => rangoSemanaJueMieCerrada(hoy), [hoy])
   const [desde, setDesde] = useState(mesDefault.desde)
   const [hasta, setHasta] = useState(mesDefault.hasta)
   const [umbrales, setUmbrales] = useState<SiacKpiUmbralesCc>(
@@ -264,9 +278,50 @@ export function PanelKpiSemanalCc() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Recálculo aplicado a los colaboradores (guardado por la jefatura). Tiene prioridad sobre Mantenimiento → Operativo.
+  const auth = useAuth()
+  const yoEmail = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
+  const puedeAplicar = hasAnyRole(auth.profile?.roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
+  const [aplicadoGuardado, setAplicadoGuardado] = useState<KpiRecalculoAplicadoCc | null>(null)
+  const [historialAplicado, setHistorialAplicado] = useState<HistorialKpiRecalculoCc[]>([])
+  const [confirmarAplicar, setConfirmarAplicar] = useState(false)
+  const [aplicando, setAplicando] = useState(false)
+  const [verHistorial, setVerHistorial] = useState(false)
+
+  const cargarAplicado = useCallback(async () => {
+    try {
+      setAplicadoGuardado(await leerKpiRecalculoAplicadoCc())
+    } catch {
+      setAplicadoGuardado(null)
+    }
+  }, [])
+  useEffect(() => {
+    void cargarAplicado()
+  }, [cargarAplicado])
+  // Ciclo por defecto del panel: el ciclo elegido en la última aplicación mientras no llegue el siguiente
+  // jueves; desde ese jueves, el último ciclo cerrado. Solo si el usuario no cambió las fechas.
+  const rangoTocadoRef = useRef(false)
+  useEffect(() => {
+    if (rangoTocadoRef.current) return
+    const c = cicloVigenteRecalculoAplicadoCc(aplicadoGuardado, hoy)
+    if (!c || c.origen !== 'aplicado') return
+    if (c.desde === desde && c.hasta === hasta) return
+    setDesde(c.desde)
+    setHasta(c.hasta)
+    void cargar({ desde: c.desde, hasta: c.hasta })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aplicadoGuardado])
+
+  // Los campos muestran los valores aplicados a los colaboradores si los hay (y no hay ajuste de sesión).
+  useEffect(() => {
+    if (!aplicadoGuardado || ajusteSesionRef.current) return
+    setColabBorrador(String(aplicadoGuardado.colaboradoresEvaluados))
+    setPisoBorrador(String(aplicadoGuardado.pisoGestionesDia))
+  }, [aplicadoGuardado])
+
   const colaboradoresConfig =
-    umbrales.colaboradoresEvaluados ?? COLABORADORES_EVALUADOS_DEFAULT
-  const pisoConfig = umbrales.pisoGestionesDia ?? PISO_GESTIONES_DIA_DEFAULT
+    aplicadoGuardado?.colaboradoresEvaluados ?? umbrales.colaboradoresEvaluados ?? COLABORADORES_EVALUADOS_DEFAULT
+  const pisoConfig = aplicadoGuardado?.pisoGestionesDia ?? umbrales.pisoGestionesDia ?? PISO_GESTIONES_DIA_DEFAULT
   const colaboradoresAplicados = ajusteSesion?.colaboradoresEvaluados ?? colaboradoresConfig
   const pisoAplicadoCfg = ajusteSesion?.pisoGestionesDia ?? pisoConfig
 
@@ -288,6 +343,55 @@ export function PanelKpiSemanalCc() {
     setRecalcAviso(
       `KPI recalculado: divisor ${colab} colaborador(es), piso ${pisoRed} gest./día (solo esta sesión).`
     )
+  }
+
+  // Ciclo Jue–Mié del recálculo: el rango consultado si es un ciclo; si no, el último cerrado.
+  // Periodo que se guarda al aplicar: el rango consultado en pantalla (ciclo Jue–Mié o cualquier rango elegido).
+  // Vale hasta el siguiente jueves; después el KPI avanza solo al último ciclo cerrado.
+  const cicloRecalculo = useMemo(() => {
+    const c = cicloKpiRecalculoCc(hoy, rango)
+    if (rango.desde && rango.hasta && rango.desde <= rango.hasta && c.origen !== 'seleccionado') {
+      return { desde: rango.desde, hasta: rango.hasta, origen: 'rango' as const }
+    }
+    return c as { desde: string; hasta: string; origen: 'seleccionado' | 'ultimo_cerrado' | 'rango' }
+  }, [hoy, rango])
+  const valoresAAplicar = {
+    colaboradoresEvaluados: colaboradoresAplicados,
+    pisoGestionesDia: pisoAplicadoCfg,
+    cicloDesde: cicloRecalculo.desde,
+    cicloHasta: cicloRecalculo.hasta,
+  }
+  const yaAplicado = mismosValoresKpiRecalculoCc(aplicadoGuardado, valoresAAplicar)
+
+  const aplicarRecalculo = async () => {
+    if (!puedeAplicar || !yoEmail || aplicando) return
+    setAplicando(true)
+    try {
+      const r = await aplicarKpiRecalculoCc(valoresAAplicar, yoEmail)
+      await cargarAplicado()
+      setAjusteSesion(null)
+      setConfirmarAplicar(false)
+      setRecalcAviso(
+        r.aplicado
+          ? `Recálculo aplicado a los colaboradores: divisor ${valoresAAplicar.colaboradoresEvaluados}, piso ${valoresAAplicar.pisoGestionesDia} gest./día, ciclo ${valoresAAplicar.cicloDesde} a ${valoresAAplicar.cicloHasta}.`
+          : 'Estos valores ya estaban aplicados; no se guardó nada nuevo.'
+      )
+    } catch (e) {
+      setRecalcAviso(`No se pudo aplicar: ${e instanceof Error ? e.message : 'error'}`)
+    } finally {
+      setAplicando(false)
+    }
+  }
+
+  const abrirHistorial = async () => {
+    setVerHistorial((v) => !v)
+    if (!verHistorial) {
+      try {
+        setHistorialAplicado(await listarHistorialKpiRecalculoCc(10))
+      } catch {
+        setHistorialAplicado([])
+      }
+    }
   }
 
   const restablecerAjuste = () => {
@@ -695,6 +799,7 @@ export function PanelKpiSemanalCc() {
   const metaPeriodo = Math.round(metaDiaria.metaPorAgenteDia * dias * 100) / 100
 
   const aplicarPreset = (r: { desde: string; hasta: string }) => {
+    rangoTocadoRef.current = true
     setDesde(r.desde)
     setHasta(r.hasta)
     void cargar(r)
@@ -869,7 +974,7 @@ export function PanelKpiSemanalCc() {
             KPI semanal · Call Center
           </h2>
           <p className="text-sm text-slate-500">
-            Acumulado mensual desde el 1.º día · semanas Jueves a Miércoles · {rango.desde} →{' '}
+            Ciclo semanal Jueves a Miércoles (por defecto, el último cerrado) · {rango.desde} →{' '}
             {rango.hasta}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -906,7 +1011,10 @@ export function PanelKpiSemanalCc() {
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={desde}
               max={hoy}
-              onChange={(e) => setDesde(e.target.value || hoy)}
+              onChange={(e) => {
+                rangoTocadoRef.current = true
+                setDesde(e.target.value || hoy)
+              }}
             />
           </label>
           <label className="text-sm">
@@ -919,7 +1027,10 @@ export function PanelKpiSemanalCc() {
               value={hasta}
               max={hoy}
               min={desde}
-              onChange={(e) => setHasta(e.target.value || hoy)}
+              onChange={(e) => {
+                rangoTocadoRef.current = true
+                setHasta(e.target.value || hoy)
+              }}
             />
           </label>
           <label className="text-sm">
@@ -935,7 +1046,7 @@ export function PanelKpiSemanalCc() {
               }}
             >
               <option value="AUTO_HIBRIDO_MES">
-                Automático · último corte Jue–Mié → Mes actual
+                Automático · ciclo Jue–Mié (último cerrado o seleccionado)
               </option>
               <option value="AUTO_MES_ACTUAL">Automático · mes actual (desde día 1)</option>
               <option value="AUTO_MES_ANTERIOR">Automático · mes anterior</option>
@@ -1063,6 +1174,17 @@ export function PanelKpiSemanalCc() {
           >
             Recalcular
           </button>
+          {puedeAplicar ? (
+            <button
+              type="button"
+              onClick={() => setConfirmarAplicar(true)}
+              disabled={yaAplicado}
+              className="rounded bg-emerald-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              title="Guarda el divisor, el piso y el ciclo Jue–Mié para todos los colaboradores"
+            >
+              {yaAplicado ? 'Ya aplicado a los colaboradores' : 'Aplicar recálculo'}
+            </button>
+          ) : null}
           {ajusteSesion ? (
             <button
               type="button"
@@ -1081,9 +1203,76 @@ export function PanelKpiSemanalCc() {
                 : ' (valores guardados en Mantenimiento → Operativo)'}
             </p>
             <p>KPI = max(demanda ÷ días hábiles ÷ colaboradores evaluados, piso mínimo)</p>
+            <p>
+              Ciclo Jue–Mié del recálculo: <strong>{cicloRecalculo.desde} a {cicloRecalculo.hasta}</strong>
+              {cicloRecalculo.origen === 'seleccionado' ? ' (ciclo seleccionado)' : cicloRecalculo.origen === 'rango' ? ' (rango consultado)' : ' (último ciclo cerrado)'}
+            </p>
+            {aplicadoGuardado ? (
+              <p>
+                Aplicado a los colaboradores por {aplicadoGuardado.aplicadoPorEmail} el{' '}
+                {new Date(Date.parse(aplicadoGuardado.aplicadoEn) - 6 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} (hora SV) · ciclo{' '}
+                {aplicadoGuardado.cicloDesde} a {aplicadoGuardado.cicloHasta}
+              </p>
+            ) : null}
+            {puedeAplicar ? (
+              <button type="button" onClick={() => void abrirHistorial()} className="text-mtps-navy underline">
+                {verHistorial ? 'Ocultar' : 'Ver'} historial de aplicaciones
+              </button>
+            ) : null}
+            {verHistorial ? (
+              <ul className="mt-1 space-y-0.5">
+                {historialAplicado.length === 0 ? <li>Sin aplicaciones registradas.</li> : null}
+                {historialAplicado.map((h) => (
+                  <li key={h.id}>
+                    {new Date(Date.parse(h.aplicadoEn) - 6 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} · {h.aplicadoPorEmail} · divisor{' '}
+                    {h.anterior ? `${h.anterior.colaboradoresEvaluados} → ` : ''}
+                    {h.colaboradoresEvaluados} · piso {h.anterior ? `${h.anterior.pisoGestionesDia} → ` : ''}
+                    {h.pisoGestionesDia} · ciclo {h.cicloDesde} a {h.cicloHasta}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {recalcAviso ? <p className="font-medium text-mtps-navy">{recalcAviso}</p> : null}
           </div>
         </form>
+
+        {confirmarAplicar ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3" role="dialog" aria-modal="true" aria-label="Aplicar recálculo">
+            <div className="w-full max-w-md rounded bg-white p-4 shadow-lg">
+              <h3 className="text-sm font-bold uppercase tracking-wide text-mtps-navy">Aplicar recálculo a los colaboradores</h3>
+              <p className="mt-2 text-xs text-slate-700">
+                Se guardarán estos valores para <strong>todos los colaboradores</strong> (su KPI exigido y el KPI semanal):
+              </p>
+              <ul className="mt-2 space-y-1 text-xs text-slate-800">
+                <li>
+                  Colaboradores evaluados (divisor): {aplicadoGuardado ? `${aplicadoGuardado.colaboradoresEvaluados} → ` : `${umbrales.colaboradoresEvaluados ?? COLABORADORES_EVALUADOS_DEFAULT} (Mantenimiento) → `}
+                  <strong>{valoresAAplicar.colaboradoresEvaluados}</strong>
+                </li>
+                <li>
+                  Piso mínimo (gest./día): {aplicadoGuardado ? `${aplicadoGuardado.pisoGestionesDia} → ` : `${umbrales.pisoGestionesDia ?? PISO_GESTIONES_DIA_DEFAULT} (Mantenimiento) → `}
+                  <strong>{valoresAAplicar.pisoGestionesDia}</strong>
+                </li>
+                <li>
+                  Ciclo Jue–Mié: <strong>{valoresAAplicar.cicloDesde} a {valoresAAplicar.cicloHasta}</strong>
+                </li>
+              </ul>
+              <p className="mt-2 text-[11px] text-slate-500">Queda registrado quién lo aplica, cuándo y los valores anteriores y nuevos.</p>
+              <div className="mt-3 flex justify-end gap-2">
+                <button type="button" onClick={() => setConfirmarAplicar(false)} className="rounded border border-mtps-line px-3 py-1 text-xs text-slate-700">
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={aplicando}
+                  onClick={() => void aplicarRecalculo()}
+                  className="rounded bg-emerald-700 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                >
+                  {aplicando ? 'Aplicando…' : 'Aplicar'}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mtps-line/70 pt-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-4">

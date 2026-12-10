@@ -1077,6 +1077,37 @@ async function testEvaluacionesJefeSup() {
   await assertSucceeds(getDocs(query(collection(db(jefe), 'ccEvaluacionesJefeSup'), where('periodo', '==', '2026-12-03'))))
 }
 
+/** KPI recálculo aplicado: leen los usuarios activos; escriben ROOT/ADMIN/JEFE_CC; historial solo se crea. */
+async function testKpiRecalculoAplicado() {
+  await seedStaff('kr-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('kr-sup', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('kr-ag', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  const jefe = ctxStaff('kr-jefe', 'agente03@mtps.gob.sv')
+  const sup = ctxStaff('kr-sup', 'agente01@mtps.gob.sv')
+  const ag = ctxStaff('kr-ag', 'agente02@mtps.gob.sv')
+  const datos = (por, extra = {}) => ({
+    colaboradoresEvaluados: 5,
+    pisoGestionesDia: 35,
+    cicloDesde: '2026-12-03',
+    cicloHasta: '2026-12-09',
+    aplicadoPorEmail: por,
+    aplicadoEn: '2026-12-10T15:00:00.000Z',
+    ...extra,
+  })
+  await assertSucceeds(setDoc(doc(db(jefe), 'ccKpiRecalculoAplicado/actual'), datos('agente03@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(sup), 'ccKpiRecalculoAplicado/actual'), datos('agente01@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiRecalculoAplicado/otro'), datos('agente03@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiRecalculoAplicado/actual'), datos('agente09@mtps.gob.sv')))
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiRecalculoAplicado/actual'), datos('agente03@mtps.gob.sv', { colaboradoresEvaluados: 0 })))
+  await assertSucceeds(getDoc(doc(db(ag), 'ccKpiRecalculoAplicado/actual')))
+  await assertSucceeds(getDoc(doc(db(sup), 'ccKpiRecalculoAplicado/actual')))
+  const h = 'ccKpiRecalculoAplicado/actual/historial/h1'
+  await assertSucceeds(setDoc(doc(db(jefe), h), { ...datos('agente03@mtps.gob.sv'), anterior: null }))
+  await assertFails(setDoc(doc(db(sup), 'ccKpiRecalculoAplicado/actual/historial/h2'), { ...datos('agente01@mtps.gob.sv'), anterior: null }))
+  await assertFails(setDoc(doc(db(jefe), h), { ...datos('agente03@mtps.gob.sv', { pisoGestionesDia: 40 }), anterior: null }))
+  await assertFails(deleteDoc(doc(db(jefe), h)))
+}
+
 /** Alertas quitadas por la jefatura: solo ROOT/ADMIN/JEFE_CC escriben firmando como ellos; el supervisor lee solo las suyas. */
 async function testAlertasQuitadasSup() {
   await seedStaff('aq-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
@@ -3273,6 +3304,7 @@ const PRUEBAS = {
   testPendientesSupMarcas,
   testEvaluacionesJefeSup,
   testAlertasQuitadasSup,
+  testKpiRecalculoAplicado,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
   testCapturaCcAuditadaTodosLosRoles,
