@@ -82,6 +82,7 @@ import {
 } from '@/modules/callcenter/api/kpiRecalculoAplicadoCc'
 import {
   cicloKpiRecalculoCc,
+  cicloVigenteRecalculoAplicadoCc,
   mismosValoresKpiRecalculoCc,
   type HistorialKpiRecalculoCc,
   type KpiRecalculoAplicadoCc,
@@ -297,6 +298,20 @@ export function PanelKpiSemanalCc() {
   useEffect(() => {
     void cargarAplicado()
   }, [cargarAplicado])
+  // Ciclo por defecto del panel: el ciclo elegido en la última aplicación mientras no llegue el siguiente
+  // jueves; desde ese jueves, el último ciclo cerrado. Solo si el usuario no cambió las fechas.
+  const rangoTocadoRef = useRef(false)
+  useEffect(() => {
+    if (rangoTocadoRef.current) return
+    const c = cicloVigenteRecalculoAplicadoCc(aplicadoGuardado, hoy)
+    if (!c || c.origen !== 'aplicado') return
+    if (c.desde === desde && c.hasta === hasta) return
+    setDesde(c.desde)
+    setHasta(c.hasta)
+    void cargar({ desde: c.desde, hasta: c.hasta })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aplicadoGuardado])
+
   // Los campos muestran los valores aplicados a los colaboradores si los hay (y no hay ajuste de sesión).
   useEffect(() => {
     if (!aplicadoGuardado || ajusteSesionRef.current) return
@@ -331,7 +346,15 @@ export function PanelKpiSemanalCc() {
   }
 
   // Ciclo Jue–Mié del recálculo: el rango consultado si es un ciclo; si no, el último cerrado.
-  const cicloRecalculo = useMemo(() => cicloKpiRecalculoCc(hoy, rango), [hoy, rango])
+  // Periodo que se guarda al aplicar: el rango consultado en pantalla (ciclo Jue–Mié o cualquier rango elegido).
+  // Vale hasta el siguiente jueves; después el KPI avanza solo al último ciclo cerrado.
+  const cicloRecalculo = useMemo(() => {
+    const c = cicloKpiRecalculoCc(hoy, rango)
+    if (rango.desde && rango.hasta && rango.desde <= rango.hasta && c.origen !== 'seleccionado') {
+      return { desde: rango.desde, hasta: rango.hasta, origen: 'rango' as const }
+    }
+    return c as { desde: string; hasta: string; origen: 'seleccionado' | 'ultimo_cerrado' | 'rango' }
+  }, [hoy, rango])
   const valoresAAplicar = {
     colaboradoresEvaluados: colaboradoresAplicados,
     pisoGestionesDia: pisoAplicadoCfg,
@@ -776,6 +799,7 @@ export function PanelKpiSemanalCc() {
   const metaPeriodo = Math.round(metaDiaria.metaPorAgenteDia * dias * 100) / 100
 
   const aplicarPreset = (r: { desde: string; hasta: string }) => {
+    rangoTocadoRef.current = true
     setDesde(r.desde)
     setHasta(r.hasta)
     void cargar(r)
@@ -987,7 +1011,10 @@ export function PanelKpiSemanalCc() {
               className="block rounded border border-slate-300 bg-white px-2 py-1.5"
               value={desde}
               max={hoy}
-              onChange={(e) => setDesde(e.target.value || hoy)}
+              onChange={(e) => {
+                rangoTocadoRef.current = true
+                setDesde(e.target.value || hoy)
+              }}
             />
           </label>
           <label className="text-sm">
@@ -1000,7 +1027,10 @@ export function PanelKpiSemanalCc() {
               value={hasta}
               max={hoy}
               min={desde}
-              onChange={(e) => setHasta(e.target.value || hoy)}
+              onChange={(e) => {
+                rangoTocadoRef.current = true
+                setHasta(e.target.value || hoy)
+              }}
             />
           </label>
           <label className="text-sm">
@@ -1175,7 +1205,7 @@ export function PanelKpiSemanalCc() {
             <p>KPI = max(demanda ÷ días hábiles ÷ colaboradores evaluados, piso mínimo)</p>
             <p>
               Ciclo Jue–Mié del recálculo: <strong>{cicloRecalculo.desde} a {cicloRecalculo.hasta}</strong>
-              {cicloRecalculo.origen === 'seleccionado' ? ' (ciclo seleccionado)' : ' (último ciclo cerrado)'}
+              {cicloRecalculo.origen === 'seleccionado' ? ' (ciclo seleccionado)' : cicloRecalculo.origen === 'rango' ? ' (rango consultado)' : ' (último ciclo cerrado)'}
             </p>
             {aplicadoGuardado ? (
               <p>

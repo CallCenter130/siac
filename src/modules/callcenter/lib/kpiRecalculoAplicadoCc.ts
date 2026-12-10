@@ -90,3 +90,52 @@ export function validarValoresKpiRecalculoCc(v: { colaboradoresEvaluados: number
   }
   return null
 }
+
+const sumarDias = (ymd: string, n: number): string => {
+  const x = new Date(`${ymd}T12:00:00Z`)
+  x.setUTCDate(x.getUTCDate() + n)
+  return x.toISOString().slice(0, 10)
+}
+
+/** Fecha (YYYY-MM-DD) en hora SV de un instante ISO. */
+export function fechaSvDeIsoCc(iso: string): string {
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return ''
+  return new Date(ms - 6 * 3600_000).toISOString().slice(0, 10)
+}
+
+/**
+ * Primer jueves estrictamente posterior a `ymd` (si `ymd` es jueves, el jueves siguiente).
+ * Es el momento del «avance automático» del ciclo.
+ */
+export function siguienteJuevesDespuesCc(ymd: string): string {
+  const dow = diaSemana(ymd)
+  const delta = (4 - dow + 7) % 7 || 7
+  return sumarDias(ymd, delta)
+}
+
+/**
+ * Ciclo Jue–Mié vigente para el KPI exigido a los colaboradores cuando la jefatura aplicó un recálculo:
+ * - Desde la aplicación hasta antes del siguiente jueves se usa el ciclo (o rango) elegido al aplicar.
+ * - Desde ese jueves (avance automático) se usa siempre el último ciclo Jue–Mié cerrado.
+ * El divisor y el piso aplicados siguen vigentes hasta la próxima aplicación; solo el ciclo avanza.
+ * Devuelve null si no hay aplicación o el ciclo guardado no es válido.
+ */
+export function cicloVigenteRecalculoAplicadoCc(
+  aplicado: { cicloDesde: string; cicloHasta: string; aplicadoEn: string } | null | undefined,
+  hoy: string
+): { desde: string; hasta: string; origen: 'aplicado' | 'avance_automatico' } | null {
+  if (!aplicado) return null
+  const fechaAplic = fechaSvDeIsoCc(aplicado.aplicadoEn)
+  const cerrado = ultimoCicloCerrado(hoy)
+  if (!fechaAplic) return { ...cerrado, origen: 'avance_automatico' }
+  if (hoy >= siguienteJuevesDespuesCc(fechaAplic)) return { ...cerrado, origen: 'avance_automatico' }
+  const rangoValido =
+    /^\d{4}-\d{2}-\d{2}$/.test(aplicado.cicloDesde) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(aplicado.cicloHasta) &&
+    aplicado.cicloDesde <= aplicado.cicloHasta
+  if (rangoValido) {
+    return { desde: aplicado.cicloDesde, hasta: aplicado.cicloHasta, origen: 'aplicado' }
+  }
+  return { ...cerrado, origen: 'avance_automatico' }
+}

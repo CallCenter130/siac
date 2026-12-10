@@ -1,4 +1,4 @@
-import { esCicloJueMieCc } from '../lib/kpiRecalculoAplicadoCc'
+import { cicloVigenteRecalculoAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
 import { leerKpiRecalculoAplicadoCc } from './kpiRecalculoAplicadoCc'
 import { listarSnapshotsDesempenoDiaCc, type DesempenoSnapshotCc } from './desempenoSnapshotsCc'
 import { listarResumenPlantaDiasCc } from './desempenoCapturasCc'
@@ -133,14 +133,9 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   const modo: ModoMetaDiariaCc = umbrales?.gestionesDiaModo || 'AUTO_HIBRIDO_MES'
   const manualUmbral = umbrales?.gestionesDiaMin ?? 8
 
-  // Ciclo Jue–Mié que aplicó la jefatura con «Aplicar recálculo» (si lo hay y es válido).
-  const cicloAplicado =
-    aplicadoRecalculo &&
-    modo === 'AUTO_HIBRIDO_MES' &&
-    !opts?.rangoDesde &&
-    esCicloJueMieCc(aplicadoRecalculo.cicloDesde, aplicadoRecalculo.cicloHasta)
-      ? { desde: aplicadoRecalculo.cicloDesde, hasta: aplicadoRecalculo.cicloHasta }
-      : null
+  // Ciclo elegido al aplicar: vale hasta el siguiente jueves; después avanza solo al último ciclo cerrado.
+  const cicloVigente = cicloVigenteRecalculoAplicadoCc(aplicadoRecalculo, hoy)
+  const cicloAplicado = cicloVigente && modo === 'AUTO_HIBRIDO_MES' && !opts?.rangoDesde ? cicloVigente : null
   const ventana = resolverVentanaMetaKpiCc(hoy, {
     modo,
     rangoDesde: cicloAplicado?.desde ?? opts?.rangoDesde,

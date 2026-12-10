@@ -54,3 +54,37 @@ describe('ciclo Jue–Mié del recálculo de KPI', () => {
     assert.ok(validarValoresKpiRecalculoCc({ colaboradoresEvaluados: 0, pisoGestionesDia: 35 }))
   })
 })
+
+import { cicloVigenteRecalculoAplicadoCc, siguienteJuevesDespuesCc } from '../src/modules/callcenter/lib/kpiRecalculoAplicadoCc.ts'
+
+describe('avance automático del ciclo aplicado cada jueves', () => {
+  // Aplicado el viernes 4 dic 2026 con el ciclo 26 nov–2 dic (elegido a mano).
+  const aplicado = { cicloDesde: '2026-11-26', cicloHasta: '2026-12-02', aplicadoEn: '2026-12-04T16:00:00.000Z' }
+
+  it('siguiente jueves estrictamente posterior', () => {
+    assert.equal(siguienteJuevesDespuesCc('2026-12-04'), '2026-12-10') // viernes → jueves siguiente
+    assert.equal(siguienteJuevesDespuesCc('2026-12-10'), '2026-12-17') // jueves → el siguiente
+    assert.equal(siguienteJuevesDespuesCc('2026-12-09'), '2026-12-10') // miércoles → jueves
+  })
+
+  it('usa el ciclo elegido hasta antes del siguiente jueves y luego el último cerrado', () => {
+    assert.deepEqual(cicloVigenteRecalculoAplicadoCc(aplicado, '2026-12-04'), { desde: '2026-11-26', hasta: '2026-12-02', origen: 'aplicado' })
+    assert.deepEqual(cicloVigenteRecalculoAplicadoCc(aplicado, '2026-12-09'), { desde: '2026-11-26', hasta: '2026-12-02', origen: 'aplicado' })
+    // Jueves 10: avance automático → último cerrado 3–9 dic
+    assert.deepEqual(cicloVigenteRecalculoAplicadoCc(aplicado, '2026-12-10'), { desde: '2026-12-03', hasta: '2026-12-09', origen: 'avance_automatico' })
+    // Jueves 17: sigue avanzando → 10–16 dic
+    assert.deepEqual(cicloVigenteRecalculoAplicadoCc(aplicado, '2026-12-17'), { desde: '2026-12-10', hasta: '2026-12-16', origen: 'avance_automatico' })
+  })
+
+  it('una aplicación hecha en jueves vale hasta el jueves siguiente', () => {
+    const jue = { cicloDesde: '2026-11-26', cicloHasta: '2026-12-02', aplicadoEn: '2026-12-10T15:00:00.000Z' }
+    assert.equal(cicloVigenteRecalculoAplicadoCc(jue, '2026-12-16').origen, 'aplicado')
+    assert.equal(cicloVigenteRecalculoAplicadoCc(jue, '2026-12-17').origen, 'avance_automatico')
+  })
+
+  it('acepta un rango elegido que no es un ciclo completo, y sin aplicación devuelve null', () => {
+    const rango = { cicloDesde: '2026-12-01', cicloHasta: '2026-12-05', aplicadoEn: '2026-12-07T15:00:00.000Z' }
+    assert.deepEqual(cicloVigenteRecalculoAplicadoCc(rango, '2026-12-08'), { desde: '2026-12-01', hasta: '2026-12-05', origen: 'aplicado' })
+    assert.equal(cicloVigenteRecalculoAplicadoCc(null, '2026-12-08'), null)
+  })
+})
