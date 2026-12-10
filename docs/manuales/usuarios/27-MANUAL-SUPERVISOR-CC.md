@@ -349,6 +349,7 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 2. Revise **1. Información según Planta Telefónica**. Si no cargó, pulse **«Actualizar»**; si sigue sin datos, use **«Completar / ajustar datos»**, escriba los valores y pulse **«Guardar valores»**.
 3. Revise las gestiones por zona y por colaborador, **3. Estadístico de Pausas y Estados de Calificación** y los comentarios de Incidentes y Piso.
 4. Pulse **«Descargar PDF»** (o **«Descargar Excel»**) y envíelo a la jefatura el jueves.
+5. Al final del informe aparece la sección **5. Quejas** (también al final del PDF y en una hoja «Quejas» del Excel): el **total de quejas** de la semana, una tabla **por dirección denunciada** (cantidad y %), una tabla **por motivo** (cantidad y %) y el **detalle** de cada queja (fecha y hora, ticket, dirección, motivos, canal/servicio, colaborador y resumen). Una queja con varios motivos cuenta en cada motivo. La dirección es el campo «Dirección denunciada» del Buzón de quejas; si está vacío sale «Sin dirección». En el resumen del comentario se ocultan teléfonos, correos y documentos.
 
 **Nota:** SIAC todavía no registra quién descarga el informe; por eso en Gestión de supervisión aparece como «No disponible». Envíe el PDF por correo para que quede constancia.
 

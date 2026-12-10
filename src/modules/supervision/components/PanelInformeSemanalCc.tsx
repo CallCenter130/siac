@@ -1708,6 +1708,103 @@ export function PanelInformeSemanalCc() {
               </table>
             </div>
           </section>
+
+            {/* 5. Quejas */}
+            <section className="rounded-xl border border-mtps-line bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold uppercase tracking-wide text-mtps-navy">5. Quejas</h3>
+                  <p className="text-xs text-slate-500">
+                    Quejas registradas en SIAC (tipo de servicio «Buzón de quejas») en el mismo período del informe ·{' '}
+                    <strong>{informe.quejas.total}</strong> queja{informe.quejas.total === 1 ? '' : 's'}.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 grid gap-3 lg:grid-cols-2">
+                {(
+                  [
+                    ['Por dirección denunciada', informe.quejas.porDireccion, 'Dirección'],
+                    ['Por motivo', informe.quejas.porMotivo, 'Motivo'],
+                  ] as const
+                ).map(([titulo, filas, col]) => (
+                  <div key={titulo} className="overflow-x-auto rounded-lg border border-mtps-line">
+                    <p className="bg-slate-50 px-3 py-1.5 text-xs font-semibold text-mtps-navy">{titulo}</p>
+                    <table className="w-full text-xs">
+                      <thead className="text-[11px] uppercase tracking-wide text-slate-600">
+                        <tr className="border-b border-mtps-line">
+                          <th className="px-3 py-1.5 text-left">{col}</th>
+                          <th className="px-3 py-1.5 text-right">Cantidad</th>
+                          <th className="px-3 py-1.5 text-right">%</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filas.length === 0 ? (
+                          <tr>
+                            <td colSpan={3} className="px-3 py-4 text-center text-slate-400">Sin quejas en este período.</td>
+                          </tr>
+                        ) : (
+                          filas.map((f) => (
+                            <tr key={f.key}>
+                              <td className="px-3 py-1.5 text-slate-700">{f.label}</td>
+                              <td className="px-3 py-1.5 text-right tabular-nums">{f.count}</td>
+                              <td className="px-3 py-1.5 text-right tabular-nums">{`${f.pct.toLocaleString('es-SV', { maximumFractionDigits: 1 })} %`}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Una queja con varios motivos cuenta en cada motivo, por eso la suma de «Por motivo» puede ser mayor que el total de quejas. El % es sobre el total de quejas.
+              </p>
+
+              <div className="mt-3 overflow-x-auto rounded-lg border border-mtps-line">
+                <p className="bg-slate-50 px-3 py-1.5 text-xs font-semibold text-mtps-navy">Detalle de las quejas</p>
+                <table className="w-full min-w-[920px] text-xs">
+                  <thead className="text-[11px] uppercase tracking-wide text-slate-600">
+                    <tr className="border-b border-mtps-line">
+                      <th className="px-3 py-1.5 text-left">Fecha / hora</th>
+                      <th className="px-3 py-1.5 text-left">Ticket</th>
+                      <th className="px-3 py-1.5 text-left">Dirección</th>
+                      <th className="px-3 py-1.5 text-left">Motivos</th>
+                      <th className="px-3 py-1.5 text-left">Canal / servicio</th>
+                      <th className="px-3 py-1.5 text-left">Colaborador</th>
+                      <th className="px-3 py-1.5 text-left">Resumen / comentario</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {informe.quejas.detalle.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-4 text-center text-slate-400">Sin quejas en este período.</td>
+                      </tr>
+                    ) : (
+                      informe.quejas.detalle.map((q, i) => (
+                        <tr key={q.gestionId || i} className="align-top hover:bg-slate-50">
+                          <td className="whitespace-nowrap px-3 py-1.5 tabular-nums text-slate-700">
+                            {q.fechaSv}
+                            {q.hora ? ` ${q.hora}` : ''}
+                          </td>
+                          <td className="px-3 py-1.5 font-mono text-[11px] text-slate-700">{q.ticket || '—'}</td>
+                          <td className="px-3 py-1.5 text-slate-700">
+                            {q.direccion}
+                            {q.sede ? <div className="text-[11px] text-slate-400">Sede: {q.sede}</div> : null}
+                          </td>
+                          <td className="px-3 py-1.5 text-slate-700">{q.motivos.length ? q.motivos.join(' · ') : '—'}</td>
+                          <td className="px-3 py-1.5 text-slate-700">
+                            {q.canal || '—'}
+                            <div className="text-[11px] text-slate-400">{q.tipoServicio}</div>
+                          </td>
+                          <td className="px-3 py-1.5 text-slate-700">{q.colaborador || '—'}</td>
+                          <td className="max-w-sm px-3 py-1.5 text-slate-700">{q.resumen || '—'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
         </>
       )}
 

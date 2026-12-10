@@ -74,7 +74,8 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     queEs: 'Informe oficial del ciclo jueves a miércoles (planta, gestiones, pausas e incidentes).',
     pasos: [
       'Cada jueves pulse «Jue–Mié cerrada».',
-      'Revise las 4 secciones; si la planta no cargó, use «Completar / ajustar datos».',
+      'Revise las 5 secciones; si la planta no cargó, use «Completar / ajustar datos».',
+      'Al final, «5. Quejas»: total de la semana, por dirección denunciada, por motivo (una queja con varios motivos cuenta en cada uno) y el detalle de cada queja. Sale también en el PDF y en la hoja «Quejas» del Excel.',
       'Descargue con «Descargar PDF» o «Descargar Excel» y envíelo a la jefatura.',
     ],
     seccionManual: '17. Informe Semanal',

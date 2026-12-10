@@ -172,6 +172,10 @@ function mapDocCaptura(
       agenteEmail: email,
       agenteNombre: nombre,
       anonimo: extra.anonimo === true || sec.denunciaAnonima === true,
+      casoId: String(data.casoId || ''),
+      quejaDireccion: String(asRecord(sec.quejas).direccion || ''),
+      quejaSede: String(asRecord(sec.quejas).sede || empresa.quejaOficina || ''),
+      comentarioUsuario: String(data.comentarioUsuario || ''),
     },
   }
 }
