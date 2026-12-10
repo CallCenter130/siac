@@ -21,6 +21,8 @@ import {
   getDefinicionPausaCc,
   nombreColaboradorDesdeEmail,
   resumirPausasCc,
+  excesoPausaCc,
+  textoExcesoPausaCc,
   type PausaRegistroCc,
   type TipoPausaCc,
 } from '@/modules/callcenter/lib/pausasCc'
@@ -134,8 +136,7 @@ export function PanelReportePausasCc() {
       if (tipoSel !== 'TODAS' && r.tipo !== tipoSel) {
         return false
       }
-      const dur = duracionPausaSeg(r, nowMs)
-      const exc = calcularExcedidoSeg(dur, r.limiteMin) > 0
+      const exc = excesoPausaCc(r, nowMs).excedida
       if (filtroExtra === 'SOLO_PAUSAS' && !esPausaBloqueanteCc(r)) return false
       if (filtroExtra === 'SOLO_CALIF' && esPausaBloqueanteCc(r)) return false
       if (filtroExtra === 'EXCEDIDAS' && !exc) return false
@@ -512,7 +513,9 @@ export function PanelReportePausasCc() {
               <tbody>
                 {filtrados.map((r) => {
                   const dur = duracionPausaSeg(r, nowMs)
-                  const exc = calcularExcedidoSeg(dur, r.limiteMin)
+                  const excT = calcularExcedidoSeg(dur, r.limiteMin)
+                  const excC = r.excedeCantidad === true
+                  const exc = excT > 0 || excC ? Math.max(excT, 1) : 0
                   return (
                     <tr
                       key={r.id}
@@ -564,7 +567,7 @@ export function PanelReportePausasCc() {
                       </td>
                       <td
                         className={`px-2 py-2 text-right font-mono font-bold tabular-nums ${
-                          exc > 0 ? 'text-rose-700' : 'text-mtps-navy'
+                          excT > 0 ? 'text-rose-700' : 'text-mtps-navy'
                         }`}
                       >
                         {fmtDuracionSeg(dur)}
@@ -572,9 +575,9 @@ export function PanelReportePausasCc() {
                       <td className="px-3 py-2 text-right tabular-nums">
                         {bolsaDeRegistroCc(r, nowMs) ? (
                           <span className="block">
-                            {exc > 0 ? (
+                            {excT > 0 ? (
                               <span className="font-semibold text-rose-700">
-                                Excede la bolsa (+{fmtDuracionSeg(exc)})
+                                Excede la bolsa (+{fmtDuracionSeg(excT)})
                               </span>
                             ) : (
                               <span className="text-emerald-800">
@@ -587,9 +590,9 @@ export function PanelReportePausasCc() {
                             </span>
                           </span>
                         ) : r.limiteMin != null ? (
-                          exc > 0 ? (
+                          excT > 0 ? (
                             <span className="font-semibold text-rose-700">
-                              Límite {r.limiteMin} min (+{fmtDuracionSeg(exc)})
+                              Límite {r.limiteMin} min (+{fmtDuracionSeg(excT)})
                             </span>
                           ) : (
                             <span className="text-emerald-800">
@@ -599,6 +602,11 @@ export function PanelReportePausasCc() {
                         ) : (
                           <span className="text-slate-500">Duración abierta</span>
                         )}
+                        {excC ? (
+                          <span className="block text-[11px] font-semibold text-rose-700">
+                            {textoExcesoPausaCc({ ...r, limiteMin: null }, nowMs)} · supera la cantidad diaria
+                          </span>
+                        ) : null}
                       </td>
                     </tr>
                   )

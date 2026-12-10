@@ -161,10 +161,15 @@ test('Admin de pausas: documento guardado antes de la bolsa con Descanso 2×15 �
     autorizanRoles: fab.autorizanRoles,
     alertaExcesoMin: 0,
   }
-  for (const t of guardado.tipos) if (t.bolsaDiariaMin === undefined) delete t.bolsaDiariaMin
+  for (const t of guardado.tipos) {
+    if (t.bolsaDiariaMin === undefined) delete t.bolsaDiariaMin
+    // Documento de una versión anterior: aún no existía `alSuperarCantidad`.
+    delete t.alSuperarCantidad
+  }
   const cfg = normalizarConfigPausas('CC', guardado)
   const desc = cfg.tipos.find((t) => t.codigo === 'DESCANSO')
   assert.equal(desc.bolsaDiariaMin, 30)
+  assert.equal(desc.maxPorDia, null, 'el 2 viejo no debe empezar a limitar la bolsa')
   const def = definicionesDesdeConfig(cfg).find((d) => d.codigo === 'DESCANSO')
   assert.equal(def.bolsaDiariaMin, 30)
   assert.equal(def.maxPorDia, null)

@@ -314,3 +314,11 @@ describe('anti-duplicado QA diario', () => {
     assert.equal(idQaDiaColaboradorCc('2026-12-08', 'Ana.Lopez@Dominio.Test'), '2026-12-08_ana_lopez_dominio_test')
   })
 })
+
+import { esPausaExcedidaSup } from '../src/modules/supervision/lib/gestionSupervisionCc'
+it('esPausaExcedidaSup: por tiempo o por cantidad', () => {
+  const base = { fecha: '2026-12-01', agenteEmail: 'agente01@mtps.gob.sv', startedAt: '2026-12-01T14:00:00.000Z', endedAt: '2026-12-01T14:05:00.000Z', duracionSeg: 300 }
+  assert.equal(esPausaExcedidaSup({ ...base, limiteMin: 7 }, 0), false)
+  assert.equal(esPausaExcedidaSup({ ...base, limiteMin: 3 }, 0), true)
+  assert.equal(esPausaExcedidaSup({ ...base, limiteMin: 7, excedeCantidad: true }, 0), true)
+})

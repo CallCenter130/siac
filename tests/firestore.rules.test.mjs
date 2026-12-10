@@ -2846,6 +2846,80 @@ async function testAdminPausasConfig() {
   )
 }
 
+/**
+ * Mantenimiento → Pausas: tiempo, cantidad (vacía = sin límite), modo (bolsa / por pausa) y qué pasa
+ * al superar la cantidad. La config sigue siendo `configPausas/{area}` (mismas reglas, auditada en E4);
+ * el registro de la pausa guarda `excedeCantidad` / `numeroDelDia` al crearla.
+ */
+async function testPausasCantidadExceso() {
+  await seedStaff('pc-admin', ['ADMIN'], 'agente41@mtps.gob.sv')
+  await seedStaff('pc-sup', ['SUPERVISOR'], 'agente42@mtps.gob.sv')
+  await seedStaff('pc-ag', ['AGENTE_CC'], 'agente43@mtps.gob.sv')
+  const admin = ctxStaff('pc-admin', 'agente41@mtps.gob.sv')
+  const sup = ctxStaff('pc-sup', 'agente42@mtps.gob.sv')
+  const ag = ctxStaff('pc-ag', 'agente43@mtps.gob.sv')
+
+  const cfg = {
+    area: 'TOMA_TURNO',
+    tipos: [
+      {
+        codigo: 'BANO',
+        label: 'Baño',
+        duracionMaxMin: 7,
+        maxPorDia: null,
+        bolsaDiariaMin: null,
+        alSuperarCantidad: 'BLOQUEAR',
+        activo: true,
+      },
+      {
+        codigo: 'DESCANSO',
+        label: 'Descanso',
+        duracionMaxMin: null,
+        maxPorDia: 4,
+        bolsaDiariaMin: 30,
+        alSuperarCantidad: 'EXCESO',
+        activo: true,
+      },
+    ],
+    tiposAutorizacion: ['DESCANSO'],
+    autorizanRoles: ['ROOT', 'ADMIN', 'SUPERVISOR'],
+    alertaExcesoMin: 0,
+  }
+  // ADMIN edita todas las áreas; un supervisor no edita la configuración.
+  await assertFails(escribirConfigPausas(sup, 'pc-sup', 'agente42@mtps.gob.sv', 'TOMA_TURNO', cfg))
+  await assertSucceeds(escribirConfigPausas(admin, 'pc-admin', 'agente41@mtps.gob.sv', 'TOMA_TURNO', cfg))
+  await assertSucceeds(getDoc(doc(db(ag), 'configPausas/TOMA_TURNO')))
+
+  // La pausa que supera la cantidad se registra con su marca de exceso (la crea el propio colaborador).
+  const ahora = '2026-12-05T15:00:00.000Z'
+  await assertSucceeds(
+    setDoc(doc(db(ag), 'ccLlamadasDia/pc-exc-1'), {
+      fecha: '2026-12-05',
+      agenteEmail: 'agente43@mtps.gob.sv',
+      telefono: 'PAUSA:CLINICA',
+      startedAt: ahora,
+      estadoLlamada: 'CONTESTADA',
+      registroTipo: 'PAUSA_CC',
+      pausaTipo: 'CLINICA',
+      endedAt: null,
+      limiteMin: 7,
+      maxPorDia: 3,
+      numeroDelDia: 4,
+      excedeCantidad: true,
+      actualizadoEn: ahora,
+    })
+  )
+  // Y la puede cerrar sin perder la marca.
+  await assertSucceeds(
+    updateDoc(doc(db(ag), 'ccLlamadasDia/pc-exc-1'), {
+      endedAt: '2026-12-05T15:03:00.000Z',
+      duracionSeg: 180,
+      excedidoSeg: 0,
+      actualizadoEn: '2026-12-05T15:03:00.000Z',
+    })
+  )
+}
+
 async function testPatronosCcRowId() {
   await seedStaff('pt-cc', ['AGENTE_CC'], 'agente31@mtps.gob.sv')
   await seedStaff('pt-vent', ['VENTANILLA'], 'agente32@mtps.gob.sv')
@@ -3331,6 +3405,7 @@ const PRUEBAS = {
   testPausaDescansoAutorizacion,
   testAgenteLeeSusPausasCc,
   testAdminPausasConfig,
+  testPausasCantidadExceso,
   testPausasPresencial,
   testPatronosCcRowId,
   testPausasAuditoria,

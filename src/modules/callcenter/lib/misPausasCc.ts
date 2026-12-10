@@ -100,13 +100,13 @@ export function textoFinPausaFila(p: PausaRegistroCc): string {
 export function duracionMostradaPausaFila(
   p: PausaRegistroCc,
   nowMs = Date.now()
-): { texto: string; excedidoSeg: number; cuenta: boolean } {
+): { texto: string; excedidoSeg: number; porCantidad?: boolean; cuenta: boolean } {
   if (esPausaSinTiempoCc(p)) {
     return { texto: '—', excedidoSeg: 0, cuenta: false }
   }
   const dur = duracionPausaSeg(p, nowMs)
   const excedidoSeg = calcularExcedidoSeg(dur, p.limiteMin)
-  return { texto: fmtDuracionSeg(dur), excedidoSeg, cuenta: true }
+  return { texto: fmtDuracionSeg(dur), excedidoSeg, porCantidad: p.excedeCantidad === true, cuenta: true }
 }
 
 export function clasesBadgeAuthPausaCc(
