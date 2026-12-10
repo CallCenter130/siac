@@ -32,21 +32,21 @@ describe('revisión de calidad de quejas', () => {
   })
 
   it('arma versión y historial; el resultado conserva el motivo del envío', () => {
-    const a = armarDecisionRevisionQueja({ queja, previa: null, entrada: { accion: 'ENVIAR_MONITOREO', comentario: 'Revisar audio de la llamada' }, actorEmail: 'Sup@mtps.gob.sv', actorNombre: 'SUP', ahoraIso: ahora })
+    const a = armarDecisionRevisionQueja({ queja, previa: null, entrada: { accion: 'ENVIAR_MONITOREO', comentario: 'Revisar audio de la llamada' }, actorEmail: 'agente01@mtps.gob.sv', actorNombre: 'SUP', ahoraIso: ahora })
     assert.equal(a.actual.estado, 'EN_MONITOREO')
     assert.equal(a.actual.version, 1)
     assert.equal(a.historial.estadoAnterior, 'PENDIENTE_REVISION')
-    const b = armarDecisionRevisionQueja({ queja, previa: a.actual, entrada: { accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho' }, actorEmail: 'jefe@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
+    const b = armarDecisionRevisionQueja({ queja, previa: a.actual, entrada: { accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho' }, actorEmail: 'agente03@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
     assert.equal(b.actual.estado, 'MONITOREADA')
     assert.equal(b.actual.version, 2)
     assert.equal(b.actual.comentario, 'Revisar audio de la llamada')
-    const c = armarDecisionRevisionQueja({ queja, previa: b.actual, entrada: { accion: 'REABRIR', comentario: 'Falta evidencia' }, actorEmail: 'jefe@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
+    const c = armarDecisionRevisionQueja({ queja, previa: b.actual, entrada: { accion: 'REABRIR', comentario: 'Falta evidencia' }, actorEmail: 'agente03@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
     assert.equal(c.actual.estado, 'PENDIENTE_REVISION')
     assert.equal(c.actual.resultado, '')
   })
 
   it('detecta edición posterior a la revisión', () => {
-    const a = armarDecisionRevisionQueja({ queja, previa: null, entrada: { accion: 'APROBAR', comentario: '' }, actorEmail: 's@mtps.gob.sv', actorNombre: 'S', ahoraIso: ahora }).actual
+    const a = armarDecisionRevisionQueja({ queja, previa: null, entrada: { accion: 'APROBAR', comentario: '' }, actorEmail: 'agente01@mtps.gob.sv', actorNombre: 'S', ahoraIso: ahora }).actual
     assert.equal(modificadaTrasRevisionQueja(a, '2026-12-10T16:00:00.000Z'), true)
     assert.equal(modificadaTrasRevisionQueja(a, '2026-12-10T14:00:00.000Z'), false)
     assert.equal(modificadaTrasRevisionQueja(null, '2026-12-10T16:00:00.000Z'), false)
