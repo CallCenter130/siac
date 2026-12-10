@@ -4,9 +4,9 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.0  
+**Versión:** 1.7  
 **Estado:** Vigente  
-**Última actualización:** 2026-12-08  
+**Última actualización:** 2026-12-10  
 
 > **Cómo usar este manual.** Está escrito para una persona que nunca ha supervisado un call center. Cada tarea dice **qué es**, **por qué importa**, **dónde está** (ruta exacta en SIAC), **qué hacer paso a paso**, **qué revisar** y **qué hacer si algo sale mal**. Si tiene prisa, vaya directo a la [checklist diaria imprimible](#22-checklist-diaria-imprimible).
 >
@@ -352,7 +352,7 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 2. Revise **1. Información según Planta Telefónica**. Si no cargó, pulse **«Actualizar»**; si sigue sin datos, use **«Completar / ajustar datos»**, escriba los valores y pulse **«Guardar valores»**.
 3. Revise las gestiones por zona y por colaborador, **3. Estadístico de Pausas y Estados de Calificación** y los comentarios de Incidentes y Piso.
 4. Pulse **«Descargar PDF»** (o **«Descargar Excel»**) y envíelo a la jefatura el jueves.
-5. Al final del informe aparece la sección **5. Quejas** (también al final del PDF y en una hoja «Quejas» del Excel): el **total de quejas** de la semana, una tabla **por dirección denunciada** (cantidad y %), una tabla **por motivo** (cantidad y %) y el **detalle** de cada queja (fecha y hora, ticket, dirección, motivos, canal/servicio, colaborador y resumen). Una queja con varios motivos cuenta en cada motivo. La dirección es el campo «Dirección denunciada» del Buzón de quejas; si está vacío sale «Sin dirección». En el resumen del comentario se ocultan teléfonos, correos y documentos.
+5. Al final del informe aparece la sección **5. Quejas** (también al final del PDF y en una hoja «Quejas» del Excel): el **total de quejas** de la semana, una tabla **por dirección denunciada** (cantidad y %), una tabla **por motivo** (cantidad y %) y el **detalle** de cada queja (fecha y hora, ticket, dirección, motivos, canal/servicio, colaborador, **resumen del usuario y comentario del colaborador completos, sin recortes**, y el **estado de revisión** de calidad; ver sección 26). Una queja con varios motivos cuenta en cada motivo. La dirección es el campo «Dirección denunciada» del Buzón de quejas; si está vacío sale «Sin dirección» (queja capturada antes de que fuera obligatoria). En los comentarios se ocultan teléfonos, correos y documentos; las extensiones internas de 4 dígitos no se ocultan.
 
 **Nota:** SIAC todavía no registra quién descarga el informe; por eso en Gestión de supervisión aparece como «No disponible». Envíe el PDF por correo para que quede constancia.
 
@@ -581,6 +581,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.7 | 2026-12-10 | Quejas: texto completo y comentario del colaborador en el informe; revisión de calidad del supervisor (aprobar o pasar a Monitoreo) con historial inmutable; motivo, sede, dirección y comentarios obligatorios al capturar; enmascarado de teléfonos que respeta las extensiones. |
 | 1.6 | 2026-12-10 | El ciclo aplicado vale hasta el siguiente jueves; después el KPI avanza solo al último ciclo Jue–Mié cerrado. El divisor y el piso aplicados siguen vigentes. Se puede aplicar a mano cualquier día. |
 | 1.5 | 2026-12-10 | KPI semanal: botón «Aplicar recálculo» (jefatura) que guarda divisor y piso para todos los colaboradores con historial; el cálculo automático usa siempre el ciclo Jue–Mié (ya no el mes). |
 | 1.4 | 2026-12-09 | Alertas quitadas por la jefatura: dejan de verse en «Pendientes», pero siguen contando en eficiencia. |
@@ -588,3 +589,21 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 | 1.2 | 2026-12-08 | Nueva pestaña **Eficiencia supervisores** (jefatura): tareas a tiempo, tarde y no cumplidas por supervisor, eficiencia % y atraso; las marcas manuales se guardan en SIAC con quién y cuándo. Nueva pestaña **Pendientes** con tareas del día, hora límite, resaltado de lo vencido, número en la pestaña, franja de aviso y seguimiento de gestiones de más de 7 minutos de captura. |
 | 1.1 | 2026-12-08 | Meta QA diaria: 3 monitoreos en la mañana + 3 en la tarde por supervisor y 1 monitoreo por colaborador cada día hábil; bloqueo de monitoreo duplicado por colaborador y día; aviso y confirmación de escucha completa. |
 | 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |
+
+## 26. Quejas: revisión de calidad
+
+**Qué es:** cada queja del Buzón de quejas debe tener el visto bueno del supervisor o pasar a Monitoreo para evaluarse. **Dónde:** Supervisión → Call Center → **Quejas (revisión)**.
+
+**Estados:** *Pendiente de revisión* (sin decisión), *Aprobada por supervisor*, *En monitoreo* y *Monitoreada* (con resultado: Procede, No procede o Requiere seguimiento, más la observación).
+
+**Paso a paso:**
+1. Elija el ciclo jueves a miércoles y filtre por «Pendiente de revisión».
+2. Pulse **Ver y revisar** y lea el resumen del usuario y el comentario del colaborador.
+3. **Aprobar (OK)**, o **Pasar a Monitoreo** con el motivo (mínimo 10 caracteres).
+4. Si la queja tiene datos incompletos (falta dirección, sede o motivo), para aprobarla debe escribir por qué.
+5. Solo la jefatura (ROOT, ADMIN, JEFE_CC) registra el resultado de Monitoreo y puede reabrir una revisión (con comentario).
+
+**Reglas:** no puede revisar una queja que usted mismo capturó. Cada decisión se guarda en un historial que no se edita ni se borra (quién, cuándo, acción y comentario). Si la queja se modifica después de revisada, el informe la marca «Modificada tras la revisión». El Informe Semanal (pantalla, PDF y Excel) muestra el estado de cada queja.
+
+**Captura de quejas (colaboradores):** ahora son obligatorios sede denunciada, dirección denunciada, motivo (hasta 3), comentario del usuario (mínimo 20 caracteres) y comentario del agente (mínimo 10). La lista de motivos se administra en Mantenimiento → Listas (categoría MOTIVO_QUEJA; botón «Cargar listas quejas»).
+

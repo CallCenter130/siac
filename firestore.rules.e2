@@ -1135,6 +1135,159 @@ service cloud.firestore {
       }
     }
 
+    // Control de calidad de quejas: revisión del supervisor (visto bueno o paso a Monitoreo).
+    // Doc `ccQuejasRevision/{gestionId}` = estado vigente; `historial/{version}` = auditoría inmutable
+    // (quién, cuándo, acción y comentario). Leen y escriben ROOT, ADMIN, JEFE_CC y SUPERVISOR_CC;
+    // el resultado de Monitoreo lo registran ROOT/ADMIN/JEFE_CC y SUPERVISOR_CC, salvo quien pasó la queja
+    // a Monitoreo; la reapertura solo ROOT/ADMIN/JEFE_CC. Nadie revisa una queja que capturó.
+    // CORREGIR_DATOS: completa o corrige dirección, sede y motivo (guardados en la revisión) sin cambiar el estado.
+    // Cada cambio del estado vigente exige, en el mismo lote, su entrada de historial (getAfter).
+    match /ccQuejasRevision/{gestionId} {
+      function qrStaff() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list;
+      }
+      function qrJefatura() {
+        return qrStaff() && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      function qrRevisor() {
+        return qrJefatura() || (qrStaff() && userDoc().roles.hasAny(['SUPERVISOR_CC']));
+      }
+      function qrCampos(d) {
+        return d.keys().hasAll([
+          'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+          'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
+          'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
+          'correccionSede', 'correccionMotivos'
+        ]);
+      }
+      function qrValores(d) {
+        return d.gestionId == gestionId
+          && d.estado in ['PENDIENTE_REVISION', 'APROBADA', 'EN_MONITOREO', 'MONITOREADA']
+          && d.fechaSv is string
+          && d.fechaSv.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.ticket is string
+          && d.ticket.size() <= 100
+          && d.agenteEmail is string
+          && d.agenteEmail.size() <= 200
+          && d.agenteEmail.lower() != email().lower()
+          && d.comentario is string
+          && d.comentario.size() <= 1000
+          && d.resultado in ['', 'PROCEDE', 'NO_PROCEDE', 'SEGUIMIENTO']
+          && d.observacionMonitoreo is string
+          && d.observacionMonitoreo.size() <= 1000
+          && d.revisadoPorEmail is string
+          && d.revisadoPorEmail.lower() == email().lower()
+          && d.revisadoPorNombre is string
+          && d.revisadoPorNombre.size() <= 200
+          && d.revisadoEn is string
+          && d.revisadoEn.size() <= 40
+          && d.version is int
+          && d.version >= 1
+          && d.version <= 1000
+          && (d.estado != 'EN_MONITOREO' || d.comentario.size() >= 10)
+          && (d.estado != 'MONITOREADA' || (d.resultado != '' && d.observacionMonitoreo.size() >= 10))
+          && (d.estado == 'MONITOREADA' || d.resultado == '')
+          && d.enviadoMonitoreoPorEmail is string
+          && d.enviadoMonitoreoPorEmail.size() <= 200
+          && d.enviadoMonitoreoPorNombre is string
+          && d.enviadoMonitoreoPorNombre.size() <= 200
+          && (d.correccionDireccion == null || (d.correccionDireccion is string && d.correccionDireccion.size() <= 300))
+          && (d.correccionSede == null || (d.correccionSede is string && d.correccionSede.size() <= 300))
+          && (d.correccionMotivos == null || (d.correccionMotivos is list && d.correccionMotivos.size() <= 10));
+      }
+      // Quien pasó la queja a Monitoreo no registra su resultado.
+      function qrNoEsQuienEnvio() {
+        return resource.data.get('enviadoMonitoreoPorEmail', '').lower() != email().lower();
+      }
+      function qrHistAccion(d) {
+        return getAfter(/databases/$(database)/documents/ccQuejasRevision/$(gestionId)/historial/$(string(d.version))).data.accion;
+      }
+      function qrHistorialEnLote(d) {
+        return getAfter(/databases/$(database)/documents/ccQuejasRevision/$(gestionId)/historial/$(string(d.version))).data.estado == d.estado
+          && getAfter(/databases/$(database)/documents/ccQuejasRevision/$(gestionId)/historial/$(string(d.version))).data.revisadoPorEmail == d.revisadoPorEmail;
+      }
+      allow read: if qrRevisor();
+      allow create: if
+        qrRevisor()
+        && request.resource.data.keys().hasOnly([
+          'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+          'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
+          'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
+          'correccionSede', 'correccionMotivos'
+        ])
+        && qrCampos(request.resource.data)
+        && qrValores(request.resource.data)
+        && request.resource.data.version == 1
+        && request.resource.data.estado in ['PENDIENTE_REVISION', 'APROBADA', 'EN_MONITOREO']
+        && (request.resource.data.estado != 'PENDIENTE_REVISION'
+          || qrHistAccion(request.resource.data) == 'CORREGIR_DATOS')
+        && (request.resource.data.estado != 'EN_MONITOREO'
+          || request.resource.data.enviadoMonitoreoPorEmail.lower() == email().lower())
+        && qrHistorialEnLote(request.resource.data);
+      allow update: if
+        qrRevisor()
+        && request.resource.data.keys().hasOnly([
+          'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+          'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
+          'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
+          'correccionSede', 'correccionMotivos'
+        ])
+        && qrCampos(request.resource.data)
+        && qrValores(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.fechaSv == resource.data.fechaSv
+        && request.resource.data.agenteEmail == resource.data.agenteEmail
+        && (
+          (resource.data.estado == 'PENDIENTE_REVISION'
+            && request.resource.data.estado in ['APROBADA', 'EN_MONITOREO'])
+          || (resource.data.estado == 'EN_MONITOREO'
+            && request.resource.data.estado == 'MONITOREADA'
+            && qrNoEsQuienEnvio())
+          || (qrHistAccion(request.resource.data) == 'CORREGIR_DATOS'
+            && request.resource.data.estado == resource.data.estado)
+          || (qrJefatura()
+            && resource.data.estado in ['APROBADA', 'EN_MONITOREO', 'MONITOREADA']
+            && request.resource.data.estado == 'PENDIENTE_REVISION'
+            && request.resource.data.comentario.size() >= 10)
+        )
+        && (request.resource.data.estado != 'EN_MONITOREO'
+          || qrHistAccion(request.resource.data) == 'ENVIAR_MONITOREO'
+          || request.resource.data.enviadoMonitoreoPorEmail == resource.data.get('enviadoMonitoreoPorEmail', ''))
+        && (qrHistAccion(request.resource.data) != 'ENVIAR_MONITOREO'
+          || request.resource.data.enviadoMonitoreoPorEmail.lower() == email().lower())
+        && qrHistorialEnLote(request.resource.data);
+      allow delete: if false;
+
+      match /historial/{histId} {
+        allow read: if qrRevisor();
+        allow create: if
+          qrRevisor()
+          && request.resource.data.keys().hasOnly([
+            'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
+            'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
+          'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
+          'correccionSede', 'correccionMotivos',
+            'accion', 'estadoAnterior', 'cambiosDatos'
+          ])
+          && request.resource.data.cambiosDatos is list
+          && request.resource.data.cambiosDatos.size() <= 3
+          && request.resource.data.keys().hasAll(['accion', 'estadoAnterior'])
+          && qrCampos(request.resource.data)
+          && qrValores(request.resource.data)
+          && histId == string(request.resource.data.version)
+          && request.resource.data.estadoAnterior in ['PENDIENTE_REVISION', 'APROBADA', 'EN_MONITOREO', 'MONITOREADA']
+          && (
+            (request.resource.data.accion == 'APROBAR' && request.resource.data.estado == 'APROBADA')
+            || (request.resource.data.accion == 'ENVIAR_MONITOREO' && request.resource.data.estado == 'EN_MONITOREO')
+            || (request.resource.data.accion == 'REGISTRAR_RESULTADO' && request.resource.data.estado == 'MONITOREADA')
+            || (request.resource.data.accion == 'REABRIR' && request.resource.data.estado == 'PENDIENTE_REVISION' && qrJefatura())
+            || (request.resource.data.accion == 'CORREGIR_DATOS'
+              && request.resource.data.estado == request.resource.data.estadoAnterior)
+          );
+        allow update, delete: if false;
+      }
+    }
+
     match /ccAlertasQuitadasSup/{alertaId} {
       allow read: if
         isMtps()

@@ -48,7 +48,7 @@ describe('quejas del informe semanal', () => {
     assert.equal(r.detalle.length, 3)
   })
 
-  it('detalle: hora SV, ticket, colaborador y resumen recortado sin datos personales', () => {
+  it('detalle: hora SV, ticket, colaborador y resumen completo sin datos personales', () => {
     const largo = 'x'.repeat(300)
     const r = resumirQuejasInformeSemanalCc([
       fila({
@@ -63,7 +63,26 @@ describe('quejas del informe semanal', () => {
     assert.ok(!d.resumen.includes('2222'))
     assert.ok(!d.resumen.includes('example.com'))
     assert.ok(!d.resumen.includes("00000000"))
-    assert.ok(d.resumen.length <= 220)
+    assert.ok(d.resumen.length > 300, 'el resumen no se recorta')
+    assert.ok(!d.resumen.includes('…'))
+  })
+
+  it('incluye el comentario completo del colaborador y el estado de revisión', () => {
+    const r = resumirQuejasInformeSemanalCc(
+      [fila({ respuestaColaborador: 'Se orientó al usuario. ' + 'y'.repeat(400) })],
+      { g1: { gestionId: 'g1', fechaSv: '2026-12-03', ticket: 't', agenteEmail: 'agente01@mtps.gob.sv', estado: 'APROBADA', comentario: '', resultado: '', observacionMonitoreo: '', revisadoPorEmail: 'agente02@mtps.gob.sv', revisadoPorNombre: 'SUP', revisadoEn: '2026-12-04T12:00:00.000Z', version: 1 } }
+    )
+    assert.ok(r.detalle[0].comentarioColaborador.length > 400)
+    assert.equal(r.detalle[0].estadoRevision, 'APROBADA')
+    assert.equal(r.revisionConteo.APROBADA, 1)
+    assert.deepEqual(r.detalle[0].datosFaltantes, ['dirección', 'sede', 'motivo'])
+    assert.equal(resumirQuejasInformeSemanalCc([fila()]).detalle[0].estadoRevision, '')
+  })
+
+  it('teléfonos: oculta 8 dígitos 2/6/7 y deja las extensiones internas', () => {
+    assert.equal(ocultarDatosPersonalesQueja('llamar al 2222-3333, 7777 8888 y +503 6111-2222'), 'llamar al [teléfono]')
+    assert.equal(ocultarDatosPersonalesQueja('transferimos 3897,3898,3832'), 'transferimos 3897,3898,3832')
+    assert.equal(ocultarDatosPersonalesQueja('el 2026-12-09 audiencia'), 'el 2026-12-09 audiencia')
   })
 
   it('oculta datos personales y usa el id de gestión si no hay ticket', () => {

@@ -14,6 +14,9 @@ import { listarChecklistTurnoCc, type ChecklistTurnoCc } from './checklistTurnoC
 import { listarHuddleCc, type HuddleCc } from './huddleCc'
 import { listarFlashTurnoCc, type FlashTurnoCc } from './flashTurnoCc'
 import { fetchPausasRangoEquipoCc } from './pausasCc'
+import { listarRevisionesQuejasRango } from './quejasRevisionCc'
+import { resumirQuejasInformeSemanalCc } from '../lib/quejasInformeSemanalCc'
+import type { RevisionQueja } from '../lib/quejasRevisionCc'
 import {
   listarSnapshotsDesempenoDiaCc,
   type DesempenoSnapshotCc,
@@ -57,6 +60,8 @@ export type BaseInformeSemanalCc = {
   checklistsPiso: ChecklistTurnoCc[]
   huddlesPiso: HuddleCc[]
   flashesPiso: FlashTurnoCc[]
+  /** Revisión de calidad de las quejas (gestionId → revisión); null si no se pudo leer. */
+  revisionesQuejas: Record<string, RevisionQueja> | null
   plantaAuto: DatosPlantaSemanalCc
   plantaAviso?: string
   /** true si la planta se consulta aparte (fetchPlantaInformeSemanalCc) y aún no llegó. */
@@ -176,6 +181,11 @@ function mapDocCaptura(
       quejaDireccion: String(asRecord(sec.quejas).direccion || ''),
       quejaSede: String(asRecord(sec.quejas).sede || empresa.quejaOficina || ''),
       comentarioUsuario: String(data.comentarioUsuario || ''),
+      respuestaColaborador: String(data.respuestaColaborador || ''),
+      comentarioAgente: String(data.comentarioAgente || ''),
+      respuestaAgente: String(data.respuestaAgente || data.respuesta_colaborador || ''),
+      respuestaColaboradorAnidada: String(extra.respuestaColaborador || sec.respuestaColaborador || ''),
+      actualizadoEn: String(data.actualizadoEn || ''),
     },
   }
 }
@@ -512,6 +522,7 @@ export async function fetchBaseInformeSemanalCc(opts: {
     huddlesPiso,
     flashesPiso,
     planta,
+    revisionesQuejas,
   ] = await Promise.all([
     fetchFilasCapturaRango(fechas),
     fetchPausasRangoEquipoCc(fechas),
@@ -530,6 +541,8 @@ export async function fetchBaseInformeSemanalCc(opts: {
     opts.plantaDiferida
       ? Promise.resolve(null)
       : fetchPlantaInformeSemanalCc({ desde: opts.desde, hasta: opts.hasta }),
+    // Sin permiso o sin reglas desplegadas: el informe sigue y no muestra estados de revisión.
+    listarRevisionesQuejasRango(opts.desde, opts.hasta).catch(() => null),
   ])
 
   return {
@@ -542,8 +555,18 @@ export async function fetchBaseInformeSemanalCc(opts: {
     checklistsPiso,
     huddlesPiso,
     flashesPiso,
+    revisionesQuejas,
     plantaAuto: planta ? planta.plantaAuto : plantaVacia('sin_datos'),
     plantaAviso: planta?.plantaAviso,
     plantaPendiente: planta ? false : true,
   }
+}
+
+/** Quejas (con revisión de calidad) de un rango de fechas: lo usa la pestaña «Quejas (revisión)». */
+export async function fetchQuejasRevisionRangoCc(desde: string, hasta: string) {
+  const [filas, revisiones] = await Promise.all([
+    fetchFilasCapturaRango(fechasEntre(desde, hasta)),
+    listarRevisionesQuejasRango(desde, hasta),
+  ])
+  return resumirQuejasInformeSemanalCc(filas, revisiones)
 }
