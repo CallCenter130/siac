@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/core'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
 import {
   catalogoActivoPausasCc,
@@ -20,6 +21,7 @@ import {
   sugerenciaMinutosBolsa,
   maxMinutosSolicitablesBolsa,
   etiquetaAutorizacionPausaCc,
+  nombreAutorizadorPausaCc,
   pausaPendienteCc,
   puedeAutorizarPausaCc,
   puedeIniciarPausaCc,
@@ -49,6 +51,8 @@ export function ControlPausasCc({
   onIniciada,
   onFinalizada,
 }: Props) {
+  // Quien autoriza/rechaza se muestra con su nombre registrado (respaldo: usuario del correo).
+  const { directorio: dirNombres } = useDirectorioNombresColaboradores()
   const [abierto, setAbierto] = useState(false)
   const [seleccionada, setSeleccionada] = useState<DefinicionPausaCc | null>(null)
   const [detalle, setDetalle] = useState('')
@@ -76,13 +80,13 @@ export function ControlPausasCc({
         vistasPendientes.current.delete(r.id)
         setAviso({
           tono: 'ok',
-          texto: `${r.label} autorizado por ${r.autorizadoPorEmail || 'tu supervisor'}. La pausa ya inició.`,
+          texto: `${r.label} autorizado por ${r.autorizadoPorEmail ? nombreAutorizadorPausaCc(r.autorizadoPorEmail, dirNombres) : 'tu supervisor'}. La pausa ya inició.`,
         })
       } else if (r.authEstado === 'RECHAZADA') {
         vistasPendientes.current.delete(r.id)
         setAviso({
           tono: 'error',
-          texto: `${r.label} rechazado por ${r.autorizadoPorEmail || 'tu supervisor'}${
+          texto: `${r.label} rechazado por ${r.autorizadoPorEmail ? nombreAutorizadorPausaCc(r.autorizadoPorEmail, dirNombres) : 'tu supervisor'}${
             r.rechazoMotivo ? `: ${r.rechazoMotivo}` : '.'
           }`,
         })
@@ -658,7 +662,7 @@ export function ControlPausasCc({
                                 {r.label || def.label}
                                 {r.authEstado ? (
                                   <span className="block text-[10px] font-normal text-slate-500">
-                                    {etiquetaAutorizacionPausaCc(r)}
+                                    {etiquetaAutorizacionPausaCc(r, dirNombres)}
                                   </span>
                                 ) : null}
                               </td>

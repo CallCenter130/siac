@@ -10,6 +10,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { SIAC_ROLE_LABELS, useAuth, veTodasLasSedes, type SiacRole } from '@/core'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useSedesActivas } from '@/modules/presencial/hooks/useCatalogoPresencial'
 import {
   finalizarPausaCc,
@@ -22,7 +23,7 @@ import {
   duracionPausaSeg,
   fmtDuracionSeg,
   fmtHoraSv,
-  nombreColaboradorDesdeEmail,
+  nombreColaboradorPausaCc,
   type PausaRegistroCc,
 } from '../../callcenter/lib/pausasCc'
 import {
@@ -259,6 +260,9 @@ export function PanelAdminPausas({
 // ── En vivo ────────────────────────────────────────────────────────────────
 function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly string[] | null }) {
   const auth = useAuth()
+  // Nombres según registro (ficha en `users`); respaldo: usuario del correo.
+  const { directorio: dirNombres } = useDirectorioNombresColaboradores()
+  const nombreDe = (email: string | null | undefined) => nombreColaboradorPausaCc(email, dirNombres)
   const roles = auth.profile?.roles
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const { cfg } = useConfigPausas(area)
@@ -336,7 +340,7 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
         tipo: f.label,
         sedeId: f.sedeId,
       }).catch(() => undefined)
-      setMsg(`${f.label} ${decision === 'AUTORIZAR' ? 'autorizada' : 'rechazada'} para ${f.agenteEmail}.`)
+      setMsg(`${f.label} ${decision === 'AUTORIZAR' ? 'autorizada' : 'rechazada'} para ${nombreDe(f.agenteEmail)}.`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -370,7 +374,7 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
         motivo: m,
         detalle: `Duración al cerrar: ${fmtDuracionSeg(duracionPausaSeg(f, Date.now()))}`,
       }).catch(() => undefined)
-      setMsg(`Pausa «${f.label}» de ${f.agenteEmail} cerrada. Quedó en la auditoría.`)
+      setMsg(`Pausa «${f.label}» de ${nombreDe(f.agenteEmail)} cerrada. Quedó en la auditoría.`)
       setCerrando(null)
       setMotivo('')
     } catch (e) {
@@ -401,7 +405,7 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
       {cerrando ? (
         <div className="rounded border border-rose-300 bg-rose-50 p-2 text-sm">
           <p className="font-semibold text-rose-900">
-            Forzar cierre de «{cerrando.label}» de {cerrando.agenteEmail}
+            Forzar cierre de «{cerrando.label}» de {nombreDe(cerrando.agenteEmail)}
           </p>
           <div className="mt-1 flex flex-wrap gap-2">
             <input
@@ -454,7 +458,7 @@ function VistaEnVivo({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly str
               conExceso.map(({ f, dur, exc, porCantidad, alerta }) => (
                 <tr key={f.id} className={`border-t border-mtps-line ${alerta ? 'bg-rose-50' : ''}`}>
                   <td className="px-3 py-2">
-                    <span className="font-semibold text-mtps-navy">{nombreColaboradorDesdeEmail(f.agenteEmail)}</span>
+                    <span className="font-semibold text-mtps-navy">{nombreDe(f.agenteEmail)}</span>
                     <span className="block text-xs text-slate-500">{f.agenteEmail}</span>
                   </td>
                   <td className="px-3 py-2">
@@ -960,6 +964,8 @@ function VistaConfig({ area, modo }: { area: AreaPausa; modo: 'catalogo' | 'auto
 // ── Auditoría ──────────────────────────────────────────────────────────────
 function VistaAuditoria({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly string[] | null }) {
   const auth = useAuth()
+  const { directorio: dirNombres } = useDirectorioNombresColaboradores()
+  const nombreDe = (email: string | null | undefined) => nombreColaboradorPausaCc(email, dirNombres)
   const puede = puedeSupervisarPausas(auth.profile?.roles, area) || puedeEditarPausas(auth.profile?.roles, area)
   const [rows, setRows] = useState<EventoPausa[]>([])
   const [err, setErr] = useState<string | null>(null)
@@ -1025,9 +1031,9 @@ function VistaAuditoria({ area, sedeIds }: { area: AreaPausa; sedeIds: readonly 
                     {r.tsIso ? new Date(r.tsIso).toLocaleString('es-SV', { timeZone: 'America/El_Salvador' }) : '—'}
                   </td>
                   <td className="px-3 py-2">{ACCION_AUDITORIA_LABEL[r.accion] || r.accion}</td>
-                  <td className="px-3 py-2 text-xs">{r.actorEmail}</td>
+                  <td className="px-3 py-2 text-xs" title={r.actorEmail}>{r.actorEmail ? nombreDe(r.actorEmail) : '—'}</td>
                   <td className="px-3 py-2 text-xs">
-                    {r.agenteEmail || '—'}
+                    <span title={r.agenteEmail}>{r.agenteEmail ? nombreDe(r.agenteEmail) : '—'}</span>
                     {r.tipo ? <span className="block text-slate-500">{r.tipo}</span> : null}
                   </td>
                   <td className="px-3 py-2 text-xs">

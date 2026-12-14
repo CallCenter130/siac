@@ -1,4 +1,5 @@
 import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useEffect, useMemo, useState } from 'react'
 import { fechaSvHoy } from '../api/llamadasDiaCc'
 import { fetchPausasRangoAgenteCc } from '../api/pausasCc'
@@ -39,6 +40,8 @@ type Props = {
  * (hora de El Salvador) y permite consultar días anteriores o los últimos 7 días.
  */
 export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
+  // Quien autorizó se muestra con su nombre registrado (respaldo: usuario del correo).
+  const { directorio: dirNombres } = useDirectorioNombresColaboradores()
   useCatalogoPausasCc()
   const hoy = fechaSvHoy()
   const [modo, setModo] = useState<ModoVista>('dia')
@@ -284,7 +287,7 @@ export function ModalMisPausasCc({ agenteEmail, pausasHoy, onCerrar }: Props) {
                     lista.map((r, i) => {
                       const def = getDefinicionPausaCc(r.tipo)
                       const dur = duracionMostradaPausaFila(r, nowMs)
-                      const auth = etiquetaAutorizacionPausaCc(r)
+                      const auth = etiquetaAutorizacionPausaCc(r, dirNombres)
                       const authCls = clasesBadgeAuthPausaCc(r)
                       return (
                         <tr key={r.id} className="border-t border-mtps-line/60">

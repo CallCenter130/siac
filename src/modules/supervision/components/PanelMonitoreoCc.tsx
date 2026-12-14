@@ -1,3 +1,5 @@
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
+import { formatearNombreRegistroCc, nombreDesdeUsuarioColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 /**
  * Evaluación de calidad V2 — sin sesgo (criterios en 0), agentes CC, ref. gestión, medio.
  */
@@ -64,6 +66,7 @@ type AgenteOpt = { email: string; label: string }
 
 export function PanelMonitoreoCc() {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
 
@@ -133,11 +136,10 @@ export function PanelMonitoreoCc() {
               hasAnyRole(u.roles, ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC'])
           )
           .map((u) => {
-            const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
             const email = u.email.trim().toLowerCase()
             return {
               email,
-              label: nombre ? `${nombre} · ${email}` : email,
+              label: `${formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(email)} · ${email}`,
             }
           })
           .sort((a, b) => a.label.localeCompare(b.label, 'es'))
@@ -722,7 +724,7 @@ export function PanelMonitoreoCc() {
                     <td className="px-3 py-2 font-mono text-xs">{r.folio || r.id.slice(0, 12)}</td>
                     <td className="px-3 py-2 tabular-nums text-xs">{r.fecha}</td>
                     <td className="px-3 py-2 tabular-nums text-xs">{r.fechaEvento || '—'}</td>
-                    <td className="px-3 py-2 text-xs">{r.agenteEmail}</td>
+                    <td className="px-3 py-2 text-xs" title={r.agenteEmail}>{nombreColaborador({ email: r.agenteEmail })}</td>
                     <td className="max-w-[8rem] truncate px-3 py-2 font-mono text-xs">
                       {r.telefono || r.correoContacto || r.llamadaRef || '—'}
                     </td>

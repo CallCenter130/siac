@@ -3,6 +3,7 @@
  * y guarda el registro en `ccAlertasQuitadasSup`. Quitar la alerta no cambia el resultado de la tarea en
  * «Eficiencia supervisores» (sigue no cumplida / tarde). La jefatura puede reactivarla.
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useState } from 'react'
 import {
   MAX_COMENTARIO_QUITAR,
@@ -180,9 +181,11 @@ function DialogoQuitarAlertaSup({
 }
 
 export function NotaAlertaQuitadaSup({ alerta }: { alerta: AlertaQuitadaSup }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
+  const texto = textoAlertaQuitadaSup(alerta, (e) => nombreColaborador({ email: e }))
   return (
-    <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700" title={textoAlertaQuitadaSup(alerta)}>
-      {textoAlertaQuitadaSup(alerta)}
+    <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700" title={texto}>
+      {texto}
     </span>
   )
 }

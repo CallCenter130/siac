@@ -1,3 +1,4 @@
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -581,6 +582,7 @@ function DashboardTab({
   emisorNombre: string
   emisorDireccionId?: string
 }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const { colas, direcciones } = useDireccionesSede(sedeId)
   const colaIds = useMemo(() => colas.map((c) => c.colaId), [colas])
   // Emitidos: fuente de verdad = colaState (incluye emisión anónima del kiosco).
@@ -1089,7 +1091,7 @@ function DashboardTab({
               filasAgente.map((r) => (
                 <tr key={r.uid} className="border-t border-mtps-line/70">
                   <td className="px-3 py-2 font-medium text-mtps-navy">
-                    {r.email || r.uid}
+                    {r.email ? nombreColaborador({ email: r.email }) : r.uid}
                   </td>
                   <td className="px-3 py-2">{r.llamados}</td>
                   <td className="px-3 py-2">{r.iniciados}</td>
@@ -1162,6 +1164,7 @@ function AgentesTab({
   actorUid: string
   actorEmail?: string
 }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const { direcciones, colas } = useDireccionesSede(sedeId)
   const colaIds = useMemo(() => colas.map((c) => c.colaId), [colas])
   const { estados } = useColasState(sedeId, colaIds)
@@ -1399,7 +1402,7 @@ function AgentesTab({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-mtps-navy">Asignar ventanilla / control de atención</h2>
           {agente ? (
-            <p className="truncate text-xs text-slate-600">{agente.email}</p>
+            <p className="truncate text-xs text-slate-600" title={agente.email}>{nombreColaborador({ email: agente.email })}</p>
           ) : (
             <p className="text-xs text-slate-500">Selecciona un agente en la tabla</p>
           )}
@@ -1557,7 +1560,7 @@ function AgentesTab({
                       {p.pausado ? 'Pausado' : p.online ? 'En línea' : 'Ausente'}
                     </span>
                   </td>
-                  <td className="px-3 py-2 font-medium text-mtps-navy">{p.email || p.uid}</td>
+                  <td className="px-3 py-2 font-medium text-mtps-navy">{p.email ? nombreColaborador({ email: p.email }) : p.uid}</td>
                   <td className="px-3 py-2 font-mono font-semibold">{p.turnoCodigo || '—'}</td>
                   <td className="px-3 py-2 text-xs">{p.fase || '—'}</td>
                   <td className="px-3 py-2 font-mono text-xs tabular-nums">

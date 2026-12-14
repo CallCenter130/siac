@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
+import { cargarDirectorioNombresColaboradores } from '@/core/colaboradores/directorioColaboradores'
+import { resolverNombreColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 
 const ROLES_HISTORIAL = ['SUPERVISOR', 'SUPERVISOR_CC', 'JEFE_CC', 'AUDITOR', 'ADMIN', 'ROOT']
 
 type Fila = { id: string; texto: string }
+type FilaActor = { id: string; actor: string; detalle: string }
 
 /** Sección de solo lectura.  */
 export function HistorialLectura({
@@ -28,21 +31,34 @@ export function HistorialLectura({
         const historial = snap.data()?.historial
         if (!historial || typeof historial !== 'object') return []
         return Object.entries(historial as Record<string, { campos?: string[]; actorEmail?: string }>).map(
-          ([id, entrada]) => ({
+          ([id, entrada]): FilaActor => ({
             id,
-            texto: `${entrada.actorEmail || ''} · ${(entrada.campos || []).join(', ')}`,
+            actor: entrada.actorEmail || '',
+            detalle: (entrada.campos || []).join(', '),
           })
         )
       }
       const snap = await getDocs(collection(db, coleccion, docId, 'historial'))
-      return snap.docs.map((d) => ({
-        id: d.id,
-        texto: `${String(d.data().actorEmail || '')} · rev ${String(d.data().rev || d.id)}`,
-      }))
+      return snap.docs.map(
+        (d): FilaActor => ({
+          id: d.id,
+          actor: String(d.data().actorEmail || ''),
+          detalle: `rev ${String(d.data().rev || d.id)}`,
+        })
+      )
+    }
+    // Quien hizo el cambio se muestra con su nombre según registro (respaldo: usuario del correo).
+    const nombreActor = async (email: string) => {
+      if (!email) return ''
+      const dir = await cargarDirectorioNombresColaboradores()
+      return resolverNombreColaborador({ email }, dir)
     }
     void cargar()
-      .then((rows) => {
-        if (!cancel) setFilas(rows)
+      .then(async (rows) => {
+        const conNombre = await Promise.all(
+          rows.map(async (f) => ({ ...f, texto: `${await nombreActor(f.actor)} · ${f.detalle}` }))
+        )
+        if (!cancel) setFilas(conNombre)
       })
       .catch(() => {
         if (!cancel) setFilas([])

@@ -4,9 +4,9 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.8  
+**Versión:** 1.9  
 **Estado:** Vigente  
-**Última actualización:** 2026-12-10  
+**Última actualización:** 2026-12-14  
 
 > **Cómo usar este manual.** Está escrito para una persona que nunca ha supervisado un call center. Cada tarea dice **qué es**, **por qué importa**, **dónde está** (ruta exacta en SIAC), **qué hacer paso a paso**, **qué revisar** y **qué hacer si algo sale mal**. Si tiene prisa, vaya directo a la [checklist diaria imprimible](#22-checklist-diaria-imprimible).
 >
@@ -583,6 +583,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.9 | 2026-12-14 | Nombres de colaboradores y supervisores según registro («NOMBRES APELLIDOS») en Admin. de pausas y su auditoría, en la etiqueta «Autorizada por / Rechazada por», en Agente activo y en las demás pantallas de Supervisión que mostraban el usuario o el correo. |
 | 1.8 | 2026-12-10 | Quejas: texto completo y comentario del colaborador en el informe; revisión de calidad del supervisor (aprobar o pasar a Monitoreo) con historial inmutable; motivo, sede, dirección y comentarios obligatorios al capturar; enmascarado de teléfonos que respeta las extensiones. |
 | 1.7 | 2026-12-10 | Admin. de pausas: modo por pausa / bolsa diaria, cantidad opcional y exceso por cantidad (configurable). |
 | 1.6 | 2026-12-10 | El ciclo aplicado vale hasta el siguiente jueves; después el KPI avanza solo al último ciclo Jue–Mié cerrado. El divisor y el piso aplicados siguen vigentes. Se puede aplicar a mano cualquier día. |

@@ -2,6 +2,7 @@
  * Exportación a Excel (.xlsx) y PDF (jsPDF) del Reporte de Pausas — Call Center 130.
  */
 import * as XLSX from 'xlsx'
+import type { DirectorioNombresColaboradores } from '../../../core/colaboradores/nombreColaboradorRegistrado'
 import { jsPDF } from 'jspdf'
 import {
   bolsaDeRegistroCc,
@@ -44,6 +45,8 @@ export function exportarExcelPausasCc(opts: {
   nowMs?: number
   /** Nombre del colaborador según registro (por correo). */
   nombreColaborador?: (email: string) => string
+  /** Directorio de nombres registrados, para «Autorizada por <nombre>». */
+  directorioNombres?: DirectorioNombresColaboradores | null
 }): void {
   const nowMs = opts.nowMs ?? Date.now()
   const nombreDe = (email: string) =>
@@ -162,7 +165,7 @@ export function exportarExcelPausasCc(opts: {
       r.limiteMin != null ? r.limiteMin : 'Sin límite',
       exc.excedida ? textoExcesoPausaCc(r, nowMs) : 'En tiempo',
       r.endedAt ? 'Finalizada' : 'En curso',
-      etiquetaAutorizacionPausaCc(r),
+      etiquetaAutorizacionPausaCc(r, opts.directorioNombres),
       ...columnasBolsa(bolsaDeRegistroCc(r, nowMs), r.minutosSolicitados),
     ]
   })

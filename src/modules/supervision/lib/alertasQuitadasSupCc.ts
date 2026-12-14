@@ -8,6 +8,7 @@
  * «Alerta quitada por <jefe> el <fecha hora>: <motivo>».
  */
 
+import { resolverNombreColaborador } from '../../../core/colaboradores/nombreColaboradorRegistrado'
 import { ETIQUETA_CUMPLIMIENTO_SUP, type FilaEficienciaSup } from './eficienciaSupervisorCc'
 import { hhmmSvDeMs } from './pendientesSupervisorCc'
 
@@ -90,9 +91,18 @@ export function fechaHoraLegibleSup(iso: string): string {
 }
 
 /** «Alerta quitada por x el 09/12/2026 15:40: motivo · comentario». */
-export function textoAlertaQuitadaSup(a: AlertaQuitadaSup): string {
+export function textoAlertaQuitadaSup(
+  a: AlertaQuitadaSup,
+  /** Nombre de quien quitó la alerta según registro; sin él se usa el usuario del correo. */
+  nombrePor?: (email: string) => string
+): string {
   const motivo = [etiquetaMotivoQuitarSup(a.motivo), a.comentario.trim()].filter(Boolean).join(' · ')
-  return `Alerta quitada por ${a.quitadaPorEmail} el ${fechaHoraLegibleSup(a.quitadaEn)}: ${motivo}`
+  const quien = a.quitadaPorEmail
+    ? nombrePor
+      ? nombrePor(a.quitadaPorEmail)
+      : resolverNombreColaborador({ email: a.quitadaPorEmail })
+    : ''
+  return `Alerta quitada por ${quien} el ${fechaHoraLegibleSup(a.quitadaEn)}: ${motivo}`
 }
 
 

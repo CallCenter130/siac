@@ -1,3 +1,5 @@
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
+import { formatearNombreRegistroCc, nombreDesdeUsuarioColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 /**
  * Cumplimiento V2 — criterios QA · ref coaching · servicio/dirección catálogo · responsable = auth.
  */
@@ -40,6 +42,7 @@ type AgenteOpt = { email: string; label: string }
 
 export function PanelCumplimientoCc() {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
   const { data: listas } = useListasMaestras(true)
@@ -100,9 +103,8 @@ export function PanelCumplimientoCc() {
                 hasAnyRole(u.roles, ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC'])
             )
             .map((u) => {
-              const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
               const email = u.email.trim().toLowerCase()
-              return { email, label: nombre ? `${nombre} · ${email}` : email }
+              return { email, label: `${formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(email)} · ${email}` }
             })
             .sort((a, b) => a.label.localeCompare(b.label, 'es'))
         )
@@ -561,7 +563,8 @@ export function PanelCumplimientoCc() {
           {listaAc.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
               <div>
-                <span className="font-semibold text-mtps-navy">{a.estado}</span> · {a.agenteEmail} ·{' '}
+                <span className="font-semibold text-mtps-navy">{a.estado}</span> ·{' '}
+                <span title={a.agenteEmail}>{nombreColaborador({ email: a.agenteEmail })}</span> ·{' '}
                 {a.problema.slice(0, 80)}
               </div>
               {a.estado === 'abierta' || a.estado === 'en_seguimiento' ? (
@@ -582,8 +585,10 @@ export function PanelCumplimientoCc() {
           ))}
           {listaCump.slice(0, 12).map((c) => (
             <li key={c.id} className="px-3 py-2 text-xs text-slate-600">
-              Cumplimiento {c.pctCumplimiento}% · {c.agenteEmail} · {c.fecha} · coach{' '}
-              {c.coachingIds?.length || 0} · resp. {c.responsable || c.supervisorEmail}
+              Cumplimiento {c.pctCumplimiento}% ·{' '}
+              <span title={c.agenteEmail}>{nombreColaborador({ email: c.agenteEmail })}</span> · {c.fecha} · coach{' '}
+              {c.coachingIds?.length || 0} · resp.{' '}
+              <span title={c.responsable || c.supervisorEmail}>{nombreColaborador(c.responsable || c.supervisorEmail)}</span>
             </li>
           ))}
           {!listaAc.length && !listaCump.length ? (

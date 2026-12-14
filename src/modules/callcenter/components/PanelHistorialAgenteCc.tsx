@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { canAccessBuzonesCc, useAuth } from '@/core'
+import { resolverNombreColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { conteoCeroBuzon } from '../lib/buzonDiaCc'
 import {
   emailDocKey,
@@ -97,6 +98,13 @@ export function PanelHistorialAgenteCc({
   llamadaEnCurso = false,
 }: Props) {
   const auth = useAuth()
+  // Nombre propio según registro (perfil); respaldo: usuario del correo.
+  const nombrePropio = agenteEmail
+    ? resolverNombreColaborador({
+        email: agenteEmail,
+        nombreGuardado: [auth.profile?.nombres, auth.profile?.apellidos].filter(Boolean).join(' '),
+      })
+    : ''
   const [modalSinForm, setModalSinForm] = useState(false)
   const showCorreos = canAccessBuzonesCc(auth.profile?.roles)
   const { ranking, rankingErr, resumenLlamadas, hoy } = kpi
@@ -128,7 +136,7 @@ export function PanelHistorialAgenteCc({
           Hoy
         </p>
         <p className="truncate font-mono text-[10px] text-slate-500">
-          {agenteEmail || '—'} · {hoy}
+          {nombrePropio || '—'} · {hoy}
         </p>
       </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/core'
+import { resolverNombreColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { useAlertasSiac } from '@/modules/alertas/hooks/useAlertasSiac'
 import {
   ACCION_CONFIRMAR_LECTURA,
@@ -18,6 +19,13 @@ type Props = {
  */
 export function PanelMensajesCc({ agenteEmail }: Props) {
   const auth = useAuth()
+  // Nombre propio según registro (perfil); respaldo: usuario del correo.
+  const nombrePropio = agenteEmail
+    ? resolverNombreColaborador({
+        email: agenteEmail,
+        nombreGuardado: [auth.profile?.nombres, auth.profile?.apellidos].filter(Boolean).join(' '),
+      })
+    : ''
   const { confirmLectura, pendientesAck } = useAlertasSiac()
   const [rows, setRows] = useState<SiacAlertaManual[]>([])
   const [acks, setAcks] = useState<Set<string>>(() => new Set())
@@ -106,7 +114,7 @@ export function PanelMensajesCc({ agenteEmail }: Props) {
         <div>
           <h2 className="text-lg font-semibold text-mtps-navy">Mensajes Call Center</h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            Mensajes a todo el canal o dirigidos a {agenteEmail || 'su usuario'}. El acuse queda
+            Mensajes a todo el canal o dirigidos a {nombrePropio || 'su usuario'}. El acuse queda
             registrado ({ACCION_CONFIRMAR_LECTURA}).
           </p>
         </div>
