@@ -1,4 +1,5 @@
 import { useCatalogoPausasCc } from '@/modules/pausas/hooks/useConfigPausas'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '@/core'
 import { subscribeGestionesDiaCc } from '@/modules/callcenter/api/gestionesDiaCc'
@@ -31,7 +32,6 @@ import {
   fmtDuracionSeg,
   fmtHoraSv,
   esPausaPendienteCc,
-  nombreColaboradorDesdeEmail,
   puedeAutorizarPausaCc,
   type PausaRegistroCc,
 } from '@/modules/callcenter/lib/pausasCc'
@@ -78,6 +78,7 @@ function dedupePausasPorAgente(rows: PausaRegistroCc[]): PausaRegistroCc[] {
  */
 export function PanelAgentesActivosCc() {
   useCatalogoPausasCc()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const auth = useAuth()
   const hoy = fechaSvHoy()
   const [ranking, setRanking] = useState<GestionesDiaCc>(() => gestionesDiaVacio(hoy))
@@ -292,7 +293,7 @@ export function PanelAgentesActivosCc() {
         seen.add(email)
         merged.push({
           email,
-          nombre: nombreColaboradorDesdeEmail(email),
+          nombre: nombreColaborador({ email }),
           count: 0,
           llamadas: 0,
           correos: 0,
@@ -305,7 +306,7 @@ export function PanelAgentesActivosCc() {
         seen.add(email)
         merged.push({
           email,
-          nombre: nombreColaboradorDesdeEmail(email),
+          nombre: nombreColaborador({ email }),
           count: 0,
           llamadas: 0,
           correos: 0,
@@ -313,7 +314,7 @@ export function PanelAgentesActivosCc() {
       }
     }
     return merged
-  }, [ranking.porAgente, enLlamadaEmails, pausasActivas])
+  }, [ranking.porAgente, enLlamadaEmails, pausasActivas, nombreColaborador])
 
   return (
     <div className="space-y-4">
@@ -634,7 +635,7 @@ export function PanelAgentesActivosCc() {
                     >
                       <td className="px-3 py-2 tabular-nums text-slate-500">{i + 1}</td>
                       <td className="px-3 py-2">
-                        <span className="block font-medium text-mtps-navy">{row.nombre}</span>
+                        <span className="block font-medium text-mtps-navy" title={nombreColaborador({ email: row.email, nombreGuardado: row.nombre })}>{nombreColaborador({ email: row.email, nombreGuardado: row.nombre })}</span>
                         <span className="block text-xs text-slate-500">{row.email}</span>
                       </td>
                       <td className="px-3 py-2">

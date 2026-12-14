@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { canAccessBuzonesCc, useAuth } from '@/core'
 import { conteoCeroBuzon } from '../lib/buzonDiaCc'
 import {
@@ -104,6 +105,7 @@ export function PanelHistorialAgenteCc({
   const yo = agenteEmail.trim().toLowerCase()
 
   const filas = useMemo(() => rankingGestionesDia(ranking.porAgente), [ranking.porAgente])
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const maxCount = filas[0]?.count ?? 0
   const fechaLabel = etiquetaFechaRanking(hoy)
 
@@ -235,8 +237,8 @@ export function PanelHistorialAgenteCc({
                       }`}
                     >
                       <td className="px-1.5 py-1 tabular-nums text-slate-500">{i + 1}</td>
-                      <td className="max-w-0 truncate px-1 py-1 uppercase text-mtps-ink" title={row.nombre}>
-                        {row.nombre}
+                      <td className="max-w-0 truncate px-1 py-1 uppercase text-mtps-ink" title={nombreColaborador({ email: row.email, nombreGuardado: row.nombre })}>
+                        {nombreColaborador({ email: row.email, nombreGuardado: row.nombre })}
                       </td>
                       <td className="px-1 py-0.5 text-right">
                         <span
