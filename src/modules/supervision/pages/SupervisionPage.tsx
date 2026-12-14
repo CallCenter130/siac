@@ -21,6 +21,7 @@ import { PanelInformeSemanalCc } from '../components/PanelInformeSemanalCc'
 import { PanelInformeEstadisticoCc } from '../components/PanelInformeEstadisticoCc'
 import { PanelSolicitudInspeccionCc } from '../components/PanelSolicitudInspeccionCc'
 import { PanelConsultaGestionesCc } from '../components/PanelConsultaGestionesCc'
+import { PanelLlamadasSinFormularioSupCc } from '../components/PanelLlamadasSinFormularioSupCc'
 import { PanelEficienciaSupCc } from '../components/PanelEficienciaSupCc'
 import { BannerPendientesSupCc, PanelPendientesSupCc } from '../components/PanelPendientesSupCc'
 import { usePendientesSupervisorCc } from '../hooks/usePendientesSupervisorCc'
@@ -92,6 +93,7 @@ type TabCc =
   | 'informe-da'
   | 'solicitud-inspeccion'
   | 'consulta-gestiones'
+  | 'llamadas-sin-formulario'
   | 'kpi'
   | 'monitoreo'
   | 'quejas-revision'
@@ -122,6 +124,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'informe-da', label: 'Informe estadístico DA' },
   { id: 'solicitud-inspeccion', label: 'Solicitudes de inspección' },
   { id: 'consulta-gestiones', label: 'Consulta de gestiones' },
+  { id: 'llamadas-sin-formulario', label: 'Llamadas sin formulario' },
   { id: 'kpi', label: 'KPI semanal' },
   { id: 'monitoreo', label: 'QA / Monitoreo' },
   { id: 'quejas-revision', label: 'Quejas (revisión)' },
@@ -493,6 +496,8 @@ export function SupervisionPage() {
             <PanelSolicitudInspeccionCc />
           ) : subTab === 'consulta-gestiones' ? (
             <PanelConsultaGestionesCc consultaInicial={consultaInicial} />
+          ) : subTab === 'llamadas-sin-formulario' ? (
+            <PanelLlamadasSinFormularioSupCc />
           ) : subTab === 'kpi' ? (
             <PanelKpiSemanalCc />
           ) : subTab === 'monitoreo' ? (
