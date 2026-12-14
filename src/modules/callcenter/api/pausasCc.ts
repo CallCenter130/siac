@@ -11,15 +11,22 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  runTransaction,
   orderBy,
   query,
-  setDoc,
   updateDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore'
 import { getSiacFirestore, hasFirebaseConfig } from '@/core'
 import { fechaSvHoy } from './llamadasDiaCc'
+import {
+  agregarAlConteo,
+  idConteoPausasCc,
+  pausaCuentaParaCantidad,
+  quitarDelConteo,
+  refConteoPausas,
+} from '../../pausas/api/conteoPausas'
 import {
   calcularExcedidoSeg,
   esTipoPausaCcValido,
@@ -170,11 +177,27 @@ export async function finalizarPausaCc(opts: {
     : {}
   if (!hasFirebaseConfig() || !opts.pausaId) return null
   const ref = doc(db(), COL, opts.pausaId)
-  const snap = await getDoc(ref)
+  // Transacción: si la pausa era una solicitud PENDIENTE, se cancela y sale del conteo diario
+  // (igual que contarUsosPorTipo, que no cuenta canceladas).
+  return runTransaction(db(), async (tx): Promise<PausaRegistroCc | null> => {
+  const snap = await tx.get(ref)
   if (!snap.exists()) return null
   const raw = snap.data() as Record<string, unknown>
   if (raw.endedAt) {
     return mapPausaDoc(snap.id, raw, fechaSvHoy())
+  }
+  const refConteo =
+    raw.authEstado === 'PENDIENTE'
+      ? refConteoPausas(
+          db(),
+          idConteoPausasCc(String(raw.fecha || fechaSvHoy()), String(raw.agenteEmail || ''), String(raw.pausaTipo || ''))
+        )
+      : null
+  const conteo = refConteo ? await tx.get(refConteo) : null
+  const quitar = () => {
+    if (refConteo && conteo) {
+      quitarDelConteo(tx, refConteo, conteo.exists() ? (conteo.data() as Record<string, unknown>) : undefined, snap.id)
+    }
   }
   if (raw.authEstado === 'PENDIENTE') {
     // Solicitud sin autorizar: se cancela, no cuenta tiempo de pausa.
@@ -190,7 +213,8 @@ export async function finalizarPausaCc(opts: {
         : {}),
       actualizadoEn: ahora,
     }
-    await updateDoc(ref, patchCancel)
+    tx.update(ref, patchCancel)
+    quitar()
     return mapPausaDoc(snap.id, { ...raw, ...patchCancel }, fechaSvHoy())
   }
   const startedMs = Date.parse(String(raw.startedAt || ''))
@@ -218,8 +242,9 @@ export async function finalizarPausaCc(opts: {
       : {}),
     actualizadoEn: endedAt,
   }
-  await updateDoc(ref, patch)
+  tx.update(ref, patch)
   return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())
+  })
 }
 
 export async function finalizarPausasAbiertasAgenteCc(opts: {
@@ -361,7 +386,23 @@ export async function iniciarPausaCc(input: {
         : {}),
   }
 
-  await setDoc(doc(db(), COL, id), payload)
+  // Alta y conteo diario en la misma transacción: las reglas verifican con el conteo la marca
+  // `excedeCantidad` (el colaborador no puede ponerla, quitarla ni alterarla).
+  const refPausa = doc(db(), COL, id)
+  const refConteo = refConteoPausas(db(), idConteoPausasCc(fecha, email, def.codigo))
+  await runTransaction(db(), async (tx) => {
+    const conteo = await tx.get(refConteo)
+    tx.set(refPausa, payload)
+    if (pausaCuentaParaCantidad((payload as { authEstado?: string }).authEstado)) {
+      agregarAlConteo(
+        tx,
+        refConteo,
+        conteo.exists() ? (conteo.data() as Record<string, unknown>) : undefined,
+        { area: 'CC', fecha, clave: email, tipo: def.codigo },
+        id
+      )
+    }
+  })
   return mapPausaDoc(id, payload, fecha)
 }
 
@@ -478,29 +519,48 @@ export async function resolverSolicitudPausaCc(opts: {
   const sup = opts.supervisorEmail.trim().toLowerCase()
   if (!sup) throw new Error('Falta el correo del supervisor.')
   const ref = doc(db(), COL, opts.pausaId)
-  const snap = await getDoc(ref)
-  if (!snap.exists()) return null
+  const previo = await getDoc(ref)
+  if (!previo.exists()) return null
+  const agentePrevio = String(previo.data().agenteEmail || '').trim().toLowerCase()
+
+  if (opts.decision === 'RECHAZAR') {
+    // Rechazo y salida del conteo diario en la misma transacción.
+    return runTransaction(db(), async (tx): Promise<PausaRegistroCc | null> => {
+      const snap = await tx.get(ref)
+      if (!snap.exists()) return null
+      const raw = snap.data() as Record<string, unknown>
+      if (raw.authEstado !== 'PENDIENTE' || raw.endedAt) {
+        throw new Error('La solicitud ya fue resuelta o cancelada por el colaborador.')
+      }
+      const ahora = new Date().toISOString()
+      const refConteo = refConteoPausas(
+        db(),
+        idConteoPausasCc(String(raw.fecha || fechaSvHoy()), String(raw.agenteEmail || ''), String(raw.pausaTipo || ''))
+      )
+      const conteo = await tx.get(refConteo)
+      const patch = {
+        authEstado: 'RECHAZADA',
+        autorizadoPorEmail: sup,
+        autorizadoEn: ahora,
+        rechazoMotivo: String(opts.motivo || '').trim() || null,
+        endedAt: ahora,
+        duracionSeg: 0,
+        excedidoSeg: 0,
+        actualizadoEn: ahora,
+      }
+      tx.update(ref, patch)
+      quitarDelConteo(tx, refConteo, conteo.exists() ? (conteo.data() as Record<string, unknown>) : undefined, snap.id)
+      return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())
+    })
+  }
+
+  const snap = previo
   const raw = snap.data() as Record<string, unknown>
   if (raw.authEstado !== 'PENDIENTE' || raw.endedAt) {
     throw new Error('La solicitud ya fue resuelta o cancelada por el colaborador.')
   }
   const ahora = new Date().toISOString()
-  const agente = String(raw.agenteEmail || '').trim().toLowerCase()
-
-  if (opts.decision === 'RECHAZAR') {
-    const patch = {
-      authEstado: 'RECHAZADA',
-      autorizadoPorEmail: sup,
-      autorizadoEn: ahora,
-      rechazoMotivo: String(opts.motivo || '').trim() || null,
-      endedAt: ahora,
-      duracionSeg: 0,
-      excedidoSeg: 0,
-      actualizadoEn: ahora,
-    }
-    await updateDoc(ref, patch)
-    return mapPausaDoc(snap.id, { ...raw, ...patch }, fechaSvHoy())
-  }
+  const agente = agentePrevio
 
   // Autorizar: cierra lo que el agente tenga en curso y arranca el reloj de la pausa.
   const rowsAgente = agente

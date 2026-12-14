@@ -2633,6 +2633,53 @@ const E4_SOLO = new Set([
   'testF0SegGestionHistorial',
 ])
 
+/**
+ * Blindaje de `excedeCantidad`: toda alta de pausa que cuenta va en lote con su conteo diario
+ * (`pausasConteoCantidad/{id}`), igual que hace la app.
+ */
+async function crearPausaConConteo(ctx, col, id, data) {
+  const d = db(ctx)
+  const cc = col === 'ccLlamadasDia'
+  const area = cc ? 'CC' : data.area
+  const clave = cc ? String(data.agenteEmail).toLowerCase() : data.uid
+  const tipo = cc ? data.pausaTipo : data.tipo
+  const cid = cc
+    ? `CC_${data.fecha}_${clave}_${tipo}`
+    : `${area}_${data.fecha}_${clave}_${tipo}`
+  const cref = doc(d, `pausasConteoCantidad/${cid}`)
+  const prev = await getDoc(cref)
+  const ids = prev.exists() && Array.isArray(prev.data().ids) ? prev.data().ids : []
+  const lote = writeBatch(d)
+  lote.set(doc(d, `${col}/${id}`), data)
+  const cuenta = data.authEstado !== 'RECHAZADA' && data.authEstado !== 'CANCELADA' && data.impuesta !== true
+  if (cuenta && !ids.includes(id)) {
+    lote.set(cref, { area, fecha: data.fecha, clave, tipo, ids: [...ids, id], ultimaPausaId: id })
+  }
+  return lote.commit()
+}
+
+/** Cancelación / rechazo de una pausa contada: sale del conteo en el mismo lote. */
+async function actualizarPausaQuitandoConteo(ctx, col, id, patch) {
+  const d = db(ctx)
+  const snap = await getDoc(doc(d, `${col}/${id}`))
+  const data = snap.data()
+  const cc = col === 'ccLlamadasDia'
+  const area = cc ? 'CC' : data.area
+  const clave = cc ? String(data.agenteEmail).toLowerCase() : data.uid
+  const tipo = cc ? data.pausaTipo : data.tipo
+  const cid = cc
+    ? `CC_${data.fecha}_${clave}_${tipo}`
+    : `${area}_${data.fecha}_${clave}_${tipo}`
+  const cref = doc(d, `pausasConteoCantidad/${cid}`)
+  const prev = await getDoc(cref)
+  const lote = writeBatch(d)
+  lote.update(doc(d, `${col}/${id}`), patch)
+  if (prev.exists() && Array.isArray(prev.data().ids) && prev.data().ids.includes(id)) {
+    lote.set(cref, { ...prev.data(), ids: prev.data().ids.filter((x) => x !== id), ultimaPausaId: id })
+  }
+  return lote.commit()
+}
+
 async function testPausaDescansoAutorizacion() {
   await seedStaff('pa-ag', ['AGENTE_CC'], 'agente04@mtps.gob.sv')
   await seedStaff('pa-ag2', ['AGENTE_CC'], 'agente05@mtps.gob.sv')
@@ -2665,7 +2712,7 @@ async function testPausaDescansoAutorizacion() {
   )
   // Solicitud PENDIENTE sí.
   await assertSucceeds(
-    setDoc(ref(ag, 'pa-1'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'pa-1', {
       ...base('pa-1'),
       authEstado: 'PENDIENTE',
       solicitadoEn: ahora,
@@ -2705,24 +2752,24 @@ async function testPausaDescansoAutorizacion() {
 
   // El agente puede cancelar su propia solicitud pendiente; el supervisor puede rechazar otra.
   await assertSucceeds(
-    setDoc(ref(ag, 'pa-2'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'pa-2', {
       ...base('pa-2'),
       authEstado: 'PENDIENTE',
       autorizadoPorEmail: null,
     })
   )
   await assertSucceeds(
-    updateDoc(ref(ag, 'pa-2'), { authEstado: 'CANCELADA', endedAt: ahora, duracionSeg: 0 })
+    actualizarPausaQuitandoConteo(ag, 'ccLlamadasDia', 'pa-2', { authEstado: 'CANCELADA', endedAt: ahora, duracionSeg: 0 })
   )
   await assertSucceeds(
-    setDoc(ref(ag, 'pa-3'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'pa-3', {
       ...base('pa-3'),
       authEstado: 'PENDIENTE',
       autorizadoPorEmail: null,
     })
   )
   await assertSucceeds(
-    updateDoc(ref(sup, 'pa-3'), {
+    actualizarPausaQuitandoConteo(sup, 'ccLlamadasDia', 'pa-3', {
       authEstado: 'RECHAZADA',
       autorizadoPorEmail: 'agente06@mtps.gob.sv',
       endedAt: ahora,
@@ -2730,7 +2777,7 @@ async function testPausaDescansoAutorizacion() {
   )
   // Un supervisor puede iniciar su propio Descanso ya autorizado por él mismo.
   await assertSucceeds(
-    setDoc(ref(sup, 'pa-sup'), {
+    crearPausaConConteo(sup, 'ccLlamadasDia', 'pa-sup', {
       ...base('pa-sup'),
       agenteEmail: 'agente06@mtps.gob.sv',
       authEstado: 'AUTORIZADA',
@@ -2739,7 +2786,7 @@ async function testPausaDescansoAutorizacion() {
   )
   // Otros tipos de pausa siguen iniciando al instante.
   await assertSucceeds(
-    setDoc(ref(ag, 'pa-bano'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'pa-bano', {
       ...base('pa-bano'),
       pausaTipo: 'BANO',
       telefono: 'PAUSA:BANO',
@@ -2751,7 +2798,7 @@ async function testPausaDescansoAutorizacion() {
   await seedStaff('pa-jefe', ['JEFE_CC'], 'agente07@mtps.gob.sv')
   const jefe = ctxStaff('pa-jefe', 'agente07@mtps.gob.sv')
   await assertSucceeds(
-    setDoc(ref(ag, 'pa-campana'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'pa-campana', {
       ...base('pa-campana'),
       authEstado: 'PENDIENTE',
       solicitadoEn: ahora,
@@ -2782,7 +2829,7 @@ async function testAgenteLeeSusPausasCc() {
   const ag = ctxStaff('mp-ag', 'agente08@mtps.gob.sv')
   const ahora = '2026-12-03T15:00:00.000Z'
   await assertSucceeds(
-    setDoc(doc(db(ag), 'ccLlamadasDia/mp-bano'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'mp-bano', {
       fecha: '2026-12-03',
       agenteEmail: 'agente08@mtps.gob.sv',
       telefono: 'PAUSA:BANO',
@@ -2897,12 +2944,12 @@ async function testAdminPausasConfig() {
     id,
   })
   const ref = (c, id) => doc(db(c), `ccLlamadasDia/${id}`)
-  await assertSucceeds(setDoc(ref(ag, 'cp-1'), { ...base('cp-1', 'DESCANSO'), authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
+  await assertSucceeds(crearPausaConConteo(ag, 'ccLlamadasDia', 'cp-1', { ...base('cp-1', 'DESCANSO'), authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
   await assertSucceeds(
     updateDoc(ref(sup, 'cp-1'), { authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente12@mtps.gob.sv' })
   )
   // Baño sin documento inicia directo.
-  await assertSucceeds(setDoc(ref(ag, 'cp-b0'), base('cp-b0', 'BANO')))
+  await assertSucceeds(crearPausaConConteo(ag, 'ccLlamadasDia', 'cp-b0', base('cp-b0', 'BANO')))
 
   // JEFE_CC guarda la config (auditada en E4).
   await assertSucceeds(escribirConfigPausas(jefe, 'cp-jefe', 'agente11@mtps.gob.sv', 'CC', CFG_PAUSAS_CC))
@@ -2911,7 +2958,7 @@ async function testAdminPausasConfig() {
 
   // Ahora Baño exige solicitud PENDIENTE.
   await assertFails(setDoc(ref(ag, 'cp-b1'), base('cp-b1', 'BANO')))
-  await assertSucceeds(setDoc(ref(ag, 'cp-b2'), { ...base('cp-b2', 'BANO'), authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
+  await assertSucceeds(crearPausaConConteo(ag, 'ccLlamadasDia', 'cp-b2', { ...base('cp-b2', 'BANO'), authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
   // SUPERVISOR_CC ya no autoriza (sí puede cerrar/cancelar); JEFE_CC sí autoriza.
   await assertFails(
     updateDoc(ref(sup, 'cp-b2'), { authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente12@mtps.gob.sv' })
@@ -2993,10 +3040,11 @@ async function testPausasCantidadExceso() {
   await assertSucceeds(escribirConfigPausas(admin, 'pc-admin', 'agente41@mtps.gob.sv', 'TOMA_TURNO', cfg))
   await assertSucceeds(getDoc(doc(db(ag), 'configPausas/TOMA_TURNO')))
 
-  // La pausa que supera la cantidad se registra con su marca de exceso (la crea el propio colaborador).
+  // La pausa se registra junto con su conteo diario. Aquí Clínica (CC) no marca exceso por cantidad,
+  // así que la marca `excedeCantidad` no puede venir en true (lo cubre testBlindajeExcedeCantidad).
   const ahora = '2026-12-05T15:00:00.000Z'
   await assertSucceeds(
-    setDoc(doc(db(ag), 'ccLlamadasDia/pc-exc-1'), {
+    crearPausaConConteo(ag, 'ccLlamadasDia', 'pc-exc-1', {
       fecha: '2026-12-05',
       agenteEmail: 'agente43@mtps.gob.sv',
       telefono: 'PAUSA:CLINICA',
@@ -3007,8 +3055,7 @@ async function testPausasCantidadExceso() {
       endedAt: null,
       limiteMin: 7,
       maxPorDia: 3,
-      numeroDelDia: 4,
-      excedeCantidad: true,
+      numeroDelDia: 1,
       actualizadoEn: ahora,
     })
   )
@@ -3021,6 +3068,135 @@ async function testPausasCantidadExceso() {
       actualizadoEn: '2026-12-05T15:03:00.000Z',
     })
   )
+}
+
+/**
+ * Blindaje de la marca de exceso por cantidad (`excedeCantidad`).
+ * Las reglas recalculan la marca con el conteo diario (`pausasConteoCantidad`) y la configuración:
+ * el colaborador no puede ponerla si no corresponde, omitirla si corresponde, ni quitarla o alterarla
+ * después. Supervisión / jefatura sí pueden corregirla.
+ */
+async function testBlindajeExcedeCantidad() {
+  await seedStaff('bx-admin', ['ADMIN'], 'agente01@mtps.gob.sv')
+  await seedStaff('bx-ag', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  await seedStaff('bx-sup', ['SUPERVISOR_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('bx-jefe', ['JEFE_CC'], 'agente09@mtps.gob.sv')
+  await seedStaff('bx-vent', ['VENTANILLA'], 'agente10@mtps.gob.sv')
+  await seedStaff('bx-vsup', ['SUPERVISOR'], 'agente14@mtps.gob.sv')
+  const admin = ctxStaff('bx-admin', 'agente01@mtps.gob.sv')
+  const ag = ctxStaff('bx-ag', 'agente02@mtps.gob.sv')
+  const sup = ctxStaff('bx-sup', 'agente03@mtps.gob.sv')
+  const jefe = ctxStaff('bx-jefe', 'agente09@mtps.gob.sv')
+  const vent = ctxStaff('bx-vent', 'agente10@mtps.gob.sv')
+  const vsup = ctxStaff('bx-vsup', 'agente14@mtps.gob.sv')
+  const ahora = '2026-12-09T15:00:00.000Z'
+  const tipo = (codigo, maxPorDia, alSuperarCantidad) => ({
+    codigo, label: codigo, duracionMaxMin: 7, maxPorDia, bolsaDiariaMin: null, alSuperarCantidad, activo: true,
+  })
+  const cfg = (area, autorizanRoles) => ({
+    area,
+    tipos: [tipo('CLINICA', 2, 'EXCESO'), tipo('BANO', 1, 'BLOQUEAR'), tipo('DESCANSO', null, 'EXCESO')],
+    tiposAutorizacion: [],
+    autorizanRoles,
+    alertaExcesoMin: 0,
+  })
+  await assertSucceeds(escribirConfigPausas(admin, 'bx-admin', 'agente01@mtps.gob.sv', 'CC', cfg('CC', ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']), 2))
+  await assertSucceeds(escribirConfigPausas(admin, 'bx-admin', 'agente01@mtps.gob.sv', 'VENTANILLA', cfg('VENTANILLA', ['ROOT', 'ADMIN', 'SUPERVISOR']), 1))
+
+  const ccPausa = (n, extra = {}) => ({
+    fecha: '2026-12-09',
+    agenteEmail: 'agente02@mtps.gob.sv',
+    telefono: 'PAUSA:CLINICA',
+    startedAt: ahora,
+    estadoLlamada: 'CONTESTADA',
+    registroTipo: 'PAUSA_CC',
+    pausaTipo: 'CLINICA',
+    endedAt: null,
+    numeroDelDia: n,
+    actualizadoEn: ahora,
+    ...extra,
+  })
+  const cc = (id) => doc(db(ag), `ccLlamadasDia/${id}`)
+
+  // La primera no supera la cantidad: no puede llevar la marca.
+  await assertFails(crearPausaConConteo(ag, 'ccLlamadasDia', 'bx-c1m', ccPausa(1, { excedeCantidad: true })))
+  // 1 y 2 dentro del límite: sin marca.
+  await assertSucceeds(crearPausaConConteo(ag, 'ccLlamadasDia', 'bx-c1', ccPausa(1)))
+  await assertSucceeds(crearPausaConConteo(ag, 'ccLlamadasDia', 'bx-c2', ccPausa(2)))
+  // Sin el conteo no se crea la pausa.
+  await assertFails(setDoc(cc('bx-c3s'), ccPausa(3)))
+  // 3 supera la cantidad (2): la marca es obligatoria.
+  await assertFails(crearPausaConConteo(ag, 'ccLlamadasDia', 'bx-c3n', ccPausa(3)))
+  await assertFails(crearPausaConConteo(ag, 'ccLlamadasDia', 'bx-c3f', ccPausa(3, { excedeCantidad: false })))
+  await assertSucceeds(crearPausaConConteo(ag, 'ccLlamadasDia', 'bx-c3', ccPausa(3, { excedeCantidad: true })))
+
+  // Después del alta el colaborador no puede quitar ni alterar la marca.
+  await assertFails(updateDoc(cc('bx-c3'), { excedeCantidad: false }))
+  await assertFails(updateDoc(cc('bx-c3'), { excedeCantidad: deleteField() }))
+  await assertFails(updateDoc(doc(db(ag), 'ccLlamadasDia/bx-c3'), { endedAt: ahora, duracionSeg: 60, excedeCantidad: false }))
+  // Ni ponerla en una pausa que no la lleva, ni cambiar tipo, fecha o número del día.
+  await assertFails(updateDoc(cc('bx-c1'), { excedeCantidad: true }))
+  await assertFails(updateDoc(cc('bx-c3'), { pausaTipo: 'BANO' }))
+  await assertFails(updateDoc(cc('bx-c3'), { fecha: '2026-12-10' }))
+  await assertFails(updateDoc(cc('bx-c3'), { numeroDelDia: 1 }))
+  // Cerrar la pausa sin tocar la marca sí.
+  await assertSucceeds(updateDoc(cc('bx-c3'), { endedAt: ahora, duracionSeg: 60, excedidoSeg: 0 }))
+
+  // El colaborador no puede manipular el conteo directamente.
+  const cid = 'CC_2026-12-09_' + 'agente02@mtps.gob.sv' + '_CLINICA'
+  await assertFails(setDoc(doc(db(ag), `pausasConteoCantidad/${cid}`), { area: 'CC', fecha: '2026-12-09', clave: 'agente02@mtps.gob.sv', tipo: 'CLINICA', ids: [], ultimaPausaId: 'bx-c3' }))
+  await assertFails(deleteDoc(doc(db(ag), `pausasConteoCantidad/${cid}`)))
+  // Ni reiniciarlo agregando una pausa que ya estaba.
+  await assertFails(
+    writeBatch(db(ag)).set(doc(db(ag), `pausasConteoCantidad/${cid}`), { area: 'CC', fecha: '2026-12-09', clave: 'agente02@mtps.gob.sv', tipo: 'CLINICA', ids: ['bx-c3'], ultimaPausaId: 'bx-c3' }).commit()
+  )
+  // Otro colaborador no escribe el conteo ajeno.
+  await assertFails(
+    setDoc(doc(db(vent), `pausasConteoCantidad/${cid}`), { area: 'CC', fecha: '2026-12-09', clave: 'agente02@mtps.gob.sv', tipo: 'CLINICA', ids: [], ultimaPausaId: 'x' })
+  )
+
+  // Supervisión / jefatura sí pueden corregir la marca.
+  await assertSucceeds(updateDoc(doc(db(sup), 'ccLlamadasDia/bx-c3'), { excedeCantidad: false }))
+  await assertSucceeds(updateDoc(doc(db(jefe), 'ccLlamadasDia/bx-c3'), { excedeCantidad: true }))
+  await assertSucceeds(updateDoc(doc(db(jefe), 'ccLlamadasDia/bx-c1'), { excedeCantidad: true }))
+  // El propio colaborador no puede quitar la marca que puso jefatura.
+  await assertFails(updateDoc(cc('bx-c1'), { excedeCantidad: deleteField() }))
+
+  // Ventanilla: mismo blindaje.
+  const vPausa = (n, extra = {}) => ({
+    fecha: '2026-12-09',
+    area: 'VENTANILLA',
+    uid: 'bx-vent',
+    email: 'agente10@mtps.gob.sv',
+    sedeId: 'sede-centro',
+    colaId: 'cola-a',
+    puestoEtiqueta: 'Ventanilla 1',
+    tipo: 'CLINICA',
+    label: 'Clínica',
+    startedAt: ahora,
+    endedAt: null,
+    limiteMin: 7,
+    maxPorDia: 2,
+    impuesta: false,
+    actualizadoEn: ahora,
+    numeroDelDia: n,
+    ...extra,
+  })
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/bx-vent'), { uid: 'bx-vent', email: 'agente10@mtps.gob.sv', activo: true, roles: ['VENTANILLA'], sedeIds: ['sede-centro'] })
+    await setDoc(doc(db(ctx), 'users/bx-vsup'), { uid: 'bx-vsup', email: 'agente14@mtps.gob.sv', activo: true, roles: ['SUPERVISOR'], sedeIds: ['sede-centro'] })
+  })
+  await assertFails(crearPausaConConteo(vent, 'pausasPresencial', 'bx-v1m', vPausa(1, { excedeCantidad: true })))
+  await assertSucceeds(crearPausaConConteo(vent, 'pausasPresencial', 'bx-v1', vPausa(1)))
+  await assertSucceeds(crearPausaConConteo(vent, 'pausasPresencial', 'bx-v2', vPausa(2)))
+  await assertFails(crearPausaConConteo(vent, 'pausasPresencial', 'bx-v3n', vPausa(3)))
+  await assertSucceeds(crearPausaConConteo(vent, 'pausasPresencial', 'bx-v3', vPausa(3, { excedeCantidad: true })))
+  const v = (c, id) => doc(db(c), `pausasPresencial/${id}`)
+  await assertFails(updateDoc(v(vent, 'bx-v3'), { excedeCantidad: false }))
+  await assertFails(updateDoc(v(vent, 'bx-v3'), { excedeCantidad: deleteField() }))
+  await assertSucceeds(updateDoc(v(vent, 'bx-v3'), { endedAt: ahora, duracionSeg: 60, excedidoSeg: 0 }))
+  await assertSucceeds(updateDoc(v(vsup, 'bx-v3'), { excedeCantidad: false }))
+  await assertSucceeds(updateDoc(v(vsup, 'bx-v3'), { excedeCantidad: true }))
 }
 
 async function testPatronosCcRowId() {
@@ -3092,10 +3268,10 @@ async function testPausasPresencial() {
   const ref = (c, id) => doc(db(c), `pausasPresencial/${id}`)
 
   // Baño inicia directo; Descanso (fábrica) exige solicitud PENDIENTE.
-  await assertSucceeds(setDoc(ref(vent, 'pp-bano'), base('BANO')))
+  await assertSucceeds(crearPausaConConteo(vent, 'pausasPresencial', 'pp-bano', base('BANO')))
   await assertFails(setDoc(ref(vent, 'pp-desc-directo'), base('DESCANSO')))
   await assertSucceeds(
-    setDoc(ref(vent, 'pp-desc'), base('DESCANSO', { authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
+    crearPausaConConteo(vent, 'pausasPresencial', 'pp-desc', base('DESCANSO', { authEstado: 'PENDIENTE', autorizadoPorEmail: null }))
   )
   // No puede crear a nombre de otro, ni una impuesta, ni un agente CC sin rol de ventanilla.
   await assertFails(setDoc(ref(vent2, 'pp-ajena'), base('BANO')))
@@ -3691,6 +3867,7 @@ const PRUEBAS = {
   testAgenteLeeSusPausasCc,
   testAdminPausasConfig,
   testPausasCantidadExceso,
+  testBlindajeExcedeCantidad,
   testPausasPresencial,
   testPatronosCcRowId,
   testPausasAuditoria,

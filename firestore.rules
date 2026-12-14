@@ -945,6 +945,236 @@ service cloud.firestore {
       allow delete: if isMtps() && isRoot();
     }
 
+    // ===== Marca de exceso por cantidad (`excedeCantidad`) blindada =====
+    // El cálculo de la marca vive en el navegador del colaborador, así que las reglas la vuelven a
+    // verificar: cada alta de pausa que cuenta para la cantidad diaria agrega su id a
+    // `pausasConteoCantidad/{id}` en la misma transacción, y cada cancelación/rechazo lo quita.
+    // Con ese conteo (pausas anteriores del día) la regla exige que `excedeCantidad` sea true
+    // exactamente cuando el tipo marca exceso (alSuperarCantidad EXCESO) y ya se alcanzó maxPorDia.
+    // Después del alta, el colaborador no puede cambiar la marca; solo supervisión / jefatura.
+    function conteoPausasPath(id) {
+      return /databases/$(database)/documents/pausasConteoCantidad/$(id);
+    }
+
+    function idsConteoAntes(id) {
+      return exists(conteoPausasPath(id)) ? get(conteoPausasPath(id)).data.get('ids', []) : [];
+    }
+
+    function idsConteoDespues(id) {
+      return existsAfter(conteoPausasPath(id)) ? getAfter(conteoPausasPath(id)).data.get('ids', []) : [];
+    }
+
+    // Alta: el conteo agrega exactamente esta pausa.
+    function conteoAgregaPausa(id, pausaId) {
+      let antes = idsConteoAntes(id);
+      let despues = idsConteoDespues(id);
+      let ult = existsAfter(conteoPausasPath(id))
+        ? getAfter(conteoPausasPath(id)).data.get('ultimaPausaId', '')
+        : '';
+      return ult == pausaId
+        && !(pausaId in antes)
+        && pausaId in despues
+        && despues.size() == antes.size() + 1
+        && despues.hasAll(antes);
+    }
+
+    // Cancelación / rechazo: si la pausa estaba en el conteo, sale; si no estaba (pausa anterior
+    // al conteo), el conteo no cambia.
+    function conteoQuitaPausa(id, pausaId) {
+      let antes = idsConteoAntes(id);
+      let despues = idsConteoDespues(id);
+      return pausaId in antes
+        ? (
+          !(pausaId in despues)
+          && despues.size() == antes.size() - 1
+          && antes.hasAll(despues)
+          && getAfter(conteoPausasPath(id)).data.get('ultimaPausaId', '') == pausaId
+        )
+        : despues == antes;
+    }
+
+    function dejaDeContar(antes, despues) {
+      return cuentaCantidad(antes) && !cuentaCantidad(despues);
+    }
+
+    function cuentaCantidad(d) {
+      return !(d.get('authEstado', '') in ['RECHAZADA', 'CANCELADA']);
+    }
+
+    // Tipo de pausa en la lista guardada (primera coincidencia, como la app).
+    function tipoEnLista(lista, codigo) {
+      return lista.size() > 0 && lista[0].get('codigo', '') == codigo ? lista[0]
+      : lista.size() > 1 && lista[1].get('codigo', '') == codigo ? lista[1]
+      : lista.size() > 2 && lista[2].get('codigo', '') == codigo ? lista[2]
+      : lista.size() > 3 && lista[3].get('codigo', '') == codigo ? lista[3]
+      : lista.size() > 4 && lista[4].get('codigo', '') == codigo ? lista[4]
+      : lista.size() > 5 && lista[5].get('codigo', '') == codigo ? lista[5]
+      : lista.size() > 6 && lista[6].get('codigo', '') == codigo ? lista[6]
+      : lista.size() > 7 && lista[7].get('codigo', '') == codigo ? lista[7]
+      : lista.size() > 8 && lista[8].get('codigo', '') == codigo ? lista[8]
+      : lista.size() > 9 && lista[9].get('codigo', '') == codigo ? lista[9]
+      : lista.size() > 10 && lista[10].get('codigo', '') == codigo ? lista[10]
+      : lista.size() > 11 && lista[11].get('codigo', '') == codigo ? lista[11]
+      : lista.size() > 12 && lista[12].get('codigo', '') == codigo ? lista[12]
+      : lista.size() > 13 && lista[13].get('codigo', '') == codigo ? lista[13]
+      : lista.size() > 14 && lista[14].get('codigo', '') == codigo ? lista[14]
+      : lista.size() > 15 && lista[15].get('codigo', '') == codigo ? lista[15]
+      : lista.size() > 16 && lista[16].get('codigo', '') == codigo ? lista[16]
+      : lista.size() > 17 && lista[17].get('codigo', '') == codigo ? lista[17]
+      : lista.size() > 18 && lista[18].get('codigo', '') == codigo ? lista[18]
+      : lista.size() > 19 && lista[19].get('codigo', '') == codigo ? lista[19]
+      : lista.size() > 20 && lista[20].get('codigo', '') == codigo ? lista[20]
+      : lista.size() > 21 && lista[21].get('codigo', '') == codigo ? lista[21]
+      : lista.size() > 22 && lista[22].get('codigo', '') == codigo ? lista[22]
+      : lista.size() > 23 && lista[23].get('codigo', '') == codigo ? lista[23]
+      : lista.size() > 24 && lista[24].get('codigo', '') == codigo ? lista[24]
+      : lista.size() > 25 && lista[25].get('codigo', '') == codigo ? lista[25]
+      : lista.size() > 26 && lista[26].get('codigo', '') == codigo ? lista[26]
+      : lista.size() > 27 && lista[27].get('codigo', '') == codigo ? lista[27]
+      : lista.size() > 28 && lista[28].get('codigo', '') == codigo ? lista[28]
+      : lista.size() > 29 && lista[29].get('codigo', '') == codigo ? lista[29]
+      : null;
+    }
+
+    function numeroPausaONull(v, tope) {
+      return v is int && v > 0 ? (v > tope ? tope : v) : null;
+    }
+
+    function esTipoFabricaPausa(area, codigo) {
+      return codigo in ['ALIMENTACION', 'DESCANSO', 'BANO', 'CLINICA', 'CAPACITACION', 'MISION_OFICIAL']
+        || (area == 'CC' && codigo in ['CALIFICACION_CORREO', 'CALIFICACION_BUZON_VOZ']);
+    }
+
+    // Bolsa diaria efectiva de un tipo guardado, igual que bolsaDesdeGuardado (lib/configPausas.ts).
+    function bolsaGuardada(x, codigo) {
+      return 'bolsaDiariaMin' in x
+        ? numeroPausaONull(x.bolsaDiariaMin, 600)
+        : (
+          codigo == 'DESCANSO'
+          && (
+            (numeroPausaONull(x.get('maxPorDia', null), 50) == 2 && numeroPausaONull(x.get('duracionMaxMin', null), 600) == 15)
+            || (numeroPausaONull(x.get('maxPorDia', null), 50) == null && numeroPausaONull(x.get('duracionMaxMin', null), 600) == null)
+          )
+            ? 30
+            : null
+        );
+    }
+
+    function maxGuardado(x, codigo) {
+      return bolsaGuardada(x, codigo) == null
+        ? numeroPausaONull(x.get('maxPorDia', null), 50)
+        : ('alSuperarCantidad' in x ? numeroPausaONull(x.get('maxPorDia', null), 50) : null);
+    }
+
+    // true si, con `previas` pausas que cuentan antes de esta, la pausa debe llevar la marca.
+    function marcaExcesoCorresponde(area, codigo, previas) {
+      let lista = exists(cfgPausasPath(area)) ? get(cfgPausasPath(area)).data.get('tipos', []) : [];
+      let x = lista is list ? tipoEnLista(lista, codigo) : null;
+      let maximo = x != null
+        ? maxGuardado(x, codigo)
+        : (codigo == 'ALIMENTACION' && esTipoFabricaPausa(area, codigo) ? 1 : null);
+      let exceso = x != null && x.get('alSuperarCantidad', '') == 'EXCESO';
+      return exceso && maximo != null && previas >= maximo;
+    }
+
+    // La marca del alta coincide con el cálculo: true solo si corresponde.
+    function marcaCantidadAltaOk(area, codigo, conteoId, d) {
+      let marcada = d.get('excedeCantidad', false) == true;
+      let debe = cuentaCantidad(d) && marcaExcesoCorresponde(area, codigo, idsConteoAntes(conteoId).size());
+      return marcada == debe && (!('excedeCantidad' in d) || d.excedeCantidad is bool);
+    }
+
+    function conteoAltaOk(conteoId, pausaId, d) {
+      return !cuentaCantidad(d) || conteoAgregaPausa(conteoId, pausaId);
+    }
+
+    // Documento de conteo bien formado y de su dueño.
+    function conteoDocValido(conteoId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['area', 'fecha', 'clave', 'tipo', 'ids', 'ultimaPausaId'])
+        && d.keys().hasAll(['area', 'fecha', 'clave', 'tipo', 'ids', 'ultimaPausaId'])
+        && d.area in ['CC', 'VENTANILLA', 'TOMA_TURNO']
+        && d.fecha is string && d.clave is string && d.tipo is string
+        && d.ids is list && d.ids.size() <= 500
+        && d.ultimaPausaId is string
+        && conteoId == (d.area == 'CC'
+          ? 'CC_' + d.fecha + '_' + d.clave + '_' + d.tipo
+          : d.area + '_' + d.fecha + '_' + d.clave + '_' + d.tipo)
+        && (d.area == 'CC' ? d.clave == email().lower() || supervisorPausaCc() : d.clave == request.auth.uid || supervisaPresencial());
+    }
+
+    // Actualización por el propio colaborador (CC): la marca no cambia, y tampoco el tipo, la fecha
+    // ni el número del día (base del cálculo). Una llamada que no es pausa no puede volverse pausa.
+    function marcaCantidadAgenteCcOk() {
+      let a = resource.data;
+      let b = request.resource.data;
+      return b.get('excedeCantidad', false) == a.get('excedeCantidad', false)
+        && b.get('registroTipo', '') == a.get('registroTipo', '')
+        && (
+          a.get('registroTipo', '') != 'PAUSA_CC'
+          || (
+            b.get('pausaTipo', '') == a.get('pausaTipo', '')
+            && b.get('fecha', '') == a.get('fecha', '')
+            && b.get('numeroDelDia', null) == a.get('numeroDelDia', null)
+          )
+        );
+    }
+
+    function conteoCambioPausaCcOk(pausaId) {
+      let a = resource.data;
+      let b = request.resource.data;
+      let id = 'CC_' + a.get('fecha', '') + '_' + a.get('agenteEmail', '').lower() + '_' + a.get('pausaTipo', '');
+      return a.get('registroTipo', '') != 'PAUSA_CC'
+        || (dejaDeContar(a, b)
+          ? conteoQuitaPausa(id, pausaId)
+          : (!cuentaCantidad(a) && cuentaCantidad(b) ? conteoAgregaPausa(id, pausaId) : true));
+    }
+
+    function conteoCambioPausaPresencialOk(pausaId) {
+      let a = resource.data;
+      let b = request.resource.data;
+      let id = a.get('area', '') + '_' + a.get('fecha', '') + '_' + a.get('uid', '') + '_' + a.get('tipo', '');
+      return a.get('impuesta', false) == true
+        || (dejaDeContar(a, b)
+          ? conteoQuitaPausa(id, pausaId)
+          : (!cuentaCantidad(a) && cuentaCantidad(b) ? conteoAgregaPausa(id, pausaId) : true));
+    }
+
+    // El conteo solo cambia acompañado de la pausa `ultimaPausaId`: alta de esa pausa (se agrega)
+    // o cancelación/rechazo de esa pausa (se quita).
+    function conteoEscrituraLigadaOk() {
+      let d = request.resource.data;
+      let pid = d.ultimaPausaId;
+      let cc = d.area == 'CC';
+      let ruta = cc
+        ? /databases/$(database)/documents/ccLlamadasDia/$(pid)
+        : /databases/$(database)/documents/pausasPresencial/$(pid);
+      let antes = resource == null ? [] : resource.data.get('ids', []);
+      let despues = d.ids;
+      let mismoDueno = resource == null
+        || (resource.data.area == d.area && resource.data.fecha == d.fecha
+          && resource.data.clave == d.clave && resource.data.tipo == d.tipo);
+      let pDespues = existsAfter(ruta) ? getAfter(ruta).data : null;
+      let pertenece = pDespues != null
+        && pDespues.get('fecha', '') == d.fecha
+        && (cc
+          ? pDespues.get('registroTipo', '') == 'PAUSA_CC'
+            && pDespues.get('pausaTipo', '') == d.tipo
+            && pDespues.get('agenteEmail', '').lower() == d.clave
+          : pDespues.get('area', '') == d.area
+            && pDespues.get('tipo', '') == d.tipo
+            && pDespues.get('uid', '') == d.clave
+            && pDespues.get('impuesta', false) == false);
+      let alta = !exists(ruta) && pertenece && cuentaCantidad(pDespues)
+        && !(pid in antes) && pid in despues
+        && despues.size() == antes.size() + 1 && despues.hasAll(antes);
+      let baja = exists(ruta) && pertenece
+        && dejaDeContar(get(ruta).data, pDespues)
+        && pid in antes && !(pid in despues)
+        && despues.size() == antes.size() - 1 && antes.hasAll(despues);
+      return mismoDueno && (alta || baja);
+    }
+
     // Diario de llamadas del agente (día vivo CC) — mini dashboard Mis registros.
     match /ccLlamadasDia/{llamadaId} {
       allow read: if isStaff();
@@ -955,7 +1185,21 @@ service cloud.firestore {
         ])
         && request.resource.data.agenteEmail is string
         && request.resource.data.agenteEmail.lower() == email().lower()
-        && pausaAuthCreateOk();
+        && pausaAuthCreateOk()
+        && (
+          request.resource.data.get('registroTipo', '') != 'PAUSA_CC'
+            ? !('excedeCantidad' in request.resource.data)
+            : (
+              marcaCantidadAltaOk('CC', request.resource.data.get('pausaTipo', ''),
+                'CC_' + request.resource.data.get('fecha', '') + '_' + email().lower() + '_'
+                  + request.resource.data.get('pausaTipo', ''),
+                request.resource.data)
+              && conteoAltaOk(
+                'CC_' + request.resource.data.get('fecha', '') + '_' + email().lower() + '_'
+                  + request.resource.data.get('pausaTipo', ''),
+                llamadaId, request.resource.data)
+            )
+        );
       // Agente cierra la suya; SUPERVISOR/JEFE/ADMIN pueden cerrar fantasmas del equipo.
       // Pausas que requieren autorización (Descanso): solo un supervisor las autoriza/rechaza.
       allow update: if
@@ -963,9 +1207,11 @@ service cloud.firestore {
         && resource.data.agenteEmail is string
         && request.resource.data.agenteEmail == resource.data.agenteEmail
         && (
-          (resource.data.agenteEmail.lower() == email().lower() && pausaAuthAgenteOk())
+          (resource.data.agenteEmail.lower() == email().lower() && pausaAuthAgenteOk()
+            && marcaCantidadAgenteCcOk())
           || (supervisorPausaCc() && pausaAuthSupervisorOk())
-        );
+        )
+        && conteoCambioPausaCcOk(llamadaId);
       allow delete: if isMtps() && isRoot();
     }
 
@@ -2014,6 +2260,14 @@ service cloud.firestore {
     }
 
     // Administrador de pausas — catálogo y reglas por área (escritura auditada).
+    // Conteo diario de pausas por colaborador y tipo (blindaje de `excedeCantidad`).
+    // Solo cambia junto con la pausa que se agrega o se quita, en la misma transacción.
+    match /pausasConteoCantidad/{conteoId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff() && conteoDocValido(conteoId) && conteoEscrituraLigadaOk();
+      allow delete: if isMtps() && isRoot();
+    }
+
     match /configPausas/{areaId} {
       allow read: if isStaff();
       allow create: if editorPausas(areaId)
@@ -2762,8 +3016,11 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'endedAt', 'duracionSeg', 'excedidoSeg', 'authEstado', 'autorizadoPorEmail',
           'autorizadoEn', 'rechazoMotivo', 'startedAt', 'cerradoPorEmail', 'cierreForzado',
-          'cierreMotivo', 'actualizadoEn'
+          'cierreMotivo', 'actualizadoEn', 'excedeCantidad'
         ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['excedeCantidad'])
+          || !('excedeCantidad' in request.resource.data)
+          || request.resource.data.excedeCantidad is bool)
         && (
           (a == b && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
             'autorizadoPorEmail', 'autorizadoEn', 'startedAt'
@@ -2786,12 +3043,24 @@ service cloud.firestore {
           (supervisaPresencial() && (nacionalPausas() || sedePausaMia(resource.data.get('sedeId', null))))
           || resource.data.uid == request.auth.uid
         );
-      allow create: if pausaPresencialAgenteCreaOk() || pausaPresencialImpuestaOk();
+      allow create: if (
+          pausaPresencialAgenteCreaOk()
+          && marcaCantidadAltaOk(request.resource.data.area, request.resource.data.tipo,
+            request.resource.data.area + '_' + request.resource.data.fecha + '_' + request.auth.uid + '_'
+              + request.resource.data.tipo,
+            request.resource.data)
+          && conteoAltaOk(
+            request.resource.data.area + '_' + request.resource.data.fecha + '_' + request.auth.uid + '_'
+              + request.resource.data.tipo,
+            pausaId, request.resource.data)
+        )
+        || (pausaPresencialImpuestaOk() && !('excedeCantidad' in request.resource.data));
       allow update: if isMtps()
         && hasUserDoc()
         && userDoc().activo != false
         && request.resource.data.uid == resource.data.uid
-        && (pausaPresencialAgenteActualizaOk() || pausaPresencialSupervisorActualizaOk());
+        && (pausaPresencialAgenteActualizaOk() || pausaPresencialSupervisorActualizaOk())
+        && conteoCambioPausaPresencialOk(pausaId);
       allow delete: if isMtps() && isRoot();
     }
 
