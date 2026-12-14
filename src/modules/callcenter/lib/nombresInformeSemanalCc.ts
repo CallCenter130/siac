@@ -60,6 +60,17 @@ export function aplicarNombresRegistradosInformeSemanalCc(
           { email: d.colaboradorEmail, nombreGuardado: d.colaborador },
           dir
         ),
+        revision: d.revision
+          ? {
+              ...d.revision,
+              revisadoPorNombre: d.revision.revisadoPorEmail
+                ? porEmail(d.revision.revisadoPorEmail, d.revision.revisadoPorNombre)
+                : d.revision.revisadoPorNombre,
+              enviadoMonitoreoPorNombre: d.revision.enviadoMonitoreoPorEmail
+                ? porEmail(d.revision.enviadoMonitoreoPorEmail, d.revision.enviadoMonitoreoPorNombre)
+                : d.revision.enviadoMonitoreoPorNombre,
+            }
+          : d.revision,
       })),
     },
   }
