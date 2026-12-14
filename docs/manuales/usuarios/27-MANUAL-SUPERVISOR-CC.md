@@ -4,7 +4,7 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.10  
+**Versión:** 1.11  
 **Estado:** Vigente  
 **Última actualización:** 2026-12-14  
 
@@ -583,6 +583,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.11 | 2026-12-14 | Nueva pestaña **Llamadas sin formulario** (solo lectura) para supervisores y jefatura: llamadas contestadas sin formulario por colaborador y por fecha, ciclo jueves a miércoles o rango (sección 28). |
 | 1.10 | 2026-12-14 | Calidad para todas las gestiones: evaluación QA vinculada a una gestión (una por gestión, sin límite diario), formulario original en solo lectura, resultado de Monitoreo de quejas desde su evaluación QA, hallazgos repetidos para coaching (3 en el ciclo, 5 en el mes) y pestaña «Calidad (resumen)» para la jefatura. |
 | 1.9 | 2026-12-14 | Nombres de colaboradores y supervisores según registro («NOMBRES APELLIDOS») en Admin. de pausas y su auditoría, en la etiqueta «Autorizada por / Rechazada por», en Agente activo y en las demás pantallas de Supervisión que mostraban el usuario o el correo. |
 | 1.8 | 2026-12-10 | Quejas: texto completo y comentario del colaborador en el informe; revisión de calidad del supervisor (aprobar o pasar a Monitoreo) con historial inmutable; motivo, sede, dirección y comentarios obligatorios al capturar; enmascarado de teléfonos que respeta las extensiones. |
@@ -632,3 +633,24 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 **Calidad (resumen) — solo jefatura:** elija el ciclo jueves–miércoles. Verá, por supervisor, cuántas evaluaciones hizo (muestreo y vinculadas), su puntaje promedio, aprobadas, críticas y las quejas que aprobó, envió a Monitoreo o resolvió; y, por colaborador, evaluaciones recibidas, puntaje promedio, no aprobadas y hallazgos repetidos. Pulse un nombre para filtrar y **«Ver evaluación y gestión»** para abrir la evaluación con su gestión en solo lectura.
 
+## 28. Llamadas sin formulario (solo lectura)
+
+**Qué es:** lista de las llamadas contestadas que no tienen su formulario de captura, con el total por colaborador. Usa el mismo emparejamiento llamada–formulario que el aviso «N llamadas sin formulario» del colaborador, así que los totales coinciden.
+
+**Dónde:** Supervisión → Call Center → **Llamadas sin formulario**. La ven los supervisores CC y la jefatura (SUPERVISOR_CC, JEFE_CC, ADMIN, ROOT).
+
+**Solo lectura:** desde esta pestaña no se registra, no se edita y no se vincula nada. Si falta un formulario, el colaborador lo registra en su panel con **Ver y registrar** → **Registrar en formulario**.
+
+**Paso a paso:**
+1. Elija el **Período**:
+   - **Hoy**.
+   - **Ciclo Jue–Mié en curso**: del jueves de esta semana a hoy.
+   - **Ciclo Jue–Mié anterior**: el último ciclo jueves a miércoles cerrado.
+   - **Rango de fechas**: «Desde» y «Hasta» (máximo 31 días).
+2. Pulse **Consultar**. No se carga nada hasta entonces (cada consulta gasta cuota de lectura).
+3. **Por colaborador**: contestadas, con formulario y sin formulario de cada colaborador, con su nombre registrado. Haga clic en una fila, o use la lista **Colaborador**, para ver solo a esa persona.
+4. **Detalle de llamadas sin formulario**: inicio (hora de El Salvador), colaborador, teléfono, duración, extensión e id de llamada, de la más reciente a la más antigua.
+
+**Estados:** «Sin formulario» y «En captura (< 7 min)». La segunda marca llamadas que terminaron hace menos de 7 minutos: el colaborador todavía puede estar llenando el formulario dentro del tiempo del reloj de captura. Cuentan en el total; vuelva a consultar pasados unos minutos.
+
+**Qué revisar:** colaboradores con varias llamadas sin formulario en el ciclo; hable con ellos y confirme si la llamada no requería formulario.

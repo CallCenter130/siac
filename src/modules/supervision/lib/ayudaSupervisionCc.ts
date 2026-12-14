@@ -103,6 +103,18 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     ],
     seccionManual: '18. Otras pestañas de consulta',
   },
+  'llamadas-sin-formulario': {
+    queEs: 'Solo lectura: llamadas contestadas que no tienen su formulario, con el total por colaborador.',
+    pasos: [
+      'Elija el período: «Hoy», «Ciclo Jue–Mié en curso» (del jueves a hoy), «Ciclo Jue–Mié anterior» (último ciclo cerrado) o «Rango de fechas» (máximo 31 días). Pulse «Consultar».',
+      'En «Por colaborador» vea cuántas contestadas, con formulario y sin formulario tiene cada uno. Haga clic en una fila para ver solo ese colaborador; también puede usar la lista «Colaborador».',
+      'En el detalle vea inicio, colaborador (nombre registrado), teléfono, duración, extensión e id de llamada.',
+      '«En captura (< 7 min)» marca llamadas que terminaron hace menos de 7 minutos: el colaborador todavía puede estar llenando el formulario. Vuelva a consultar después.',
+      'Desde aquí no se registra ni se corrige nada: el colaborador registra la llamada con «Ver y registrar» → «Registrar en formulario» en su panel.',
+      'No se carga nada hasta que pulsa «Consultar»; cada consulta gasta cuota de lectura.',
+    ],
+    seccionManual: '28. Llamadas sin formulario (solo lectura)',
+  },
   kpi: {
     queEs: 'Meta diaria por colaborador (KPI), demanda real de la planta y llamadas perdidas por franja.',
     pasos: [
