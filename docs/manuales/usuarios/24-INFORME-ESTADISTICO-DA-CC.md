@@ -3,7 +3,8 @@
 **Tipo:** Usuario / supervisión  
 **Fuente:** gestiones SIAC (`origen: CALLCENTER`) · misma estructura que `DB_DatosCCSIAC`  
 **Formato:** Excel Dirección Administrativa (cuadros 1–5, Hombres/Mujeres)  
-**Última actualización:** 2026-11-06  
+**Versión:** 1.1  
+**Última actualización:** 2026-12-14  
 
 ---
 
@@ -48,8 +49,13 @@ ID del Sheet: **Mantenimiento → CONFIG → Config operativa SIAC → «ID Shee
 Fórmula por mes (y Total del año):
 
 ```
-(COUNTIF(evento = "COMPLETADA") / COUNT(filas del mes) × 0,0834) × 100
+Eficiencia % = (llamadas completadas ÷ total de llamadas del mes) × 100
 ```
+
+- **Completadas:** filas con evento `COMPLETADA`, `CONTESTADA` o `ANSWERED` (igual que la planta del Informe semanal). El resto (por ejemplo `ABANDONADA`) cuenta solo en el total.
+- **Periodo:** el **mes calendario completo** (del día 1 al último día del mes, hora de El Salvador). El informe estadístico **no** usa el ciclo jueves–miércoles; ese ciclo es solo para los cálculos semanales.
+- **Total del año:** completadas del año ÷ total del año (razón de totales, no promedio de porcentajes).
+- La pantalla muestra, por mes, las **completadas**, el **total** y el **porcentaje**, y avisa si el mes tiene días sin registros en `tbl_transacciones`.
 
 Se escribe al final de la hoja `Informe_DA_YYYY-MM` y se muestra en **SICAP → Supervisión → Informe estadístico DA**.
 
@@ -60,3 +66,10 @@ El export consolidado `DB_InformeCCSIAC` (manual 19) puede seguir existiendo par
 ## 5. SICAP
 
 **Supervisión → Informe estadístico DA** (permiso `SUP_REPORTES`). Llama a SIAC (`informeEstadisticoDaSicap`) y descarga CSV + enlace a la hoja.
+
+## 6. Historial de versiones
+
+| Versión | Fecha | Cambio |
+|---------|-------|--------|
+| 1.1 | 2026-12-14 | Eficiencia = completadas ÷ total × 100 (se quitó el factor 0,0834, que dejaba el valor entre 0 y 8,34; noviembre 2026 salía 4,75). Cuentan como completadas COMPLETADA, CONTESTADA y ANSWERED. Mes calendario completo. La pantalla muestra completadas, total y días con datos. |
+| 1.0 | 2026-11-06 | Primera versión: Excel DA y cuadro Eficiencia con el factor 0,0834. |

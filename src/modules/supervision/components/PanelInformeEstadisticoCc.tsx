@@ -222,7 +222,9 @@ export function PanelInformeEstadisticoCc() {
                   <thead>
                     <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
                       <th className="py-1.5 pr-6">Mes</th>
-                      <th className="py-1.5 text-right">Eficiencia</th>
+                      <th className="py-1.5 pr-6 text-right">Completadas</th>
+                      <th className="py-1.5 pr-6 text-right">Total</th>
+                      <th className="py-1.5 text-right">Eficiencia %</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -234,6 +236,8 @@ export function PanelInformeEstadisticoCc() {
                         }`}
                       >
                         <td className="py-1.5 pr-6 capitalize">{f.mesNombre}</td>
+                        <td className="py-1.5 pr-6 text-right tabular-nums">{f.completadas}</td>
+                        <td className="py-1.5 pr-6 text-right tabular-nums">{f.total}</td>
                         <td className="py-1.5 text-right tabular-nums">
                           {String(f.eficiencia).replace('.', ',')}
                         </td>
@@ -242,6 +246,12 @@ export function PanelInformeEstadisticoCc() {
                     {informe.eficiencia.total ? (
                       <tr className="border-t border-slate-300 font-semibold">
                         <td className="py-1.5 pr-6">Total</td>
+                        <td className="py-1.5 pr-6 text-right tabular-nums">
+                          {informe.eficiencia.total.completadas}
+                        </td>
+                        <td className="py-1.5 pr-6 text-right tabular-nums">
+                          {informe.eficiencia.total.total}
+                        </td>
                         <td className="py-1.5 text-right tabular-nums">
                           {String(informe.eficiencia.total.eficiencia).replace('.', ',')}
                         </td>
@@ -250,9 +260,30 @@ export function PanelInformeEstadisticoCc() {
                   </tbody>
                 </table>
               </div>
+              {informe.eficienciaMes?.diasConDatos != null && informe.eficienciaMes.diasMes ? (
+                <p
+                  className={
+                    'mt-1 text-xs ' +
+                    (informe.eficienciaMes.diasConDatos < informe.eficienciaMes.diasMes
+                      ? 'text-amber-800'
+                      : 'text-slate-500')
+                  }
+                >
+                  {informe.mesNombre} {informe.anio}: {informe.eficienciaMes.completadas} completadas de{' '}
+                  {informe.eficienciaMes.total} llamadas · datos de planta en{' '}
+                  {informe.eficienciaMes.diasConDatos} de {informe.eficienciaMes.diasMes} días
+                  {informe.eficienciaMes.primerDia && informe.eficienciaMes.ultimoDia
+                    ? ' (' + informe.eficienciaMes.primerDia + ' a ' + informe.eficienciaMes.ultimoDia + ')'
+                    : ''}
+                  {informe.eficienciaMes.diasConDatos < informe.eficienciaMes.diasMes
+                    ? '. Hay días del mes sin registros en tbl_transacciones (fines de semana, feriados o días sin carga de planta).'
+                    : '.'}
+                </p>
+              ) : null}
               <p className="mt-1 text-xs text-slate-400">
-                (COMPLETADA / total × 0,0834) × 100 · tbl_transacciones. El Excel lleva solo la
-                eficiencia del mes elegido bajo el año.
+                Eficiencia = completadas (COMPLETADA, CONTESTADA, ANSWERED) ÷ total de llamadas × 100 (tbl_transacciones), por mes
+                calendario completo (día 1 al último día). El Excel lleva solo la eficiencia del
+                mes elegido bajo el año.
               </p>
             </div>
           ) : informe.eficiencia?.message || informe.eficienciaMes?.message ? (

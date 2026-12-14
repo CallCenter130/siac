@@ -30,6 +30,9 @@ export type FilaEficienciaCc = {
   completadas: number
   total: number
   eficiencia: number
+  /** Días del mes con datos en tbl_transacciones (GAS nuevo). */
+  diasConDatos?: number
+  diasMes?: number
 }
 
 export type InformeEstadisticoDa = {
@@ -48,7 +51,15 @@ export type InformeEstadisticoDa = {
     mes?: FilaEficienciaCc & { ok?: boolean; message?: string }
   }
   /** Eficiencia del mes del informe (debajo del año en Excel / pantalla). */
-  eficienciaMes?: FilaEficienciaCc & { ok: boolean; message?: string }
+  eficienciaMes?: FilaEficienciaCc & {
+    ok: boolean
+    message?: string
+    /** Rango del mes calendario usado (día 1 al último día). */
+    desde?: string
+    hasta?: string
+    primerDia?: string
+    ultimoDia?: string
+  }
 }
 
 const MES_NOMBRES = [

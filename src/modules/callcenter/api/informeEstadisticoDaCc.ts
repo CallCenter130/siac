@@ -152,6 +152,12 @@ type EfiGasResp = {
   total?: number
   eficiencia?: number
   message?: string
+  desde?: string
+  hasta?: string
+  diasMes?: number
+  diasConDatos?: number
+  primerDia?: string
+  ultimoDia?: string
   eficienciaAnio?: {
     ok?: boolean
     message?: string
@@ -213,6 +219,12 @@ async function fetchEficienciaCc(
       total: Number(r.total) || 0,
       eficiencia: Number(r.eficiencia) || 0,
       message: r.message ? String(r.message) : undefined,
+      ...(r.desde ? { desde: String(r.desde) } : {}),
+      ...(r.hasta ? { hasta: String(r.hasta) } : {}),
+      ...(r.primerDia ? { primerDia: String(r.primerDia) } : {}),
+      ...(r.ultimoDia ? { ultimoDia: String(r.ultimoDia) } : {}),
+      ...(r.diasMes != null ? { diasMes: Number(r.diasMes) } : {}),
+      ...(r.diasConDatos != null ? { diasConDatos: Number(r.diasConDatos) } : {}),
     }
     const anioData = r.eficienciaAnio
     const eficiencia: InformeEstadisticoDa['eficiencia'] | undefined = anioData
