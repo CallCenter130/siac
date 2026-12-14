@@ -4,7 +4,7 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.9  
+**Versión:** 1.10  
 **Estado:** Vigente  
 **Última actualización:** 2026-12-14  
 
@@ -583,6 +583,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.10 | 2026-12-14 | Calidad para todas las gestiones: evaluación QA vinculada a una gestión (una por gestión, sin límite diario), formulario original en solo lectura, resultado de Monitoreo de quejas desde su evaluación QA, hallazgos repetidos para coaching (3 en el ciclo, 5 en el mes) y pestaña «Calidad (resumen)» para la jefatura. |
 | 1.9 | 2026-12-14 | Nombres de colaboradores y supervisores según registro («NOMBRES APELLIDOS») en Admin. de pausas y su auditoría, en la etiqueta «Autorizada por / Rechazada por», en Agente activo y en las demás pantallas de Supervisión que mostraban el usuario o el correo. |
 | 1.8 | 2026-12-10 | Quejas: texto completo y comentario del colaborador en el informe; revisión de calidad del supervisor (aprobar o pasar a Monitoreo) con historial inmutable; motivo, sede, dirección y comentarios obligatorios al capturar; enmascarado de teléfonos que respeta las extensiones. |
 | 1.7 | 2026-12-10 | Admin. de pausas: modo por pausa / bolsa diaria, cantidad opcional y exceso por cantidad (configurable). |
@@ -605,9 +606,29 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 2. Pulse **Ver y revisar** y lea el resumen del usuario y el comentario del colaborador.
 3. **Aprobar (OK)**, o **Pasar a Monitoreo** con el motivo (mínimo 10 caracteres).
 4. Si la queja tiene datos incompletos (falta dirección, sede o motivo), para aprobarla debe escribir por qué.
-5. Solo la jefatura (ROOT, ADMIN, JEFE_CC) registra el resultado de Monitoreo y puede reabrir una revisión (con comentario).
+5. **Resultado de Monitoreo:** lo registra un supervisor distinto de quien pasó la queja a Monitoreo, o la jefatura. Pulse «Registrar resultado» → **«Evaluar en QA (formulario vinculado)»**: se abre el formulario QA cargado con la queja. Al guardar la evaluación, su puntaje, clasificación y observación pasan a la queja; si no aprobó o hubo error crítico, SIAC sugiere «Requiere seguimiento». Usted elige el resultado final y guarda. Ver [sección 27](#27-calidad-evaluaciones-vinculadas-hallazgos-repetidos-y-resumen).
+6. Solo la jefatura (ROOT, ADMIN, JEFE_CC) puede reabrir una revisión (con comentario). La evaluación vinculada se conserva y sigue visible.
+7. **«Ver formulario original (solo lectura)»** muestra todo lo que registró el colaborador, sin poder modificarlo.
 
 **Reglas:** no puede revisar una queja que usted mismo capturó. Cada decisión se guarda en un historial que no se edita ni se borra (quién, cuándo, acción y comentario). Si la queja se modifica después de revisada, el informe la marca «Modificada tras la revisión». El Informe Semanal (pantalla, PDF y Excel) muestra el estado de cada queja.
 
 **Captura de quejas (colaboradores):** ahora son obligatorios sede denunciada, dirección denunciada, motivo (hasta 3), comentario del usuario (mínimo 20 caracteres) y comentario del agente (mínimo 10). La lista de motivos se administra en Mantenimiento → Listas (categoría MOTIVO_QUEJA; botón «Cargar listas quejas»).
+
+
+
+## 27. Calidad: evaluaciones vinculadas, hallazgos repetidos y resumen
+
+**Qué es:** el control de calidad para **cualquier gestión**, no solo para quejas. Por cada gestión se puede hacer una evaluación de calidad, que queda registrada y vinculada a esa gestión.
+
+**Evaluar una gestión concreta (evaluación vinculada):**
+1. Abra la gestión desde **Consulta de gestiones** (botón **«Evaluar calidad de esta gestión»**), desde **Pendientes → gestiones largas** (botón **«Evaluar calidad»**) o desde **Quejas (revisión)** (al registrar el resultado de Monitoreo).
+2. Arriba verá el **formulario original en solo lectura**: todo lo que registró el colaborador.
+3. Debajo está el mismo formulario QA de la [sección 11](#11-qa-monitoreo-evaluar-una-llamada), ya cargado con el ticket, el colaborador, la fecha y el canal. Califique y guarde.
+4. **Una evaluación por gestión.** Si la gestión ya fue evaluada, se muestra esa evaluación en lugar del formulario. Nadie evalúa una gestión que él mismo registró.
+
+**Límite diario y metas:** la evaluación vinculada **no** usa el límite de un monitoreo por colaborador por día, así se pueden evaluar varias gestiones del mismo colaborador el mismo día. Para las metas diarias (3 + 3 por supervisor y 1 por colaborador) SIAC cuenta como máximo **un QA por colaborador y día** (prefiere el del muestreo), igual que antes.
+
+**Hallazgos repetidos (suman para el coaching):** un hallazgo es un criterio calificado con 1 o 2, un error crítico o una alerta de integridad. Si un colaborador tiene el **mismo hallazgo en 3 evaluaciones del ciclo jueves–miércoles** o en **5 del mes calendario**, aparece en **Coaching → «Hallazgos repetidos»** y en **Pendientes** («Hallazgos de calidad repetidos: coaching»). Pulse **«Preparar coaching»**: el formulario se llena con el colaborador, las evaluaciones y el criterio en foco. Se da por atendido cuando hay un coaching con fecha igual o posterior a la última evaluación. Los umbrales se cambian en **Mantenimiento → Operativo → metas de supervisión** (0 = desactivado).
+
+**Calidad (resumen) — solo jefatura:** elija el ciclo jueves–miércoles. Verá, por supervisor, cuántas evaluaciones hizo (muestreo y vinculadas), su puntaje promedio, aprobadas, críticas y las quejas que aprobó, envió a Monitoreo o resolvió; y, por colaborador, evaluaciones recibidas, puntaje promedio, no aprobadas y hallazgos repetidos. Pulse un nombre para filtrar y **«Ver evaluación y gestión»** para abrir la evaluación con su gestión en solo lectura.
 

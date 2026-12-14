@@ -3,7 +3,7 @@
  * igualdad exacta + límite 50. Costo = documentos devueltos (mín. 1 lectura por
  * consulta, aunque no haya resultados). El detalle sale de los mismos documentos.
  */
-import { collection, getDocs, limit, orderBy, query, where, type Query } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, where, type Query } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import {
   LIMITE_CONSULTA_GESTIONES_CC,
@@ -70,4 +70,16 @@ export async function consultarGestionesUsuarioCc(
     })
   )
   return unirFilasConsultaCc(grupos)
+}
+
+/**
+ * Una gestión por id, con el mismo detalle (solo lectura) de Consulta de gestiones. 1 lectura.
+ * La usan la evaluación de calidad vinculada y la revisión de quejas para ver el formulario original.
+ */
+export async function leerGestionConsultaCc(gestionId: string): Promise<FilaGestionConsultaCc | null> {
+  const id = String(gestionId || '').trim()
+  if (!id) return null
+  const snap = await getDoc(doc(getSiacFirestore(), 'gestiones', id))
+  if (!snap.exists()) return null
+  return mapGestionConsultaCc(snap.id, snap.data() as Record<string, unknown>)
 }

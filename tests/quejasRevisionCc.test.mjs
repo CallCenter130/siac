@@ -33,7 +33,9 @@ describe('revisión de calidad de quejas', () => {
     assert.equal(validarDecisionQueja({ accion: 'APROBAR', comentario: '' }), null)
     assert.ok(validarDecisionQueja({ accion: 'APROBAR', comentario: '', datosIncompletos: true }))
     assert.ok(validarDecisionQueja({ accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: '', observacionMonitoreo: 'suficiente texto' }))
-    assert.equal(validarDecisionQueja({ accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho' }), null)
+    // Sin evaluación QA vinculada no se registra el resultado.
+    assert.ok(validarDecisionQueja({ accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho' }))
+    assert.equal(validarDecisionQueja({ accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho', evaluacion: { id: 'G_g1', folio: 'MQ-1', score: 72, clasificacion: 'Requiere mejora' } }), null)
   })
 
   it('arma versión y historial; el resultado conserva el motivo del envío', () => {
@@ -41,13 +43,17 @@ describe('revisión de calidad de quejas', () => {
     assert.equal(a.actual.estado, 'EN_MONITOREO')
     assert.equal(a.actual.version, 1)
     assert.equal(a.historial.estadoAnterior, 'PENDIENTE_REVISION')
-    const b = armarDecisionRevisionQueja({ queja, previa: a.actual, entrada: { accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho' }, actorEmail: 'agente03@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
+    const b = armarDecisionRevisionQueja({ queja, previa: a.actual, entrada: { accion: 'REGISTRAR_RESULTADO', comentario: '', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el hecho', evaluacion: { id: 'G_g1', folio: 'MQ-1', score: 72, clasificacion: 'Requiere mejora' } }, actorEmail: 'agente03@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
     assert.equal(b.actual.estado, 'MONITOREADA')
     assert.equal(b.actual.version, 2)
     assert.equal(b.actual.comentario, 'Revisar audio de la llamada')
+    assert.equal(b.actual.monitoreoId, 'G_g1')
+    assert.equal(b.actual.monitoreoScore, 72)
     const c = armarDecisionRevisionQueja({ queja, previa: b.actual, entrada: { accion: 'REABRIR', comentario: 'Falta evidencia' }, actorEmail: 'agente03@mtps.gob.sv', actorNombre: 'JEFE', ahoraIso: ahora })
     assert.equal(c.actual.estado, 'PENDIENTE_REVISION')
     assert.equal(c.actual.resultado, '')
+    // Al reabrir se conserva la evaluación vinculada.
+    assert.equal(c.actual.monitoreoId, 'G_g1')
   })
 
   it('detecta edición posterior a la revisión', () => {

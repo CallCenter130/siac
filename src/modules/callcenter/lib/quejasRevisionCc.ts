@@ -91,7 +91,18 @@ export type RevisionQueja = {
   correccionDireccion: string | null
   correccionSede: string | null
   correccionMotivos: string[] | null
+  /**
+   * Evaluación QA vinculada de la que sale el resultado de Monitoreo (`ccMonitoreoCalidad/G_{gestionId}`).
+   * '' / null mientras no se registre el resultado (o en revisiones anteriores a la vinculación).
+   */
+  monitoreoId: string
+  monitoreoFolio: string
+  monitoreoScore: number | null
+  monitoreoClasificacion: string
 }
+
+/** Resumen de la evaluación QA que respalda el resultado de Monitoreo. */
+export type EvaluacionQaQueja = { id: string; folio: string; score: number; clasificacion: string }
 
 export type CambioDatoQueja = { campo: 'direccion' | 'sede' | 'motivos'; antes: string; despues: string }
 
@@ -120,6 +131,10 @@ export const CAMPOS_REVISION_QUEJA = [
   'correccionDireccion',
   'correccionSede',
   'correccionMotivos',
+  'monitoreoId',
+  'monitoreoFolio',
+  'monitoreoScore',
+  'monitoreoClasificacion',
 ] as const
 
 export function esEstadoRevisionQueja(v: unknown): v is EstadoRevisionQueja {
@@ -182,6 +197,8 @@ export type EntradaDecisionQueja = {
   datosCapturados?: DatosQueja
   /** Datos corregidos propuestos (dirección, sede, motivos); undefined = no se toca. */
   correccion?: Partial<DatosQueja>
+  /** REGISTRAR_RESULTADO: evaluación QA vinculada a la queja (obligatoria). */
+  evaluacion?: EvaluacionQaQueja | null
 }
 
 export type DatosQueja = { direccion: string; sede: string; motivos: string[] }
@@ -248,6 +265,9 @@ export function validarDecisionQueja(e: EntradaDecisionQueja): string | null {
         ? `Indique el motivo del paso a Monitoreo (mínimo ${min} caracteres).`
         : null
     case 'REGISTRAR_RESULTADO': {
+      if (!e.evaluacion?.id) {
+        return 'Primero complete la evaluación de calidad (QA) vinculada a esta queja: el resultado de Monitoreo sale de esa evaluación.'
+      }
       if (!esResultadoMonitoreoQueja(e.resultado)) return 'Elija el resultado de Monitoreo.'
       const obs = (e.observacionMonitoreo || '').trim()
       if (obs.length > MAX_COMENTARIO_REVISION_QUEJA) {
@@ -342,6 +362,13 @@ export function armarDecisionRevisionQueja(args: {
     correccionDireccion: corr.correccionDireccion,
     correccionSede: corr.correccionSede,
     correccionMotivos: corr.correccionMotivos,
+    // La evaluación vinculada se conserva aunque la jefatura reabra la revisión (una por gestión).
+    monitoreoId: registraResultado ? entrada.evaluacion?.id ?? '' : previa?.monitoreoId ?? '',
+    monitoreoFolio: registraResultado ? entrada.evaluacion?.folio ?? '' : previa?.monitoreoFolio ?? '',
+    monitoreoScore: registraResultado ? entrada.evaluacion?.score ?? null : previa?.monitoreoScore ?? null,
+    monitoreoClasificacion: registraResultado
+      ? entrada.evaluacion?.clasificacion ?? ''
+      : previa?.monitoreoClasificacion ?? '',
   }
   // Corregir datos no cambia el estado ni borra comentarios de la decisión vigente.
   if (corrige) {

@@ -28,6 +28,7 @@ import { PanelKpiSemanalCc } from '../components/PanelKpiSemanalCc'
 import { PanelAtencionUsuario } from '../components/PanelAtencionUsuario'
 import { PanelMonitoreoCc } from '../components/PanelMonitoreoCc'
 import { PanelRevisionQuejasCc } from '../components/PanelRevisionQuejasCc'
+import { PanelResumenCalidadCc } from '../components/PanelResumenCalidadCc'
 import { PanelCoachingCc } from '../components/PanelCoachingCc'
 import { PanelPisoSupervisorCc } from '../components/PanelPisoSupervisorCc'
 import { PanelIncidentesCc } from '../components/PanelIncidentesCc'
@@ -94,6 +95,7 @@ type TabCc =
   | 'kpi'
   | 'monitoreo'
   | 'quejas-revision'
+  | 'calidad-resumen'
   | 'coaching'
   | 'piso'
   | 'incidentes'
@@ -123,6 +125,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'kpi', label: 'KPI semanal' },
   { id: 'monitoreo', label: 'QA / Monitoreo' },
   { id: 'quejas-revision', label: 'Quejas (revisión)' },
+  { id: 'calidad-resumen', label: 'Calidad (resumen)' },
   { id: 'coaching', label: 'Coaching' },
   { id: 'cumplimiento', label: 'Cumplimiento' },
   { id: 'pip', label: 'PIP' },
@@ -208,6 +211,7 @@ export function SupervisionPage() {
         (t) =>
           (t.id !== 'eva-sup' || puedeEvalSupervisor) &&
           (t.id !== 'eficiencia-sup' || puedeEvalSupervisor) &&
+          (t.id !== 'calidad-resumen' || puedeEvalSupervisor) &&
           (t.id !== 'admin-pausas' || veAdminPausasCc)
       ),
     [puedeEvalSupervisor, veAdminPausasCc]
@@ -287,7 +291,7 @@ export function SupervisionPage() {
   }
 
   useEffect(() => {
-    if (esCallCenter && (tabCc === 'eva-sup' || tabCc === 'eficiencia-sup') && !puedeEvalSupervisor) {
+    if (esCallCenter && (tabCc === 'eva-sup' || tabCc === 'eficiencia-sup' || tabCc === 'calidad-resumen') && !puedeEvalSupervisor) {
       setTabCc(tabsCallCenter[0]?.id || 'agentes')
       return
     }
@@ -495,6 +499,8 @@ export function SupervisionPage() {
             <PanelMonitoreoCc />
           ) : subTab === 'quejas-revision' ? (
             <PanelRevisionQuejasCc />
+          ) : subTab === 'calidad-resumen' && puedeEvalSupervisor ? (
+            <PanelResumenCalidadCc />
           ) : subTab === 'coaching' ? (
             <PanelCoachingCc />
           ) : subTab === 'cumplimiento' ? (

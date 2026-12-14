@@ -55,6 +55,10 @@ export function mapRevisionQueja(id: string, d: Record<string, unknown>): Revisi
     correccionDireccion: typeof d.correccionDireccion === 'string' ? d.correccionDireccion : null,
     correccionSede: typeof d.correccionSede === 'string' ? d.correccionSede : null,
     correccionMotivos: Array.isArray(d.correccionMotivos) ? d.correccionMotivos.map((m) => String(m || '')) : null,
+    monitoreoId: texto(d.monitoreoId),
+    monitoreoFolio: texto(d.monitoreoFolio),
+    monitoreoScore: typeof d.monitoreoScore === 'number' ? d.monitoreoScore : null,
+    monitoreoClasificacion: texto(d.monitoreoClasificacion),
   }
 }
 

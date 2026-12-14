@@ -45,6 +45,10 @@ export type MetasSupervisionCc = {
   indiceVerdeMin: number
   /** Índice desde el cual el semáforo es amarillo (debajo: rojo). Default 70. */
   indiceAmarilloMin: number
+  /** Mismo hallazgo de calidad en N evaluaciones del ciclo jueves–miércoles = sugerir coaching. Default 3; 0 = no. */
+  hallazgoRepetidoCiclo: number
+  /** Mismo hallazgo de calidad en N evaluaciones del mes calendario = sugerir coaching. Default 5; 0 = no. */
+  hallazgoRepetidoMes: number
 }
 
 export const METAS_SUPERVISION_DEFAULTS: MetasSupervisionCc = {
@@ -61,6 +65,8 @@ export const METAS_SUPERVISION_DEFAULTS: MetasSupervisionCc = {
   reaccionAlertaMin: 30,
   indiceVerdeMin: 85,
   indiceAmarilloMin: 70,
+  hallazgoRepetidoCiclo: 3,
+  hallazgoRepetidoMes: 5,
 }
 
 export const ETIQUETAS_METAS_SUPERVISION: Record<keyof MetasSupervisionCc, string> = {
@@ -77,6 +83,8 @@ export const ETIQUETAS_METAS_SUPERVISION: Record<keyof MetasSupervisionCc, strin
   reaccionAlertaMin: 'Reacción máx. ante alerta (min)',
   indiceVerdeMin: 'Índice verde desde',
   indiceAmarilloMin: 'Índice amarillo desde',
+  hallazgoRepetidoCiclo: 'Hallazgo repetido: veces en el ciclo Jue–Mié (0 = no)',
+  hallazgoRepetidoMes: 'Hallazgo repetido: veces en el mes (0 = no)',
 }
 
 /** Normaliza «H:MM» / «HH:MM» a «HH:MM»; si no es válida, devuelve el valor por defecto. */
@@ -117,6 +125,8 @@ export function normalizeMetasSupervisionCc(raw: unknown): MetasSupervisionCc {
     reaccionAlertaMin: numEn(o.reaccionAlertaMin, d.reaccionAlertaMin, 5, 240),
     indiceVerdeMin: verde,
     indiceAmarilloMin: amarillo,
+    hallazgoRepetidoCiclo: numEn(o.hallazgoRepetidoCiclo, d.hallazgoRepetidoCiclo, 0, 50),
+    hallazgoRepetidoMes: numEn(o.hallazgoRepetidoMes, d.hallazgoRepetidoMes, 0, 100),
   }
 }
 

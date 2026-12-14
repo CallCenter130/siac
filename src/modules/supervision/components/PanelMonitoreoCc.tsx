@@ -5,6 +5,13 @@ import { formatearNombreRegistroCc, nombreDesdeUsuarioColaborador } from '@/core
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth, hasAnyRole } from '@/core'
+import {
+  LABEL_ORIGEN_EVALUACION_QA,
+  origenEvaluacionQa,
+  type VinculoGestionQa,
+} from '@/modules/callcenter/lib/calidadVinculadaCc'
+import { LABEL_BANDERA_ROJA_CC, LABEL_ERROR_CRITICO_QA } from '@/modules/callcenter/lib/criteriosQaCc'
+import { invalidarCacheHallazgosSup } from '../api/pendientesSupervisorCc'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { fetchUsers } from '@/modules/mantenimiento/api/usersDevices'
 import {
@@ -42,44 +49,42 @@ import {
   type MonitoreoCalidadCc,
 } from '@/modules/callcenter/api/monitoreoCalidadCc'
 
-const LABEL_BANDERA: Record<BanderaRojaCc, string> = {
-  posible_soborno: 'Posible soborno',
-  conflicto_interes: 'Conflicto de interés',
-  trato_indebido: 'Trato indebido',
-  fuga_informacion: 'Fuga de información',
-  proteccion_datos: 'Riesgo protección de datos',
-  otro: 'Otro',
-}
+const LABEL_BANDERA: Record<BanderaRojaCc, string> = LABEL_BANDERA_ROJA_CC
 
-const LABEL_ERROR: Record<ErrorCriticoQa, string> = {
-  info_incorrecta: 'Información incorrecta',
-  info_incompleta: 'Información incompleta',
-  violacion_protocolo: 'Violación de protocolo',
-  registro_incorrecto: 'Registro incorrecto',
-  escalamiento_incorrecto: 'Escalamiento incorrecto',
-  trato_inadecuado: 'Trato inadecuado',
-  proteccion_datos: 'Tratamiento indebido de datos',
-  otro: 'Otro',
-}
+const LABEL_ERROR: Record<ErrorCriticoQa, string> = LABEL_ERROR_CRITICO_QA
 
 type AgenteOpt = { email: string; label: string }
 
-export function PanelMonitoreoCc() {
+export function PanelMonitoreoCc({
+  vinculo = null,
+  onGuardado,
+  embebido = false,
+}: {
+  /** Evaluación vinculada a una gestión: el formulario llega cargado y la evaluación queda enlazada. */
+  vinculo?: VinculoGestionQa | null
+  onGuardado?: (row: MonitoreoCalidadCc) => void
+  /** Dentro de un modal: oculta la lista de registros. */
+  embebido?: boolean
+} = {}) {
   const auth = useAuth()
   const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
 
-  const [fechaEvento, setFechaEvento] = useState(hoy)
-  const [agenteEmail, setAgenteEmail] = useState('')
+  const [fechaEvento, setFechaEvento] = useState(() =>
+    vinculo?.fechaSv && vinculo.fechaSv <= hoy ? vinculo.fechaSv : hoy
+  )
+  const [agenteEmail, setAgenteEmail] = useState(() => vinculo?.agenteEmail || '')
   const [agentes, setAgentes] = useState<AgenteOpt[]>([])
-  const [canalContacto, setCanalContacto] = useState<CanalContactoQa | ''>('telefono')
-  const [telefono, setTelefono] = useState('')
-  const [correoContacto, setCorreoContacto] = useState('')
-  const [fechaCorreo, setFechaCorreo] = useState('')
+  const [canalContacto, setCanalContacto] = useState<CanalContactoQa | ''>(() => vinculo?.canalContacto || 'telefono')
+  const [telefono, setTelefono] = useState(() => vinculo?.telefono || '')
+  const [correoContacto, setCorreoContacto] = useState(() => vinculo?.correoContacto || '')
+  const [fechaCorreo, setFechaCorreo] = useState(() => (vinculo?.canalContacto === 'correo' ? vinculo.fechaSv : ''))
   const [asuntoCorreo, setAsuntoCorreo] = useState('')
-  const [medio, setMedio] = useState<MedioEvaluacionQa | ''>('')
-  const [origenQueja, setOrigenQueja] = useState('')
+  const [medio, setMedio] = useState<MedioEvaluacionQa | ''>(() => (vinculo?.origen === 'QUEJA' ? 'queja_agente' : ''))
+  const [origenQueja, setOrigenQueja] = useState(() =>
+    vinculo?.origen === 'QUEJA' ? `Queja ${vinculo.ticket} · Supervisión → Quejas (revisión)` : ''
+  )
   const [tipoIx, setTipoIx] = useState<TipoInteraccionQa | ''>('')
   const [resultadoIx, setResultadoIx] = useState<ResultadoInteraccionQa | ''>('')
   const [items, setItems] = useState(() => itemsVaciosMonitoreo())
@@ -143,6 +148,11 @@ export function PanelMonitoreoCc() {
             }
           })
           .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+        // La gestión vinculada puede ser de alguien que ya no está activo: se agrega igual.
+        const v = vinculo?.agenteEmail
+        if (v && !opts.some((o) => o.email === v)) {
+          opts.unshift({ email: v, label: `${nombreColaborador({ email: v, nombreGuardado: vinculo?.agenteNombre })} · ${v}` })
+        }
         setAgentes(opts)
       })
       .catch(() => {
@@ -151,16 +161,17 @@ export function PanelMonitoreoCc() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [nombreColaborador, vinculo?.agenteEmail, vinculo?.agenteNombre])
 
   const cargarLista = useCallback(async () => {
+    if (embebido) return
     setErr(null)
     try {
       setLista(await listarMonitoreoCalidadCc({ desde: filtroDesde, hasta: filtroHasta }))
     } catch (e) {
       setErr(mensajePermisoFirestore(e, 'consultar evaluaciones de calidad'))
     }
-  }, [filtroDesde, filtroHasta])
+  }, [filtroDesde, filtroHasta, embebido])
 
   useEffect(() => {
     void cargarLista()
@@ -169,7 +180,8 @@ export function PanelMonitoreoCc() {
   // Anti-duplicado: avisa al elegir el colaborador si ya fue monitoreado hoy (cualquier supervisor).
   useEffect(() => {
     let cancelado = false
-    if (!agenteEmail.trim()) {
+    // La evaluación vinculada a una gestión no usa el límite diario (una por gestión).
+    if (!agenteEmail.trim() || vinculo) {
       setDuplicado(null)
       return
     }
@@ -183,7 +195,7 @@ export function PanelMonitoreoCc() {
     return () => {
       cancelado = true
     }
-  }, [agenteEmail, revisionDup])
+  }, [agenteEmail, revisionDup, vinculo])
 
   const toggleErr = (b: ErrorCriticoQa) => {
     setErrores((prev) => (prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b]))
@@ -231,7 +243,16 @@ export function PanelMonitoreoCc() {
         evidencia,
         impacto,
         comentario,
+        vinculo,
       })
+      invalidarCacheHallazgosSup()
+      if (vinculo) {
+        setUltimo(row)
+        setConfirmoEscucha(false)
+        setMsg(`${row.folio} · ${row.score}/100 · ${row.clasificacion} · vinculada a ${vinculo.ticket}`)
+        onGuardado?.(row)
+        return
+      }
       setUltimo(row)
       setConfirmoEscucha(false)
       setRevisionDup((n) => n + 1)
@@ -262,7 +283,23 @@ export function PanelMonitoreoCc() {
 
   return (
     <div className="space-y-4">
-      <header>
+      {vinculo ? (
+        <div role="note" className="rounded-lg border-2 border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+          <p className="font-bold">
+            Evaluación vinculada a la gestión <span className="font-mono">{vinculo.ticket}</span> ·{' '}
+            {LABEL_ORIGEN_EVALUACION_QA[vinculo.origen]}
+          </p>
+          <p className="mt-1 text-xs">
+            {vinculo.fechaSv} · {vinculo.canal || '—'} · {vinculo.tipoServicio || '—'} · Colaborador:{' '}
+            <strong>{nombreColaborador({ email: vinculo.agenteEmail, nombreGuardado: vinculo.agenteNombre })}</strong>
+          </p>
+          <p className="mt-1 text-xs">
+            No usa el límite de un monitoreo por colaborador por día: es una evaluación por gestión y queda enlazada a
+            ella. Para las metas diarias cuenta como máximo un QA por colaborador y día.
+          </p>
+        </div>
+      ) : null}
+      <header className={embebido ? 'hidden' : undefined}>
         <h2 className="font-display text-lg font-bold uppercase tracking-wide text-mtps-navy">
           Evaluación de calidad · interacción
         </h2>
@@ -335,10 +372,14 @@ export function PanelMonitoreoCc() {
             hasta que finaliza. No evalúe llamadas incompletas o escuchadas parcialmente; la evaluación
             debe reflejar toda la atención brindada al usuario.
           </p>
-          <p className="mt-1 text-xs">
-            Además, cada colaborador puede recibir <strong>un solo monitoreo por día</strong> (de cualquier
-            supervisor), para que la cobertura del día llegue a todo el equipo.
-          </p>
+          {vinculo ? null : (
+            <p className="mt-1 text-xs">
+              Además, cada colaborador puede recibir <strong>un solo monitoreo por día</strong> (de cualquier
+              supervisor), para que la cobertura del día llegue a todo el equipo. Para evaluar una gestión
+              concreta (también de alguien ya monitoreado hoy) use «Evaluar calidad de esta gestión» en
+              Consulta de gestiones o en Quejas (revisión).
+            </p>
+          )}
         </div>
         <div className="mb-3 rounded border border-slate-100 bg-mtps-mist/40 px-3 py-2 text-xs text-slate-600">
           Evaluador: <strong>{yo || '—'}</strong> · Fecha evaluación (automática):{' '}
@@ -353,6 +394,7 @@ export function PanelMonitoreoCc() {
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={fechaEvento}
               max={hoy}
+              disabled={Boolean(vinculo)}
               onChange={(e) => setFechaEvento(e.target.value || hoy)}
             />
           </label>
@@ -361,6 +403,7 @@ export function PanelMonitoreoCc() {
             <select id="panelmonitoreocc-agenteemail" name="panelmonitoreocc-agenteemail"
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               value={agenteEmail}
+              disabled={Boolean(vinculo)}
               onChange={(e) => setAgenteEmail(e.target.value)}
             >
               <option value="">Seleccione agente CC…</option>
@@ -655,7 +698,15 @@ export function PanelMonitoreoCc() {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={busy || !agenteEmail.trim() || !completo || !medio || !confirmoEscucha || Boolean(duplicado)}
+            disabled={
+              busy ||
+              !agenteEmail.trim() ||
+              !completo ||
+              !medio ||
+              !confirmoEscucha ||
+              Boolean(duplicado) ||
+              Boolean(vinculo && ultimo)
+            }
             className="rounded bg-mtps-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
             onClick={() => void guardar()}
           >
@@ -668,6 +719,7 @@ export function PanelMonitoreoCc() {
         </div>
       </section>
 
+      {embebido ? null : (
       <section className="border border-mtps-line bg-white">
         <div className="flex flex-wrap items-end justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-mtps-navy">
@@ -713,6 +765,7 @@ export function PanelMonitoreoCc() {
                   <th className="px-3 py-2">Eval.</th>
                   <th className="px-3 py-2">Evento</th>
                   <th className="px-3 py-2">Agente</th>
+                  <th className="px-3 py-2">Origen</th>
                   <th className="px-3 py-2">Ref.</th>
                   <th className="px-3 py-2 text-right">Score</th>
                   <th className="px-3 py-2">Medio</th>
@@ -724,9 +777,12 @@ export function PanelMonitoreoCc() {
                     <td className="px-3 py-2 font-mono text-xs">{r.folio || r.id.slice(0, 12)}</td>
                     <td className="px-3 py-2 tabular-nums text-xs">{r.fecha}</td>
                     <td className="px-3 py-2 tabular-nums text-xs">{r.fechaEvento || '—'}</td>
-                    <td className="px-3 py-2 text-xs" title={r.agenteEmail}>{nombreColaborador({ email: r.agenteEmail })}</td>
-                    <td className="max-w-[8rem] truncate px-3 py-2 font-mono text-xs">
-                      {r.telefono || r.correoContacto || r.llamadaRef || '—'}
+                    <td className="px-3 py-2 text-xs" title={r.agenteEmail}>
+                      {nombreColaborador({ email: r.agenteEmail })}
+                    </td>
+                    <td className="px-3 py-2 text-xs">{LABEL_ORIGEN_EVALUACION_QA[origenEvaluacionQa(r)]}</td>
+                    <td className="max-w-[10rem] truncate px-3 py-2 font-mono text-xs" title={r.gestionTicket || undefined}>
+                      {r.gestionTicket || r.telefono || r.correoContacto || r.llamadaRef || '—'}
                     </td>
                     <td className="px-3 py-2 text-right font-bold tabular-nums">{r.score}</td>
                     <td className="px-3 py-2 text-xs">
@@ -739,6 +795,7 @@ export function PanelMonitoreoCc() {
           </div>
         )}
       </section>
+      )}
     </div>
   )
 }

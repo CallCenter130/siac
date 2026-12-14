@@ -16,6 +16,10 @@ import {
   type DirectorioNombresColaboradores,
 } from '../../../core/colaboradores/nombreColaboradorRegistrado'
 import {
+  textoHallazgoRepetidoCc,
+  type HallazgoRepetidoCc,
+} from '../../callcenter/lib/hallazgosCalidadCc'
+import {
   CC_TIEMPO_OBJETIVO_CAPTURA_SEG,
   formatearMmSs,
 } from '../../callcenter/lib/tiempoCapturaCc'
@@ -112,6 +116,13 @@ export type DatosPendientesSup = {
   gestionesLargas: GestionLargaSup[]
   /** Marcas manuales de hoy: id de tarea → valor (para gestiones largas, cuántas se revisaron). */
   marcas: Record<string, number>
+  /**
+   * Todas las QA de hoy (incluidas las vinculadas a gestiones) para la retroalimentación. `qa` trae
+   * como máximo una por colaborador y día (metas). Si falta, se usa `qa`.
+   */
+  qaRetro?: QaSupIn[]
+  /** Hallazgos de calidad repetidos (ciclo Jue–Mié / mes) que suman para el coaching. */
+  hallazgosRepetidos?: HallazgoRepetidoCc[]
 }
 
 // ── Utilidades de hora ──────────────────────────────────────────────────────
@@ -308,7 +319,7 @@ export function calcularPendientesSup(d: DatosPendientesSup): TareaSup[] {
       })
     }
 
-    const qaHoy = d.qa.filter((q) => q.fecha === hoy)
+    const qaHoy = (d.qaRetro ?? d.qa).filter((q) => q.fecha === hoy)
     const retroPend = qaHoy.filter((q) => retroDeQa(q, d.coachings).estado === 'pendiente')
     if (qaHoy.length > 0) {
       tareas.push({
@@ -464,6 +475,28 @@ export function calcularPendientesSup(d: DatosPendientesSup): TareaSup[] {
       pestana: 'incidentes',
       accion: 'Incidentes → cambiar el estado hasta «cerrado»',
       fuente: '16. Incidentes',
+    })
+  }
+
+  // — Hallazgos de calidad repetidos (suman para el coaching) —
+  const hallazgos = d.hallazgosRepetidos || []
+  if (hallazgos.length > 0) {
+    const sinCoaching = hallazgos.filter((h) => !h.atendido)
+    tareas.push({
+      id: 'hallazgos-repetidos',
+      titulo: 'Hallazgos de calidad repetidos: coaching',
+      detalle: sinCoaching.length
+        ? `Sin coaching: ${sinCoaching
+            .slice(0, 6)
+            .map((h) => `${nombreAgentePendienteSup(h.agenteEmail, d.agentes)} (${textoHallazgoRepetidoCc(h)})`)
+            .join('; ')}${sinCoaching.length > 6 ? ` y ${sinCoaching.length - 6} más` : ''}.`
+        : 'Todos los hallazgos repetidos ya tienen coaching posterior.',
+      horaLimite: null,
+      estado: sinCoaching.length === 0 ? 'hecha' : 'pendiente',
+      progreso: sinCoaching.length ? `${sinCoaching.length} sin coaching` : undefined,
+      pestana: 'coaching',
+      accion: 'Coaching → «Hallazgos repetidos» → «Preparar coaching»',
+      fuente: '12. Coaching: cómo dar retroalimentación',
     })
   }
 
