@@ -1,10 +1,10 @@
 /**
  * SIAC — Cuadro Eficiencia Call Center desde tbl_transacciones (PBX).
- * Fórmula: (completadas / total_filas * 0.0834) * 100
+ * Fórmula: completadas / total_filas * 100, por mes calendario completo (America/El_Salvador).
+ * Completadas = evento COMPLETADA, CONTESTADA o ANSWERED (igual que la planta semanal).
  * Sheet: Script Property ID_FILE_TRANSACCIONES_CC (hoja tbl_transacciones).
  */
 
-var INFORME_CC_EFICIENCIA_FACTOR = 0.0834;
 var INFORME_CC_EFICIENCIA_HOJA = 'tbl_transacciones';
 /** Mismo default que SIAC_OPERATIVO_DEFAULTS.idFileTransaccionesCc (front). */
 var INFORME_CC_EFICIENCIA_SS_DEFAULT = '1fruORkkMxJFjMR1-_K9WvaPwb67P80WaBVH80PQ7UTU';
@@ -51,7 +51,7 @@ function _informeCcEficienciaSsId_() {
  * @param {number} anio
  * @returns {{ok:boolean, message?:string, anio:number, filas:Array<{mes:number,mesNombre:string,completadas:number,total:number,eficiencia:number}>, total:{completadas:number,total:number,eficiencia:number}}}
  */
-function calcularEficienciaCcAnio_(anio) {
+function calcularEficienciaCcAnio_(anio, lecOpt) {
   anio = Number(anio);
   var vacio = {
     ok: false,
@@ -59,26 +59,118 @@ function calcularEficienciaCcAnio_(anio) {
     filas: [],
     total: { completadas: 0, total: 0, eficiencia: 0 },
   };
+  var lec = lecOpt || _informeCcEficienciaLeerAnio_(anio);
+  if (!lec.ok) {
+    vacio.message = lec.message;
+    return vacio;
+  }
+  if (lec.message) vacio.message = lec.message;
+  var byMes = lec.byMes || {};
+  var filas = [];
+  var totC = 0;
+  var totT = 0;
+  for (var m = 12; m >= 1; m--) {
+    var b = byMes[m];
+    if (!b || !b.t) continue;
+    totC += b.c;
+    totT += b.t;
+    var fila = {
+      mes: m,
+      mesNombre: INFORME_CC_EFICIENCIA_MES[m],
+      completadas: b.c,
+      total: b.t,
+      eficiencia: _informeCcEficienciaPct_(b.c, b.t),
+    };
+    var cob = _informeCcEficienciaCobertura_(b, anio, m);
+    fila.diasConDatos = cob.diasConDatos;
+    fila.diasMes = cob.diasMes;
+    filas.push(fila);
+  }
+  vacio.ok = true;
+  vacio.filas = filas;
+  vacio.total = {
+    completadas: totC,
+    total: totT,
+    eficiencia: _informeCcEficienciaPct_(totC, totT),
+  };
+  if (!lec.message) vacio.message = 'OK eficiencia ' + anio + ' · ' + totT + ' transacciones';
+  return vacio;
+}
+
+/** Evento que cuenta como llamada completada (mayúsculas, sin espacios). */
+function _informeCcEficienciaEsCompletada_(ev) {
+  var e = String(ev || '').trim().toUpperCase();
+  return e === 'COMPLETADA' || e === 'CONTESTADA' || e === 'ANSWERED';
+}
+
+function _informeCcEficienciaPct_(completadas, total) {
+  if (!total) return 0;
+  return Math.round((completadas / total) * 100 * 100) / 100;
+}
+
+/**
+ * Fecha YYYY-MM-DD de la fila: columna fecha (Date, serial de Sheets, YYYY-MM-DD o
+ * DD/MM/YYYY) y, si no sirve, timestamp. Misma lectura que la planta semanal.
+ * @returns {string}
+ */
+function _informeCcEficienciaFechaDeFila_(row, iFecha, iTs) {
+  if (iFecha >= 0) {
+    var f = _plantaSemanalFechaDeValor_(row[iFecha]);
+    if (f) return f;
+  }
+  if (iTs >= 0) {
+    var t = row[iTs];
+    if (t instanceof Date && !isNaN(t.getTime())) {
+      return Utilities.formatDate(t, 'America/El_Salvador', 'yyyy-MM-dd');
+    }
+    var ft = _plantaSemanalFechaDeValor_(t);
+    if (ft) return ft;
+    // Texto con hora delante de la fecha, p. ej. «10:30 01/11/2026».
+    var m = String(t || '').match(/(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) {
+      if (m[1]) return m[1] + '-' + m[2] + '-' + m[3];
+      return m[6] + '-' + ('0' + m[5]).slice(-2) + '-' + ('0' + m[4]).slice(-2);
+    }
+  }
+  return '';
+}
+
+/** Último día del mes (28–31). */
+function _informeCcEficienciaUltimoDia_(anio, mes) {
+  return new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+}
+
+function _informeCcEficienciaPad2_(n) {
+  return ('0' + n).slice(-2);
+}
+
+/** @returns {{anio:number,mes:number}|null} */
+function _informeCcEficienciaMesDeFila_(row, iFecha, iTs) {
+  var ymd = _informeCcEficienciaFechaDeFila_(row, iFecha, iTs);
+  if (!ymd) return null;
+  return { anio: Number(ymd.slice(0, 4)), mes: Number(ymd.slice(5, 7)) };
+}
+
+/**
+ * Filas de tbl_transacciones del año agrupadas por mes calendario (America/El_Salvador),
+ * con los días distintos con datos de cada mes.
+ */
+function _informeCcEficienciaLeerAnio_(anio) {
   var ssId = _informeCcEficienciaSsId_();
   if (!ssId) {
-    vacio.message =
-      'Falta idFileTransaccionesCc en Mantenimiento → CONFIG (configOperativo) o property ID_FILE_TRANSACCIONES_CC.';
-    return vacio;
+    return {
+      ok: false,
+      message:
+        'Falta idFileTransaccionesCc en Mantenimiento → CONFIG (configOperativo) o property ID_FILE_TRANSACCIONES_CC.',
+    };
   }
   try {
     var ss = SpreadsheetApp.openById(ssId);
     var sh = ss.getSheetByName(INFORME_CC_EFICIENCIA_HOJA);
-    if (!sh) {
-      vacio.message = 'No existe hoja ' + INFORME_CC_EFICIENCIA_HOJA;
-      return vacio;
-    }
+    if (!sh) return { ok: false, message: 'No existe hoja ' + INFORME_CC_EFICIENCIA_HOJA };
     var lastRow = sh.getLastRow();
     var lastCol = sh.getLastColumn();
-    if (lastRow < 2) {
-      vacio.ok = true;
-      vacio.message = 'Sin filas en tbl_transacciones';
-      return vacio;
-    }
+    if (lastRow < 2) return { ok: true, byMes: {}, message: 'Sin filas en tbl_transacciones' };
     var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
     var headers = data[0].map(function (h) {
       return String(h || '')
@@ -92,97 +184,47 @@ function calcularEficienciaCcAnio_(anio) {
     var iFecha = idx('fecha');
     var iTs = idx('timestamp');
     var iRowid = idx('rowid');
-    if (iEvento < 0) {
-      vacio.message = 'tbl_transacciones sin columna evento';
-      return vacio;
-    }
-    /** @type {Object.<number,{c:number,t:number}>} */
+    if (iEvento < 0) return { ok: false, message: 'tbl_transacciones sin columna evento' };
     var byMes = {};
-    var totC = 0;
-    var totT = 0;
+    var sinFecha = 0;
     for (var r = 1; r < data.length; r++) {
       var row = data[r];
       if (iRowid >= 0 && !String(row[iRowid] || '').trim() && !String(row[iEvento] || '').trim()) {
         continue;
       }
-      var mesInfo = _informeCcEficienciaMesDeFila_(row, iFecha, iTs);
-      if (!mesInfo || mesInfo.anio !== anio) continue;
-      var mes = mesInfo.mes;
-      if (!byMes[mes]) byMes[mes] = { c: 0, t: 0 };
+      var ymd = _informeCcEficienciaFechaDeFila_(row, iFecha, iTs);
+      if (!ymd) {
+        sinFecha++;
+        continue;
+      }
+      if (Number(ymd.slice(0, 4)) !== anio) continue;
+      var mes = Number(ymd.slice(5, 7));
+      if (!byMes[mes]) byMes[mes] = { c: 0, t: 0, dias: {} };
       byMes[mes].t++;
-      totT++;
+      byMes[mes].dias[ymd] = true;
       var ev = String(row[iEvento] || '')
         .trim()
         .toUpperCase();
-      if (ev === 'COMPLETADA') {
-        byMes[mes].c++;
-        totC++;
-      }
+      if (_informeCcEficienciaEsCompletada_(ev)) byMes[mes].c++;
     }
-    var filas = [];
-    for (var m = 12; m >= 1; m--) {
-      var b = byMes[m];
-      if (!b || !b.t) continue;
-      filas.push({
-        mes: m,
-        mesNombre: INFORME_CC_EFICIENCIA_MES[m],
-        completadas: b.c,
-        total: b.t,
-        eficiencia: _informeCcEficienciaPct_(b.c, b.t),
-      });
-    }
-    return {
-      ok: true,
-      anio: anio,
-      filas: filas,
-      total: {
-        completadas: totC,
-        total: totT,
-        eficiencia: _informeCcEficienciaPct_(totC, totT),
-      },
-      message: 'OK eficiencia ' + anio + ' · ' + totT + ' transacciones',
-    };
+    return { ok: true, byMes: byMes, sinFecha: sinFecha };
   } catch (e) {
-    vacio.message = e && e.message ? e.message : String(e);
-    return vacio;
+    return { ok: false, message: e && e.message ? e.message : String(e) };
   }
 }
 
-function _informeCcEficienciaPct_(completadas, total) {
-  if (!total) return 0;
-  return Math.round((completadas / total) * INFORME_CC_EFICIENCIA_FACTOR * 100 * 100) / 100;
-}
-
-/** @returns {{anio:number,mes:number}|null} */
-function _informeCcEficienciaMesDeFila_(row, iFecha, iTs) {
-  if (iFecha >= 0) {
-    var f = row[iFecha];
-    if (f instanceof Date && !isNaN(f.getTime())) {
-      return {
-        anio: Number(Utilities.formatDate(f, 'America/El_Salvador', 'yyyy')),
-        mes: Number(Utilities.formatDate(f, 'America/El_Salvador', 'M')),
-      };
-    }
-    var s = String(f || '').trim();
-    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return { anio: Number(m[1]), mes: Number(m[2]) };
-  }
-  if (iTs >= 0) {
-    var t = row[iTs];
-    if (t instanceof Date && !isNaN(t.getTime())) {
-      return {
-        anio: Number(Utilities.formatDate(t, 'America/El_Salvador', 'yyyy')),
-        mes: Number(Utilities.formatDate(t, 'America/El_Salvador', 'M')),
-      };
-    }
-    var st = String(t || '').trim();
-    // d/m/yyyy h:mm:ss o yyyy-mm-dd
-    var m2 = st.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m2) return { anio: Number(m2[1]), mes: Number(m2[2]) };
-    var m3 = st.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-    if (m3) return { anio: Number(m3[3]), mes: Number(m3[2]) };
-  }
-  return null;
+/** Cobertura de días con datos dentro del mes (para avisar si faltan días de planta). */
+function _informeCcEficienciaCobertura_(b, anio, mes) {
+  var diasMes = _informeCcEficienciaUltimoDia_(anio, mes);
+  var dias = b && b.dias ? Object.keys(b.dias).sort() : [];
+  return {
+    desde: anio + '-' + _informeCcEficienciaPad2_(mes) + '-01',
+    hasta: anio + '-' + _informeCcEficienciaPad2_(mes) + '-' + _informeCcEficienciaPad2_(diasMes),
+    diasMes: diasMes,
+    diasConDatos: dias.length,
+    primerDia: dias.length ? dias[0] : '',
+    ultimoDia: dias.length ? dias[dias.length - 1] : '',
+  };
 }
 
 /**
@@ -190,42 +232,13 @@ function _informeCcEficienciaMesDeFila_(row, iFecha, iTs) {
  * @returns {{ok:boolean, anio:number, mes:number, mesNombre:string, completadas:number, total:number, eficiencia:number, message?:string}}
  */
 function calcularEficienciaCcMes_(anio, mes) {
-  anio = Number(anio);
-  mes = Number(mes);
-  var anioData = calcularEficienciaCcAnio_(anio);
-  var base = {
-    ok: false,
-    anio: anio,
-    mes: mes,
-    mesNombre: INFORME_CC_EFICIENCIA_MES[mes] || String(mes),
-    completadas: 0,
-    total: 0,
-    eficiencia: 0,
-  };
-  if (!anioData || !anioData.ok) {
-    base.message = (anioData && anioData.message) || 'Sin datos de eficiencia';
-    return base;
-  }
-  for (var i = 0; i < (anioData.filas || []).length; i++) {
-    if (anioData.filas[i].mes === mes) {
-      return {
-        ok: true,
-        anio: anio,
-        mes: mes,
-        mesNombre: anioData.filas[i].mesNombre,
-        completadas: anioData.filas[i].completadas,
-        total: anioData.filas[i].total,
-        eficiencia: anioData.filas[i].eficiencia,
-      };
-    }
-  }
-  base.ok = true;
-  base.message = 'Sin transacciones en el mes';
-  return base;
+  return handleEficienciaCcMesPost_({ anio: anio, mes: mes });
 }
 
 /**
  * API SIAC (idToken) — { action, anio, mes } → eficiencia del mes + filas del año.
+ * El mes es el mes calendario completo (día 1 al último día, America/El_Salvador).
+ * Además informa completadas, total y los días con datos de planta del mes.
  */
 function handleEficienciaCcMesPost_(body) {
   var b = body || {};
@@ -234,44 +247,38 @@ function handleEficienciaCcMesPost_(body) {
   if (!anio || anio < 2020 || anio > 2100 || !mes || mes < 1 || mes > 12) {
     throw new Error('Año/mes inválidos');
   }
-  var anioData = calcularEficienciaCcAnio_(anio);
+  var lec = _informeCcEficienciaLeerAnio_(anio);
+  var anioData = calcularEficienciaCcAnio_(anio, lec);
+  var b0 = lec.ok && lec.byMes ? lec.byMes[mes] : null;
+  var cob = _informeCcEficienciaCobertura_(b0, anio, mes);
   var mesData = {
     ok: !!(anioData && anioData.ok),
+    completadas: b0 ? b0.c : 0,
+    total: b0 ? b0.t : 0,
+    eficiencia: b0 ? _informeCcEficienciaPct_(b0.c, b0.t) : 0,
+    message:
+      anioData && anioData.ok
+        ? b0 && b0.t
+          ? ''
+          : 'Sin transacciones en el mes'
+        : (anioData && anioData.message) || 'Sin datos de eficiencia',
+  };
+  return {
+    ok: !!mesData.ok,
     anio: anio,
     mes: mes,
     mesNombre: INFORME_CC_EFICIENCIA_MES[mes] || String(mes),
-    completadas: 0,
-    total: 0,
-    eficiencia: 0,
-    message: anioData && anioData.ok ? 'Sin transacciones en el mes' : (anioData && anioData.message) || 'Sin datos de eficiencia',
-  };
-  if (anioData && anioData.ok) {
-    for (var i = 0; i < (anioData.filas || []).length; i++) {
-      var f = anioData.filas[i];
-      if (f && f.mes === mes) {
-        mesData = {
-          ok: true,
-          anio: anio,
-          mes: mes,
-          mesNombre: f.mesNombre,
-          completadas: f.completadas,
-          total: f.total,
-          eficiencia: f.eficiencia,
-          message: '',
-        };
-        break;
-      }
-    }
-  }
-  return {
-    ok: !!(mesData && mesData.ok),
-    anio: anio,
-    mes: mes,
-    mesNombre: (mesData && mesData.mesNombre) || '',
-    completadas: (mesData && mesData.completadas) || 0,
-    total: (mesData && mesData.total) || 0,
-    eficiencia: (mesData && mesData.eficiencia) || 0,
-    message: (mesData && mesData.message) || '',
+    completadas: mesData.completadas,
+    total: mesData.total,
+    eficiencia: mesData.eficiencia,
+    abandonadas: Math.max(0, mesData.total - mesData.completadas),
+    desde: cob.desde,
+    hasta: cob.hasta,
+    diasMes: cob.diasMes,
+    diasConDatos: cob.diasConDatos,
+    primerDia: cob.primerDia,
+    ultimoDia: cob.ultimoDia,
+    message: mesData.message || '',
     eficienciaAnio: anioData || null,
   };
 }
@@ -638,7 +645,7 @@ function calcularPlantaSemanalCc_(desde, hasta) {
       var ev = String(row[iEvento] || '')
         .trim()
         .toUpperCase();
-      var esCompletada = ev === 'COMPLETADA' || ev === 'CONTESTADA' || ev === 'ANSWERED';
+      var esCompletada = _informeCcEficienciaEsCompletada_(ev);
       if (esCompletada) contestadas++;
       else noContestadas++;
 
