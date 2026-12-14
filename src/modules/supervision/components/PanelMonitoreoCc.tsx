@@ -12,6 +12,8 @@ import {
 } from '@/modules/callcenter/lib/calidadVinculadaCc'
 import { LABEL_BANDERA_ROJA_CC, LABEL_ERROR_CRITICO_QA } from '@/modules/callcenter/lib/criteriosQaCc'
 import { invalidarCacheHallazgosSup } from '../api/pendientesSupervisorCc'
+import { ModalRegistroMonitoreoCc } from './ModalRegistroMonitoreoCc'
+import { puedeVerRegistroQaCc } from '@/modules/callcenter/lib/edicionMonitoreoCc'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { fetchUsers } from '@/modules/mantenimiento/api/usersDevices'
 import {
@@ -105,6 +107,8 @@ export function PanelMonitoreoCc({
   const [confirmoEscucha, setConfirmoEscucha] = useState(false)
   const [duplicado, setDuplicado] = useState<string | null>(null)
   const [revisionDup, setRevisionDup] = useState(0)
+  const [registroAbierto, setRegistroAbierto] = useState<string | null>(null)
+  const puedeAbrirRegistro = puedeVerRegistroQaCc(auth.profile?.roles)
 
   const completo = criteriosCompletos(items)
   const scorePreview = completo ? scoreDesdeItems(items) : 0
@@ -773,8 +777,28 @@ export function PanelMonitoreoCc({
               </thead>
               <tbody>
                 {lista.map((r) => (
-                  <tr key={r.id} className="border-b border-mtps-line/60">
-                    <td className="px-3 py-2 font-mono text-xs">{r.folio || r.id.slice(0, 12)}</td>
+                  <tr
+                    key={r.id}
+                    className={`border-b border-mtps-line/60 ${puedeAbrirRegistro ? 'cursor-pointer hover:bg-mtps-mist/40' : ''}`}
+                    onClick={puedeAbrirRegistro ? () => setRegistroAbierto(r.id) : undefined}
+                  >
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {puedeAbrirRegistro ? (
+                        <button
+                          type="button"
+                          className="font-mono text-mtps-navy underline"
+                          title="Ver la evaluación completa"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setRegistroAbierto(r.id)
+                          }}
+                        >
+                          {r.folio || r.id.slice(0, 12)}
+                        </button>
+                      ) : (
+                        r.folio || r.id.slice(0, 12)
+                      )}
+                    </td>
                     <td className="px-3 py-2 tabular-nums text-xs">{r.fecha}</td>
                     <td className="px-3 py-2 tabular-nums text-xs">{r.fechaEvento || '—'}</td>
                     <td className="px-3 py-2 text-xs" title={r.agenteEmail}>
@@ -796,6 +820,13 @@ export function PanelMonitoreoCc({
         )}
       </section>
       )}
+      {registroAbierto ? (
+        <ModalRegistroMonitoreoCc
+          id={registroAbierto}
+          onCerrar={() => setRegistroAbierto(null)}
+          onEditado={() => void cargarLista()}
+        />
+      ) : null}
     </div>
   )
 }

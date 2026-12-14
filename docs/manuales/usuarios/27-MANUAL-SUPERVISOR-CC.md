@@ -4,7 +4,7 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.12  
+**Versión:** 1.13  
 **Estado:** Vigente  
 **Última actualización:** 2026-12-14  
 
@@ -233,6 +233,10 @@ Si la evaluación es de un correo, léalo completo, de principio a fin. Anote la
 **Qué revisar:** que el colaborador evaluado aparezca con ✓ en **Gestión de supervisión → Calidad por colaborador → Cobertura por colaborador y día hábil**.
 
 **Ejemplo:** llamada de 6 min sobre cálculo de vacaciones; el agente dio el dato correcto pero no confirmó el nombre ni ofreció otro servicio. Saludo 3, necesidad 4, escucha 4, exactitud 5, comunicación 4, resolución 4, registro 5, cierre 2 → aprobado; retroalimentación informal sobre el cierre.
+
+**Ver un registro guardado:** en la tabla **Registros**, al final de la pestaña, haga clic en la fila o en el folio. Se abre la evaluación completa en solo lectura: puntaje y clasificación, colaborador evaluado, quién evaluó, fechas, origen, criterios con su nivel, incumplimiento crítico, errores críticos, alertas de integridad, hecho observado, evidencia, impacto, observación, la gestión vinculada (con su formulario original) y el **Historial de cambios**. Lo pueden abrir supervisores, jefatura, ADMIN y ROOT.
+
+**Corregir un registro (solo jefatura, ADMIN y ROOT):** dentro del registro abierto pulse **«Editar»**. Puede cambiar los criterios, el incumplimiento crítico, los errores críticos, las alertas de integridad y los textos; el puntaje, la clasificación y la aprobación se recalculan solos. Escriba el **motivo** (de 10 a 500 caracteres) y pulse **«Guardar edición»**. Queda guardado quién editó, cuándo, el motivo y los valores antes y después, y ese historial no se puede modificar ni borrar. No se pueden cambiar el colaborador evaluado, el evaluador, la fecha, la gestión vinculada ni la fecha de guardado, y nadie edita la evaluación de su propia gestión. Si la evaluación está vinculada a una queja que ya tiene resultado de Monitoreo, el puntaje guardado en la queja queda como estaba al registrarlo. El resumen de calidad y los hallazgos repetidos usan siempre la versión corregida.
 
 **Si algo sale mal:** «Evalúe todos los criterios (1–5)» = falta algún criterio. Si no aparece el agente, no tiene rol `AGENTE_CC`/`CORREO_CC` activo: avise a la jefatura.
 
@@ -584,6 +588,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.13 | 2026-12-14 | Registros de QA / Monitoreo: al hacer clic en una fila o en el folio se abre la evaluación completa en solo lectura (supervisores, jefatura, ADMIN y ROOT), con criterios, puntaje, errores críticos, observaciones, evaluador, gestión vinculada e historial de cambios. La jefatura, ADMIN y ROOT pueden pulsar «Editar» (criterios, errores críticos, alertas y observaciones; el puntaje se recalcula) con motivo obligatorio; cada edición queda en un historial que no se puede modificar. |
 | 1.12 | 2026-12-14 | Correcciones sobre gestiones que no son quejas: desde la evaluación de calidad la supervisión pide o registra la corrección (qué se corrigió, quién y cuándo, con historial); si la debe hacer el colaborador le aparece en sus Pendientes; se ve en «Calidad (resumen)» y en Pendientes del supervisor. |
 | 1.11 | 2026-12-14 | Nueva pestaña **Llamadas sin formulario** (solo lectura) para supervisores y jefatura: llamadas contestadas sin formulario por colaborador y por fecha, ciclo jueves a miércoles o rango (sección 28). |
 | 1.10 | 2026-12-14 | Calidad para todas las gestiones: evaluación QA vinculada a una gestión (una por gestión, sin límite diario), formulario original en solo lectura, resultado de Monitoreo de quejas desde su evaluación QA, hallazgos repetidos para coaching (3 en el ciclo, 5 en el mes) y pestaña «Calidad (resumen)» para la jefatura. |
