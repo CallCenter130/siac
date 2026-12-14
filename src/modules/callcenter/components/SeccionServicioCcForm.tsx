@@ -12,6 +12,7 @@ import {
   CC_CAT_DIRECCION_DENUNCIADA,
   CC_CAT_EMPRESA,
   CC_CAT_LUGAR_DENUNCIA,
+  CC_CAT_MOTIVO_QUEJA,
   CC_CAT_PERSONERIA,
   CC_CAT_SECTOR,
   CC_CAT_SEDE,
@@ -27,6 +28,7 @@ import {
 import {
   CC_DIRECCIONES_DENUNCIADAS_FALLBACK,
   CC_SEDES_QUEJAS_FALLBACK,
+  SEED_LISTAS_QUEJAS_CC,
 } from '@/modules/mantenimiento/lib/seedListasQuejasCc'
 import { SEED_LISTAS_CALLCENTER_EMPRESAS } from '@/modules/mantenimiento/lib/seedListasCallCenter'
 import type {
@@ -156,6 +158,12 @@ export function SeccionServicioCcForm({
     const dir = listasPorCategoria(listas || [], 'LIST_DIREC')
     if (dir.length) return dir.map((r) => ({ value: r.lista, label: r.lista }))
     return CC_DIRECCIONES_DENUNCIADAS_FALLBACK.map((s) => ({ value: s, label: s }))
+  }, [listas])
+  const opcMotivosQueja = useMemo(() => {
+    const fromDb = listasPorCategoria(listas || [], CC_CAT_MOTIVO_QUEJA)
+    return fromDb.length
+      ? fromDb
+      : SEED_LISTAS_QUEJAS_CC.filter((r) => r.codCategoria === CC_CAT_MOTIVO_QUEJA)
   }, [listas])
   const opcMunicipios = useMemo(() => municipiosAlcaldia(listas || []), [listas])
   const alcaldiaSel = value?.alcaldia || ''
@@ -1013,8 +1021,21 @@ export function SeccionServicioCcForm({
 
       {panel === 'quejas' ? (
         <div className="grid gap-2 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <SelectTramitesCc
+              label="Motivo de la queja *"
+              tramites={sec.motivos || []}
+              tramitesCod={sec.motivosCod || []}
+              opciones={opcMotivosQueja}
+              max={3}
+              placeholder="Posicione para ver los motivos o escriba para filtrar…"
+              emptyHint="Obligatorio: al menos 1 motivo (máx. 3)."
+              catalogoVacioHint="Catálogo de motivos de queja vacío"
+              onChange={(motivos, motivosCod) => patchSec({ motivos, motivosCod })}
+            />
+          </div>
           <label className="text-sm">
-            <span className="siac-field-label">Sede</span>
+            <span className="siac-field-label">Sede denunciada *</span>
             <select id="seccionservicioccform-sede" name="seccionservicioccform-sede"
               className={field}
               value={sec.quejas?.sede || ''}
@@ -1039,7 +1060,7 @@ export function SeccionServicioCcForm({
             </select>
           </label>
           <label className="text-sm">
-            <span className="siac-field-label">Dirección denunciada</span>
+            <span className="siac-field-label">Dirección denunciada *</span>
             <select id="seccionservicioccform-direccion-2" name="seccionservicioccform-direccion-2"
               className={field}
               value={sec.quejas?.direccion || ''}

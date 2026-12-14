@@ -132,6 +132,8 @@ export const CC_CORREO_RNCAM = 'rncam@mtps.gob.sv'
 export const CC_CAT_SEDE = 'SEDE'
 /** Buzón de quejas — dirección denunciada (fallback: LIST_DIREC). */
 export const CC_CAT_DIRECCION_DENUNCIADA = 'DIRECCION_DENUNCIADA'
+/** Buzón de quejas — motivo de la queja (obligatorio; editable en Mantenimiento → Listas). */
+export const CC_CAT_MOTIVO_QUEJA = 'MOTIVO_QUEJA'
 /** Empleadores / patronos unificados para typeahead de inspección. */
 export const CC_CAT_EMPRESA = 'LIST_EMPRESA'
 

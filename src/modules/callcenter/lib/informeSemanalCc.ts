@@ -17,7 +17,8 @@ import type { IncidenteCc } from '../api/incidentesCc'
 import type { ChecklistTurnoCc } from '../api/checklistTurnoCc'
 import type { HuddleCc } from '../api/huddleCc'
 import type { FlashTurnoCc } from '../api/flashTurnoCc'
-import { resumirQuejasInformeSemanalCc, type ResumenQuejasSemanalCc } from './quejasInformeSemanalCc'
+import { quejasRevisadasParaInformeCc, resumirQuejasInformeSemanalCc, type ResumenQuejasSemanalCc } from './quejasInformeSemanalCc'
+import type { RevisionQueja } from './quejasRevisionCc'
 
 /** Último corte Jue–Mié cerrado. Definido en kpiSemanalCc para compartir la regla con el KPI. */
 export { rangoSemanaJueMieCerrada }
@@ -244,8 +245,16 @@ export type FilaCapturaSemanalCc = {
   quejaDireccion?: string
   /** Buzón de quejas: sede / oficina denunciada. */
   quejaSede?: string
-  /** Comentario del usuario (se muestra recortado y sin datos personales en el detalle de quejas). */
+  /** Comentario del usuario (completo; sin datos personales en el detalle de quejas). */
   comentarioUsuario?: string
+  /** Comentario / respuesta del colaborador (completo; sin datos personales en el detalle de quejas). */
+  respuestaColaborador?: string
+  /** Nombres anteriores o alternativos del comentario del agente (quejas antiguas). */
+  comentarioAgente?: string
+  respuestaAgente?: string
+  respuestaColaboradorAnidada?: string
+  /** Última edición de la gestión (ISO): permite avisar si se editó después de la revisión. */
+  actualizadoEn?: string
 }
 
 export type PlantaPorDiaCc = {
@@ -1012,6 +1021,8 @@ export function construirInformeSemanalCc(opts: {
   planta: DatosPlantaSemanalCc
   colaboradorEmail?: string
   nowMs?: number
+  /** Revisión de calidad de las quejas por gestionId; null/undefined = no disponible. */
+  revisionesQuejas?: Record<string, RevisionQueja> | null
 }): InformeSemanalCc {
   const filtro = (opts.colaboradorEmail || 'TODOS').trim().toLowerCase()
   const esTodos = !filtro || filtro === 'todos'
@@ -1085,7 +1096,7 @@ export function construirInformeSemanalCc(opts: {
     pausasRegistros: pausasFiltradas,
     comentarios: comentariosFiltrados,
     comentariosUnificados,
-    quejas: resumirQuejasInformeSemanalCc(capturaFiltrada),
+    quejas: quejasRevisadasParaInformeCc(resumirQuejasInformeSemanalCc(capturaFiltrada, opts.revisionesQuejas)),
   }
 }
 
