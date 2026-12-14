@@ -7,11 +7,12 @@ import { useEffect, useState } from 'react'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { leerGestionConsultaCc } from '@/modules/callcenter/api/consultaGestionesCc'
 import { leerQaDeGestionCc, type MonitoreoCalidadCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
-import { vinculoDesdeFilaConsultaCc } from '@/modules/callcenter/lib/calidadVinculadaCc'
+import { origenEvaluacionQa, vinculoDesdeFilaConsultaCc } from '@/modules/callcenter/lib/calidadVinculadaCc'
 import { hallazgosDeEvaluacionCc } from '@/modules/callcenter/lib/hallazgosCalidadCc'
 import type { FilaGestionConsultaCc } from '@/modules/callcenter/lib/consultaGestionesCc'
 import { DetalleGestionSoloLecturaCc } from './DetalleGestionSoloLecturaCc'
 import { PanelMonitoreoCc } from './PanelMonitoreoCc'
+import { PanelCorreccionCalidadCc } from './PanelCorreccionCalidadCc'
 
 export function ResumenEvaluacionQaCc({ ev }: { ev: MonitoreoCalidadCc }) {
   const { nombreColaborador } = useDirectorioNombresColaboradores()
@@ -92,6 +93,7 @@ export function ModalEvaluacionVinculadaCc({
               <>
                 <p className="text-xs text-slate-600">Esta gestión ya tiene su evaluación de calidad (una por gestión).</p>
                 <ResumenEvaluacionQaCc ev={ev} />
+                {origenEvaluacionQa(ev) === 'GESTION' ? <PanelCorreccionCalidadCc ev={ev} ticket={fila.ticket} fechaSv={fila.dia} /> : null}
                 {onGuardado ? (
                   <button type="button" className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white" onClick={() => onGuardado(ev)}>
                     Usar esta evaluación

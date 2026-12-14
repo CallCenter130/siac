@@ -93,6 +93,15 @@ export type GestionLargaSup = {
   tipoServicio?: string
 }
 
+/** Corrección de calidad pedida a un colaborador que sigue sin hacerse (ver `ccCorreccionesCalidad`). */
+export type CorreccionAbiertaSup = {
+  gestionId: string
+  ticket: string
+  agenteEmail: string
+  /** Último día para corregir (YYYY-MM-DD); '' si no tiene plazo. */
+  fechaLimite: string
+}
+
 export type DatosPendientesSup = {
   /** YYYY-MM-DD hora SV. */
   hoy: string
@@ -123,6 +132,8 @@ export type DatosPendientesSup = {
   qaRetro?: QaSupIn[]
   /** Hallazgos de calidad repetidos (ciclo Jue–Mié / mes) que suman para el coaching. */
   hallazgosRepetidos?: HallazgoRepetidoCc[]
+  /** Correcciones de calidad pedidas a colaboradores y todavía sin corregir. */
+  correccionesAbiertas?: CorreccionAbiertaSup[]
 }
 
 // ── Utilidades de hora ──────────────────────────────────────────────────────
@@ -496,6 +507,26 @@ export function calcularPendientesSup(d: DatosPendientesSup): TareaSup[] {
       progreso: sinCoaching.length ? `${sinCoaching.length} sin coaching` : undefined,
       pestana: 'coaching',
       accion: 'Coaching → «Hallazgos repetidos» → «Preparar coaching»',
+      fuente: '12. Coaching: cómo dar retroalimentación',
+    })
+  }
+
+  // — Correcciones de calidad pedidas a los colaboradores (gestiones que no son quejas) —
+  const abiertas = d.correccionesAbiertas || []
+  if (abiertas.length > 0) {
+    const vencidas = abiertas.filter((c) => c.fechaLimite && hoy > c.fechaLimite)
+    tareas.push({
+      id: 'correcciones-calidad',
+      titulo: 'Correcciones de calidad pendientes de los colaboradores',
+      detalle: `${plural(abiertas.length, 'corrección pedida sin hacer', 'correcciones pedidas sin hacer')}${vencidas.length ? `, ${vencidas.length} con el plazo vencido` : ''}: ${abiertas
+        .slice(0, 6)
+        .map((c) => `${nombreAgentePendienteSup(c.agenteEmail, d.agentes)} (${c.ticket}${c.fechaLimite ? `, hasta ${c.fechaLimite}` : ''})`)
+        .join('; ')}${abiertas.length > 6 ? ` y ${abiertas.length - 6} más` : ''}.`,
+      horaLimite: null,
+      estado: vencidas.length ? 'vencida' : 'pendiente',
+      progreso: `${abiertas.length} sin corregir`,
+      pestana: 'consulta-gestiones',
+      accion: 'Consulta de gestiones → buscar la gestión → «Evaluar calidad de esta gestión» → Corrección: pedir de nuevo, registrar o cancelar',
       fuente: '12. Coaching: cómo dar retroalimentación',
     })
   }

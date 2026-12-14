@@ -8,6 +8,7 @@ import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirec
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
 import { listarMonitoreoCalidadCc, type MonitoreoCalidadCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
 import { listarCoachingCc } from '@/modules/callcenter/api/coachingCc'
+import { listarCorreccionesAbiertasCc, listarCorreccionesRangoCc, listarHistorialCorreccionCc } from '@/modules/callcenter/api/correccionesCalidadCc'
 import { listarRevisionesQuejasRango } from '@/modules/callcenter/api/quejasRevisionCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import type { RevisionQueja } from '@/modules/callcenter/lib/quejasRevisionCc'
@@ -20,6 +21,16 @@ import {
   type HallazgoRepetidoCc,
 } from '@/modules/callcenter/lib/hallazgosCalidadCc'
 import { resumirCalidadPorPersonaCc } from '@/modules/callcenter/lib/resumenCalidadCc'
+import {
+  CLASE_ESTADO_CORRECCION,
+  LABEL_ACCION_CORRECCION,
+  LABEL_ESTADO_CORRECCION,
+  correccionVencida,
+  textoCamposCorreccion,
+  type CorreccionCalidad,
+  type HistorialCorreccionCalidad,
+} from '@/modules/callcenter/lib/correccionesCalidadCc'
+import { fechaHoraSvLegible } from '@/modules/callcenter/lib/quejasRevisionCc'
 import { ModalEvaluacionVinculadaCc, ResumenEvaluacionQaCc } from './ModalEvaluacionVinculadaCc'
 
 const TH = 'whitespace-nowrap px-2 py-1.5'
@@ -33,6 +44,8 @@ export function PanelResumenCalidadCc() {
   const [evals, setEvals] = useState<MonitoreoCalidadCc[]>([])
   const [revs, setRevs] = useState<RevisionQueja[]>([])
   const [hallazgos, setHallazgos] = useState<HallazgoRepetidoCc[]>([])
+  const [correcciones, setCorrecciones] = useState<CorreccionCalidad[]>([])
+  const [histCorr, setHistCorr] = useState<{ corr: CorreccionCalidad; hist: HistorialCorreccionCalidad[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [filtroPersona, setFiltroPersona] = useState('')
@@ -43,12 +56,18 @@ export function PanelResumenCalidadCc() {
     setErr(null)
     try {
       const hasta = rango.hasta > hoy ? hoy : rango.hasta
-      const [qa, rq, coach, cfg] = await Promise.all([
+      const [qa, rq, coach, cfg, corrRango, corrAbiertas] = await Promise.all([
         listarMonitoreoCalidadCc({ desde: rango.desde, hasta, max: 500 }),
         listarRevisionesQuejasRango(rango.desde, rango.hasta).catch(() => ({}) as Record<string, RevisionQueja>),
         listarCoachingCc({ desde: rango.desde, hasta: hoy, max: 200 }),
         loadSiacOperativo().catch(() => null),
+        listarCorreccionesRangoCc(rango.desde, rango.hasta).catch(() => [] as CorreccionCalidad[]),
+        listarCorreccionesAbiertasCc(200).catch(() => [] as CorreccionCalidad[]),
       ])
+      // Las del ciclo (por el día en que se pidieron) y todas las que siguen sin hacer, sin repetir.
+      const porId = new Map<string, CorreccionCalidad>()
+      for (const c of [...corrRango, ...corrAbiertas]) porId.set(c.id, c)
+      setCorrecciones([...porId.values()].sort((a, b) => b.solicitadoEn.localeCompare(a.solicitadoEn)))
       setEvals(qa)
       setRevs(Object.values(rq))
       const umbral = cfg ? cfg.metasSupervisionCc.hallazgoRepetidoCiclo : HALLAZGOS_REPETIDOS_DEFAULT.umbralCiclo
@@ -66,7 +85,17 @@ export function PanelResumenCalidadCc() {
     void cargar()
   }, [cargar])
 
-  const resumen = useMemo(() => resumirCalidadPorPersonaCc(evals, revs, hallazgos), [evals, revs, hallazgos])
+  const resumen = useMemo(() => resumirCalidadPorPersonaCc(evals, revs, hallazgos, correcciones, hoy), [evals, revs, hallazgos, correcciones, hoy])
+  const listaCorrecciones = correcciones.filter(
+    (c) => !filtroPersona || c.agenteEmail === filtroPersona || c.solicitadoPorEmail === filtroPersona || c.corregidoPorEmail === filtroPersona
+  )
+  const verHistorialCorreccion = async (c: CorreccionCalidad) => {
+    try {
+      setHistCorr({ corr: c, hist: await listarHistorialCorreccionCc(c.gestionId) })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e))
+    }
+  }
   const lista = evals.filter(
     (e) => !filtroPersona || e.evaluadorEmail.toLowerCase() === filtroPersona || e.agenteEmail.toLowerCase() === filtroPersona
   )
@@ -103,11 +132,11 @@ export function PanelResumenCalidadCc() {
         <table className="w-full text-left text-xs">
           <thead className="text-[10px] font-semibold uppercase text-mtps-navy/70">
             <tr>
-              {['Supervisor', 'Evaluaciones', 'Muestreo', 'Vinculadas', 'Puntaje prom.', 'Aprobadas', 'Críticos', 'Quejas aprobadas', 'Quejas a Monitoreo', 'Resultados Monitoreo'].map((h) => <th key={h} className={TH}>{h}</th>)}
+              {['Supervisor', 'Evaluaciones', 'Muestreo', 'Vinculadas', 'Puntaje prom.', 'Aprobadas', 'Críticos', 'Quejas aprobadas', 'Quejas a Monitoreo', 'Resultados Monitoreo', 'Correcc. pedidas', 'Correcc. registradas'].map((h) => <th key={h} className={TH}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
-            {resumen.supervisores.length === 0 ? <tr><td className={TD} colSpan={10}>Sin datos en el ciclo.</td></tr> : null}
+            {resumen.supervisores.length === 0 ? <tr><td className={TD} colSpan={12}>Sin datos en el ciclo.</td></tr> : null}
             {resumen.supervisores.map((s) => (
               <tr key={s.email} className="border-t border-mtps-line/70 hover:bg-mtps-mist/40">
                 <td className={TD}><button type="button" className="font-semibold text-mtps-navy underline" onClick={() => setFiltroPersona(s.email)}>{nombreColaborador({ email: s.email })}</button></td>
@@ -120,6 +149,8 @@ export function PanelResumenCalidadCc() {
                 <td className={TD}>{s.quejasAprobadas}</td>
                 <td className={TD}>{s.quejasEnviadasMonitoreo}</td>
                 <td className={TD}>{s.quejasMonitoreadas}</td>
+                <td className={TD}>{s.correccionesPedidas}</td>
+                <td className={TD}>{s.correccionesRegistradas}</td>
               </tr>
             ))}
           </tbody>
@@ -131,11 +162,11 @@ export function PanelResumenCalidadCc() {
         <table className="w-full text-left text-xs">
           <thead className="text-[10px] font-semibold uppercase text-mtps-navy/70">
             <tr>
-              {['Colaborador', 'Evaluaciones', 'Puntaje prom.', 'No aprobadas', 'Críticos', 'Hallazgos repetidos'].map((h) => <th key={h} className={TH}>{h}</th>)}
+              {['Colaborador', 'Evaluaciones', 'Puntaje prom.', 'No aprobadas', 'Críticos', 'Hallazgos repetidos', 'Correcciones pendientes', 'Vencidas', 'Corregidas'].map((h) => <th key={h} className={TH}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
-            {resumen.colaboradores.length === 0 ? <tr><td className={TD} colSpan={6}>Sin datos en el ciclo.</td></tr> : null}
+            {resumen.colaboradores.length === 0 ? <tr><td className={TD} colSpan={9}>Sin datos en el ciclo.</td></tr> : null}
             {resumen.colaboradores.map((c) => (
               <tr key={c.email} className="border-t border-mtps-line/70 align-top hover:bg-mtps-mist/40">
                 <td className={TD}><button type="button" className="font-semibold text-mtps-navy underline" onClick={() => setFiltroPersona(c.email)}>{nombreColaborador({ email: c.email })}</button></td>
@@ -148,6 +179,9 @@ export function PanelResumenCalidadCc() {
                     <ul>{c.hallazgosRepetidos.map((h) => <li key={h.clave}>{textoHallazgoRepetidoCc(h)}{h.atendido ? ' · con coaching' : ' · sin coaching'}</li>)}</ul>
                   )}
                 </td>
+                <td className={TD}>{c.correccionesPendientes}</td>
+                <td className={`${TD} ${c.correccionesVencidas ? 'font-bold text-rose-700' : ''}`}>{c.correccionesVencidas}</td>
+                <td className={TD}>{c.correccionesCorregidas}</td>
               </tr>
             ))}
           </tbody>
@@ -183,6 +217,69 @@ export function PanelResumenCalidadCc() {
           </tbody>
         </table>
       </section>
+
+      <section className="overflow-x-auto rounded border border-mtps-line bg-white">
+        <h3 className="border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
+          Correcciones de gestiones {filtroPersona ? `· ${nombreColaborador({ email: filtroPersona })}` : ''} ({listaCorrecciones.length})
+        </h3>
+        <p className="px-3 py-1.5 text-[11px] text-slate-600">Las pedidas en el ciclo y todas las que siguen sin corregir. Se piden desde la evaluación de cada gestión.</p>
+        <table className="w-full text-left text-xs">
+          <thead className="text-[10px] font-semibold uppercase text-mtps-navy/70">
+            <tr>{['Gestión', 'Colaborador', 'Estado', 'Qué se corrige', 'Pidió', 'Plazo', 'Corrigió', ''].map((h) => <th key={h} className={TH}>{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {listaCorrecciones.length === 0 ? <tr><td className={TD} colSpan={8}>Sin correcciones en el ciclo.</td></tr> : null}
+            {listaCorrecciones.map((c) => {
+              const vencida = correccionVencida(c, hoy)
+              return (
+                <tr key={c.id} className="border-t border-mtps-line/70 align-top">
+                  <td className={`${TD} font-mono`}>{c.ticket}<span className="block font-sans text-[10px] text-slate-500">{c.fechaSv}</span></td>
+                  <td className={TD}>{nombreColaborador({ email: c.agenteEmail })}</td>
+                  <td className={TD}>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${CLASE_ESTADO_CORRECCION[c.estado]}`}>{LABEL_ESTADO_CORRECCION[c.estado]}{vencida ? ' · vencida' : ''}</span>
+                  </td>
+                  <td className={TD}>{textoCamposCorreccion(c.campos)}</td>
+                  <td className={TD}>{nombreColaborador({ email: c.solicitadoPorEmail })}<span className="block text-[10px] text-slate-500">{fechaHoraSvLegible(c.solicitadoEn)}</span></td>
+                  <td className={TD}>{c.fechaLimite || '—'}</td>
+                  <td className={TD}>
+                    {c.estado === 'CORREGIDA' ? (
+                      <>
+                        {nombreColaborador({ email: c.corregidoPorEmail })}
+                        <span className="block text-[10px] text-slate-500">{c.corregidoPorRol === 'COLABORADOR' ? 'Colaborador' : 'Supervisión'} · {fechaHoraSvLegible(c.corregidoEn)}</span>
+                      </>
+                    ) : '—'}
+                  </td>
+                  <td className={TD}>
+                    <button type="button" className="rounded border border-mtps-navy px-2 py-0.5 font-semibold text-mtps-navy" onClick={() => void verHistorialCorreccion(c)}>Historial</button>
+                    <button type="button" className="ml-1 rounded border border-mtps-navy px-2 py-0.5 font-semibold text-mtps-navy" onClick={() => setAbierta(evals.find((e) => e.gestionId === c.gestionId) ?? null)} disabled={!evals.some((e) => e.gestionId === c.gestionId)} title="Abre la evaluación y la gestión (solo si la evaluación es de este ciclo)">Ver gestión</button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      {histCorr ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
+          <div className="max-h-[85vh] w-full max-w-xl space-y-2 overflow-y-auto rounded-xl bg-white p-4 text-xs shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-display text-sm font-bold uppercase tracking-wide text-mtps-navy">Historial de la corrección · {histCorr.corr.ticket}</h3>
+              <button type="button" className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold" onClick={() => setHistCorr(null)}>Cerrar</button>
+            </div>
+            <ul className="space-y-1">
+              {histCorr.hist.map((h) => (
+                <li key={h.version} className="rounded border border-mtps-line/70 p-1.5">
+                  <span className="font-semibold">{LABEL_ACCION_CORRECCION[h.accion]}</span> · {nombreColaborador({ email: h.actorEmail })} · {fechaHoraSvLegible(h.actualizadoEn)}
+                  {h.accion === 'SOLICITAR' ? <span className="block whitespace-pre-wrap break-words">{h.detalle}</span> : null}
+                  {h.accion === 'REGISTRAR' || h.accion === 'MARCAR_CORREGIDA' ? <span className="block whitespace-pre-wrap break-words">{h.resolucion}</span> : null}
+                  {h.accion === 'CANCELAR' || h.accion === 'REABRIR' ? <span className="block whitespace-pre-wrap break-words">{h.comentario}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
 
       {abierta && abierta.gestionId ? (
         <ModalEvaluacionVinculadaCc gestionId={abierta.gestionId} origen={abierta.origenEvaluacion === 'QUEJA' ? 'QUEJA' : 'GESTION'} onCerrar={() => setAbierta(null)} />

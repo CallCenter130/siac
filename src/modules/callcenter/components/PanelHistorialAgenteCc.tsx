@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { canAccessBuzonesCc, useAuth } from '@/core'
 import { resolverNombreColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
@@ -12,7 +12,10 @@ import type { BuzonDiaCc } from '../api/buzonDiaCc'
 import type { KpiAgenteLiveCc } from '../hooks/useKpiAgenteLiveCc'
 import { TarjetaKpiAgenteCc } from './TarjetaKpiAgenteCc'
 import { ModalLlamadasSinFormularioCc } from './ModalLlamadasSinFormularioCc'
-import type { LlamadaDiaCc } from '../api/llamadasDiaCc'
+import { fechaSvHoy, type LlamadaDiaCc } from '../api/llamadasDiaCc'
+import { listarCorreccionesPendientesDeColaboradorCc } from '../api/correccionesCalidadCc'
+import { correccionVencida, type CorreccionCalidad } from '../lib/correccionesCalidadCc'
+import { ModalCorreccionesCalidadCc } from './ModalCorreccionesCalidadCc'
 
 type Props = {
   agenteEmail: string
@@ -92,6 +95,7 @@ function tonoCount(count: number, max: number): string {
  */
 export function PanelHistorialAgenteCc({
   agenteEmail,
+  refreshToken,
   buzonDia,
   kpi,
   onRegistrarLlamada,
@@ -106,6 +110,8 @@ export function PanelHistorialAgenteCc({
       })
     : ''
   const [modalSinForm, setModalSinForm] = useState(false)
+  const [correcciones, setCorrecciones] = useState<CorreccionCalidad[]>([])
+  const [modalCorr, setModalCorr] = useState(false)
   const showCorreos = canAccessBuzonesCc(auth.profile?.roles)
   const { ranking, rankingErr, resumenLlamadas, hoy } = kpi
   const cero = conteoCeroBuzon()
@@ -127,6 +133,25 @@ export function PanelHistorialAgenteCc({
   // Cada llamada contestada se empareja con su formulario (por id de llamada o, si no hay, por
   // teléfono y hora); las que sobran son las pendientes. Sin lecturas extra.
   const pendientes = kpi.llamadasSinFormulario
+
+  // Correcciones que la supervisión pidió a partir de la evaluación de calidad: una sola lectura propia
+  // al abrir, al refrescar y cada 5 minutos.
+  const cargarCorrecciones = useCallback(async () => {
+    if (!yo) return
+    try {
+      setCorrecciones(await listarCorreccionesPendientesDeColaboradorCc(yo))
+    } catch {
+      // Sin permiso o sin reglas desplegadas: el aviso simplemente no aparece.
+    }
+  }, [yo])
+  useEffect(() => {
+    void cargarCorrecciones()
+    const id = window.setInterval(() => void cargarCorrecciones(), 5 * 60_000)
+    return () => window.clearInterval(id)
+  }, [cargarCorrecciones, refreshToken])
+  const hoyCorr = fechaSvHoy()
+  const correccionesVencidas = correcciones.filter((c) => correccionVencida(c, hoyCorr)).length
+  const yoNombre = auth.profile ? [auth.profile.nombres, auth.profile.apellidos].filter(Boolean).join(' ').trim().toUpperCase() : ''
   const llamadasSinFormulario = pendientes.length
 
   return (
@@ -192,6 +217,29 @@ export function PanelHistorialAgenteCc({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {correcciones.length > 0 ? (
+        <div className="mx-2 mt-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] leading-snug text-rose-950">
+          {correcciones.length === 1 ? '1 corrección pedida por calidad' : `${correcciones.length} correcciones pedidas por calidad`}
+          {correccionesVencidas > 0 ? <span className="block text-rose-900/80">{correccionesVencidas} con el plazo vencido</span> : null}
+          <button
+            type="button"
+            onClick={() => setModalCorr(true)}
+            className="mt-1 rounded border border-rose-400 bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-950 hover:bg-rose-100"
+          >
+            Ver y corregir
+          </button>
+        </div>
+      ) : null}
+      {modalCorr ? (
+        <ModalCorreccionesCalidadCc
+          correcciones={correcciones}
+          hoy={hoyCorr}
+          actorEmail={yo}
+          actorNombre={yoNombre || yo.split('@')[0].toUpperCase()}
+          onCambio={() => void cargarCorrecciones()}
+          onCerrar={() => setModalCorr(false)}
+        />
       ) : null}
       {modalSinForm && onRegistrarLlamada ? (
         <ModalLlamadasSinFormularioCc
