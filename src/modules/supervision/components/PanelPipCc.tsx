@@ -1,3 +1,5 @@
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
+import { formatearNombreRegistroCc, nombreDesdeUsuarioColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 /**
  * PIP V2 — criterios QA + vínculos Coaching / Cumplimiento / QA.
  * Flujo: QA → Coaching → Cumplimiento → PIP → Piso.
@@ -31,6 +33,7 @@ function objVacio(): PipObjetivoCc {
 
 export function PanelPipCc() {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const puedeCerrar = hasAnyRole(auth.profile?.roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
   const hoy = fechaSvHoy()
@@ -70,9 +73,8 @@ export function PanelPipCc() {
                 hasAnyRole(u.roles, ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC'])
             )
             .map((u) => {
-              const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
               const email = u.email.trim().toLowerCase()
-              return { email, label: nombre ? `${nombre} · ${email}` : email }
+              return { email, label: `${formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(email)} · ${email}` }
             })
             .sort((a, b) => a.label.localeCompare(b.label, 'es'))
         )
@@ -474,7 +476,8 @@ export function PanelPipCc() {
             {lista.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <div>
-                  <span className="font-semibold text-mtps-navy">{p.folio}</span> · {p.agenteEmail}
+                  <span className="font-semibold text-mtps-navy">{p.folio}</span> ·{' '}
+                  <span title={p.agenteEmail}>{nombreColaborador({ email: p.agenteEmail })}</span>
                   <span className="ml-2 text-xs text-slate-500">
                     {p.fechaInicio} → {p.fechaFin} · {p.estado}
                   </span>

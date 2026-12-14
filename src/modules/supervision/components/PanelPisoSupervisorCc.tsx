@@ -3,6 +3,7 @@
  * Checklist: Funcional / No funciona (no checkboxes vacíos).
  * Flash = semáforo intradía; Incidentes = ticket formal (pestaña aparte).
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useAuth } from '@/core'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
@@ -66,6 +67,7 @@ function ItemSelect({
 
 export function PanelPisoSupervisorCc() {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
   const [turno, setTurno] = useState<TurnoCc>('matutino')
@@ -476,7 +478,8 @@ export function PanelPisoSupervisorCc() {
           <ul className="divide-y divide-mtps-line/60 px-3">
             {listaChk.slice(0, 6).map((c) => (
               <li key={c.id} className="py-1.5">
-                Checklist {c.fase} · {c.turno} · {c.supervisorEmail}
+                Checklist {c.fase} · {c.turno} ·{' '}
+                <span title={c.supervisorEmail}>{nombreColaborador({ email: c.supervisorEmail })}</span>
               </li>
             ))}
             {listaHud.slice(0, 4).map((h) => (

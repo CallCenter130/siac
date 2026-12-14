@@ -1,3 +1,5 @@
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
+import { formatearNombreRegistroCc, nombreDesdeUsuarioColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 /**
  * Coaching V2 — selecciona QA del agente + criterios en foco (sin IDs libres).
  */
@@ -46,6 +48,7 @@ type AgenteOpt = { email: string; label: string }
 
 export function PanelCoachingCc() {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const hoy = fechaSvHoy()
 
@@ -93,9 +96,8 @@ export function PanelCoachingCc() {
                 hasAnyRole(u.roles, ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC'])
             )
             .map((u) => {
-              const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
               const email = u.email.trim().toLowerCase()
-              return { email, label: nombre ? `${nombre} · ${email}` : email }
+              return { email, label: `${formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(email)} · ${email}` }
             })
             .sort((a, b) => a.label.localeCompare(b.label, 'es'))
         )
@@ -568,7 +570,7 @@ export function PanelCoachingCc() {
                 <span className="font-mono text-xs font-semibold text-mtps-navy">
                   {r.folio || r.id.slice(0, 12)}
                 </span>{' '}
-                · {r.fechaSesion} · {r.agenteEmail}
+                · {r.fechaSesion} · <span title={r.agenteEmail}>{nombreColaborador({ email: r.agenteEmail })}</span>
                 {r.qaFolios?.length ? (
                   <span className="ml-2 text-xs text-slate-500">
                     QA: {r.qaFolios.join(', ')}

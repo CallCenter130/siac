@@ -57,7 +57,7 @@ function normalizarRango(
  * y exporta a Excel y PDF.
  */
 export function PanelReportePausasCc() {
-  const { nombreColaborador } = useDirectorioNombresColaboradores()
+  const { nombreColaborador, directorio: directorioNombres } = useDirectorioNombresColaboradores()
   useCatalogoPausasCc()
   const hoy = fechaSvHoy()
   const [desde, setDesde] = useState(hoy)
@@ -183,6 +183,7 @@ export function PanelReportePausasCc() {
             onClick={() =>
               exportarExcelPausasCc({
                 nombreColaborador: (e) => nombreColaborador({ email: e }),
+                directorioNombres,
                 registros: filtrados,
                 resumen,
                 criterios,
@@ -549,7 +550,7 @@ export function PanelReportePausasCc() {
                         </span>
                         {r.authEstado ? (
                           <span className="mt-0.5 block text-[10px] font-semibold text-amber-800">
-                            {etiquetaAutorizacionPausaCc(r)}
+                            {etiquetaAutorizacionPausaCc(r, directorioNombres)}
                           </span>
                         ) : null}
                       </td>

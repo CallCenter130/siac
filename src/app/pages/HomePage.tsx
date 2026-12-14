@@ -1,5 +1,6 @@
 import { Link, Navigate } from 'react-router-dom'
 import { hasAnyRole, roleLabel, useAuth, useIdentity, useUiCopy } from '@/core'
+import { resolverNombreColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { STAFF_NAV_ITEMS, filterStaffNavItems } from '@/app/nav/staffNavItems'
 import { DashboardWidgets } from '@/app/components/DashboardWidgets'
 
@@ -7,7 +8,14 @@ export function HomePage() {
   const auth = useAuth()
   const { t } = useUiCopy()
   const { identity } = useIdentity()
-  const name = auth.profile?.email?.split('@')[0] || auth.user?.email?.split('@')[0] || 'colaborador'
+  // Saludo con el nombre según registro («NOMBRES APELLIDOS»); respaldo: usuario del correo.
+  const correoPropio = auth.profile?.email || auth.user?.email || ''
+  const name = correoPropio
+    ? resolverNombreColaborador({
+        email: correoPropio,
+        nombreGuardado: [auth.profile?.nombres, auth.profile?.apellidos].filter(Boolean).join(' '),
+      })
+    : 'colaborador'
 
   // Agentes 130: SIAC abre directo en Call Center (no pasan por Inicio).
   const roles = auth.profile?.roles

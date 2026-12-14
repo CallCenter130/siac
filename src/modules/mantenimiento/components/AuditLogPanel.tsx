@@ -1,3 +1,4 @@
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useMemo, useState } from 'react'
 import type { AuditLogEntry } from '@/types/ops'
 
@@ -36,6 +37,8 @@ type AuditLogPanelProps = {
 }
 
 export function AuditLogPanel({ canView, entries, loading, error, onReload }: AuditLogPanelProps) {
+  // «Quién» con el nombre según registro (respaldo: usuario del correo).
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const [modulo, setModulo] = useState('')
   const [accion, setAccion] = useState('')
   const [actor, setActor] = useState('')
@@ -150,7 +153,7 @@ export function AuditLogPanel({ canView, entries, loading, error, onReload }: Au
             {filtered.map((e) => (
               <tr key={e.id} className="border-t border-slate-100 align-top">
                 <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-600">{formatTs(e.ts)}</td>
-                <td className="px-3 py-2 text-xs">{e.actorEmail || '—'}</td>
+                <td className="px-3 py-2 text-xs" title={e.actorEmail}>{e.actorEmail ? nombreColaborador({ email: e.actorEmail }) : '—'}</td>
                 <td className="px-3 py-2 text-xs">{e.modulo}</td>
                 <td className="px-3 py-2">
                   <span

@@ -43,7 +43,7 @@ describe('alertas quitadas por la jefatura', () => {
   it('texto «Alerta quitada por … el …: motivo» en hora SV', () => {
     assert.equal(
       textoAlertaQuitadaSup({ ...base, comentario: 'Piso del lunes' }),
-      'Alerta quitada por jefe@dominio.test el 09/12/2026 09:40: No se registró en la fecha y ya no se puede corregir · Piso del lunes'
+      'Alerta quitada por JEFE el 09/12/2026 09:40: No se registró en la fecha y ya no se puede corregir · Piso del lunes'
     )
   })
 

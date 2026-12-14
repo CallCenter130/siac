@@ -108,10 +108,106 @@ test('Etiquetas de autorización para tablas y Excel', () => {
   )
   assert.equal(
     etiquetaAutorizacionPausaCc(mk({ authEstado: 'AUTORIZADA', autorizadoPorEmail: 's@x.y' })),
-    'Autorizada por s@x.y'
+    'Autorizada por S'
   )
   assert.equal(
     etiquetaAutorizacionPausaCc(mk({ authEstado: 'RECHAZADA', autorizadoPorEmail: 's@x.y' })),
-    'Rechazada por s@x.y'
+    'Rechazada por S'
   )
+})
+
+// Nombres registrados en pausas (PanelAdminPausas, etiqueta de autorización).
+import { construirDirectorioNombres } from '../src/core/colaboradores/nombreColaboradorRegistrado.ts'
+import { nombreAutorizadorPausaCc, nombreColaboradorPausaCc } from '../src/modules/callcenter/lib/pausasCc'
+
+const dirPausas = construirDirectorioNombres([
+  { uid: 'u1', email: 'agente01@mtps.gob.sv', nombres: 'María Elena', apellidos: 'Torres' },
+  { uid: 'u2', email: 'agente02@mtps.gob.sv', nombres: 'José Luis', apellidos: 'Pérez' },
+])
+
+test('Etiqueta de autorización muestra el nombre registrado de quien autorizó o rechazó', () => {
+  assert.equal(
+    etiquetaAutorizacionPausaCc(mk({ authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente01@mtps.gob.sv' }), dirPausas),
+    'Autorizada por MARÍA ELENA TORRES'
+  )
+  assert.equal(
+    etiquetaAutorizacionPausaCc(mk({ authEstado: 'RECHAZADA', autorizadoPorEmail: 'agente02@mtps.gob.sv' }), dirPausas),
+    'Rechazada por JOSÉ LUIS PÉREZ'
+  )
+  // Sin directorio (p. ej. AGENTE_CC no puede listar users): usuario del correo, nunca el correo.
+  assert.equal(
+    etiquetaAutorizacionPausaCc(mk({ authEstado: 'AUTORIZADA', autorizadoPorEmail: 'agente01@mtps.gob.sv' })),
+    'Autorizada por AGENTE01'
+  )
+  assert.equal(etiquetaAutorizacionPausaCc(mk({ authEstado: 'AUTORIZADA' }), dirPausas), 'Autorizada por —')
+  assert.equal(etiquetaAutorizacionPausaCc(mk({ authEstado: 'PENDIENTE' }), dirPausas), 'Pendiente de autorización')
+})
+
+test('Nombre del colaborador de una pausa según registro (admin y auditoría de pausas)', () => {
+  assert.equal(nombreColaboradorPausaCc('agente01@mtps.gob.sv', dirPausas), 'MARÍA ELENA TORRES')
+  assert.equal(nombreColaboradorPausaCc('AGENTE02@MTPS.GOB.SV', dirPausas), 'JOSÉ LUIS PÉREZ')
+  assert.equal(nombreColaboradorPausaCc('agente03@example.com', dirPausas), 'AGENTE03')
+  assert.equal(nombreColaboradorPausaCc('', dirPausas), '—')
+  assert.equal(nombreAutorizadorPausaCc(undefined, dirPausas), '—')
+})
+
+test('PanelAdminPausas y pantallas de pausas ya no muestran el correo como nombre', () => {
+  const admin = readFileSync(new URL('../src/modules/pausas/components/PanelAdminPausas.tsx', import.meta.url), 'utf8')
+  assert.ok(!admin.includes('nombreColaboradorDesdeEmail'))
+  assert.ok(admin.includes('useDirectorioNombresColaboradores'))
+  assert.ok(!/\$\{f\.agenteEmail\}/.test(admin))
+  assert.ok(!admin.includes('{r.actorEmail}</td>'))
+  assert.ok(!admin.includes('{cerrando.agenteEmail}'))
+  for (const f of [
+    '../src/modules/callcenter/components/ControlPausasCc.tsx',
+    '../src/modules/callcenter/components/ModalMisPausasCc.tsx',
+    '../src/modules/supervision/components/PanelReportePausasCc.tsx',
+  ]) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8')
+    assert.ok(!/etiquetaAutorizacionPausaCc\(r\)/.test(src), f)
+    assert.ok(/etiquetaAutorizacionPausaCc\(r, (dirNombres|directorioNombres)\)/.test(src), f)
+  }
+  const xls = readFileSync(new URL('../src/modules/callcenter/lib/exportarReportePausasCc.ts', import.meta.url), 'utf8')
+  assert.ok(xls.includes('etiquetaAutorizacionPausaCc(r, opts.directorioNombres)'))
+  const activos = readFileSync(
+    new URL('../src/modules/supervision/components/PanelAgentesActivosCc.tsx', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!/>\{p\.agenteEmail\}</.test(activos))
+  assert.ok(!/>\{l\.agenteEmail\}</.test(activos))
+})
+
+import { textoAlertaQuitadaSup } from '../src/modules/supervision/lib/alertasQuitadasSupCc.ts'
+
+test('«Alerta quitada por» usa el nombre registrado', () => {
+  const base = {
+    fecha: '2026-12-07',
+    tareaId: 'apertura',
+    supervisorEmail: '',
+    quitadaPorEmail: 'agente02@mtps.gob.sv',
+    quitadaEn: '2026-12-09T15:40:00.000Z',
+    motivo: 'OTRO',
+    comentario: '',
+  }
+  const conDir = textoAlertaQuitadaSup(base, (e) => (e === 'agente02@mtps.gob.sv' ? 'JOSÉ LUIS PÉREZ' : e))
+  assert.ok(conDir.startsWith('Alerta quitada por JOSÉ LUIS PÉREZ el '), conDir)
+  const sinDir = textoAlertaQuitadaSup(base)
+  assert.ok(sinDir.startsWith('Alerta quitada por AGENTE02 el '), sinDir)
+})
+
+test('Otras pantallas muestran el nombre registrado y no el correo', () => {
+  const casos = [
+    ['../src/app/pages/HomePage.tsx', /split\('@'\)\[0\]/],
+    ['../src/modules/supervision/components/PanelAgentesActivosCc.tsx', /para \$\{p\.agenteEmail\}/],
+    ['../src/modules/supervision/components/PanelCoachingCc.tsx', /· \{r\.agenteEmail\}/],
+    ['../src/modules/supervision/components/PanelPipCc.tsx', /· \{p\.agenteEmail\}/],
+    ['../src/modules/supervision/components/PanelMonitoreoCc.tsx', />\{r\.agenteEmail\}</],
+    ['../src/modules/supervision/components/PanelKpiSemanalCc.tsx', />· \{h\.aplicadoPorEmail\}/],
+    ['../src/modules/supervision/pages/SupervisionPage.tsx', /\{r\.email \|\| r\.uid\}/],
+    ['../src/modules/mantenimiento/components/AuditLogPanel.tsx', /\{e\.actorEmail \|\| '—'}/],
+  ]
+  for (const [f, re] of casos) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8')
+    assert.ok(!re.test(src), f)
+  }
 })

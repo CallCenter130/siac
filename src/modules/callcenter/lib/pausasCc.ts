@@ -5,6 +5,10 @@
  * - Calificación Correo / Buzón de voz: funcionan como "en llamada" (no bloquean el formulario)
  *   y muestran "En Correo" / "En Buzon" en Agente activo.
  */
+import {
+  resolverNombreColaborador,
+  type DirectorioNombresColaboradores,
+} from '../../../core/colaboradores/nombreColaboradorRegistrado'
 
 /** Códigos de fábrica. El Administrador de pausas puede agregar otros (A-Z, 0-9, _). */
 export type TipoPausaCcBase =
@@ -359,17 +363,34 @@ export function puedeAutorizarPausaCc(roles: readonly string[] | null | undefine
   return roles.some((r) => rolesAutorizaVigentesCc.includes(r))
 }
 
-/** Texto para reportes / tablas ('' si la pausa no pasó por autorización). */
+/**
+ * Nombre de quien autorizó o rechazó una pausa, según registro («NOMBRES APELLIDOS»).
+ * Sin directorio (o si el rol no puede listar `users`) usa el usuario del correo en mayúsculas.
+ */
+export function nombreAutorizadorPausaCc(
+  email: string | null | undefined,
+  dir?: DirectorioNombresColaboradores | null
+): string {
+  const e = String(email ?? '').trim()
+  if (!e) return '—'
+  return resolverNombreColaborador({ email: e }, dir) || '—'
+}
+
+/**
+ * Texto para reportes / tablas ('' si la pausa no pasó por autorización).
+ * Quien autorizó o rechazó se muestra con su nombre registrado, nunca con el correo.
+ */
 export function etiquetaAutorizacionPausaCc(
-  p: Pick<PausaRegistroCc, 'authEstado' | 'autorizadoPorEmail' | 'endedAt'>
+  p: Pick<PausaRegistroCc, 'authEstado' | 'autorizadoPorEmail' | 'endedAt'>,
+  dir?: DirectorioNombresColaboradores | null
 ): string {
   switch (p.authEstado) {
     case 'PENDIENTE':
       return p.endedAt ? 'Solicitud cancelada' : 'Pendiente de autorización'
     case 'AUTORIZADA':
-      return `Autorizada por ${p.autorizadoPorEmail || '—'}`
+      return `Autorizada por ${nombreAutorizadorPausaCc(p.autorizadoPorEmail, dir)}`
     case 'RECHAZADA':
-      return `Rechazada por ${p.autorizadoPorEmail || '—'}`
+      return `Rechazada por ${nombreAutorizadorPausaCc(p.autorizadoPorEmail, dir)}`
     case 'CANCELADA':
       return 'Solicitud cancelada'
     default:
@@ -810,9 +831,19 @@ export type ResumenGeneralPausasCc = {
   porTipo: ResumenPausasPorTipoCc[]
 }
 
+/** Usuario del correo en mayúsculas (respaldo cuando no hay registro). */
 export function nombreColaboradorDesdeEmail(email: string): string {
-  const local = email.trim().split('@')[0] || email
-  return local.replace(/[._-]+/g, ' ').trim().toUpperCase() || email.toUpperCase()
+  return resolverNombreColaborador({ email }) || email.toUpperCase()
+}
+
+/** Nombre del colaborador de una pausa según registro, por correo. */
+export function nombreColaboradorPausaCc(
+  email: string | null | undefined,
+  dir?: DirectorioNombresColaboradores | null
+): string {
+  const e = String(email ?? '').trim()
+  if (!e) return '—'
+  return resolverNombreColaborador({ email: e }, dir) || '—'
 }
 
 export function resumirPausasCc(

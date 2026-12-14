@@ -1,6 +1,7 @@
 /**
  * Evaluación trimestral del supervisor (SUP-EVA-002) — JEFE_CC / ADMIN.
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth, hasAnyRole } from '@/core'
 import {
@@ -15,6 +16,7 @@ import {
 
 export function PanelEvalSupervisorCc() {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
   const puedeEvaluar = hasAnyRole(auth.profile?.roles, ['ROOT', 'ADMIN', 'JEFE_CC'])
 
@@ -191,7 +193,7 @@ export function PanelEvalSupervisorCc() {
               <li key={e.id} className="px-3 py-2">
                 <span className="font-semibold text-mtps-navy">{e.periodo}</span> ·{' '}
                 {e.supervisorEvaluado} · {e.total} ({clasificacionEva(e.total)}) · eval{' '}
-                {e.evaluadorEmail}
+                <span title={e.evaluadorEmail}>{nombreColaborador({ email: e.evaluadorEmail })}</span>
               </li>
             ))}
           </ul>

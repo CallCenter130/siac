@@ -231,7 +231,7 @@ export function PanelAgentesActivosCc() {
         pausaId: p.id,
         cerradoPorEmail: auth.user?.email || undefined,
       })
-      setMsg(`Estado «${p.estadoAgenteActivo}» finalizado para ${p.agenteEmail}.`)
+      setMsg(`Estado «${p.estadoAgenteActivo}» finalizado para ${nombreColaborador({ email: p.agenteEmail })}.`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -243,7 +243,7 @@ export function PanelAgentesActivosCc() {
     const supervisorEmail = auth.user?.email || auth.profile?.email || ''
     let motivo: string | undefined
     if (decision === 'RECHAZAR') {
-      const m = window.prompt(`Motivo del rechazo para ${p.agenteEmail} (opcional):`, '')
+      const m = window.prompt(`Motivo del rechazo para ${nombreColaborador({ email: p.agenteEmail })} (opcional):`, '')
       if (m === null) return
       motivo = m
     }
@@ -253,8 +253,8 @@ export function PanelAgentesActivosCc() {
       await resolverSolicitudPausaCc({ pausaId: p.id, decision, supervisorEmail, motivo })
       setMsg(
         decision === 'AUTORIZAR'
-          ? `«${p.label}» autorizada para ${p.agenteEmail}: la pausa inició.`
-          : `«${p.label}» rechazada para ${p.agenteEmail}.`
+          ? `«${p.label}» autorizada para ${nombreColaborador({ email: p.agenteEmail })}: la pausa inició.`
+          : `«${p.label}» rechazada para ${nombreColaborador({ email: p.agenteEmail })}.`
       )
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -396,7 +396,7 @@ export function PanelAgentesActivosCc() {
             {solicitudesPendientes.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <div className="text-sm">
-                  <span className="font-semibold text-mtps-navy">{p.agenteEmail}</span>
+                  <span className="font-semibold text-mtps-navy" title={p.agenteEmail}>{nombreColaborador({ email: p.agenteEmail })}</span>
                   <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-xs font-semibold text-amber-950">
                     {p.label}
                   </span>
@@ -475,8 +475,8 @@ export function PanelAgentesActivosCc() {
                         exc > 0 || excC ? 'bg-rose-50/70' : ''
                       }`}
                     >
-                      <td className="px-3 py-2 font-medium text-mtps-navy">
-                        {p.agenteEmail}
+                      <td className="px-3 py-2 font-medium text-mtps-navy" title={p.agenteEmail}>
+                        {nombreColaborador({ email: p.agenteEmail })}
                       </td>
                       <td className="px-3 py-2">
                         <span
@@ -704,6 +704,7 @@ function TablaLlamadas({
   cerrando?: boolean
   onCerrar: (id: string) => void
 }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -720,7 +721,7 @@ function TablaLlamadas({
         <tbody>
           {rows.map((l) => (
             <tr key={l.id} className="border-b border-mtps-line/60">
-              <td className="px-3 py-2 font-medium text-mtps-navy">{l.agenteEmail}</td>
+              <td className="px-3 py-2 font-medium text-mtps-navy" title={l.agenteEmail}>{nombreColaborador({ email: l.agenteEmail })}</td>
               <td className="px-3 py-2 font-mono tabular-nums">{l.telefono || '—'}</td>
               <td className="px-3 py-2 tabular-nums">{l.extension || '—'}</td>
               <td className="px-3 py-2">

@@ -2,6 +2,7 @@
  * Incidentes operativos y Comentarios de Supervisión CC — SUP-LOG-004 / SUP-LOG-005 + formulario semanal (?page=comentarios).
  * Alimenta directamente la sección «Comentarios del Informe» del Informe Semanal (ciclo Jueves → Miércoles).
  */
+import { formatearNombreRegistroCc, nombreDesdeUsuarioColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth, hasAnyRole } from '@/core'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
@@ -106,9 +107,11 @@ export function PanelIncidentesCc() {
                 hasAnyRole(u.roles, ['AGENTE_CC', 'CORREO_CC', 'SUPERVISOR_CC'])
             )
             .map((u) => {
-              const nombre = [u.nombres, u.apellidos].filter(Boolean).join(' ').trim()
               const email = u.email.trim().toLowerCase()
-              return { email, label: nombre ? `${nombre} · ${email}` : email }
+              return {
+                email,
+                label: `${formatearNombreRegistroCc(u.nombres, u.apellidos) || nombreDesdeUsuarioColaborador(email)} · ${email}`,
+              }
             })
             .sort((a, b) => a.label.localeCompare(b.label, 'es'))
         )

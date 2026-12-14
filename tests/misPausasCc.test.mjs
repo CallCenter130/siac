@@ -99,8 +99,8 @@ test('Filas del modal: autorización, inicio/fin y duración (pendiente no cuent
   assert.equal(textoFinPausaFila(pendiente), 'Pendiente')
   assert.match(textoInicioPausaFila(pendiente), /\d{2}:\d{2}:\d{2}/)
   assert.equal(etiquetaAutorizacionPausaCc(pendiente), 'Pendiente de autorización')
-  assert.equal(etiquetaAutorizacionPausaCc(autorizada), 'Autorizada por jefe@dominio.test')
-  assert.equal(etiquetaAutorizacionPausaCc(rechazada), 'Rechazada por jefe@dominio.test')
+  assert.equal(etiquetaAutorizacionPausaCc(autorizada), 'Autorizada por JEFE')
+  assert.equal(etiquetaAutorizacionPausaCc(rechazada), 'Rechazada por JEFE')
   assert.equal(duracionMostradaPausaFila(autorizada).texto, '10:00')
   assert.equal(duracionMostradaPausaFila(bano).texto, '06:00')
 

@@ -1211,7 +1211,8 @@ export function PanelKpiSemanalCc() {
             </p>
             {aplicadoGuardado ? (
               <p>
-                Aplicado a los colaboradores por {aplicadoGuardado.aplicadoPorEmail} el{' '}
+                Aplicado a los colaboradores por{' '}
+                <span title={aplicadoGuardado.aplicadoPorEmail}>{nombreColaborador({ email: aplicadoGuardado.aplicadoPorEmail })}</span> el{' '}
                 {new Date(Date.parse(aplicadoGuardado.aplicadoEn) - 6 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} (hora SV) · ciclo{' '}
                 {aplicadoGuardado.cicloDesde} a {aplicadoGuardado.cicloHasta}
               </p>
@@ -1226,7 +1227,8 @@ export function PanelKpiSemanalCc() {
                 {historialAplicado.length === 0 ? <li>Sin aplicaciones registradas.</li> : null}
                 {historialAplicado.map((h) => (
                   <li key={h.id}>
-                    {new Date(Date.parse(h.aplicadoEn) - 6 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} · {h.aplicadoPorEmail} · divisor{' '}
+                    {new Date(Date.parse(h.aplicadoEn) - 6 * 3600_000).toISOString().slice(0, 16).replace('T', ' ')} ·{' '}
+                    <span title={h.aplicadoPorEmail}>{nombreColaborador({ email: h.aplicadoPorEmail })}</span> · divisor{' '}
                     {h.anterior ? `${h.anterior.colaboradoresEvaluados} → ` : ''}
                     {h.colaboradoresEvaluados} · piso {h.anterior ? `${h.anterior.pisoGestionesDia} → ` : ''}
                     {h.pisoGestionesDia} · ciclo {h.cicloDesde} a {h.cicloHasta}

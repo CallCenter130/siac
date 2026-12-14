@@ -2,6 +2,7 @@
  * Supervisión → «Quejas (revisión)»: el supervisor da su visto bueno a cada queja o la pasa a Monitoreo.
  * Toda decisión queda en un historial inmutable (quién, cuándo, comentario).
  */
+import { resolverNombreColaborador } from '@/core/colaboradores/nombreColaboradorRegistrado'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { hasAnyRole, useAuth } from '@/core'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
@@ -58,9 +59,10 @@ export function PanelRevisionQuejasCc() {
   const { nombreColaborador } = useDirectorioNombresColaboradores()
   const roles = auth.profile?.roles
   const yo = (auth.user?.email || auth.profile?.email || '').trim().toLowerCase()
-  const yoNombre =
-    [auth.profile?.nombres, auth.profile?.apellidos].filter(Boolean).join(' ').trim().toUpperCase() ||
-    yo.split('@')[0].toUpperCase()
+  const yoNombre = resolverNombreColaborador({
+    email: yo,
+    nombreGuardado: [auth.profile?.nombres, auth.profile?.apellidos].filter(Boolean).join(' '),
+  })
   const rolesRev = useMemo(
     () => ({ jefatura: hasAnyRole(roles, ['ROOT', 'ADMIN', 'JEFE_CC']), supervisor: hasAnyRole(roles, ['SUPERVISOR_CC']) }),
     [roles]

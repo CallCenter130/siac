@@ -3,6 +3,7 @@
  * Lo vencido sale en rojo, lo próximo en ámbar y lo hecho en verde (se deduce de los datos).
  * También incluye el seguimiento de calidad: gestiones que pasaron del tiempo objetivo de captura.
  */
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useState, type ReactNode } from 'react'
 import { CC_TIEMPO_OBJETIVO_CAPTURA_MIN } from '@/modules/callcenter/lib/tiempoCapturaCc'
 import {
@@ -98,6 +99,7 @@ export function PanelPendientesSupCc({
   /** Jefatura: abre «Eficiencia supervisores» filtrada. */
   onVerEficiencia?: (supervisorEmail: string, desde: string, hasta: string) => void
 }) {
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const { tareas, resumen, gruposLargos, totalLargas, avisos, errorMarca, cargando, cargada, ultimaCargaMs, marcas, marcar, recargar } = estado
   const [verHechas, setVerHechas] = useState(false)
   const [verQuitadas, setVerQuitadas] = useState(false)
@@ -220,7 +222,7 @@ export function PanelPendientesSupCc({
                     <li key={idAlertaQuitadaSup(q.fecha, q.tareaId, q.supervisorEmail)} className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-mono">
                         {q.fecha} · {q.tareaId}
-                        {q.supervisorEmail ? ` · ${q.supervisorEmail}` : ' · equipo'}
+                        {q.supervisorEmail ? ` · ${nombreColaborador({ email: q.supervisorEmail })}` : ' · equipo'}
                       </span>
                       <NotaAlertaQuitadaSup alerta={q} />
                       <BotonReactivarAlertaSup alerta={q} onGuardar={estado.guardarQuitada} />

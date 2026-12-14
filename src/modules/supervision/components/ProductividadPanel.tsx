@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useAuth } from '@/core'
 import { useDireccionesSede } from '@/modules/presencial/hooks/useCatalogoPresencial'
 import { useFechaOperativa } from '@/modules/presencial/hooks/useColaState'
@@ -80,6 +81,7 @@ export function ProductividadPanel({
   emisorDireccionId,
 }: Props) {
   const auth = useAuth()
+  const { nombreColaborador } = useDirectorioNombresColaboradores()
   const fechaHoy = useFechaOperativa()
   const { colas, direcciones } = useDireccionesSede(sedeId)
 
@@ -615,7 +617,7 @@ export function ProductividadPanel({
                     <td className="px-2 py-1.5">{nombreBusquedaTurno(t).slice(0, 28)}</td>
                     <td className="px-2 py-1.5 font-mono">{t.codigo}</td>
                     <td className="px-2 py-1.5">
-                      {(t.atendidoPorEmail || t.atendidoPorUid || '—').slice(0, 24)}
+                      {t.atendidoPorEmail ? nombreColaborador({ email: t.atendidoPorEmail }) : (t.atendidoPorUid || '—').slice(0, 24)}
                     </td>
                     <td className="px-2 py-1.5">{nombreCola(t.colaId)}</td>
                     <td className="px-2 py-1.5">{t.estado}</td>
