@@ -9,7 +9,7 @@ import {
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore, hasAnyRole, hasFirebaseConfig } from '@/core'
 import { fetchPausasRangoEquipoCc } from '@/modules/callcenter/api/pausasCc'
-import { listarMonitoreoCalidadCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
+import { listarQaMetricasDiariasCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
 import { listarCoachingCc } from '@/modules/callcenter/api/coachingCc'
 import { listarPipCc } from '@/modules/callcenter/api/pipCc'
 import { listarChecklistTurnoCc } from '@/modules/callcenter/api/checklistTurnoCc'
@@ -133,7 +133,7 @@ export async function cargarGestionSupervisionCc(opts: {
   const [pausas, qa, coaching, coachingHastaHoy, pip, checklists, huddles, flashes, incidentes, cumplimientos, capturas, users, actividad] =
     await Promise.all([
       seguro('Pausas', fetchPausasRangoEquipoCc(fechasRangoSup(desde, tope))),
-      seguro('QA / Monitoreo', listarMonitoreoCalidadCc({ desde, hasta, max: 200 }), 200),
+      seguro('QA / Monitoreo', listarQaMetricasDiariasCc({ desde, hasta, max: 400 }), 200),
       seguro('Coaching', listarCoachingCc({ desde, hasta, max: 200 }), 200),
       seguro('Coaching (retro)', listarCoachingCc({ desde, hasta: hoy > hasta ? hoy : hasta, max: 200 }), 200),
       seguro('PIP', listarPipCc({ desde: restarDias(desde, 120), hasta, max: 100 }), 100),

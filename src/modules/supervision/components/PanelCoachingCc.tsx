@@ -25,6 +25,9 @@ import {
   type MotivoCoachingCc,
   type ResultadoSeguimientoCoaching,
 } from '@/modules/callcenter/api/coachingCc'
+import { HallazgosRepetidosCoachingCc } from './HallazgosRepetidosCoachingCc'
+import { invalidarCacheHallazgosSup } from '../api/pendientesSupervisorCc'
+import type { HallazgoRepetidoCc } from '@/modules/callcenter/lib/hallazgosCalidadCc'
 import {
   ITEMS_MONITOREO_CC,
   listarMonitoreoCalidadCc,
@@ -74,6 +77,7 @@ export function PanelCoachingCc() {
   const [qaSel, setQaSel] = useState<string[]>([])
   const [criteriosFoco, setCriteriosFoco] = useState<string[]>([])
   const [qasAgente, setQasAgente] = useState<MonitoreoCalidadCc[]>([])
+  const [revHallazgos, setRevHallazgos] = useState(0)
 
   const [lista, setLista] = useState<CoachingCc[]>([])
   const [filtroDesde, setFiltroDesde] = useState(hoy)
@@ -202,6 +206,8 @@ export function PanelCoachingCc() {
         estado: resultadoSeg === 'pendiente' ? 'abierto' : 'en_seguimiento',
       })
       setMsg(`${row.folio} guardado`)
+      invalidarCacheHallazgosSup()
+      setRevHallazgos((n) => n + 1)
       setMotivos(['qa'])
       setMotivoObjetivo('')
       setBrecha('')
@@ -224,6 +230,20 @@ export function PanelCoachingCc() {
     }
   }
 
+  const prepararDesdeHallazgo = (h: HallazgoRepetidoCc) => {
+    setAgenteEmail(h.agenteEmail)
+    setPeriodoDesde(h.desde)
+    setPeriodoHasta(h.hasta > hoy ? hoy : h.hasta)
+    setOrigen('monitoreo')
+    setMotivos(['reincidencia', 'qa'])
+    setQaSel(h.evaluaciones.map((e) => e.id))
+    if (h.tipo === 'CRITERIO') setCriteriosFoco([h.codigo])
+    setMotivoObjetivo(
+      `Hallazgo repetido: ${h.etiqueta} en ${h.veces} evaluaciones (${h.evaluaciones.map((e) => e.folio).join(', ')}).`
+    )
+    setMsg('Formulario preparado con el hallazgo repetido: complete la sesión y guarde.')
+  }
+
   return (
     <div className="space-y-4">
       <header>
@@ -235,6 +255,8 @@ export function PanelCoachingCc() {
           agente (sin escribir IDs). Criterios en foco = mismos de QA.
         </p>
       </header>
+
+      <HallazgosRepetidosCoachingCc onPreparar={prepararDesdeHallazgo} revision={revHallazgos} />
 
       <section className="border border-mtps-line bg-white p-3">
         <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-mtps-navy">

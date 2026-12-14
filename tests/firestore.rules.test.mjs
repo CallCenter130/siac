@@ -1136,7 +1136,23 @@ async function testQuejasRevision() {
   // El supervisor que pasó la queja a Monitoreo (sup) no registra su resultado; otro supervisor (sup2) y la jefatura sí.
   const res = { ...mon, estado: 'MONITOREADA', resultado: 'PROCEDE', observacionMonitoreo: 'Se confirma el trato indebido', version: 2, enviadoMonitoreoPorEmail: 'agente01@mtps.gob.sv' }
   await assertFails(escribir(sup, 'G6', base('agente01@mtps.gob.sv', res), hist('agente01@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res)))
-  const res2 = { ...res, version: 2 }
+  // El resultado sale de la evaluación QA vinculada (ccMonitoreoCalidad/G_G6): sin ella, o con otro puntaje, se rechaza.
+  const res2 = { ...res, version: 2, monitoreoId: 'G_G6', monitoreoFolio: 'MQ-2026-00009', monitoreoScore: 72, monitoreoClasificacion: 'Requiere mejora' }
+  await assertFails(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', res2), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res2)))
+  // Quien pasó la queja a Monitoreo tampoco puede ser el evaluador de la QA vinculada.
+  await assertSucceeds(setDoc(doc(db(sup), 'ccMonitoreoCalidad/G_G6'), {
+    fecha: '2026-12-10', agenteEmail: 'agente02@mtps.gob.sv', evaluadorEmail: 'agente01@mtps.gob.sv', score: 72,
+    items: { saludo: 3 }, creadoEn: '2026-12-10T15:00:00Z', gestionId: 'G6', origenEvaluacion: 'QUEJA',
+  }))
+  await assertFails(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', res2), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res2)))
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await deleteDoc(doc(db(ctx), 'ccMonitoreoCalidad/G_G6'))
+  })
+  await assertSucceeds(setDoc(doc(db(sup2), 'ccMonitoreoCalidad/G_G6'), {
+    fecha: '2026-12-10', agenteEmail: 'agente02@mtps.gob.sv', evaluadorEmail: 'agente05@mtps.gob.sv', score: 72,
+    items: { saludo: 3 }, creadoEn: '2026-12-10T15:00:00Z', gestionId: 'G6', origenEvaluacion: 'QUEJA',
+  }))
+  await assertFails(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', { ...res2, monitoreoScore: 90 }), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res2, monitoreoScore: 90 })))
   await assertSucceeds(escribir(sup2, 'G6', base('agente05@mtps.gob.sv', res2), hist('agente05@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', res2)))
   await assertFails(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', { ...res, observacionMonitoreo: 'corta' }), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res, observacionMonitoreo: 'corta' })))
   await assertFails(escribir(jefe, 'G6', base('agente03@mtps.gob.sv', { ...res, version: 5 }), hist('agente03@mtps.gob.sv', 'REGISTRAR_RESULTADO', 'EN_MONITOREO', { ...res, version: 5 })))
@@ -3433,6 +3449,54 @@ async function testQaDiarioCandadoColaborador() {
   await assertSucceeds(getDoc(doc(s2, `ccQaDiaColaborador/${lockId}`)))
 }
 
+/** QA vinculada a una gestión: id G_{gestionId}, una por gestión, sin candado diario (convive con el muestreo del día). */
+async function testQaVinculadaGestion() {
+  await seedStaff('qv-sup-1', ['SUPERVISOR_CC'], 'agente34@mtps.gob.sv')
+  await seedStaff('qv-sup-2', ['SUPERVISOR_CC'], 'agente35@mtps.gob.sv')
+  await seedStaff('qv-agente', ['AGENTE_CC'], 'agente36@mtps.gob.sv')
+  const s1 = db(ctxStaff('qv-sup-1', 'agente34@mtps.gob.sv'))
+  const s2 = db(ctxStaff('qv-sup-2', 'agente35@mtps.gob.sv'))
+  const agente = db(ctxStaff('qv-agente', 'agente36@mtps.gob.sv'))
+  const qa = (evaluador, extra = {}) => ({
+    fecha: '2026-12-08',
+    agenteEmail: 'agente06@mtps.gob.sv',
+    evaluadorEmail: evaluador,
+    score: 85,
+    items: { saludo: 4 },
+    creadoEn: '2026-12-08T16:00:00Z',
+    escuchoLlamadaCompleta: true,
+    gestionId: 'GX1',
+    origenEvaluacion: 'GESTION',
+    ...extra,
+  })
+  // El muestreo del día del colaborador (con su candado).
+  const lockId = '2026-12-08_agente06_mtps_gob_sv'
+  const lote = writeBatch(s1)
+  const { gestionId: _sinGestion, ...muestreo } = qa('agente34@mtps.gob.sv', { origenEvaluacion: 'MUESTREO' })
+  lote.set(doc(s1, `ccMonitoreoCalidad/${lockId}`), muestreo)
+  lote.set(doc(s1, `ccQaDiaColaborador/${lockId}`), {
+    fecha: '2026-12-08', agenteEmail: 'agente06@mtps.gob.sv', evaluadorEmail: 'agente34@mtps.gob.sv',
+    folio: 'MQ-2026-00010', monitoreoId: lockId, creadoEn: '2026-12-08T15:00:00Z',
+  })
+  await assertSucceeds(lote.commit())
+  // Ese mismo día, otras gestiones del mismo colaborador se evalúan vinculadas (sin candado).
+  await assertSucceeds(setDoc(doc(s1, 'ccMonitoreoCalidad/G_GX1'), qa('agente34@mtps.gob.sv')))
+  await assertSucceeds(setDoc(doc(s2, 'ccMonitoreoCalidad/G_GX2'), qa('agente35@mtps.gob.sv', { gestionId: 'GX2', origenEvaluacion: 'QUEJA' })))
+  // Una sola evaluación por gestión (no se sobrescribe).
+  await assertFails(setDoc(doc(s2, 'ccMonitoreoCalidad/G_GX1'), qa('agente35@mtps.gob.sv')))
+  // El id debe ser G_{gestionId}; el origen GESTION o QUEJA; nadie evalúa su propia gestión ni firma por otro.
+  await assertFails(setDoc(doc(s1, 'ccMonitoreoCalidad/G_OTRA'), qa('agente34@mtps.gob.sv', { gestionId: 'GX3' })))
+  await assertFails(setDoc(doc(s1, 'ccMonitoreoCalidad/G_GX4'), qa('agente34@mtps.gob.sv', { gestionId: 'GX4', origenEvaluacion: 'MUESTREO' })))
+  await assertFails(setDoc(doc(s1, 'ccMonitoreoCalidad/G_GX5'), qa('agente34@mtps.gob.sv', { gestionId: 'GX5', agenteEmail: 'agente34@mtps.gob.sv' })))
+  await assertFails(setDoc(doc(s1, 'ccMonitoreoCalidad/G_GX6'), qa('agente35@mtps.gob.sv', { gestionId: 'GX6' })))
+  // Un colaborador no crea ni lee evaluaciones.
+  await assertFails(setDoc(doc(agente, 'ccMonitoreoCalidad/G_GX7'), qa('agente36@mtps.gob.sv', { gestionId: 'GX7' })))
+  await assertFails(getDoc(doc(agente, 'ccMonitoreoCalidad/G_GX1')))
+  await assertSucceeds(getDoc(doc(s2, 'ccMonitoreoCalidad/G_GX1')))
+  // Inmutable.
+  await assertFails(updateDoc(doc(s1, 'ccMonitoreoCalidad/G_GX1'), { score: 100 }))
+}
+
 
 const PRUEBAS = {
   testConsultaGestionesUsuarioSoloJefaturaSupervision,
@@ -3500,6 +3564,7 @@ const PRUEBAS = {
   testPausasSeparacionOficinas,
   testCapturasPlantaEscritorUnico,
   testQaDiarioCandadoColaborador,
+  testQaVinculadaGestion,
 }
 
 async function correrContra(archivo) {

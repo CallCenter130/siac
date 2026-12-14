@@ -10,6 +10,10 @@ import { subscribePausasAbiertasEquipoCc } from '@/modules/callcenter/api/pausas
 import { esPausaPendienteCc } from '@/modules/callcenter/lib/pausasCc'
 import { cargarPendientesSupervisorCc, type CargaPendientesSup } from '../api/pendientesSupervisorCc'
 import { METAS_SUPERVISION_DEFAULTS, type MetasSupervisionCc } from '../lib/gestionSupervisionCc'
+import {
+  detectarHallazgosRepetidosCc,
+  periodosHallazgosEnCursoCc,
+} from '@/modules/callcenter/lib/hallazgosCalidadCc'
 import { guardarMarcasSupDia, guardarRevisionJefaturaSup, leerMarcasSupDia, type MarcasSupDia } from '../api/marcasPendientesSupCc'
 import {
   listarAlertasQuitadasDeSupervisorSup,
@@ -213,6 +217,18 @@ export function usePendientesSupervisorCc(opts: {
     return calcularAlertasJefaturaSup({ ...cargaJef, ahoraMs, metas, quitadas })
   }, [esJefatura, cargaJef, hoy, ahoraMs, metas, quitadas])
 
+  const hallazgosRepetidos = useMemo(() => {
+    if (!enabled || !carga) return []
+    return detectarHallazgosRepetidosCc(
+      carga.qaPeriodo ?? [],
+      carga.coachingsPeriodo ?? [],
+      periodosHallazgosEnCursoCc(carga.hoy, {
+        umbralCiclo: metas.hallazgoRepetidoCiclo,
+        umbralMes: metas.hallazgoRepetidoMes,
+      })
+    )
+  }, [enabled, carga, metas])
+
   const tareas: TareaSup[] = useMemo(() => {
     if (!enabled || !datosDelDia) return []
     return calcularPendientesSup({
@@ -233,8 +249,10 @@ export function usePendientesSupervisorCc(opts: {
       pausasPendientes: pausas,
       gestionesLargas: datosDelDia.gestionesLargas,
       marcas,
+      qaRetro: datosDelDia.qaRetro,
+      hallazgosRepetidos,
     })
-  }, [enabled, datosDelDia, hoy, ahoraMs, email, esSupervisorOperativo, metas, cortesHechos, pausas, marcas])
+  }, [enabled, datosDelDia, hoy, ahoraMs, email, esSupervisorOperativo, metas, cortesHechos, pausas, marcas, hallazgosRepetidos])
 
   // Alertas de hoy quitadas por la jefatura: salen de la lista, la franja y los contadores para todos.
   const tareasFiltradas: TareaSup[] = useMemo(

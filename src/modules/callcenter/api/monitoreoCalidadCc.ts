@@ -11,12 +11,20 @@ import {
   query,
 
   doc,
+  getDoc,
   where,
   runTransaction,
 } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import { fechaSvHoy } from './llamadasDiaCc'
 import { idQaDiaColaboradorCc, mensajeDuplicadoQa } from '../lib/qaDiarioCc'
+import {
+  idQaGestionCc,
+  origenEvaluacionQa,
+  qaParaMetricasDiariasCc,
+  type OrigenEvaluacionQa,
+  type VinculoGestionQa,
+} from '../lib/calidadVinculadaCc'
 
 export { idQaDiaColaboradorCc, mensajeDuplicadoQa }
 import {
@@ -36,101 +44,26 @@ import {
 const COL = 'ccMonitoreoCalidad'
 const COL_CANDADO = 'ccQaDiaColaborador'
 
-/** Criterios oficiales ponderados (total 100%). Nivel 0=sin evaluar, 1–5 conductual. */
-export const ITEMS_MONITOREO_CC = [
-  {
-    id: 'saludo',
-    label: 'Saludo y protocolo',
-    peso: 10,
-    rubrica3: 'Cumple identificación institucional con omisión menor sin impacto.',
-    rubrica1: 'Omite o realiza incorrectamente la identificación institucional.',
-    rubrica5: 'Identificación correcta, tono profesional y protocolo completo.',
-  },
-  {
-    id: 'necesidad',
-    label: 'Identificación / comprensión de la necesidad',
-    peso: 15,
-    rubrica3: 'Comprende el motivo con preguntas suficientes.',
-    rubrica1: 'No identifica el motivo o confunde el servicio.',
-    rubrica5: 'Diagnóstico preciso con preguntas pertinentes y confirmación.',
-  },
-  {
-    id: 'escucha',
-    label: 'Escucha activa',
-    peso: 15,
-    rubrica3: 'Atiende sin interrupciones graves; confirma lo esencial.',
-    rubrica1: 'Interrumpe o no escucha; pierde información clave.',
-    rubrica5: 'Escucha plena, parafrasea y valida comprensión.',
-  },
-  {
-    id: 'exactitud',
-    label: 'Exactitud de la información',
-    peso: 25,
-    rubrica3: 'Información correcta en lo principal; detalle menor imperfecto.',
-    rubrica1: 'Información incorrecta o no vigente con riesgo al usuario.',
-    rubrica5: 'Exactitud total, fuentes institucionales y tiempos/canales correctos.',
-  },
-  {
-    id: 'comunicacion',
-    label: 'Comunicación',
-    peso: 10,
-    rubrica3: 'Lenguaje claro y cortés.',
-    rubrica1: 'Lenguaje inadecuado o confuso que impide la atención.',
-    rubrica5: 'Claridad, empatía e institucionalidad sobresalientes.',
-  },
-  {
-    id: 'resolucion',
-    label: 'Resolución / orientación',
-    peso: 15,
-    rubrica3: 'Orienta o resuelve de forma adecuada.',
-    rubrica1: 'Orientación incorrecta o sin derivación cuando correspondía.',
-    rubrica5: 'Resolución/orientación completa con próximos pasos claros.',
-  },
-  {
-    id: 'registro',
-    label: 'Registro de la gestión (SIAC)',
-    peso: 5,
-    rubrica3: 'Registro completo y tipificación correcta.',
-    rubrica1: 'Sin registro o tipificación incorrecta.',
-    rubrica5: 'Registro ejemplar, notas claras y clasificación exacta.',
-  },
-  {
-    id: 'cierre',
-    label: 'Cierre',
-    peso: 5,
-    rubrica3: 'Confirma y despide según protocolo.',
-    rubrica1: 'Cierre ausente o brusco sin confirmación.',
-    rubrica5: 'Confirmación, resumen y despedida impecables.',
-  },
-] as const
+import {
+  BANDERAS_ROJAS_CC,
+  ERRORES_CRITICOS_QA,
+  ITEMS_MONITOREO_CC,
+  UMBRAL_QA_APROBADO,
+  type BanderaRojaCc,
+  type ErrorCriticoQa,
+  type ItemMonitoreoId,
+} from '../lib/criteriosQaCc'
 
-export type ItemMonitoreoId = (typeof ITEMS_MONITOREO_CC)[number]['id']
-
-export const ERRORES_CRITICOS_QA = [
-  'info_incorrecta',
-  'info_incompleta',
-  'violacion_protocolo',
-  'registro_incorrecto',
-  'escalamiento_incorrecto',
-  'trato_inadecuado',
-  'proteccion_datos',
-  'otro',
-] as const
-
-export type ErrorCriticoQa = (typeof ERRORES_CRITICOS_QA)[number]
-
-export const BANDERAS_ROJAS_CC = [
-  'posible_soborno',
-  'conflicto_interes',
-  'trato_indebido',
-  'fuga_informacion',
-  'proteccion_datos',
-  'otro',
-] as const
-
-export type BanderaRojaCc = (typeof BANDERAS_ROJAS_CC)[number]
-
-export const UMBRAL_QA_APROBADO = 80
+export {
+  BANDERAS_ROJAS_CC,
+  ERRORES_CRITICOS_QA,
+  ITEMS_MONITOREO_CC,
+  UMBRAL_QA_APROBADO,
+  type BanderaRojaCc,
+  type ErrorCriticoQa,
+  type ItemMonitoreoId,
+}
+export { LABEL_BANDERA_ROJA_CC, LABEL_ERROR_CRITICO_QA } from '../lib/criteriosQaCc'
 
 export type MonitoreoCalidadCc = {
   id: string
@@ -172,6 +105,13 @@ export type MonitoreoCalidadCc = {
   /** El evaluador confirmó que escuchó la llamada completa, de inicio a fin. */
   escuchoLlamadaCompleta?: boolean
   creadoEn: string
+  /** MUESTREO (candado diario) · GESTION / QUEJA (vinculada a una gestión, id `G_{gestionId}`). */
+  origenEvaluacion?: OrigenEvaluacionQa
+  /** Gestión evaluada (solo evaluaciones vinculadas). */
+  gestionId?: string
+  gestionTicket?: string
+  gestionFechaSv?: string
+  gestionTipoServicio?: string
 }
 
 function db() {
@@ -252,6 +192,8 @@ export async function guardarMonitoreoCalidadCc(input: {
   comentario?: string
   /** Obligatorio para guardar: confirmación de escucha completa. */
   escuchoLlamadaCompleta?: boolean
+  /** Evaluación vinculada a una gestión (no usa el candado diario; una por gestión). */
+  vinculo?: VinculoGestionQa | null
 }): Promise<MonitoreoCalidadCc> {
   const fecha = fechaSvHoy()
   const fechaEvento = (input.fechaEvento || fecha).trim()
@@ -269,10 +211,20 @@ export async function guardarMonitoreoCalidadCc(input: {
   if (medio === 'queja_agente' && !String(input.origenQueja || '').trim()) {
     throw new Error('Indique de dónde proviene la queja al agente')
   }
+  const vinculo = input.vinculo || null
+  if (vinculo) {
+    if (vinculo.agenteEmail.trim().toLowerCase() !== agenteEmail) {
+      throw new Error('El colaborador evaluado debe ser quien registró la gestión.')
+    }
+    if (agenteEmail === evaluadorEmail) throw new Error('No puede evaluar una gestión que usted registró.')
+  }
   const canalContacto = input.canalContacto || ''
   const telefono = String(input.telefono || '').trim().slice(0, 40)
   const correoContacto = String(input.correoContacto || '').trim().toLowerCase().slice(0, 120)
-  if (canalContacto === 'telefono' && !telefono) {
+  // En la evaluación vinculada la referencia es la propia gestión (ticket); teléfono/correo son opcionales.
+  if (vinculo) {
+    /* sin validación de referencia manual */
+  } else if (canalContacto === 'telefono' && !telefono) {
     throw new Error('Indique el número de teléfono de la gestión')
   }
   if (canalContacto === 'correo') {
@@ -345,6 +297,28 @@ export async function guardarMonitoreoCalidadCc(input: {
     comentario: String(input.comentario || '').trim().slice(0, 2000),
     escuchoLlamadaCompleta: input.escuchoLlamadaCompleta === true,
     creadoEn,
+    origenEvaluacion: vinculo ? vinculo.origen : 'MUESTREO',
+  }
+  if (vinculo) {
+    docRow.gestionId = vinculo.gestionId
+    docRow.gestionTicket = vinculo.ticket.slice(0, 100)
+    docRow.gestionFechaSv = vinculo.fechaSv.slice(0, 10)
+    docRow.gestionTipoServicio = vinculo.tipoServicio.slice(0, 120)
+    if (!docRow.llamadaRef) docRow.llamadaRef = vinculo.ticket.slice(0, 100)
+    // Una evaluación por gestión: id determinístico `G_{gestionId}` (create falla si ya existe).
+    const idG = idQaGestionCc(vinculo.gestionId)
+    const ref = doc(db(), COL, idG)
+    await runTransaction(db(), async (tx) => {
+      const prev = await tx.get(ref)
+      if (prev.exists()) {
+        const p = prev.data() as Partial<MonitoreoCalidadCc>
+        throw new Error(
+          `Esta gestión ya tiene su evaluación de calidad (folio ${p.folio || idG}, por ${p.evaluadorEmail || '—'}).`
+        )
+      }
+      tx.set(ref, { ...docRow, id: idG })
+    })
+    return { ...docRow, id: idG }
   }
 
   // Un monitoreo por colaborador por día hábil (cualquier supervisor): la evaluación se guarda en
@@ -398,23 +372,9 @@ export async function listarQaDiaAgenteCc(
 }
 
 
-export async function listarMonitoreoCalidadCc(opts: {
-  desde: string
-  hasta: string
-  agenteEmail?: string
-  max?: number
-}): Promise<MonitoreoCalidadCc[]> {
-  const q = query(
-    collection(db(), COL),
-    where('fecha', '>=', opts.desde.trim()),
-    where('fecha', '<=', opts.hasta.trim()),
-    orderBy('fecha', 'desc'),
-    orderBy('creadoEn', 'desc'),
-    limit(Math.min(200, opts.max || 80))
-  )
-  const snap = await getDocs(q)
-  let rows = snap.docs.map((d) => {
-    const data = d.data() as Partial<MonitoreoCalidadCc>
+/** Documento → evaluación (incluye las antiguas sin todos los campos). */
+export function mapMonitoreoCalidadCc(id: string, data: Partial<MonitoreoCalidadCc>): MonitoreoCalidadCc {
+  const d = { id }
     const score = typeof data.score === 'number' ? data.score : 0
     const critico = Boolean(data.incumplimientoCritico) || (data.erroresCriticos || []).length > 0
     return {
@@ -450,9 +410,52 @@ export async function listarMonitoreoCalidadCc(opts: {
       coachingRequerido: Boolean(data.coachingRequerido),
       accionCorrectivaRequerida: Boolean(data.accionCorrectivaRequerida),
       comentario: data.comentario || '',
+      escuchoLlamadaCompleta: data.escuchoLlamadaCompleta === true,
       creadoEn: data.creadoEn || '',
+      origenEvaluacion: origenEvaluacionQa(data),
+      gestionId: data.gestionId || undefined,
+      gestionTicket: data.gestionTicket || undefined,
+      gestionFechaSv: data.gestionFechaSv || undefined,
+      gestionTipoServicio: data.gestionTipoServicio || undefined,
     } satisfies MonitoreoCalidadCc
-  })
+}
+
+/** Evaluación vinculada a una gestión (`G_{gestionId}`), o null si aún no se evaluó. */
+export async function leerQaDeGestionCc(gestionId: string): Promise<MonitoreoCalidadCc | null> {
+  const id = idQaGestionCc(gestionId)
+  const snap = await getDoc(doc(db(), COL, id))
+  return snap.exists() ? mapMonitoreoCalidadCc(id, snap.data() as Partial<MonitoreoCalidadCc>) : null
+}
+
+/**
+ * Para las métricas diarias del supervisor (metas QA, cobertura, eficiencia, alertas): como máximo una
+ * evaluación por colaborador y día (prefiere el muestreo). Ver `qaParaMetricasDiariasCc`.
+ */
+export async function listarQaMetricasDiariasCc(opts: {
+  desde: string
+  hasta: string
+  agenteEmail?: string
+  max?: number
+}): Promise<MonitoreoCalidadCc[]> {
+  return qaParaMetricasDiariasCc(await listarMonitoreoCalidadCc(opts))
+}
+
+export async function listarMonitoreoCalidadCc(opts: {
+  desde: string
+  hasta: string
+  agenteEmail?: string
+  max?: number
+}): Promise<MonitoreoCalidadCc[]> {
+  const q = query(
+    collection(db(), COL),
+    where('fecha', '>=', opts.desde.trim()),
+    where('fecha', '<=', opts.hasta.trim()),
+    orderBy('fecha', 'desc'),
+    orderBy('creadoEn', 'desc'),
+    limit(Math.min(500, opts.max || 80))
+  )
+  const snap = await getDocs(q)
+  let rows = snap.docs.map((d) => mapMonitoreoCalidadCc(d.id, d.data() as Partial<MonitoreoCalidadCc>))
   const agente = opts.agenteEmail?.trim().toLowerCase()
   if (agente) rows = rows.filter((r) => r.agenteEmail === agente)
   return rows

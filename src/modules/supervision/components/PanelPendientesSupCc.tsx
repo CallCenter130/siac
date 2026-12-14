@@ -16,6 +16,7 @@ import {
 } from '../lib/pendientesSupervisorCc'
 import type { EstadoPendientesSup } from '../hooks/usePendientesSupervisorCc'
 import { SeccionAlertasJefaturaSup } from './AlertasJefaturaSupCc'
+import { ModalEvaluacionVinculadaCc } from './ModalEvaluacionVinculadaCc'
 import { BotonQuitarAlertaSup, BotonReactivarAlertaSup, NotaAlertaQuitadaSup } from './QuitarAlertaSupCc'
 import {
   idAlertaQuitadaSup,
@@ -103,6 +104,7 @@ export function PanelPendientesSupCc({
   const { tareas, resumen, gruposLargos, totalLargas, avisos, errorMarca, cargando, cargada, ultimaCargaMs, marcas, marcar, recargar } = estado
   const [verHechas, setVerHechas] = useState(false)
   const [verQuitadas, setVerQuitadas] = useState(false)
+  const [evaluarGestion, setEvaluarGestion] = useState<string | null>(null)
   const esJef = estado.esJefatura
   const quitarDe = (t: TareaSup) =>
     esJef && t.estado === 'vencida' ? (
@@ -267,7 +269,15 @@ export function PanelPendientesSupCc({
                             {g.gestiones.map((x) => (
                               <li key={x.id} className="font-mono">
                                 {Number.isFinite(Date.parse(x.registradoEn)) ? hhmmSvDeMs(Date.parse(x.registradoEn)) : '--:--'} ·{' '}
-                                {x.ticket} · {duracionLargaSup(x.duracionCapturaSeg)}
+                                {x.ticket} · {duracionLargaSup(x.duracionCapturaSeg)}{' '}
+                                <button
+                                  type="button"
+                                  onClick={() => setEvaluarGestion(x.id)}
+                                  className="ml-1 rounded border border-mtps-navy px-1.5 py-0 font-sans text-[11px] font-semibold text-mtps-navy hover:bg-mtps-mist"
+                                  title="Ver el formulario original y evaluar la calidad de esta gestión (QA vinculada)"
+                                >
+                                  Evaluar calidad
+                                </button>
                               </li>
                             ))}
                           </ul>
@@ -299,6 +309,9 @@ export function PanelPendientesSupCc({
           </section>
         </>
       )}
+      {evaluarGestion ? (
+        <ModalEvaluacionVinculadaCc gestionId={evaluarGestion} origen="GESTION" onCerrar={() => setEvaluarGestion(null)} />
+      ) : null}
     </div>
   )
 }

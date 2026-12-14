@@ -5,7 +5,7 @@
  * solo cuesta lo que devuelve).
  */
 import { hasFirebaseConfig } from '@/core'
-import { listarMonitoreoCalidadCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
+import { listarQaMetricasDiariasCc } from '@/modules/callcenter/api/monitoreoCalidadCc'
 import { listarCoachingCc } from '@/modules/callcenter/api/coachingCc'
 import { listarChecklistTurnoCc } from '@/modules/callcenter/api/checklistTurnoCc'
 import { listarHuddleCc } from '@/modules/callcenter/api/huddleCc'
@@ -49,7 +49,7 @@ export async function cargarEficienciaSupervisoresCc(opts: {
   }
   const [users, qa, coachings, checklists, huddles, flashes, marcas, largas] = await Promise.all([
     seguro('Usuarios', cargarEquipoUsuariosSup().then((x) => x.supervisores), []),
-    seguro('QA / Monitoreo', listarMonitoreoCalidadCc({ desde, hasta, max: 200 }), []),
+    seguro('QA / Monitoreo', listarQaMetricasDiariasCc({ desde, hasta, max: 400 }), []),
     seguro('Coaching', listarCoachingCc({ desde, hasta: opts.hoy, max: 200 }), []),
     seguro('Piso (checklist)', listarChecklistTurnoCc({ desde, hasta, max: 100 }), []),
     seguro('Piso (huddle)', listarHuddleCc({ desde, hasta, max: 80 }), []),

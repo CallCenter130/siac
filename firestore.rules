@@ -1121,7 +1121,18 @@ service cloud.firestore {
         && request.resource.data.evaluadorEmail.lower() == email().lower()
         && request.resource.data.score is number
         && request.resource.data.items is map
-        && existsAfter(/databases/$(database)/documents/ccQaDiaColaborador/$(monId));
+        && (
+          // Muestreo diario: exige el candado ccQaDiaColaborador/{monId} en el mismo lote.
+          (request.resource.data.get('gestionId', '') == ''
+            && existsAfter(/databases/$(database)/documents/ccQaDiaColaborador/$(monId)))
+          // Evaluación vinculada a una gestión: id G_{gestionId} (una por gestión), sin candado diario.
+          || (request.resource.data.get('gestionId', '') is string
+            && request.resource.data.gestionId.size() > 0
+            && request.resource.data.gestionId.size() <= 120
+            && monId == 'G_' + request.resource.data.gestionId
+            && request.resource.data.get('origenEvaluacion', '') in ['GESTION', 'QUEJA']
+            && request.resource.data.agenteEmail.lower() != email().lower())
+        );
       allow update: if false;
       allow delete: if isMtps() && isRoot();
     }
@@ -1419,7 +1430,24 @@ service cloud.firestore {
           && d.enviadoMonitoreoPorNombre.size() <= 200
           && (d.correccionDireccion == null || (d.correccionDireccion is string && d.correccionDireccion.size() <= 300))
           && (d.correccionSede == null || (d.correccionSede is string && d.correccionSede.size() <= 300))
-          && (d.correccionMotivos == null || (d.correccionMotivos is list && d.correccionMotivos.size() <= 10));
+          && (d.correccionMotivos == null || (d.correccionMotivos is list && d.correccionMotivos.size() <= 10))
+          && d.get('monitoreoId', '') is string
+          && d.get('monitoreoId', '').size() <= 130
+          && d.get('monitoreoFolio', '') is string
+          && d.get('monitoreoFolio', '').size() <= 60
+          && (d.get('monitoreoScore', null) == null || d.get('monitoreoScore', null) is number)
+          && d.get('monitoreoClasificacion', '') is string
+          && d.get('monitoreoClasificacion', '').size() <= 80;
+      }
+      // El resultado de Monitoreo sale de la evaluación QA vinculada a la queja (ccMonitoreoCalidad/G_{gestionId}),
+      // hecha por alguien distinto de quien pasó la queja a Monitoreo; el puntaje guardado es el de esa evaluación.
+      function qrEvaluacionVinculada(d) {
+        return d.get('monitoreoId', '') == 'G_' + gestionId
+          && exists(/databases/$(database)/documents/ccMonitoreoCalidad/$(d.monitoreoId))
+          && get(/databases/$(database)/documents/ccMonitoreoCalidad/$(d.monitoreoId)).data.get('gestionId', '') == gestionId
+          && get(/databases/$(database)/documents/ccMonitoreoCalidad/$(d.monitoreoId)).data.evaluadorEmail.lower()
+            != resource.data.get('enviadoMonitoreoPorEmail', '').lower()
+          && get(/databases/$(database)/documents/ccMonitoreoCalidad/$(d.monitoreoId)).data.score == d.get('monitoreoScore', null);
       }
       // Quien pasó la queja a Monitoreo no registra su resultado.
       function qrNoEsQuienEnvio() {
@@ -1439,7 +1467,8 @@ service cloud.firestore {
           'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
           'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
           'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
-          'correccionSede', 'correccionMotivos'
+          'correccionSede', 'correccionMotivos', 'monitoreoId', 'monitoreoFolio', 'monitoreoScore',
+          'monitoreoClasificacion'
         ])
         && qrCampos(request.resource.data)
         && qrValores(request.resource.data)
@@ -1456,7 +1485,8 @@ service cloud.firestore {
           'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
           'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
           'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
-          'correccionSede', 'correccionMotivos'
+          'correccionSede', 'correccionMotivos', 'monitoreoId', 'monitoreoFolio', 'monitoreoScore',
+          'monitoreoClasificacion'
         ])
         && qrCampos(request.resource.data)
         && qrValores(request.resource.data)
@@ -1468,7 +1498,8 @@ service cloud.firestore {
             && request.resource.data.estado in ['APROBADA', 'EN_MONITOREO'])
           || (resource.data.estado == 'EN_MONITOREO'
             && request.resource.data.estado == 'MONITOREADA'
-            && qrNoEsQuienEnvio())
+            && qrNoEsQuienEnvio()
+            && qrEvaluacionVinculada(request.resource.data))
           || (qrHistAccion(request.resource.data) == 'CORREGIR_DATOS'
             && request.resource.data.estado == resource.data.estado)
           || (qrJefatura()
@@ -1492,7 +1523,8 @@ service cloud.firestore {
             'gestionId', 'fechaSv', 'ticket', 'agenteEmail', 'estado', 'comentario', 'resultado',
             'observacionMonitoreo', 'revisadoPorEmail', 'revisadoPorNombre', 'revisadoEn', 'version',
           'enviadoMonitoreoPorEmail', 'enviadoMonitoreoPorNombre', 'correccionDireccion',
-          'correccionSede', 'correccionMotivos',
+          'correccionSede', 'correccionMotivos', 'monitoreoId', 'monitoreoFolio', 'monitoreoScore',
+          'monitoreoClasificacion',
             'accion', 'estadoAnterior', 'cambiosDatos'
           ])
           && request.resource.data.cambiosDatos is list
@@ -1505,7 +1537,8 @@ service cloud.firestore {
           && (
             (request.resource.data.accion == 'APROBAR' && request.resource.data.estado == 'APROBADA')
             || (request.resource.data.accion == 'ENVIAR_MONITOREO' && request.resource.data.estado == 'EN_MONITOREO')
-            || (request.resource.data.accion == 'REGISTRAR_RESULTADO' && request.resource.data.estado == 'MONITOREADA')
+            || (request.resource.data.accion == 'REGISTRAR_RESULTADO' && request.resource.data.estado == 'MONITOREADA'
+              && request.resource.data.get('monitoreoId', '') == 'G_' + gestionId)
             || (request.resource.data.accion == 'REABRIR' && request.resource.data.estado == 'PENDIENTE_REVISION' && qrJefatura())
             || (request.resource.data.accion == 'CORREGIR_DATOS'
               && request.resource.data.estado == request.resource.data.estadoAnterior)
