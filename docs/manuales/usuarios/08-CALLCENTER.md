@@ -55,6 +55,7 @@ Registrar gestiones remotas del canal 130 (llamadas, medios digitales / buzones 
    - **Reloj flotante (pie del formulario, a la derecha de «Finalizar gestión»):** mientras hay una captura en curso, el mismo tiempo se muestra en grande en el pie fijo del formulario, así sigue visible aunque baje por el formulario. Solo muestra el ícono ⏱ y los dígitos mm:ss, con fondo suave mientras no pasa de 7 minutos; al pasar de 07:00 se pone en **rojo** y agrega «+7 min». No tapa campos ni el botón, no parpadea y no agrega sonidos. Con **▾** lo minimiza (y con ▴ lo vuelve a agrandar); la preferencia dura la sesión.  
    - **Finalizar gestión**.  
 3. **Derecha — Mis registros / Alertas.**
+   - **Correcciones pedidas por calidad (aviso rojo).** Si la supervisión revisó una de sus gestiones y encontró errores, aparece «N correcciones pedidas por calidad». Pulse **Ver y corregir**: verá el ticket, qué se corrige, el detalle y el plazo. Corrija la gestión como se le indica, escriba qué corrigió (mínimo 10 caracteres) y pulse **Ya la corregí**; queda registrado con su nombre, fecha y hora. Si el plazo vence, el aviso lo marca.  
    - **Llamadas sin formulario (aviso ámbar, bajo «Llamadas»).** Si aparece «1 llamada sin formulario», es una llamada que usted contestó hoy y que aún no tiene su formulario. Para recuperarla:  
      1. Pulse **Ver y registrar**. Se abre una ventana con cada llamada pendiente: teléfono, fecha y hora de inicio, duración, id de llamada y extensión.  
      2. En la llamada que quiere completar pulse **Registrar en formulario**. El formulario de captura se abre con esos datos ya cargados: teléfono (con la búsqueda del ciudadano), canal «Llamada entrante» y un cuadro azul «Registrando una llamada anterior».  
@@ -131,3 +132,4 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | 2026-12-08 | 1.6 | Reloj de captura con aviso a los 7 minutos y duración guardada en la gestión | SIAC |
 | 2026-12-09 | 1.7 | Reloj de captura flotante en el pie del formulario (visible al desplazarse, rojo y «+7 min» al pasar el objetivo, minimizable) | SIAC |
 | 2026-12-10 | 1.8 | Llamadas sin formulario: ventana con los datos de cada llamada y «Registrar en formulario» (carga la llamada en la captura y la vincula al guardar) | SIAC |
+| 2026-12-14 | (por asignar) | Aviso «correcciones pedidas por calidad» con «Ver y corregir» | SIAC |

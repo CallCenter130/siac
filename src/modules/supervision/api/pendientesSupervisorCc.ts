@@ -14,6 +14,7 @@ import { listarMonitoreoCalidadCc } from '@/modules/callcenter/api/monitoreoCali
 import { qaParaMetricasDiariasCc } from '@/modules/callcenter/lib/calidadVinculadaCc'
 import { cicloJueMieDeFechaCc, mesCalendarioDeFechaCc } from '@/modules/callcenter/lib/hallazgosCalidadCc'
 import { listarCoachingCc } from '@/modules/callcenter/api/coachingCc'
+import { listarCorreccionesAbiertasCc } from '@/modules/callcenter/api/correccionesCalidadCc'
 import { listarChecklistTurnoCc } from '@/modules/callcenter/api/checklistTurnoCc'
 import { listarHuddleCc } from '@/modules/callcenter/api/huddleCc'
 import { listarFlashTurnoCc } from '@/modules/callcenter/api/flashTurnoCc'
@@ -21,7 +22,7 @@ import { listarIncidentesCc } from '@/modules/callcenter/api/incidentesCc'
 import { cargarEquipoUsuariosSup } from './usuariosEquipoSupCc'
 import { CC_TIEMPO_OBJETIVO_CAPTURA_SEG } from '@/modules/callcenter/lib/tiempoCapturaCc'
 import type { CapturaSupIn, PersonaSup } from '../lib/gestionSupervisionCc'
-import { MAX_GESTIONES_LARGAS_DIA, type GestionLargaSup } from '../lib/pendientesSupervisorCc'
+import { MAX_GESTIONES_LARGAS_DIA, type CorreccionAbiertaSup, type GestionLargaSup } from '../lib/pendientesSupervisorCc'
 
 export type CargaPendientesSup = {
   checklists: { fecha: string; turno?: string; supervisorEmail: string; fase: string; creadoEn?: string; actualizadoEn?: string }[]
@@ -39,6 +40,8 @@ export type CargaPendientesSup = {
   capturas: CapturaSupIn[]
   agentes: PersonaSup[]
   gestionesLargas: GestionLargaSup[]
+  /** Correcciones de calidad pedidas a colaboradores y sin hacer. */
+  correccionesAbiertas: CorreccionAbiertaSup[]
   avisos: string[]
 }
 
@@ -134,7 +137,7 @@ export function invalidarCacheHallazgosSup(): void {
 export async function cargarPendientesSupervisorCc(opts: { hoy: string }): Promise<CargaPendientesSup> {
   const vacio: CargaPendientesSup = {
     checklists: [], huddles: [], qa: [], qaRetro: [], qaPeriodo: [], coachingsPeriodo: [], coachings: [], flashes: [], incidentes: [],
-    capturas: [], agentes: [], gestionesLargas: [], avisos: [],
+    capturas: [], agentes: [], gestionesLargas: [], correccionesAbiertas: [], avisos: [],
   }
   if (!hasFirebaseConfig()) return vacio
   const { hoy } = opts
@@ -152,7 +155,7 @@ export async function cargarPendientesSupervisorCc(opts: { hoy: string }): Promi
       return vacioT
     }
   }
-  const [checklists, huddles, qaRetro, coachings, flashes, incidentes, capturas, agentes, gestionesLargas, periodo] =
+  const [checklists, huddles, qaRetro, coachings, flashes, incidentes, capturas, agentes, gestionesLargas, periodo, correcciones] =
     await Promise.all([
       seguro('Piso (checklist)', listarChecklistTurnoCc({ desde: hoy, hasta: hoy, max: 20 }), []),
       seguro('Piso (huddle)', listarHuddleCc({ desde: hoy, hasta: hoy, max: 20 }), []),
@@ -164,6 +167,7 @@ export async function cargarPendientesSupervisorCc(opts: { hoy: string }): Promi
       seguro('Usuarios', cargarEquipoUsuariosSup().then((x) => x.agentes), []),
       seguro('Gestiones largas', fetchGestionesLargasDiaCc(hoy), []),
       seguro('Hallazgos de calidad', cargarPeriodoHallazgosCacheado(hoy), { qa: [], coachings: [] }),
+      seguro('Correcciones de calidad', listarCorreccionesAbiertasCc(100), []),
     ])
   const qa = qaParaMetricasDiariasCc(qaRetro)
   return {
@@ -179,6 +183,7 @@ export async function cargarPendientesSupervisorCc(opts: { hoy: string }): Promi
     capturas,
     agentes,
     gestionesLargas,
+    correccionesAbiertas: correcciones.map((c) => ({ gestionId: c.gestionId, ticket: c.ticket, agenteEmail: c.agenteEmail, fechaLimite: c.fechaLimite })),
     avisos,
   }
 }

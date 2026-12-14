@@ -3,6 +3,13 @@
  */
 import { esEvaluacionVinculada } from './calidadVinculadaCc'
 import type { HallazgoRepetidoCc } from './hallazgosCalidadCc'
+import { correccionVencida, type CorreccionCalidad } from './correccionesCalidadCc'
+
+/** Lo que el resumen necesita de cada corrección de calidad. */
+export type CorreccionResumenIn = Pick<
+  CorreccionCalidad,
+  'estado' | 'fechaLimite' | 'agenteEmail' | 'solicitadoPorEmail' | 'corregidoPorEmail' | 'corregidoPorRol'
+>
 
 export type EvalResumenIn = {
   agenteEmail: string
@@ -31,6 +38,9 @@ export type FilaSupervisorCalidad = {
   quejasAprobadas: number
   quejasEnviadasMonitoreo: number
   quejasMonitoreadas: number
+  /** Correcciones de gestiones (no quejas) que pidió o registró. */
+  correccionesPedidas: number
+  correccionesRegistradas: number
 }
 
 export type FilaColaboradorCalidad = {
@@ -40,6 +50,9 @@ export type FilaColaboradorCalidad = {
   noAprobadas: number
   criticas: number
   hallazgosRepetidos: HallazgoRepetidoCc[]
+  correccionesPendientes: number
+  correccionesVencidas: number
+  correccionesCorregidas: number
 }
 
 const low = (s: unknown) => String(s ?? '').trim().toLowerCase()
@@ -48,14 +61,28 @@ const prom = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b
 export function resumirCalidadPorPersonaCc(
   evals: EvalResumenIn[],
   revisiones: RevisionResumenIn[],
-  hallazgos: HallazgoRepetidoCc[]
+  hallazgos: HallazgoRepetidoCc[],
+  correcciones: CorreccionResumenIn[] = [],
+  hoy = ''
 ): { supervisores: FilaSupervisorCalidad[]; colaboradores: FilaColaboradorCalidad[] } {
   const sup = new Map<string, FilaSupervisorCalidad & { scores: number[] }>()
   const col = new Map<string, FilaColaboradorCalidad & { scores: number[] }>()
+  const nuevoCol = (email: string): FilaColaboradorCalidad & { scores: number[] } => ({
+    email,
+    evaluaciones: 0,
+    puntajePromedio: null,
+    noAprobadas: 0,
+    criticas: 0,
+    hallazgosRepetidos: [],
+    correccionesPendientes: 0,
+    correccionesVencidas: 0,
+    correccionesCorregidas: 0,
+    scores: [],
+  })
   const s = (email: string) => {
     let f = sup.get(email)
     if (!f) {
-      f = { email, evaluaciones: 0, muestreo: 0, vinculadas: 0, puntajePromedio: null, aprobadas: 0, criticas: 0, quejasAprobadas: 0, quejasEnviadasMonitoreo: 0, quejasMonitoreadas: 0, scores: [] }
+      f = { email, evaluaciones: 0, muestreo: 0, vinculadas: 0, puntajePromedio: null, aprobadas: 0, criticas: 0, quejasAprobadas: 0, quejasEnviadasMonitoreo: 0, quejasMonitoreadas: 0, correccionesPedidas: 0, correccionesRegistradas: 0, scores: [] }
       sup.set(email, f)
     }
     return f
@@ -75,7 +102,7 @@ export function resumirCalidadPorPersonaCc(
     if (ag) {
       let c = col.get(ag)
       if (!c) {
-        c = { email: ag, evaluaciones: 0, puntajePromedio: null, noAprobadas: 0, criticas: 0, hallazgosRepetidos: [], scores: [] }
+        c = nuevoCol(ag)
         col.set(ag, c)
       }
       c.evaluaciones += 1
@@ -93,10 +120,29 @@ export function resumirCalidadPorPersonaCc(
     const ag = low(h.agenteEmail)
     let c = col.get(ag)
     if (!c) {
-      c = { email: ag, evaluaciones: 0, puntajePromedio: null, noAprobadas: 0, criticas: 0, hallazgosRepetidos: [], scores: [] }
+      c = nuevoCol(ag)
       col.set(ag, c)
     }
     c.hallazgosRepetidos.push(h)
+  }
+  for (const k of correcciones) {
+    const ag = low(k.agenteEmail)
+    if (ag) {
+      let c = col.get(ag)
+      if (!c) {
+        c = nuevoCol(ag)
+        col.set(ag, c)
+      }
+      if (k.estado === 'SOLICITADA') {
+        c.correccionesPendientes += 1
+        if (hoy && correccionVencida(k, hoy)) c.correccionesVencidas += 1
+      } else if (k.estado === 'CORREGIDA') c.correccionesCorregidas += 1
+    }
+    const pidio = low(k.solicitadoPorEmail)
+    if (pidio) s(pidio).correccionesPedidas += 1
+    if (k.estado === 'CORREGIDA' && k.corregidoPorRol === 'SUPERVISION' && low(k.corregidoPorEmail)) {
+      s(low(k.corregidoPorEmail)).correccionesRegistradas += 1
+    }
   }
   const supervisores = [...sup.values()]
     .map(({ scores, ...f }) => ({ ...f, puntajePromedio: prom(scores) }))

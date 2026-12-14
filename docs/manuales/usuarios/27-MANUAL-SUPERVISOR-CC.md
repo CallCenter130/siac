@@ -4,7 +4,7 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.11  
+**Versión:** 1.12  
 **Estado:** Vigente  
 **Última actualización:** 2026-12-14  
 
@@ -540,6 +540,7 @@ Firma supervisor: ____________________  Visto bueno jefatura: __________________
 | Reaccionar a franjas con llamadas perdidas | Máx. 30 min desde la franja | Hay un flash o incidente dentro de esa ventana |
 | Gestiones con más de 7 min de captura | 17:30 | Usted pulsa **«Ya las revisé»** (SIAC no puede saber si las revisó) |
 | Cerrar incidentes resueltos | 18:00; rojo si lleva más de 72 h abierto | No hay incidentes abiertos |
+| Correcciones de calidad pedidas a los colaboradores | Sin hora; roja si alguna pasó su plazo | No queda ninguna corrección pedida sin hacer (el colaborador la corrigió, o usted la registró o la canceló) |
 | Informe Semanal y KPI de la semana cerrada (solo jueves) | 12:00 | Usted pulsa **«Marcar como hecha»** (SIAC no registra la entrega) |
 
 Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción son las **metas** que la jefatura puede cambiar en Mantenimiento → Operativo → metas de supervisión. Las demás horas salen de la tabla de la [sección 3](#3-rutina-diaria-con-horario). Dos horas son supuestos del sistema: los 15 min de tolerancia de los cortes y las 12:00 del informe semanal.
@@ -583,6 +584,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.12 | 2026-12-14 | Correcciones sobre gestiones que no son quejas: desde la evaluación de calidad la supervisión pide o registra la corrección (qué se corrigió, quién y cuándo, con historial); si la debe hacer el colaborador le aparece en sus Pendientes; se ve en «Calidad (resumen)» y en Pendientes del supervisor. |
 | 1.11 | 2026-12-14 | Nueva pestaña **Llamadas sin formulario** (solo lectura) para supervisores y jefatura: llamadas contestadas sin formulario por colaborador y por fecha, ciclo jueves a miércoles o rango (sección 28). |
 | 1.10 | 2026-12-14 | Calidad para todas las gestiones: evaluación QA vinculada a una gestión (una por gestión, sin límite diario), formulario original en solo lectura, resultado de Monitoreo de quejas desde su evaluación QA, hallazgos repetidos para coaching (3 en el ciclo, 5 en el mes) y pestaña «Calidad (resumen)» para la jefatura. |
 | 1.9 | 2026-12-14 | Nombres de colaboradores y supervisores según registro («NOMBRES APELLIDOS») en Admin. de pausas y su auditoría, en la etiqueta «Autorizada por / Rechazada por», en Agente activo y en las demás pantallas de Supervisión que mostraban el usuario o el correo. |
@@ -631,7 +633,16 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 **Hallazgos repetidos (suman para el coaching):** un hallazgo es un criterio calificado con 1 o 2, un error crítico o una alerta de integridad. Si un colaborador tiene el **mismo hallazgo en 3 evaluaciones del ciclo jueves–miércoles** o en **5 del mes calendario**, aparece en **Coaching → «Hallazgos repetidos»** y en **Pendientes** («Hallazgos de calidad repetidos: coaching»). Pulse **«Preparar coaching»**: el formulario se llena con el colaborador, las evaluaciones y el criterio en foco. Se da por atendido cuando hay un coaching con fecha igual o posterior a la última evaluación. Los umbrales se cambian en **Mantenimiento → Operativo → metas de supervisión** (0 = desactivado).
 
-**Calidad (resumen) — solo jefatura:** elija el ciclo jueves–miércoles. Verá, por supervisor, cuántas evaluaciones hizo (muestreo y vinculadas), su puntaje promedio, aprobadas, críticas y las quejas que aprobó, envió a Monitoreo o resolvió; y, por colaborador, evaluaciones recibidas, puntaje promedio, no aprobadas y hallazgos repetidos. Pulse un nombre para filtrar y **«Ver evaluación y gestión»** para abrir la evaluación con su gestión en solo lectura.
+**Calidad (resumen) — solo jefatura:** elija el ciclo jueves–miércoles. Verá, por supervisor, cuántas evaluaciones hizo (muestreo y vinculadas), su puntaje promedio, aprobadas, críticas y las quejas que aprobó, envió a Monitoreo o resolvió; y, por colaborador, evaluaciones recibidas, puntaje promedio, no aprobadas y hallazgos repetidos. Pulse un nombre para filtrar y **«Ver evaluación y gestión»** para abrir la evaluación con su gestión en solo lectura. Además muestra, por supervisor, las correcciones que pidió o registró y, por colaborador, las correcciones pendientes, vencidas y corregidas, con una lista de todas las del ciclo y las que siguen sin hacer (botón **«Historial»**).
+
+**Correcciones sobre gestiones que no son quejas:** cuando la evaluación de calidad de una gestión encuentra errores (no aprobada, error crítico, criterio con 1 o 2 o alerta de integridad), la supervisión o la jefatura puede pedir o registrar la corrección. Las quejas no usan esto: se corrigen en **Quejas (revisión)**.
+1. Abra la evaluación de la gestión (Consulta de gestiones → **«Evaluar calidad de esta gestión»**). Debajo del resumen de la evaluación aparece el cuadro **«Corrección de la gestión»**.
+2. **Pedir corrección al colaborador:** marque qué se corrige (datos del usuario, motivo o tipo de servicio, empresa, observaciones, canal u otro; hasta 6), escriba qué debe corregir (10 a 1000 caracteres) y el plazo en días (por defecto **3 días**, de 1 a 15). A la persona le aparece el aviso rojo **«N correcciones pedidas por calidad»** en su pantalla del escritorio (columna derecha, junto a «Llamadas sin formulario»). Ella escribe qué corrigió (mínimo 10 caracteres) y pulsa **«Ya la corregí»**: queda con su nombre, fecha y hora.
+3. **Registrar corrección hecha por supervisión:** si usted mismo corrigió el dato, marque qué se corrigió y escriba cómo quedó. Sirve también para cerrar una solicitud que el colaborador no atendió.
+4. **Cancelar la solicitud** (con motivo de 10 o más caracteres) si ya no aplica. Después se puede **volver a pedir**.
+5. **Reabrir (no quedó bien)** una corrección ya hecha, con el motivo y un nuevo plazo: vuelve a quedar pendiente del colaborador.
+6. Hay **una corrección por gestión**; todo cambio (pedir, registrar, cancelar, reabrir, corregir) queda en el **Historial**, que no se edita ni se borra: quién, cuándo y qué se corrigió. Nadie pide ni registra la corrección de su propia gestión.
+7. La gestión original **no se modifica**: la corrección es un registro auditado de lo que se corrigió. Una corrección vencida (pasó su plazo) se marca en rojo en «Calidad (resumen)» y en **Pendientes** («Correcciones de calidad pendientes de los colaboradores»).
 
 ## 28. Llamadas sin formulario (solo lectura)
 

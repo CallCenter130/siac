@@ -251,6 +251,7 @@ export function usePendientesSupervisorCc(opts: {
       marcas,
       qaRetro: datosDelDia.qaRetro,
       hallazgosRepetidos,
+      correccionesAbiertas: datosDelDia.correccionesAbiertas,
     })
   }, [enabled, datosDelDia, hoy, ahoraMs, email, esSupervisorOperativo, metas, cortesHechos, pausas, marcas, hallazgosRepetidos])
 

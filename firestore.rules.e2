@@ -1321,6 +1321,238 @@ service cloud.firestore {
       }
     }
 
+    // Correcciones de calidad sobre gestiones que NO son quejas (segunda etapa del módulo de calidad).
+    // Doc `ccCorreccionesCalidad/G_{gestionId}` = estado vigente (una por gestión, mismo id que su evaluación QA);
+    // `historial/{version}` = auditoría inmutable (quién, cuándo, qué se corrigió). Leen ROOT, ADMIN, JEFE_CC y
+    // SUPERVISOR_CC, y cada colaborador las suyas (con where agenteEmail == su correo). La supervisión pide
+    // (SOLICITAR), registra una corrección propia (REGISTRAR), cancela o reabre; el colaborador solo marca como
+    // corregida la que se le pidió (MARCAR_CORREGIDA). Exige que exista la evaluación QA G_{gestionId} de origen
+    // GESTION del mismo colaborador. Nadie pide ni registra la corrección de su propia gestión. Cada cambio exige,
+    // en el mismo lote, su entrada de historial (getAfter).
+    match /ccCorreccionesCalidad/{corrId} {
+      function ccrStaff() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list;
+      }
+      function ccrSup() {
+        return ccrStaff() && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      }
+      function ccrCampos(d) {
+        return d.keys().hasAll([
+          'gestionId', 'monitoreoId', 'ticket', 'fechaSv', 'agenteEmail', 'estado', 'campos', 'detalle',
+          'resolucion', 'comentario', 'solicitadoFechaSv', 'fechaLimite', 'solicitadoPorEmail',
+          'solicitadoPorNombre', 'solicitadoEn', 'corregidoPorEmail', 'corregidoPorNombre', 'corregidoEn',
+          'corregidoPorRol', 'actorEmail', 'actorNombre', 'actualizadoEn', 'version'
+        ]);
+      }
+      function ccrValores(d) {
+        return d.gestionId is string
+          && d.gestionId.size() > 0
+          && d.gestionId.size() <= 120
+          && corrId == 'G_' + d.gestionId
+          && d.monitoreoId == corrId
+          && d.ticket is string
+          && d.ticket.size() <= 100
+          && d.fechaSv is string
+          && d.fechaSv.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.agenteEmail is string
+          && d.agenteEmail.size() > 0
+          && d.agenteEmail.size() <= 200
+          && d.agenteEmail == d.agenteEmail.lower()
+          && d.estado in ['SOLICITADA', 'CORREGIDA', 'CANCELADA']
+          && d.campos is list
+          && d.campos.size() >= 1
+          && d.campos.size() <= 6
+          && d.campos.hasOnly(['DATOS_USUARIO', 'MOTIVO_SERVICIO', 'EMPRESA', 'OBSERVACIONES', 'CANAL_CONTACTO', 'OTRO'])
+          && d.detalle is string
+          && d.detalle.size() <= 1000
+          && d.resolucion is string
+          && d.resolucion.size() <= 1000
+          && d.comentario is string
+          && d.comentario.size() <= 1000
+          && d.solicitadoFechaSv is string
+          && d.solicitadoFechaSv.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.fechaLimite is string
+          && (d.fechaLimite == '' || d.fechaLimite.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+          && d.solicitadoPorEmail is string
+          && d.solicitadoPorEmail.size() <= 200
+          && d.solicitadoPorEmail == d.solicitadoPorEmail.lower()
+          && d.solicitadoPorNombre is string
+          && d.solicitadoPorNombre.size() <= 200
+          && d.solicitadoEn is string
+          && d.solicitadoEn.size() <= 40
+          && d.corregidoPorEmail is string
+          && d.corregidoPorEmail.size() <= 200
+          && d.corregidoPorEmail == d.corregidoPorEmail.lower()
+          && d.corregidoPorNombre is string
+          && d.corregidoPorNombre.size() <= 200
+          && d.corregidoEn is string
+          && d.corregidoEn.size() <= 40
+          && d.corregidoPorRol in ['', 'COLABORADOR', 'SUPERVISION']
+          && d.actorEmail is string
+          && d.actorNombre is string
+          && d.actorNombre.size() <= 200
+          && d.actualizadoEn is string
+          && d.actualizadoEn.size() <= 40
+          && d.version is int
+          && d.version >= 1
+          && d.version <= 1000
+          && (d.estado != 'SOLICITADA' || (d.detalle.size() >= 10 && d.fechaLimite != '' && d.solicitadoPorEmail != ''))
+          && (d.estado != 'CORREGIDA' || (d.resolucion.size() >= 10 && d.corregidoPorEmail != '' && d.corregidoPorRol != ''))
+          && (d.estado == 'CORREGIDA' || (d.resolucion == '' && d.corregidoPorEmail == '' && d.corregidoPorRol == ''))
+          && (d.estado != 'CANCELADA' || d.comentario.size() >= 10);
+      }
+      // La evaluación QA de esa gestión (origen GESTION, no queja) existe y es del mismo colaborador.
+      function ccrEvaluacion(d) {
+        let ev = get(/databases/$(database)/documents/ccMonitoreoCalidad/$(corrId)).data;
+        return exists(/databases/$(database)/documents/ccMonitoreoCalidad/$(corrId))
+          && ev.get('gestionId', '') == d.gestionId
+          && ev.get('origenEvaluacion', '') == 'GESTION'
+          && ev.agenteEmail.lower() == d.agenteEmail;
+      }
+      // La entrada de historial del mismo lote refleja el estado nuevo y firma quien actúa.
+      function ccrHistorialEnLote(d, h) {
+        return h.estado == d.estado
+          && h.actorEmail == d.actorEmail
+          && h.actualizadoEn == d.actualizadoEn
+          && h.detalle == d.detalle
+          && h.resolucion == d.resolucion
+          && h.comentario == d.comentario;
+      }
+      function ccrCreacionOk(d) {
+        let h = getAfter(/databases/$(database)/documents/ccCorreccionesCalidad/$(corrId)/historial/$(string(d.version))).data;
+        return ccrHistorialEnLote(d, h)
+          && h.estadoAnterior == ''
+          && ccrEvaluacion(d)
+          && (
+            (h.accion == 'SOLICITAR'
+              && d.estado == 'SOLICITADA'
+              && d.solicitadoPorEmail == d.actorEmail)
+            || (h.accion == 'REGISTRAR'
+              && d.estado == 'CORREGIDA'
+              && d.corregidoPorRol == 'SUPERVISION'
+              && d.corregidoPorEmail == d.actorEmail
+              && d.solicitadoPorEmail == d.actorEmail)
+          );
+      }
+      function ccrCambioOk(d, r) {
+        let h = getAfter(/databases/$(database)/documents/ccCorreccionesCalidad/$(corrId)/historial/$(string(d.version))).data;
+        return ccrHistorialEnLote(d, h)
+          && h.estadoAnterior == r.estado
+          && d.gestionId == r.gestionId
+          && d.monitoreoId == r.monitoreoId
+          && d.ticket == r.ticket
+          && d.fechaSv == r.fechaSv
+          && d.agenteEmail == r.agenteEmail
+          && (
+            // El colaborador marca como corregida la que se le pidió; lo demás queda igual.
+            (h.accion == 'MARCAR_CORREGIDA'
+              && r.agenteEmail == email().lower()
+              && r.estado == 'SOLICITADA'
+              && d.estado == 'CORREGIDA'
+              && d.corregidoPorRol == 'COLABORADOR'
+              && d.corregidoPorEmail == d.actorEmail
+              && d.campos == r.campos
+              && d.detalle == r.detalle
+              && d.fechaLimite == r.fechaLimite
+              && d.solicitadoFechaSv == r.solicitadoFechaSv
+              && d.solicitadoPorEmail == r.solicitadoPorEmail
+              && d.solicitadoEn == r.solicitadoEn)
+            || (ccrSup()
+              && d.agenteEmail != email().lower()
+              && (
+                (h.accion == 'SOLICITAR'
+                  && r.estado == 'CANCELADA'
+                  && d.estado == 'SOLICITADA'
+                  && d.solicitadoPorEmail == d.actorEmail)
+                || (h.accion == 'REGISTRAR'
+                  && r.estado in ['SOLICITADA', 'CANCELADA']
+                  && d.estado == 'CORREGIDA'
+                  && d.corregidoPorRol == 'SUPERVISION'
+                  && d.corregidoPorEmail == d.actorEmail)
+                || (h.accion == 'CANCELAR'
+                  && r.estado == 'SOLICITADA'
+                  && d.estado == 'CANCELADA'
+                  && d.detalle == r.detalle)
+                || (h.accion == 'REABRIR'
+                  && r.estado == 'CORREGIDA'
+                  && d.estado == 'SOLICITADA'
+                  && d.comentario.size() >= 10)
+              ))
+          );
+      }
+      allow read: if ccrSup() || (ccrStaff() && resource.data.agenteEmail == email().lower());
+      allow create: if
+        ccrSup()
+        && request.resource.data.agenteEmail != email().lower()
+        && request.resource.data.actorEmail == email().lower()
+        && request.resource.data.keys().hasOnly([
+          'gestionId', 'monitoreoId', 'ticket', 'fechaSv', 'agenteEmail', 'estado', 'campos', 'detalle',
+          'resolucion', 'comentario', 'solicitadoFechaSv', 'fechaLimite', 'solicitadoPorEmail',
+          'solicitadoPorNombre', 'solicitadoEn', 'corregidoPorEmail', 'corregidoPorNombre', 'corregidoEn',
+          'corregidoPorRol', 'actorEmail', 'actorNombre', 'actualizadoEn', 'version'
+        ])
+        && ccrCampos(request.resource.data)
+        && ccrValores(request.resource.data)
+        && request.resource.data.version == 1
+        && ccrCreacionOk(request.resource.data);
+      allow update: if
+        ccrStaff()
+        && request.resource.data.actorEmail == email().lower()
+        && request.resource.data.keys().hasOnly([
+          'gestionId', 'monitoreoId', 'ticket', 'fechaSv', 'agenteEmail', 'estado', 'campos', 'detalle',
+          'resolucion', 'comentario', 'solicitadoFechaSv', 'fechaLimite', 'solicitadoPorEmail',
+          'solicitadoPorNombre', 'solicitadoEn', 'corregidoPorEmail', 'corregidoPorNombre', 'corregidoEn',
+          'corregidoPorRol', 'actorEmail', 'actorNombre', 'actualizadoEn', 'version'
+        ])
+        && ccrCampos(request.resource.data)
+        && ccrValores(request.resource.data)
+        && request.resource.data.version == resource.data.version + 1
+        && ccrCambioOk(request.resource.data, resource.data);
+      allow delete: if false;
+
+      match /historial/{histId} {
+        allow read: if ccrSup() || (ccrStaff() && resource.data.agenteEmail == email().lower());
+        allow create: if
+          ccrStaff()
+          && request.resource.data.actorEmail == email().lower()
+          && request.resource.data.keys().hasOnly([
+            'gestionId', 'monitoreoId', 'ticket', 'fechaSv', 'agenteEmail', 'estado', 'campos', 'detalle',
+          'resolucion', 'comentario', 'solicitadoFechaSv', 'fechaLimite', 'solicitadoPorEmail',
+          'solicitadoPorNombre', 'solicitadoEn', 'corregidoPorEmail', 'corregidoPorNombre', 'corregidoEn',
+          'corregidoPorRol', 'actorEmail', 'actorNombre', 'actualizadoEn', 'version',
+            'accion', 'estadoAnterior'
+          ])
+          && request.resource.data.keys().hasAll(['accion', 'estadoAnterior'])
+          && ccrCampos(request.resource.data)
+          && ccrValores(request.resource.data)
+          && histId == string(request.resource.data.version)
+          && request.resource.data.estadoAnterior in ['', 'SOLICITADA', 'CORREGIDA', 'CANCELADA']
+          && (
+            (request.resource.data.accion == 'MARCAR_CORREGIDA'
+              && request.resource.data.estado == 'CORREGIDA'
+              && request.resource.data.estadoAnterior == 'SOLICITADA'
+              && request.resource.data.agenteEmail == email().lower())
+            || (ccrSup()
+              && request.resource.data.agenteEmail != email().lower()
+              && (
+                (request.resource.data.accion == 'SOLICITAR'
+                  && request.resource.data.estado == 'SOLICITADA'
+                  && request.resource.data.estadoAnterior in ['', 'CANCELADA'])
+                || (request.resource.data.accion == 'REGISTRAR'
+                  && request.resource.data.estado == 'CORREGIDA'
+                  && request.resource.data.estadoAnterior in ['', 'SOLICITADA', 'CANCELADA'])
+                || (request.resource.data.accion == 'CANCELAR'
+                  && request.resource.data.estado == 'CANCELADA'
+                  && request.resource.data.estadoAnterior == 'SOLICITADA')
+                || (request.resource.data.accion == 'REABRIR'
+                  && request.resource.data.estado == 'SOLICITADA'
+                  && request.resource.data.estadoAnterior == 'CORREGIDA')
+              ))
+          );
+        allow update, delete: if false;
+      }
+    }
+
     match /ccAlertasQuitadasSup/{alertaId} {
       allow read: if
         isMtps()

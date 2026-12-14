@@ -3498,6 +3498,139 @@ async function testQaVinculadaGestion() {
 }
 
 
+/** Correcciones de calidad sobre gestiones que no son quejas: pedir, registrar, marcar, cancelar y reabrir, con historial. */
+async function testCorreccionesCalidad() {
+  await seedStaff('cc-jefe', ['JEFE_CC'], 'agente41@mtps.gob.sv')
+  await seedStaff('cc-sup', ['SUPERVISOR_CC'], 'agente42@mtps.gob.sv')
+  await seedStaff('cc-sup2', ['SUPERVISOR_CC'], 'agente43@mtps.gob.sv')
+  await seedStaff('cc-ag', ['AGENTE_CC'], 'agente44@mtps.gob.sv')
+  await seedStaff('cc-ag2', ['AGENTE_CC'], 'agente45@mtps.gob.sv')
+  const jefe = ctxStaff('cc-jefe', 'agente41@mtps.gob.sv')
+  const sup = ctxStaff('cc-sup', 'agente42@mtps.gob.sv')
+  const sup2 = ctxStaff('cc-sup2', 'agente43@mtps.gob.sv')
+  const ag = ctxStaff('cc-ag', 'agente44@mtps.gob.sv')
+  const ag2 = ctxStaff('cc-ag2', 'agente45@mtps.gob.sv')
+  // Evaluaciones QA vinculadas ya hechas (G_CQ1..CQ6 de gestión; G_CQ7 de queja).
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    for (const n of ['CQ1', 'CQ2', 'CQ3', 'CQ4', 'CQ5', 'CQ6', 'CQ7']) {
+      await setDoc(doc(db(ctx), 'ccMonitoreoCalidad/G_' + n), {
+        fecha: '2026-12-10', agenteEmail: 'Agente44@mtps.gob.sv', evaluadorEmail: 'agente42@mtps.gob.sv', score: 60,
+        items: { saludo: 2 }, creadoEn: '2026-12-10T15:00:00Z', gestionId: n, origenEvaluacion: n === 'CQ7' ? 'QUEJA' : 'GESTION',
+      })
+    }
+  })
+  const base = (id, actor, extra = {}) => ({
+    gestionId: id,
+    monitoreoId: 'G_' + id,
+    ticket: 'CC_' + id,
+    fechaSv: '2026-12-10',
+    agenteEmail: 'agente44@mtps.gob.sv',
+    estado: 'SOLICITADA',
+    campos: ['DATOS_USUARIO'],
+    detalle: 'El teléfono del usuario está mal escrito',
+    resolucion: '',
+    comentario: '',
+    solicitadoFechaSv: '2026-12-11',
+    fechaLimite: '2026-12-14',
+    solicitadoPorEmail: actor,
+    solicitadoPorNombre: 'SUPERVISOR DE PRUEBA',
+    solicitadoEn: '2026-12-11T15:00:00.000Z',
+    corregidoPorEmail: '',
+    corregidoPorNombre: '',
+    corregidoEn: '',
+    corregidoPorRol: '',
+    actorEmail: actor,
+    actorNombre: 'SUPERVISOR DE PRUEBA',
+    actualizadoEn: '2026-12-11T15:00:00.000Z',
+    version: 1,
+    ...extra,
+  })
+  const hist = (d, accion, estadoAnterior) => ({ ...d, accion, estadoAnterior })
+  const escribir = async (ctx, d, accion, estadoAnterior) => {
+    const b = writeBatch(db(ctx))
+    b.set(doc(db(ctx), 'ccCorreccionesCalidad/G_' + d.gestionId), d)
+    b.set(doc(db(ctx), 'ccCorreccionesCalidad/G_' + d.gestionId + '/historial/' + d.version), hist(d, accion, estadoAnterior))
+    await b.commit()
+  }
+  const SUP = 'agente42@mtps.gob.sv'
+  const AG = 'agente44@mtps.gob.sv'
+
+  // La supervisión pide la corrección con su historial en el mismo lote.
+  const c1 = base('CQ1', SUP)
+  await assertSucceeds(escribir(sup, c1, 'SOLICITAR', ''))
+  // Sin historial en el lote no se crea.
+  await assertFails(setDoc(doc(db(sup), 'ccCorreccionesCalidad/G_CQ2'), base('CQ2', SUP)))
+  // Exige la evaluación de gestión: sin evaluación, o de una queja, se rechaza.
+  await assertFails(escribir(sup, base('CQX', SUP), 'SOLICITAR', ''))
+  await assertFails(escribir(sup, base('CQ7', SUP), 'SOLICITAR', ''))
+  // El colaborador no pide; nadie firma por otro; el id debe ser G_{gestionId}; sin plazo ni detalle no sirve.
+  await assertFails(escribir(ag, base('CQ2', AG), 'SOLICITAR', ''))
+  await assertFails(escribir(sup, base('CQ2', 'agente43@mtps.gob.sv'), 'SOLICITAR', ''))
+  await assertFails(setDoc(doc(db(sup), 'ccCorreccionesCalidad/G_OTRA'), base('CQ2', SUP)))
+  await assertFails(escribir(sup, base('CQ2', SUP, { detalle: 'corto' }), 'SOLICITAR', ''))
+  await assertFails(escribir(sup, base('CQ2', SUP, { fechaLimite: '' }), 'SOLICITAR', ''))
+  await assertFails(escribir(sup, base('CQ2', SUP, { campos: [] }), 'SOLICITAR', ''))
+  await assertFails(escribir(sup, base('CQ2', SUP, { campos: ['SALARIO'] }), 'SOLICITAR', ''))
+  // Quien es el colaborador evaluado no pide la corrección de su propia gestión.
+  await seedStaff('cc-sup-es-ag', ['SUPERVISOR_CC'], 'agente44@mtps.gob.sv')
+  await assertFails(escribir(ctxStaff('cc-sup-es-ag', 'agente44@mtps.gob.sv'), base('CQ2', AG), 'SOLICITAR', ''))
+  // Registrar una corrección hecha por la propia supervisión (sin pasar por el colaborador).
+  const c2 = base('CQ2', SUP, { estado: 'CORREGIDA', resolucion: 'Se corrigió el teléfono del usuario en el formulario', corregidoPorEmail: SUP, corregidoPorNombre: 'SUPERVISOR DE PRUEBA', corregidoEn: '2026-12-11T15:00:00.000Z', corregidoPorRol: 'SUPERVISION', fechaLimite: '' })
+  await assertSucceeds(escribir(sup, c2, 'REGISTRAR', ''))
+  await assertFails(escribir(sup, base('CQ3', SUP, { ...c2, gestionId: 'CQ3', monitoreoId: 'G_CQ3', ticket: 'CC_CQ3', resolucion: 'corto' }), 'REGISTRAR', ''))
+  await assertFails(escribir(sup, base('CQ3', SUP, { ...c2, gestionId: 'CQ3', monitoreoId: 'G_CQ3', ticket: 'CC_CQ3', corregidoPorRol: 'COLABORADOR' }), 'REGISTRAR', ''))
+
+  // Lectura: supervisión y jefatura leen todo; el colaborador solo lo suyo.
+  await assertSucceeds(getDoc(doc(db(sup2), 'ccCorreccionesCalidad/G_CQ1')))
+  await assertSucceeds(getDoc(doc(db(jefe), 'ccCorreccionesCalidad/G_CQ1')))
+  await assertSucceeds(getDoc(doc(db(ag), 'ccCorreccionesCalidad/G_CQ1')))
+  await assertFails(getDoc(doc(db(ag2), 'ccCorreccionesCalidad/G_CQ1')))
+  const mias = await assertSucceeds(getDocs(query(collection(db(ag), 'ccCorreccionesCalidad'), where('agenteEmail', '==', AG), where('estado', '==', 'SOLICITADA'))))
+  if (!mias.docs.some((d) => d.id === 'G_CQ1')) throw new Error('El colaborador no obtuvo su corrección pendiente')
+  await assertFails(getDocs(query(collection(db(ag2), 'ccCorreccionesCalidad'), where('agenteEmail', '==', AG))))
+  await assertFails(getDocs(collection(db(ag), 'ccCorreccionesCalidad')))
+  await assertSucceeds(getDocs(query(collection(db(sup), 'ccCorreccionesCalidad'), where('estado', '==', 'SOLICITADA'))))
+  await assertSucceeds(getDocs(query(collection(db(sup), 'ccCorreccionesCalidad'), where('solicitadoFechaSv', '>=', '2026-12-10'), where('solicitadoFechaSv', '<=', '2026-12-16'))))
+  await assertSucceeds(getDocs(query(collection(db(ag), 'ccCorreccionesCalidad/G_CQ1/historial'), where('agenteEmail', '==', AG))))
+  await assertFails(getDocs(query(collection(db(ag2), 'ccCorreccionesCalidad/G_CQ1/historial'), where('agenteEmail', '==', AG))))
+  await assertFails(getDocs(collection(db(ag), 'ccCorreccionesCalidad/G_CQ1/historial')))
+
+  // El colaborador marca como corregida la suya: con historial, con texto y sin tocar lo demás.
+  const hecha = { ...c1, version: 2, estado: 'CORREGIDA', resolucion: 'Corregí el teléfono en el formulario', corregidoPorEmail: AG, corregidoPorNombre: 'COLABORADOR DE PRUEBA', corregidoEn: '2026-12-12T15:00:00.000Z', corregidoPorRol: 'COLABORADOR', actorEmail: AG, actorNombre: 'COLABORADOR DE PRUEBA', actualizadoEn: '2026-12-12T15:00:00.000Z' }
+  await assertFails(escribir(ag2, hecha, 'MARCAR_CORREGIDA', 'SOLICITADA'))
+  await assertFails(escribir(ag, { ...hecha, resolucion: 'corto' }, 'MARCAR_CORREGIDA', 'SOLICITADA'))
+  await assertFails(escribir(ag, { ...hecha, detalle: 'Otro detalle distinto que no debe cambiar' }, 'MARCAR_CORREGIDA', 'SOLICITADA'))
+  await assertFails(escribir(ag, { ...hecha, corregidoPorRol: 'SUPERVISION' }, 'MARCAR_CORREGIDA', 'SOLICITADA'))
+  await assertFails(escribir(ag, { ...hecha, agenteEmail: 'agente45@mtps.gob.sv' }, 'MARCAR_CORREGIDA', 'SOLICITADA'))
+  await assertFails(setDoc(doc(db(ag), 'ccCorreccionesCalidad/G_CQ1'), hecha))
+  await assertFails(escribir(ag, hecha, 'CANCELAR', 'SOLICITADA'))
+  await assertSucceeds(escribir(ag, hecha, 'MARCAR_CORREGIDA', 'SOLICITADA'))
+  // Ya corregida: no se vuelve a marcar, y el colaborador no cancela ni reabre.
+  await assertFails(escribir(ag, { ...hecha, version: 3 }, 'MARCAR_CORREGIDA', 'CORREGIDA'))
+  const reabre = { ...hecha, version: 3, estado: 'SOLICITADA', comentario: 'Falta corregir también el correo', resolucion: '', corregidoPorEmail: '', corregidoPorNombre: '', corregidoEn: '', corregidoPorRol: '', actorEmail: SUP, actorNombre: 'SUPERVISOR DE PRUEBA', actualizadoEn: '2026-12-13T15:00:00.000Z', fechaLimite: '2026-12-16' }
+  await assertFails(escribir(ag, reabre, 'REABRIR', 'CORREGIDA'))
+  await assertFails(escribir(sup, { ...reabre, comentario: 'corto' }, 'REABRIR', 'CORREGIDA'))
+  await assertFails(escribir(sup, { ...reabre, version: 5 }, 'REABRIR', 'CORREGIDA'))
+  await assertSucceeds(escribir(sup, reabre, 'REABRIR', 'CORREGIDA'))
+  // La supervisión cancela con motivo; después puede volver a pedirla.
+  const cancela = { ...reabre, version: 4, estado: 'CANCELADA', comentario: 'Ya no aplica, el usuario confirmó los datos', actorEmail: 'agente43@mtps.gob.sv', actualizadoEn: '2026-12-13T16:00:00.000Z' }
+  await assertFails(escribir(sup2, { ...cancela, comentario: 'corto' }, 'CANCELAR', 'SOLICITADA'))
+  await assertSucceeds(escribir(sup2, cancela, 'CANCELAR', 'SOLICITADA'))
+  const denuevo = { ...cancela, version: 5, estado: 'SOLICITADA', comentario: '', actorEmail: 'agente43@mtps.gob.sv', solicitadoPorEmail: 'agente43@mtps.gob.sv', fechaLimite: '2026-12-17', actualizadoEn: '2026-12-14T15:00:00.000Z' }
+  await assertSucceeds(escribir(sup2, denuevo, 'SOLICITAR', 'CANCELADA'))
+  // La jefatura también registra la corrección; con el historial en el lote.
+  const jefeReg = { ...denuevo, version: 6, estado: 'CORREGIDA', resolucion: 'La jefatura corrigió el teléfono del usuario', corregidoPorEmail: 'agente41@mtps.gob.sv', corregidoPorNombre: 'JEFE DE PRUEBA', corregidoEn: '2026-12-14T16:00:00.000Z', corregidoPorRol: 'SUPERVISION', actorEmail: 'agente41@mtps.gob.sv', actualizadoEn: '2026-12-14T16:00:00.000Z' }
+  await assertFails(setDoc(doc(db(jefe), 'ccCorreccionesCalidad/G_CQ1'), jefeReg))
+  await assertSucceeds(escribir(jefe, jefeReg, 'REGISTRAR', 'SOLICITADA'))
+
+  // El historial no se edita ni se borra; la corrección tampoco se borra.
+  await assertFails(setDoc(doc(db(jefe), 'ccCorreccionesCalidad/G_CQ1/historial/1'), hist(c1, 'SOLICITAR', '')))
+  await assertFails(deleteDoc(doc(db(jefe), 'ccCorreccionesCalidad/G_CQ1/historial/1')))
+  await assertFails(deleteDoc(doc(db(jefe), 'ccCorreccionesCalidad/G_CQ1')))
+  const h = await assertSucceeds(getDocs(collection(db(jefe), 'ccCorreccionesCalidad/G_CQ1/historial')))
+  if (h.size !== 6) throw new Error('El historial debía tener 6 entradas y tiene ' + h.size)
+}
+
 const PRUEBAS = {
   testConsultaGestionesUsuarioSoloJefaturaSupervision,
   testAtusEspejoGetAllowed,
@@ -3565,6 +3698,7 @@ const PRUEBAS = {
   testCapturasPlantaEscritorUnico,
   testQaDiarioCandadoColaborador,
   testQaVinculadaGestion,
+  testCorreccionesCalidad,
 }
 
 async function correrContra(archivo) {
