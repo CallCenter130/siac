@@ -15,9 +15,9 @@ import { resumirCalidadPorPersonaCc } from '../src/modules/callcenter/lib/resume
 import { calcularPendientesSup } from '../src/modules/supervision/lib/pendientesSupervisorCc.ts'
 import { METAS_SUPERVISION_DEFAULTS as M } from '../src/modules/supervision/lib/gestionSupervisionCc.ts'
 
-const SUP = 'sup@mtps.gob.sv'
-const AG = 'agente@mtps.gob.sv'
-const CTX = { gestionId: 'g1', ticket: 'CC_1', fechaSv: '2026-12-10', agenteEmail: 'Agente@mtps.gob.sv' }
+const SUP = 'sup@dominio.test'
+const AG = 'agente@dominio.test'
+const CTX = { gestionId: 'g1', ticket: 'CC_1', fechaSv: '2026-12-10', agenteEmail: 'Agente@dominio.test' }
 const items = (over = {}) => ({ saludo: 4, necesidad: 4, escucha: 4, exactitud: 4, comunicacion: 4, resolucion: 4, registro: 4, cierre: 4, ...over })
 const HOY = '2026-12-11'
 const AHORA = '2026-12-11T15:00:00.000Z'
@@ -72,7 +72,7 @@ describe('correcciones de calidad: flujo con historial', () => {
     assert.equal(pedida.actual.version, 1)
     assert.equal(pedida.actual.id, 'G_g1')
     assert.equal(pedida.actual.monitoreoId, 'G_g1')
-    assert.equal(pedida.actual.agenteEmail, 'agente@mtps.gob.sv')
+    assert.equal(pedida.actual.agenteEmail, 'agente@dominio.test')
     assert.equal(pedida.actual.fechaLimite, '2026-12-14')
     assert.equal(pedida.actual.solicitadoPorEmail, SUP)
     assert.equal(pedida.actual.solicitadoFechaSv, HOY)
@@ -115,14 +115,14 @@ describe('correcciones de calidad: flujo con historial', () => {
     assert.equal(re.actual.estado, 'SOLICITADA')
 
     const p = accion(null, SOLICITAR)
-    const c = accion(p.actual, { accion: 'CANCELAR', comentario: 'El usuario confirmó que los datos eran correctos' }, 'otro@mtps.gob.sv')
+    const c = accion(p.actual, { accion: 'CANCELAR', comentario: 'El usuario confirmó que los datos eran correctos' }, 'otro@dominio.test')
     assert.equal(c.actual.estado, 'CANCELADA')
     assert.equal(c.actual.comentario, 'El usuario confirmó que los datos eran correctos')
-    assert.equal(c.actual.actorEmail, 'otro@mtps.gob.sv')
-    const de = accion(c.actual, { accion: 'SOLICITAR', campos: ['OBSERVACIONES'], detalle: 'Complete el resumen de la gestión' }, 'otro@mtps.gob.sv')
+    assert.equal(c.actual.actorEmail, 'otro@dominio.test')
+    const de = accion(c.actual, { accion: 'SOLICITAR', campos: ['OBSERVACIONES'], detalle: 'Complete el resumen de la gestión' }, 'otro@dominio.test')
     assert.equal(de.actual.estado, 'SOLICITADA')
     assert.equal(de.actual.comentario, '')
-    assert.equal(de.actual.solicitadoPorEmail, 'otro@mtps.gob.sv')
+    assert.equal(de.actual.solicitadoPorEmail, 'otro@dominio.test')
     assert.equal(de.actual.version, 3)
     const reg2 = accion(c.actual, { accion: 'REGISTRAR', campos: ['OBSERVACIONES'], resolucion: 'Se completó el resumen de la gestión' })
     assert.equal(reg2.actual.solicitadoPorEmail, SUP)
@@ -152,12 +152,12 @@ describe('correcciones de calidad: vencimiento, conteos y resumen', () => {
       corr({ fechaLimite: '2026-12-10' }),
       corr({ estado: 'CORREGIDA', corregidoPorEmail: AG, corregidoPorRol: 'COLABORADOR' }),
       corr({ estado: 'CANCELADA' }),
-      corr({ agenteEmail: 'otro@mtps.gob.sv', estado: 'CORREGIDA', corregidoPorEmail: 'jefe@mtps.gob.sv', corregidoPorRol: 'SUPERVISION' }),
+      corr({ agenteEmail: 'otro@dominio.test', estado: 'CORREGIDA', corregidoPorEmail: 'jefe@dominio.test', corregidoPorRol: 'SUPERVISION' }),
     ]
     const porAgente = contarCorreccionesPorPersona(filas, '2026-12-15', 'agente')
     assert.deepEqual(porAgente.find((x) => x.email === AG), { email: AG, pendientes: 2, vencidas: 2, corregidas: 1, canceladas: 1 })
     const porSup = contarCorreccionesPorPersona(filas, '2026-12-15', 'supervision')
-    assert.equal(porSup.find((x) => x.email === 'jefe@mtps.gob.sv').corregidas, 1)
+    assert.equal(porSup.find((x) => x.email === 'jefe@dominio.test').corregidas, 1)
     assert.equal(porSup.find((x) => x.email === SUP).pendientes, 2)
   })
 

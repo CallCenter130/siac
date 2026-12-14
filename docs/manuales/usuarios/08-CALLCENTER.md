@@ -3,7 +3,7 @@
 **Tipo:** Usuario  
 **Módulo:** Call Center  
 **Audiencia:** AGENTE_CC, CORREO_CC, SUPERVISOR_CC, ADMINISTRADOR  
-**Versión:** 1.8  
+**Versión:** 1.9  
 **Estado:** Vigente (producción Hosting)  
 **Última actualización:** 2026-12-10  
 
@@ -132,4 +132,4 @@ La pestaña se retiró. Atienda en **Escritorio**, **Mis gestiones** y **Mensaje
 | 2026-12-08 | 1.6 | Reloj de captura con aviso a los 7 minutos y duración guardada en la gestión | SIAC |
 | 2026-12-09 | 1.7 | Reloj de captura flotante en el pie del formulario (visible al desplazarse, rojo y «+7 min» al pasar el objetivo, minimizable) | SIAC |
 | 2026-12-10 | 1.8 | Llamadas sin formulario: ventana con los datos de cada llamada y «Registrar en formulario» (carga la llamada en la captura y la vincula al guardar) | SIAC |
-| 2026-12-14 | (por asignar) | Aviso «correcciones pedidas por calidad» con «Ver y corregir» | SIAC |
+| 2026-12-14 | 1.9 | Aviso «correcciones pedidas por calidad» con «Ver y corregir» | SIAC |
