@@ -9,6 +9,7 @@ import { siguienteTicketSiac } from '@/core/ticketSecuencia'
 import {
   configPausasParaGuardar,
   defaultsConfigPausas,
+  modoLimitePausa,
   normalizarConfigPausas,
   tiposConAutorizacion,
   validarConfigPausas,
@@ -53,7 +54,13 @@ function resumenCambios(antes: ConfigPausasArea, despues: ConfigPausasArea): str
     const d: string[] = []
     if (a.label !== t.label) d.push(`nombre «${t.label}»`)
     if (a.duracionMaxMin !== t.duracionMaxMin) d.push(`${a.duracionMaxMin ?? '∞'}→${t.duracionMaxMin ?? '∞'} min`)
-    if (a.maxPorDia !== t.maxPorDia) d.push(`${a.maxPorDia ?? '∞'}→${t.maxPorDia ?? '∞'}/día`)
+    if (a.maxPorDia !== t.maxPorDia) d.push(`cantidad ${a.maxPorDia ?? '∞'}→${t.maxPorDia ?? '∞'}/día`)
+    if (a.alSuperarCantidad !== t.alSuperarCantidad) {
+      d.push(t.alSuperarCantidad === 'EXCESO' ? 'al superar la cantidad: marca exceso' : 'al superar la cantidad: no permite')
+    }
+    if (modoLimitePausa(a) !== modoLimitePausa(t)) {
+      d.push(t.bolsaDiariaMin != null ? 'modo bolsa diaria' : 'modo por pausa')
+    }
     if ((a.bolsaDiariaMin ?? null) !== (t.bolsaDiariaMin ?? null)) {
       d.push(`bolsa ${a.bolsaDiariaMin ?? 'sin bolsa'}→${t.bolsaDiariaMin ?? 'sin bolsa'} min/día`)
     }

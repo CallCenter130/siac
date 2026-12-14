@@ -55,6 +55,8 @@ export function mapPausaPresencial(id: string, x: Record<string, unknown>): Paus
     endedAt: str(x.endedAt),
     duracionSeg: typeof x.duracionSeg === 'number' ? x.duracionSeg : undefined,
     excedidoSeg: typeof x.excedidoSeg === 'number' ? x.excedidoSeg : undefined,
+    excedeCantidad: x.excedeCantidad === true ? true : undefined,
+    numeroDelDia: typeof x.numeroDelDia === 'number' && x.numeroDelDia > 0 ? x.numeroDelDia : undefined,
     limiteMin: typeof x.limiteMin === 'number' ? x.limiteMin : null,
     maxPorDia: typeof x.maxPorDia === 'number' ? x.maxPorDia : null,
     bolsaDiariaMin: typeof x.bolsaDiariaMin === 'number' && x.bolsaDiariaMin > 0 ? x.bolsaDiariaMin : undefined,
@@ -207,7 +209,9 @@ export async function iniciarPausaPresencial(input: {
       bolsaMin != null
         ? limiteFraccionSolicitadaMin(minutosSolicitados, bolsaRestanteSegAlInicio ?? 0)
         : t.duracionMaxMin,
-    maxPorDia: bolsaMin != null ? null : t.maxPorDia,
+    maxPorDia: t.maxPorDia,
+    numeroDelDia: check.usados + 1,
+    ...(check.excedeCantidad ? { excedeCantidad: true } : {}),
     ...(bolsaMin != null ? { bolsaDiariaMin: bolsaMin, minutosSolicitados, bolsaRestanteSegAlInicio } : {}),
     impuesta: false,
     actualizadoEn: startedAt,

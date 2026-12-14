@@ -4,9 +4,9 @@
 **Tipo:** Usuario  
 **Módulo:** Supervisión → Call Center (`/supervision`)  
 **Audiencia:** SUPERVISOR_CC (en especial quien recién inicia), JEFE_CC  
-**Versión:** 1.0  
+**Versión:** 1.1  
 **Estado:** Vigente  
-**Última actualización:** 2026-12-08  
+**Última actualización:** 2026-12-10  
 
 > **Cómo usar este manual.** Está escrito para una persona que nunca ha supervisado un call center. Cada tarea dice **qué es**, **por qué importa**, **dónde está** (ruta exacta en SIAC), **qué hacer paso a paso**, **qué revisar** y **qué hacer si algo sale mal**. Si tiene prisa, vaya directo a la [checklist diaria imprimible](#22-checklist-diaria-imprimible).
 >
@@ -377,6 +377,8 @@ Para el detalle de cada campo vea el [Manual detallado de operación CC](26-SUPE
 
   No muestra totales ni busca por nombre. Consulte solo cuando lo necesite: cada búsqueda gasta cuota; abrir el detalle no gasta más.
 - **Admin. de pausas:** pausas en vivo con «Forzar cierre», catálogo de tipos de pausa y bitácora. **No cambie el catálogo** sin instrucción de la jefatura.
+  - **Cómo se deciden los excesos (la jefatura lo configura en el Catálogo; ADMIN/ROOT también en Mantenimiento → Pausas):** cada tipo tiene un *modo*. **Por pausa:** cada pausa se compara con su *Tiempo* (p. ej. Baño: 7 min por pausa). **Bolsa diaria:** el *Tiempo* es la bolsa del día (Descanso: 30 min) repartida en fracciones; una fracción excede si dura más que lo que el colaborador pidió o que lo que quedaba de la bolsa. **Cantidad por día:** vacía = sin límite de veces (el baño es un asunto natural y no se limita); si tiene valor, «Al superar la cantidad» decide entre *No permitir* (no deja iniciar) o *Permitir y marcar exceso* (la pausa cuenta como excedida y aparece en rojo en «En vivo»).
+  - Los cambios aplican a las pausas que se inicien después de guardar; el historial no se recalcula.
 - **Tablero:** la planta en vivo dentro de SIAC (requiere red del Ministerio).
 
 ---
@@ -588,3 +590,4 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 | 1.2 | 2026-12-08 | Nueva pestaña **Eficiencia supervisores** (jefatura): tareas a tiempo, tarde y no cumplidas por supervisor, eficiencia % y atraso; las marcas manuales se guardan en SIAC con quién y cuándo. Nueva pestaña **Pendientes** con tareas del día, hora límite, resaltado de lo vencido, número en la pestaña, franja de aviso y seguimiento de gestiones de más de 7 minutos de captura. |
 | 1.1 | 2026-12-08 | Meta QA diaria: 3 monitoreos en la mañana + 3 en la tarde por supervisor y 1 monitoreo por colaborador cada día hábil; bloqueo de monitoreo duplicado por colaborador y día; aviso y confirmación de escucha completa. |
 | 1.0 | 2026-12-08 | Primera versión: rutinas diaria, semanal y mensual; todas las pestañas de Supervisión CC; bolsa de descanso 30 min; KPI con planta cada 15 min; extensión 1.5.0; Gestión de supervisión e índice; checklist imprimible. |
+| 1.1 | 2026-12-10 | Admin. de pausas: modo por pausa / bolsa diaria, cantidad opcional y exceso por cantidad (configurable). |

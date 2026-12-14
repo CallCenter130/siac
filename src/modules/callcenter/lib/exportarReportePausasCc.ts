@@ -5,8 +5,9 @@ import * as XLSX from 'xlsx'
 import { jsPDF } from 'jspdf'
 import {
   bolsaDeRegistroCc,
-  calcularExcedidoSeg,
   duracionPausaSeg,
+  excesoPausaCc,
+  textoExcesoPausaCc,
   esPausaBloqueanteCc,
   etiquetaAutorizacionPausaCc,
   fmtDuracionSeg,
@@ -146,7 +147,7 @@ export function exportarExcelPausasCc(opts: {
   ]
   const detRows = opts.registros.map((r) => {
     const dur = duracionPausaSeg(r, nowMs)
-    const exc = calcularExcedidoSeg(dur, r.limiteMin)
+    const exc = excesoPausaCc(r, nowMs)
     return [
       r.fecha,
       nombreDe(r.agenteEmail),
@@ -159,7 +160,7 @@ export function exportarExcelPausasCc(opts: {
       r.endedAt ? fmtHoraSv(r.endedAt) : 'En curso',
       fmtDuracionSeg(dur),
       r.limiteMin != null ? r.limiteMin : 'Sin límite',
-      exc > 0 ? `+${fmtDuracionSeg(exc)}` : 'En tiempo',
+      exc.excedida ? textoExcesoPausaCc(r, nowMs) : 'En tiempo',
       r.endedAt ? 'Finalizada' : 'En curso',
       etiquetaAutorizacionPausaCc(r),
       ...columnasBolsa(bolsaDeRegistroCc(r, nowMs), r.minutosSolicitados),
@@ -286,7 +287,7 @@ export function exportarPdfPausasCc(opts: {
   for (const r of opts.registros) {
     checkPage(6)
     const dur = duracionPausaSeg(r, nowMs)
-    const exc = calcularExcedidoSeg(dur, r.limiteMin)
+    const exc = excesoPausaCc(r, nowMs)
     doc.text(r.fecha, margin + 2, y)
     doc.text(nombreDe(r.agenteEmail).slice(0, 26), margin + 24, y)
     doc.text(r.label.slice(0, 22), margin + 74, y)
@@ -294,7 +295,7 @@ export function exportarPdfPausasCc(opts: {
     doc.text(fmtHoraSv(r.startedAt), margin + 178, y)
     doc.text(r.endedAt ? fmtHoraSv(r.endedAt) : 'En curso', margin + 198, y)
     doc.text(fmtDuracionSeg(dur), margin + 218, y)
-    doc.text(exc > 0 ? `+${fmtDuracionSeg(exc)}` : r.endedAt ? 'OK' : 'Activo', margin + 238, y)
+    doc.text(exc.excedida ? textoExcesoPausaCc(r, nowMs) : r.endedAt ? 'OK' : 'Activo', margin + 238, y)
     const bolsa = bolsaDeRegistroCc(r, nowMs)
     if (bolsa) {
       doc.setFontSize(6.5)

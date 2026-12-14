@@ -99,6 +99,8 @@ function mapPausaDoc(
         ? x.bolsaRestanteSegAlInicio
         : undefined,
     excedidoSeg: typeof x.excedidoSeg === 'number' ? x.excedidoSeg : undefined,
+    excedeCantidad: x.excedeCantidad === true ? true : undefined,
+    numeroDelDia: typeof x.numeroDelDia === 'number' && x.numeroDelDia > 0 ? x.numeroDelDia : undefined,
     cerradoPorEmail: x.cerradoPorEmail ? String(x.cerradoPorEmail) : undefined,
     cierreForzado: x.cierreForzado === true ? true : undefined,
     cierreMotivo: x.cierreMotivo ? String(x.cierreMotivo) : undefined,
@@ -335,6 +337,8 @@ export async function iniciarPausaCc(input: {
     pausaDetalle: detalle || null,
     limiteMin: limiteFraccion.limiteMin,
     maxPorDia: def.maxPorDia,
+    numeroDelDia: check.usados + 1,
+    ...(check.excedeCantidad ? { excedeCantidad: true } : {}),
     ...(limiteFraccion.bolsaDiariaMin != null
       ? { bolsaDiariaMin: limiteFraccion.bolsaDiariaMin, minutosSolicitados, bolsaRestanteSegAlInicio }
       : {}),

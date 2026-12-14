@@ -248,6 +248,11 @@ export function ControlPausasPresencial(props: Props) {
                     </>
                   )}
                 </span>
+                {cuota.ok && cuota.excedeCantidad ? (
+                  <span className="block text-[11px] font-semibold text-rose-700">
+                    Ya usó las {t.maxPorDia} permitidas hoy: esta quedará registrada como excedida.
+                  </span>
+                ) : null}
                 {minutosDe === t.codigo ? (
                   <span className="mt-1 flex flex-wrap items-center gap-1">
                     <label htmlFor={`pausa-minutos-${t.codigo}`} className="text-[11px] font-semibold text-mtps-navy">
