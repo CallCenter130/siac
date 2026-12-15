@@ -1379,7 +1379,78 @@ service cloud.firestore {
             && request.resource.data.get('origenEvaluacion', '') in ['GESTION', 'QUEJA']
             && request.resource.data.agenteEmail.lower() != email().lower())
         );
-      allow update: if false;
+      // Edición por jefatura, ADMIN o ROOT, con historial inmutable en el mismo lote.
+      // No cambian colaborador evaluado, evaluador, fecha, gestión vinculada, creación, folio ni el vínculo.
+      function monEditor() {
+        return isMtps()
+          && hasUserDoc()
+          && userDoc().activo != false
+          && userDoc().roles is list
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      allow update: if
+        monEditor()
+        && resource.data.get('agenteEmail', '') is string
+        && resource.data.get('agenteEmail', '').lower() != email().lower()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'items', 'score', 'clasificacion', 'recomendacion', 'aprobado', 'incumplimientoCritico',
+          'erroresCriticos', 'banderasRojas', 'hechoObservado', 'evidencia', 'impacto', 'comentario',
+          'coachingRequerido', 'accionCorrectivaRequerida', 'versionEdicion', 'editadoPor', 'editadoEn'
+        ])
+        && request.resource.data.items is map
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 100
+        && request.resource.data.get('agenteEmail', '') == resource.data.get('agenteEmail', '')
+        && request.resource.data.get('evaluadorEmail', '') == resource.data.get('evaluadorEmail', '')
+        && request.resource.data.get('fecha', '') == resource.data.get('fecha', '')
+        && request.resource.data.get('gestionId', '') == resource.data.get('gestionId', '')
+        && request.resource.data.get('creadoEn', '') == resource.data.get('creadoEn', '')
+        && request.resource.data.get('versionEdicion', 0) is int
+        && request.resource.data.get('versionEdicion', 0) == resource.data.get('versionEdicion', 0) + 1
+        && request.resource.data.get('editadoPor', '') is string
+        && request.resource.data.get('editadoPor', '') == email().lower()
+        && request.resource.data.get('editadoEn', '') is string
+        && request.resource.data.get('editadoEn', '').size() <= 40
+        && existsAfter(/databases/$(database)/documents/ccMonitoreoCalidad/$(monId)/historial/$(string(request.resource.data.get('versionEdicion', 0))))
+        && getAfter(/databases/$(database)/documents/ccMonitoreoCalidad/$(monId)/historial/$(string(request.resource.data.get('versionEdicion', 0)))).data.editadoEn
+          == request.resource.data.get('editadoEn', '')
+        && getAfter(/databases/$(database)/documents/ccMonitoreoCalidad/$(monId)/historial/$(string(request.resource.data.get('versionEdicion', 0)))).data.editadoPor
+          == request.resource.data.get('editadoPor', '');
+
+      match /historial/{histId} {
+        allow read: if
+          isMtps()
+          && hasUserDoc()
+          && userDoc().activo != false
+          && userDoc().roles is list
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+        // Solo se crea junto con la edición que registra (la evaluación pasa a esta versión en el mismo lote).
+        allow create: if
+          monEditor()
+          && request.resource.data.keys().hasOnly([
+            'version', 'motivo', 'editadoPor', 'editadoPorNombre', 'editadoEn', 'antes', 'despues'
+          ])
+          && request.resource.data.keys().hasAll(['version', 'motivo', 'editadoPor', 'editadoEn', 'antes', 'despues'])
+          && request.resource.data.version is int
+          && histId == string(request.resource.data.version)
+          && request.resource.data.motivo is string
+          && request.resource.data.motivo.size() >= 10
+          && request.resource.data.motivo.size() <= 500
+          && request.resource.data.editadoPor == email().lower()
+          && request.resource.data.get('editadoPorNombre', '') is string
+          && request.resource.data.get('editadoPorNombre', '').size() <= 200
+          && request.resource.data.editadoEn is string
+          && request.resource.data.antes is map
+          && request.resource.data.despues is map
+          && getAfter(/databases/$(database)/documents/ccMonitoreoCalidad/$(monId)).data.get('versionEdicion', 0)
+            == request.resource.data.version
+          && get(/databases/$(database)/documents/ccMonitoreoCalidad/$(monId)).data.get('versionEdicion', 0) + 1
+            == request.resource.data.version
+          && getAfter(/databases/$(database)/documents/ccMonitoreoCalidad/$(monId)).data.get('editadoEn', '')
+            == request.resource.data.editadoEn;
+        allow update, delete: if false;
+      }
       allow delete: if isMtps() && isRoot();
     }
 

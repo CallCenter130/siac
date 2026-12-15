@@ -138,6 +138,8 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
       'Escuche la llamada completa, de inicio a fin, y marque «Confirmo que escuché la llamada completa, de inicio a fin».',
       'Meta: 3 monitoreos en la mañana y 3 en la tarde cada día hábil, y al menos 1 por colaborador al día. Si dice «ya fue monitoreado hoy», elija otro colaborador.',
       'Si no aprobó (menos de 80) o hubo error crítico, haga el coaching ese mismo día o el siguiente.',
+      'Para ver una evaluación guardada, haga clic en su fila o folio en «Registros»: se abre completa, en solo lectura, con su historial de cambios.',
+      'Jefatura, ADMIN y ROOT pueden pulsar «Editar» en el registro abierto para corregir criterios, errores críticos y observaciones, con motivo obligatorio; queda historial inmutable.',
       'Para evaluar una gestión concreta (aunque el colaborador ya tenga su monitoreo del día) use «Evaluar calidad de esta gestión» en Consulta de gestiones, en Pendientes (gestiones largas) o en Quejas (revisión). Esa evaluación queda vinculada a la gestión y no usa el límite diario.',
     ],
     seccionManual: '11. QA / Monitoreo: evaluar una llamada',

@@ -3673,6 +3673,83 @@ async function testQaVinculadaGestion() {
   await assertFails(updateDoc(doc(s1, 'ccMonitoreoCalidad/G_GX1'), { score: 100 }))
 }
 
+/** Edición de evaluaciones de calidad por jefatura, ADMIN o ROOT, con historial inmutable en el mismo lote. */
+async function testEdicionRegistrosMonitoreo() {
+  await seedStaff('ed-jefe', ['JEFE_CC'], 'agente51@mtps.gob.sv')
+  await seedStaff('ed-admin', ['ADMIN'], 'agente52@mtps.gob.sv')
+  await seedStaff('ed-root', ['ROOT'], 'agente53@mtps.gob.sv')
+  await seedStaff('ed-sup', ['SUPERVISOR_CC'], 'agente54@mtps.gob.sv')
+  await seedStaff('ed-ag', ['AGENTE_CC'], 'agente55@mtps.gob.sv')
+  const jefe = db(ctxStaff('ed-jefe', 'agente51@mtps.gob.sv'))
+  const admin = db(ctxStaff('ed-admin', 'agente52@mtps.gob.sv'))
+  const root = db(ctxStaff('ed-root', 'agente53@mtps.gob.sv'))
+  const sup = db(ctxStaff('ed-sup', 'agente54@mtps.gob.sv'))
+  const ag = db(ctxStaff('ed-ag', 'agente55@mtps.gob.sv'))
+  const base = {
+    folio: 'MQ-2026-00051', fecha: '2026-12-11', agenteEmail: 'agente55@mtps.gob.sv',
+    evaluadorEmail: 'agente54@mtps.gob.sv', score: 70, items: { saludo: 3 }, creadoEn: '2026-12-11T15:00:00Z',
+    comentario: 'original',
+  }
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'ccMonitoreoCalidad/ED1'), base)
+    await setDoc(doc(db(ctx), 'ccMonitoreoCalidad/G_ED2'), { ...base, gestionId: 'ED2', origenEvaluacion: 'QUEJA' })
+    await setDoc(doc(db(ctx), 'ccMonitoreoCalidad/ED3'), { ...base, agenteEmail: 'agente51@mtps.gob.sv' })
+  })
+  const cambio = (version, editor, extra = {}) => ({
+    score: 85, items: { saludo: 4 }, comentario: 'corregido', versionEdicion: version,
+    editadoPor: editor, editadoEn: `2026-12-14T20:00:0${version}Z`, ...extra,
+  })
+  const hist = (version, editor, extra = {}) => ({
+    version, motivo: 'Error de captura del puntaje', editadoPor: editor, editadoPorNombre: 'Jefatura',
+    editadoEn: `2026-12-14T20:00:0${version}Z`, antes: { score: 70 }, despues: { score: 85 }, ...extra,
+  })
+  const editar = (d, id, version, editor, { c = {}, h = {}, conHist = true, histId = String(version) } = {}) => {
+    const lote = writeBatch(d)
+    lote.update(doc(d, `ccMonitoreoCalidad/${id}`), cambio(version, editor, c))
+    if (conHist) lote.set(doc(d, `ccMonitoreoCalidad/${id}/historial/${histId}`), hist(version, editor, h))
+    return lote.commit()
+  }
+  // Sin historial no se puede editar; un supervisor, un colaborador, tampoco.
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { conHist: false }))
+  await assertFails(updateDoc(doc(jefe, 'ccMonitoreoCalidad/ED1'), { score: 85 }))
+  await assertFails(editar(sup, 'ED1', 1, 'agente54@mtps.gob.sv'))
+  await assertFails(editar(ag, 'ED1', 1, 'agente55@mtps.gob.sv'))
+  // El historial solo no se puede crear (sin la edición en el mismo lote).
+  await assertFails(setDoc(doc(jefe, 'ccMonitoreoCalidad/ED1/historial/1'), hist(1, 'agente51@mtps.gob.sv')))
+  // Motivo corto o largo, versión que no avanza, id de historial distinto, firma de otro.
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { h: { motivo: 'corto' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { h: { motivo: 'x'.repeat(501) } }))
+  await assertFails(editar(jefe, 'ED1', 2, 'agente51@mtps.gob.sv'))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { histId: '9' }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente52@mtps.gob.sv'))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { h: { editadoEn: '2026-12-14T21:00:00Z' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { h: { extra: 1 } }))
+  // Campos que no se pueden cambiar.
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { c: { agenteEmail: 'agente52@mtps.gob.sv' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { c: { evaluadorEmail: 'agente52@mtps.gob.sv' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { c: { fecha: '2026-12-12' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { c: { creadoEn: '2026-12-12T15:00:00Z' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { c: { folio: 'MQ-2026-00099' } }))
+  await assertFails(editar(jefe, 'G_ED2', 1, 'agente51@mtps.gob.sv', { c: { gestionId: 'OTRA' } }))
+  await assertFails(editar(jefe, 'G_ED2', 1, 'agente51@mtps.gob.sv', { c: { origenEvaluacion: 'GESTION' } }))
+  await assertFails(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv', { c: { score: 120 } }))
+  // Nadie edita la evaluación de su propia gestión.
+  await assertFails(editar(jefe, 'ED3', 1, 'agente51@mtps.gob.sv'))
+  // Jefatura, ADMIN y ROOT editan con historial.
+  await assertSucceeds(editar(jefe, 'ED1', 1, 'agente51@mtps.gob.sv'))
+  await assertSucceeds(editar(admin, 'ED1', 2, 'agente52@mtps.gob.sv'))
+  await assertSucceeds(editar(root, 'G_ED2', 1, 'agente53@mtps.gob.sv'))
+  // No se reutiliza una versión anterior.
+  await assertFails(editar(jefe, 'ED1', 2, 'agente51@mtps.gob.sv'))
+  // El historial se lee (supervisores en adelante) y es inmutable.
+  await assertSucceeds(getDoc(doc(sup, 'ccMonitoreoCalidad/ED1/historial/1')))
+  await assertSucceeds(getDoc(doc(jefe, 'ccMonitoreoCalidad/ED1/historial/2')))
+  await assertFails(getDoc(doc(ag, 'ccMonitoreoCalidad/ED1/historial/1')))
+  await assertFails(updateDoc(doc(root, 'ccMonitoreoCalidad/ED1/historial/1'), { motivo: 'otro motivo cualquiera' }))
+  await assertFails(deleteDoc(doc(root, 'ccMonitoreoCalidad/ED1/historial/1')))
+  await assertFails(setDoc(doc(jefe, 'ccMonitoreoCalidad/ED1/historial/1'), hist(1, 'agente51@mtps.gob.sv')))
+}
+
 
 /** Correcciones de calidad sobre gestiones que no son quejas: pedir, registrar, marcar, cancelar y reabrir, con historial. */
 async function testCorreccionesCalidad() {
@@ -3876,6 +3953,7 @@ const PRUEBAS = {
   testQaDiarioCandadoColaborador,
   testQaVinculadaGestion,
   testCorreccionesCalidad,
+  testEdicionRegistrosMonitoreo,
 }
 
 async function correrContra(archivo) {
