@@ -2036,6 +2036,59 @@ async function testConsultaGestionesUsuarioSoloJefaturaSupervision() {
   for (const q of consultas(testEnv.unauthenticatedContext())) await assertFails(getDocs(q))
 }
 
+/**
+ * /ranking-cc: el ranking del día lee la colección "gestiones" por fechaSv (no existe una colección
+ * gestionesDiaCc). Agente CC, supervisión, jefatura, ADMIN y ROOT leen; sin sesión, sin rol, con ficha
+ * inactiva o con correo ajeno al dominio no.
+ */
+async function testRankingCcLecturaPorRol() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'gestiones/RK-1'), {
+      origen: 'CALLCENTER',
+      keyAtus: 'TEL-70001234',
+      tramiteCod: 'CONSULTA',
+      sedeId: 'sede-centro',
+      fechaSv: '2026-12-15',
+      registradoEn: '2026-12-15T15:00:00.000Z',
+      agenteEmail: 'agente02@mtps.gob.sv',
+      agenteNombre: 'Agente Dos',
+    })
+  })
+  const hoy = (c) => query(collection(db(c), 'gestiones'), where('fechaSv', '==', '2026-12-15'))
+  const permitidos = [
+    ['rk-agente', ['AGENTE_CC'], 'agente01@mtps.gob.sv'],
+    ['rk-sup', ['SUPERVISOR_CC'], 'agente11@mtps.gob.sv'],
+    ['rk-jefe', ['JEFE_CC'], 'agente07@mtps.gob.sv'],
+    ['rk-admin', ['ADMIN'], 'agente09@mtps.gob.sv'],
+    ['rk-root', ['ROOT'], 'agente05@mtps.gob.sv'],
+  ]
+  for (const [uid, roles, email] of permitidos) {
+    await seedStaff(uid, roles, email)
+    const snap = await assertSucceeds(getDocs(hoy(ctxStaff(uid, email))))
+    if (snap.size !== 1) throw new Error('ranking-cc: se esperaba 1 gestión y llegaron ' + snap.size)
+  }
+  // El agente CC no puede borrar gestiones (solo ROOT). La vista /ranking-cc no escribe nada.
+  const agente = ctxStaff('rk-agente', 'agente01@mtps.gob.sv')
+  await assertFails(deleteDoc(doc(db(agente), 'gestiones/RK-1')))
+  // Sin sesión, sin rol de personal, ficha inactiva o correo ajeno al dominio: sin lectura.
+  await assertFails(getDocs(hoy(testEnv.unauthenticatedContext())))
+  await seedStaff('rk-sinrol', ['CIUDADANO'], 'agente12@mtps.gob.sv')
+  await assertFails(getDocs(hoy(ctxStaff('rk-sinrol', 'agente12@mtps.gob.sv'))))
+  await seedStaff('rk-ajeno', ['AGENTE_CC'], 'agente@dominio.test')
+  await assertFails(getDocs(hoy(ctxStaff('rk-ajeno', 'agente@dominio.test'))))
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(db(ctx), 'users/rk-inactivo'), {
+      uid: 'rk-inactivo',
+      email: 'agente13@mtps.gob.sv',
+      activo: false,
+      roles: ['AGENTE_CC'],
+      sedeIds: [],
+      unidadIds: [],
+    })
+  })
+  await assertFails(getDocs(hoy(ctxStaff('rk-inactivo', 'agente13@mtps.gob.sv'))))
+}
+
 /** F7: la consulta del reporte Atención al Usuario respeta rol y sede. */
 async function testF7ReporteAtencionUsuario() {
   await seedStaff('f7-sede', ['ADMIN_SEDE'], 'agente05@mtps.gob.sv', { sedeIds: ['sede-centro'] })
@@ -3886,6 +3939,7 @@ async function testCorreccionesCalidad() {
 
 const PRUEBAS = {
   testConsultaGestionesUsuarioSoloJefaturaSupervision,
+  testRankingCcLecturaPorRol,
   testAtusEspejoGetAllowed,
   testAtusEspejoListDenied,
   testAtusTelIndexStaffGet,

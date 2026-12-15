@@ -1,6 +1,7 @@
 /** CallCenter canal 130 — F2 */
 export { CallCenterPage } from './pages/CallCenterPage'
 export { SeguimientoCitaPage } from './pages/SeguimientoCitaPage'
+export { RankingCcPage } from './pages/RankingCcPage'
 export { EscritorioAgenteCc } from './components/EscritorioAgenteCc'
 export { PanelTableroHibridoCc } from './components/PanelTableroHibridoCc'
 export { resolveCrmBridgeConfig } from './lib/crmBridge'

@@ -64,7 +64,7 @@ if (!text.includes('__SIAC_PBX_FRAME_SRC__')) {
   console.log('firebase.json no tiene el marcador PBX; no se reescribió.')
   process.exit(0)
 }
-text = text.replace('__SIAC_PBX_FRAME_SRC__', origins.join(' '))
+text = text.replaceAll('__SIAC_PBX_FRAME_SRC__', origins.join(' '))
 fs.writeFileSync(file, text)
 const sha = crypto.createHash('sha256').update(origins.join(' '), 'utf8').digest('hex').slice(0, 8)
 console.log(`origenes=${origins.length} sha=${sha}`)
