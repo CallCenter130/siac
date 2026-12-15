@@ -50,6 +50,15 @@ con los secrets del repositorio y publica solo `hosting:siac-mtps`.
 
 También se puede lanzar a mano desde **Actions → Deploy SIAC — Firebase Hosting → Run workflow**.
 
+## 4b. Cabeceras de Hosting y /ranking-cc
+
+`firebase.json` envía `X-Frame-Options: SAMEORIGIN` y CSP `frame-ancestors 'self'` en todo el sitio, salvo en `/ranking-cc` (Ranking · vivo para pantalla de pared), que lleva `frame-ancestors 'self' file:` y no envía `X-Frame-Options`.
+
+- Cada ruta recibe **una sola** regla de cabeceras de seguridad (no se depende del orden): la global usa `**/!(ranking-cc)`, la raíz `/` tiene su copia y `/ranking-cc` la suya. Si cambia una cabecera de seguridad, cámbiela en las tres (`tests/rankingEmbebibleCc.test.mjs` lo vigila).
+- `file:` permite incrustar desde una página abierta como archivo local. `*` **no** cubre `file:` en Chrome. Si el contenedor pasa a un servidor web, agregue su origen exacto a ese `frame-ancestors`.
+- Seguridad: la vista exige sesión y rol (agente CC, supervisión, jefatura, ADMIN, ROOT); lee la misma consulta de `gestiones` por `fechaSv` que ya permiten las reglas al personal.
+- Tras publicar, verifique con `curl -I https://siac-mtps.web.app/ranking-cc` (sin `x-frame-options`) y `curl -I https://siac-mtps.web.app/tv` (con `x-frame-options: SAMEORIGIN`).
+
 ## 5. Publicar reglas e índices de Firestore
 
 **No** viajan con el deploy de hosting. Es un paso manual y deliberado.
@@ -137,3 +146,4 @@ commit anterior.
 | 2026-07-24 | 0.1 | Alta borrador | Equipo |
 | 2026-07-29 | 1.0 | Contenido real: entorno local, workflows de hosting/reglas/semillas, guardas de CI y go-live | Equipo |
 | 2026-08-07 | 1.1 | CLI Firestore · sección GAS/clasp · checklist CC · enlace doc 34 | SIAC |
+| 2026-12-15 | 1.2 | Cabeceras de Hosting por ruta: /ranking-cc incrustable | SIAC |

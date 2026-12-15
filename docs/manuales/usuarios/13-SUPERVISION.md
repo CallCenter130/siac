@@ -139,6 +139,15 @@ El área **Call Center** agrupa **15 pestañas**: 8 de control operativo/informe
 
 > **Nota sobre KPI Semanal y cortes Jueves–Miércoles:** Si desea consultar una semana específica del mes desde la pestaña **KPI semanal**, haga clic en **Ver ciclo** dentro del bloque *Cortes semanales en el rango (ciclo Jueves a Miércoles)* para recalcular al instante esa semana operativa.
 
+### 5.1b Ranking en vivo para pantalla de pared (`/ranking-cc`)
+
+Vista compacta del **Ranking · vivo** (gestiones de hoy por colaborador) pensada para incrustar en una pantalla de pared: `https://siac-mtps.web.app/ranking-cc`.
+
+- **No es pública.** Pide inicio de sesión (correo y contraseña, o Google). Puede verla el agente CC, supervisión, jefatura, ADMIN y ROOT; otros roles ven «Acceso denegado».
+- Se actualiza sola en vivo y cambia de día a las 00:00 de El Salvador. No hace falta recargar.
+- Para la pantalla de pared use una cuenta institucional dedicada con rol de supervisión CC e inicie sesión **con correo y contraseña** (la ventana emergente de Google puede fallar dentro de un marco). La sesión queda guardada en ese navegador.
+- Solo esta ruta permite ser incrustada; el resto de SIAC sigue bloqueado para marcos de otros orígenes. Esa autorización vive en `firebase.json`.
+
 ### 5.2 Resumen de los 7 Módulos Especializados de Supervisión CC
 
 | Pestaña en SIAC | Nombre claro en español | Propósito principal | Detalle completo |
@@ -193,3 +202,4 @@ El área **Call Center** agrupa **15 pestañas**: 8 de control operativo/informe
 |---|---|---|---|
 | 2026-07-29 | 1.0 | Alta inicial del manual de Supervisión presencial | Equipo SIAC |
 | 2026-12-02 | 2.0 | Cobertura integral de Toma Turno (4 pestañas) y Call Center 130 (15 pestañas), glosario en español claro, ciclo Jue–Mié, diagramas visuales y enlace al manual detallado de los 7 submódulos | Equipo SIAC |
+| 2026-12-15 | 2.1 | Ranking en vivo para pantalla de pared (`/ranking-cc`), con sesión y rol | Equipo SIAC |

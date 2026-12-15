@@ -5,7 +5,7 @@ import { StaffAuthGate } from '@/app/layout/StaffAuthGate'
 import { HomePage } from '@/app/pages/HomePage'
 import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { AtusPage } from '@/modules/atus'
-import { CallCenterPage, SeguimientoCitaPage } from '@/modules/callcenter'
+import { CallCenterPage, RankingCcPage, SeguimientoCitaPage } from '@/modules/callcenter'
 import { ConocimientoPage } from '@/modules/conocimiento'
 import { ManualesPage, MantenimientoPage } from '@/modules/mantenimiento'
 import { AlertasGestionPage } from '@/modules/alertas/pages/AlertasGestionPage'
@@ -40,6 +40,11 @@ export default function App() {
         <Route path="kiosco" element={<KioscoPage />} />
         <Route path="kiosko" element={<KioscoPage />} />
         <Route path="tv" element={<TvPage />} />
+
+        {/* Ranking · vivo para incrustar en la pantalla de pared (iframe). NO es público:
+            exige sesión SIAC y rol (agente CC, supervisión, jefatura, ADMIN, ROOT). Es la única ruta
+            cuya cabecera de Hosting permite ser enmarcada por otro origen (ver firebase.json). */}
+        <Route path="ranking-cc" element={<RankingCcPage />} />
 
         {/* Normativa / Calculadora / Buscador: link dedicado (como /tv) + correo autorizado */}
         <Route
