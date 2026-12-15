@@ -76,7 +76,7 @@ function LoginCompacto() {
           disabled={busy}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="usuario@mtps.gob.sv"
+          placeholder="Correo institucional"
           aria-label="Correo"
           className="w-full rounded border border-mtps-line px-2.5 py-2 text-sm outline-none focus:ring-2 focus:ring-mtps-accent"
         />
