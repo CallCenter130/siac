@@ -2,7 +2,7 @@
 
 **Módulo:** Mantenimiento general  
 **Audiencia:** ADMINISTRADOR, SEDE ADMINISTRADOR  
-**Versión:** 0.4  
+**Versión:** 0.6  
 **Estado:** Borrador  
 **Última actualización:** 2026-12-10  
 
@@ -129,3 +129,16 @@ Google Sheets admite como máximo **10 000 000 de celdas por archivo** (suma de 
 
 No se envían correos por capacidad.
 | 2026-12-16 | 0.5 | Sección «Respaldos en Google Sheets · capacidad»: archivos, umbrales y vista gráfica | Equipo |
+
+## Secretos del sistema (solo ROOT)
+
+Pestaña **Secretos del sistema**. Sirve para cargar, rotar o borrar los tokens, claves y el webhook que usa SIAC. Los valores se guardan cifrados y **nunca se muestran**, ni siquiera a ROOT.
+
+1. Pulse **Confirmar con Google** (o con contraseña). Tiene 5 minutos para hacer cambios.
+2. Elija el secreto, pegue el valor nuevo y pulse **Guardar cifrado**. En los tokens con versión anterior puede marcar **Rotar**: el valor vigente se sigue aceptando como «anterior» mientras los otros sistemas se actualizan.
+3. Compare la **huella** que aparece (8 caracteres) con la de quien le entregó el valor, si la tiene.
+4. **Borrar** quita el secreto; lo que dependa de él deja de funcionar hasta cargar otro.
+
+La tabla muestra si cada secreto está configurado, dónde (Cifrado o «Propiedades del script (migrar)»), el último cambio, quién lo hizo y la huella. Abajo está la bitácora de los últimos 50 cambios, sin valores. Tras varios intentos fallidos la sección se bloquea 15 minutos. Detalle técnico y migración: «Secretos cifrados» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`.
+
+| 2026-12-16 | 0.6 | Sección «Secretos del sistema» (solo ROOT) | Equipo |

@@ -14,6 +14,7 @@ import { ListasPanel } from '../components/ListasPanel'
 import { OrgColasPanel } from '../components/OrgColasPanel'
 import { ManualesPanel } from '../components/ManualesPanel'
 import { RoadmapPanel } from '../components/RoadmapPanel'
+import { SecretosSiacPanel } from '../components/SecretosSiacPanel'
 import { SedesPanel } from '../components/SedesPanel'
 import { TicketPanel } from '../components/TicketPanel'
 import { UsuariosPanel } from '../components/UsuariosPanel'
@@ -43,6 +44,7 @@ type TabId =
   | 'roadmap'
   | 'manuales'
   | 'pausas'
+  | 'secretos'
 type IdentidadSubTabId = 'marca' | 'textos' | 'medios' | 'documento'
 
 const TABS: { id: TabId; label: string }[] = [
@@ -57,6 +59,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'pausas', label: 'Pausas' },
   { id: 'auditoria', label: 'Auditoría' },
   { id: 'config', label: 'CONFIG' },
+  { id: 'secretos', label: 'Secretos del sistema' },
   { id: 'roadmap', label: 'Roadmap' },
   { id: 'manuales', label: 'Manuales' },
 ]
@@ -78,6 +81,8 @@ export function MantenimientoPage() {
     if (t.id === 'auditoria') return auth.hasRole('ROOT') || auth.hasRole('AUDITOR')
     // Pausas: tiempos, cantidades y excesos. Edita ROOT/ADMIN (JEFE_CC lo hace desde Supervisión → Admin. de pausas).
     if (t.id === 'pausas') return auth.hasRole('ROOT') || auth.hasRole('ADMIN')
+    // Secretos del sistema: solo ROOT (GAS vuelve a verificar el rol en cada llamada).
+    if (t.id === 'secretos') return auth.hasRole('ROOT')
     if (!adminSedePuro) return true
     return t.id === 'sedes' || t.id === 'dispositivos' || t.id === 'usuarios' || t.id === 'alertas' || t.id === 'roadmap' || t.id === 'manuales'
   })
@@ -320,6 +325,7 @@ export function MantenimientoPage() {
             currentEmail={currentEmail}
           />
         ) : null}
+        {tabActiva === 'secretos' && auth.hasRole('ROOT') ? <SecretosSiacPanel /> : null}
         {tabActiva === 'pausas' ? (
           <PanelAdminPausas
             areas={['CC', 'VENTANILLA', 'TOMA_TURNO']}

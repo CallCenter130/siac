@@ -167,7 +167,7 @@ function estadoAuthSiac() {
     success: true,
     mode: siacAuthMode_(),
     propertyDefinida: !!String(props.getProperty('SIAC_AUTH_MODE') || '').trim(),
-    firebaseWebApiKey: !!String(props.getProperty('FIREBASE_WEB_API_KEY') || '').trim(),
+    firebaseWebApiKey: !!String(siacGetSecret_('FIREBASE_WEB_API_KEY') || '').trim(),
     firebaseProjectNumber: !!siacAppCheckProjectNumber_(),
     appCheckJwksEnCache: jwks,
     ausentes: ausentes

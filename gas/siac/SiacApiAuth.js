@@ -15,13 +15,12 @@
  */
 
 function siacApiTokenCandidates_() {
-  var props = PropertiesService.getScriptProperties();
   var keys = ['SIAC_API_TOKEN', 'SIAC_BUZONES_TOKEN', 'SIAC_API_TOKEN_ANTERIOR'];
   var out = [];
   var seen = {};
   var i;
   for (i = 0; i < keys.length; i++) {
-    var v = String(props.getProperty(keys[i]) || '').trim();
+    var v = String(siacGetSecret_(keys[i]) || '').trim();
     if (v.length >= 16 && !seen[v]) {
       seen[v] = true;
       out.push(v);
@@ -79,11 +78,10 @@ function configurarSiacApiToken(token) {
   if (val.length < 16) {
     return { success: false, message: 'Token vacío o menor a 16 caracteres.' };
   }
-  var props = PropertiesService.getScriptProperties();
-  var prev = String(props.getProperty('SIAC_API_TOKEN') || props.getProperty('SIAC_BUZONES_TOKEN') || '').trim();
-  if (prev && prev !== val) props.setProperty('SIAC_API_TOKEN_ANTERIOR', prev);
-  props.setProperty('SIAC_BUZONES_TOKEN', val);
-  props.setProperty('SIAC_API_TOKEN', val);
+  var prev = String(siacGetSecret_('SIAC_API_TOKEN') || siacGetSecret_('SIAC_BUZONES_TOKEN') || '').trim();
+  if (prev && prev !== val) siacSetSecret_('SIAC_API_TOKEN_ANTERIOR', prev);
+  siacSetSecret_('SIAC_BUZONES_TOKEN', val);
+  siacSetSecret_('SIAC_API_TOKEN', val);
   return {
     success: true,
     message: 'Token API SIAC guardado (SIAC_API_TOKEN + SIAC_BUZONES_TOKEN). El valor previo queda en SIAC_API_TOKEN_ANTERIOR.',

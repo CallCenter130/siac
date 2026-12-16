@@ -1,0 +1,29 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { escanearTexto, escanearDir } from '../scripts/checks/secretos-scan.mjs'
+
+// Valores sintéticos armados en tiempo de ejecución (no hay secretos en el repo).
+const hex64 = 'ab'.repeat(32)
+const pem = '-----BEGIN ' + 'PRIVATE KEY-----'
+const oauth = 'ya' + '29.' + 'x'.repeat(40)
+const webhook = 'https://chat.googleapis.com/v1/spaces/AAAA/messages?' + 'key=' + 'k'.repeat(30) + '&token=' + 't'.repeat(30)
+const aiza = 'AI' + 'za' + 'B'.repeat(35)
+
+test('detecta material secreto sin devolver el texto', () => {
+  for (const s of [pem, oauth, webhook]) {
+    const h = escanearTexto('const x = "' + s + '"', false)
+    assert.equal(h.length, 1)
+    assert.ok(!JSON.stringify(h).includes(s.slice(5, 25)))
+  }
+})
+
+test('dist (no estricto) admite apiKey pública y hex; GAS (estricto) no', () => {
+  assert.equal(escanearTexto(aiza + ' ' + hex64, false).length, 0)
+  assert.equal(escanearTexto('a = "' + hex64 + '"', true).length, 1)
+  assert.equal(escanearTexto('a = "' + aiza + '"', true).length, 1)
+  assert.equal(escanearTexto('a = "' + 'ab'.repeat(33) + '"', true).length, 0)
+})
+
+test('las fuentes GAS del repo no tienen secretos', () => {
+  assert.deepEqual(escanearDir('gas', true), [])
+})

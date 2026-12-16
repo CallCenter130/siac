@@ -281,7 +281,7 @@ function enviarCapturaPantallaAutomaticaSiac_(body) {
   anotarTrazaCaptura_(traza, 'decode ok', 'bytes=' + img.bytes.length + ' ' + img.ext);
 
   var webhook = String(
-    PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+    siacGetSecret_('CHAT_CAPTURAS_WEBHOOK_URL') || ''
   ).trim();
   if (!webhookCapturasOk_(webhook)) {
     throw new Error(
@@ -525,7 +525,7 @@ function buscarOCrearCarpetaCapturas_() {
 /** Diagnóstico. No devuelve la URL del webhook. */
 function estadoCapturasChatSiac() {
   var props = PropertiesService.getScriptProperties();
-  var hook = String(props.getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || '').trim();
+  var hook = String(siacGetSecret_('CHAT_CAPTURAS_WEBHOOK_URL') || '').trim();
   var folder = String(props.getProperty('CAPTURAS_DRIVE_FOLDER_ID') || '').trim();
   var folderOk = false;
   var folderName = '';
@@ -610,7 +610,7 @@ function diagCapturasSiac() {
 
   try {
     var webhook = String(
-      PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+      siacGetSecret_('CHAT_CAPTURAS_WEBHOOK_URL') || ''
     ).trim();
     if (!webhookCapturasOk_(webhook)) {
       throw new Error('CHAT_CAPTURAS_WEBHOOK_URL no está configurada o no es un webhook de Google Chat.');
@@ -927,7 +927,7 @@ function completarCapturaPantallaSiac_(ctx) {
   if (!img || !img.bytes) throw new Error('La captura está vacía.');
 
   var webhook = String(
-    PropertiesService.getScriptProperties().getProperty('CHAT_CAPTURAS_WEBHOOK_URL') || ''
+    siacGetSecret_('CHAT_CAPTURAS_WEBHOOK_URL') || ''
   ).trim();
   if (!webhookCapturasOk_(webhook)) {
     throw new Error(

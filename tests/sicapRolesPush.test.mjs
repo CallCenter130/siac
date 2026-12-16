@@ -399,6 +399,7 @@ function cargarOutboxRoles(props, email) {
     console,
   }
   vm.createContext(context)
+  vm.runInContext(readFileSync(join(raiz, '..', 'gas', 'siac', 'SecretosSiac.js'), 'utf8'), context)
   vm.runInContext(readFileSync(join(raiz, '..', 'gas', 'siac', 'SicapRolesPushLib.js'), 'utf8'), context)
   vm.runInContext(readFileSync(join(raiz, '..', 'gas', 'siac', 'SicapOutbox.js'), 'utf8'), context)
   context._store = store

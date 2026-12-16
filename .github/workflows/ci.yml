@@ -34,6 +34,8 @@ jobs:
         run: node scripts/verificar-bandera-acceso.mjs --dist dist
       - name: Escáner anti-datos en dist
         run: node scripts/checks/anti-datos-personales.mjs --dir dist
+      - name: Escáner de secretos (dist y fuentes GAS)
+        run: node scripts/checks/secretos-scan.mjs --dir dist --gas gas
       - name: Pruebas unitarias
         run: npm run test:unit
         env:
