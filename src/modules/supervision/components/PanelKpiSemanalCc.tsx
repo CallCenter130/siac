@@ -88,6 +88,7 @@ import {
   type HistorialKpiRecalculoCc,
   type KpiRecalculoAplicadoCc,
 } from '@/modules/callcenter/lib/kpiRecalculoAplicadoCc'
+import { SeccionMetaCorreosKpiCc } from './SeccionMetaCorreosKpiCc'
 import { useMetasCerradasKpiCc } from '@/modules/callcenter/hooks/useMetasCerradasKpiCc'
 import {
   ETIQUETA_ESTADO_DIA_META_CC,
@@ -1399,6 +1400,8 @@ export function PanelKpiSemanalCc() {
             </div>
           </div>
         ) : null}
+
+        <SeccionMetaCorreosKpiCc hoy={hoy} rango={rango} />
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mtps-line/70 pt-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-4">

@@ -183,6 +183,60 @@ function kpiMetaHistorialRecalculo_() {
   return out;
 }
 
+/** Recálculo de la meta de correos (doc «correos») vigente al terminar fechaSv. null = automático. */
+function kpiMetaRecalculoCorreosVigente_(fechaSv) {
+  var fin = Date.parse(kpiMetaSumarDias_(fechaSv, 1) + 'T06:00:00.000Z');
+  var actual = kpiMetaDoc_('ccKpiRecalculoAplicado', 'correos');
+  var hist = kpiMetaHistorialRecalculoCorreos_();
+  var orden = hist
+    .filter(function (h) { return isFinite(Date.parse(h.aplicadoEn)); })
+    .sort(function (a, b) { return Date.parse(a.aplicadoEn) - Date.parse(b.aplicadoEn); });
+  function val(v, aplicadoEn) {
+    var c = v.colaboradoresEvaluadosCorreos;
+    return {
+      colaboradoresEvaluadosCorreos: typeof c === 'number' && isFinite(c) && c >= 1 ? Math.round(c) : null,
+      pisoCorreosDia: Math.max(0, kpiMetaNum_(v.pisoCorreosDia, 0)),
+      cicloDesde: String(v.cicloDesde || ''),
+      cicloHasta: String(v.cicloHasta || ''),
+      aplicadoEn: aplicadoEn,
+    };
+  }
+  if (!orden.length) {
+    if (actual && Date.parse(actual.aplicadoEn) < fin) return val(actual, String(actual.aplicadoEn || ''));
+    return null;
+  }
+  var vigente = null;
+  var posterior = null;
+  for (var i = 0; i < orden.length; i++) {
+    if (Date.parse(orden[i].aplicadoEn) < fin) vigente = orden[i];
+    else if (!posterior) posterior = orden[i];
+  }
+  if (vigente) return val(vigente, String(vigente.aplicadoEn || ''));
+  if (posterior && posterior.anterior) return val(posterior.anterior, '');
+  return null;
+}
+
+function kpiMetaHistorialRecalculoCorreos_() {
+  var out = [];
+  var token = '';
+  try {
+    do {
+      var res = _siacFsFetch_(
+        '/ccKpiRecalculoAplicado/correos/historial?pageSize=300' + (token ? '&pageToken=' + encodeURIComponent(token) : ''),
+        { method: 'get' }
+      );
+      var docs = (res && res.documents) || [];
+      for (var i = 0; i < docs.length; i++) {
+        if (docs[i] && docs[i].fields) out.push(_siacFsFromFields_(docs[i].fields));
+      }
+      token = (res && res.nextPageToken) || '';
+    } while (token);
+  } catch (e) {
+    return [];
+  }
+  return out;
+}
+
 /** Ciclo vigente del recálculo aplicado (cicloVigenteRecalculoAplicadoCc). */
 function kpiMetaCicloVigente_(aplicado, hoy) {
   if (!aplicado) return null;
@@ -382,10 +436,38 @@ function calcularCierreKpiMetaDiaCc_(fechaSv) {
     }
   }
 
-  // Correos
-  var totalBuzon = kpiMetaBuzonTotal_(fechas, buzones);
-  var diasCorreos = modo === 'MANUAL' ? kpiMetaDiasEfectivos_(fechas) : dias;
-  var agentesCorreos = agentesActivos;
+  // Correos (con el recálculo de la meta de correos vigente al terminar el día, si lo hay)
+  var aplicadoCorreos = kpiMetaRecalculoCorreosVigente_(fechaSv);
+  var fechasCorreos = fechas;
+  var ventanaCorreosC = aplicadoCorreos && modo === 'AUTO_HIBRIDO_MES' ? kpiMetaCicloVigente_(aplicadoCorreos, fechaSv) : null;
+  if (ventanaCorreosC && (ventanaCorreosC.desde !== ventana.desde || ventanaCorreosC.hasta !== ventana.hasta)) {
+    fechasCorreos = kpiMetaFechas_(ventanaCorreosC.desde, ventanaCorreosC.hasta);
+  }
+  var totalCorreosGestC = totalCorreosGest;
+  var buzonesC = buzones;
+  var agentesCorreosVentana = null;
+  if (fechasCorreos !== fechas) {
+    totalCorreosGestC = 0;
+    buzonesC = {};
+    var agC = {};
+    for (var ic = 0; ic < fechasCorreos.length; ic++) {
+      var fc = fechasCorreos[ic];
+      var gc = kpiMetaGestionesDia_(fc);
+      totalCorreosGestC += gc.correos;
+      for (var ec in gc.porAgente) if (gc.porAgente[ec].count > 0) agC[ec] = true;
+      var lc = kpiMetaQueryFecha_('ccLlamadasDia', 'fecha', fc, 300).filter(function (x) { return x.registroTipo !== 'PAUSA_CC'; });
+      for (var kc = 0; kc < lc.length; kc++) {
+        var lce = String(lc[kc].agenteEmail || '').trim().toLowerCase();
+        if (lce) agC[lce] = true;
+      }
+      var bc = kpiMetaDoc_('ccBuzonDia', fc);
+      if (bc) buzonesC[fc] = bc;
+    }
+    agentesCorreosVentana = Math.max(1, Object.keys(agC).length);
+  }
+  var totalBuzon = kpiMetaBuzonTotal_(fechasCorreos, buzonesC);
+  var diasCorreos = modo === 'MANUAL' || fechasCorreos !== fechas ? kpiMetaDiasEfectivos_(fechasCorreos) : dias;
+  var agentesCorreos = agentesCorreosVentana !== null ? agentesCorreosVentana : agentesActivos;
   if (modo === 'MANUAL') {
     var soloGest = {};
     for (var ig = 0; ig < fechas.length; ig++) {
@@ -394,11 +476,21 @@ function calcularCierreKpiMetaDiaCc_(fechaSv) {
     }
     agentesCorreos = Math.max(1, Object.keys(soloGest).length);
   }
+  if (aplicadoCorreos && aplicadoCorreos.colaboradoresEvaluadosCorreos) {
+    agentesCorreos = aplicadoCorreos.colaboradoresEvaluadosCorreos;
+  }
+  var pisoCorreos = aplicadoCorreos ? Math.max(0, kpiMetaNum_(aplicadoCorreos.pisoCorreosDia, 0)) : 0;
   var cTotal = 0;
   var cFuente = 'Sin datos';
   if (totalBuzon > 0) { cTotal = totalBuzon; cFuente = 'Buzón institucional'; }
-  else if (totalCorreosGest > 0) { cTotal = totalCorreosGest; cFuente = 'Gestiones correo'; }
-  var metaCorreos = cTotal > 0 ? kpiMetaRed2_(cTotal / diasCorreos / Math.max(1, agentesCorreos)) : 0;
+  else if (totalCorreosGestC > 0) { cTotal = totalCorreosGestC; cFuente = 'Gestiones correo'; }
+  var metaCorreos;
+  if (cTotal > 0) {
+    var cDemanda = cTotal / diasCorreos / Math.max(1, agentesCorreos);
+    metaCorreos = kpiMetaRed2_(pisoCorreos > cDemanda ? pisoCorreos : cDemanda);
+  } else {
+    metaCorreos = pisoCorreos > 0 ? kpiMetaRed2_(pisoCorreos) : 0;
+  }
 
   // Colaboradores del día y pausas fuera de línea
   var dia = kpiMetaGestionesDia_(fechaSv);
@@ -470,6 +562,7 @@ function calcularCierreKpiMetaDiaCc_(fechaSv) {
       fallbackUsado: fallbackUsado,
       aplicadoRecalculo: aplicado,
       correos: { metaPorAgenteDia: metaCorreos, fuente: cFuente, totalRecibidas: cTotal },
+      aplicadoRecalculoCorreos: aplicadoCorreos,
       soloDiasHabiles: true,
       jornadaMin: KPI_META_JORNADA_MIN,
     },

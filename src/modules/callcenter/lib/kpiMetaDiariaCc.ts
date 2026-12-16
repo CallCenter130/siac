@@ -24,6 +24,9 @@ import {
   fechaSvDeIsoCc,
   type HistorialKpiRecalculoCc,
   type KpiRecalculoAplicadoCc,
+  type HistorialKpiRecalculoCorreosCc,
+  type KpiRecalculoCorreosAplicadoCc,
+  type ValoresKpiRecalculoCorreosCc,
 } from './kpiRecalculoAplicadoCc'
 
 export const COL_KPI_META_DIARIA = 'ccKpiMetaDiaria'
@@ -343,4 +346,50 @@ export function resumirAgentePeriodoMetaCc(opts: {
     minutosNoLinea: Math.round(min * 10) / 10,
     diasSinRegistro: sin,
   }
+}
+
+export type RecalculoCorreosVigenteAlCierreCc = {
+  colaboradoresEvaluadosCorreos: number | null
+  pisoCorreosDia: number
+  cicloDesde: string
+  cicloHasta: string
+  aplicadoEn: string
+} | null
+
+/**
+ * Recálculo de la meta de correos que estaba vigente al terminar `fechaSv` (historial inmutable de
+ * `ccKpiRecalculoAplicado/correos/historial`). Misma lógica que `recalculoVigenteAlCierreCc`.
+ */
+export function recalculoCorreosVigenteAlCierreCc(
+  historial: ReadonlyArray<HistorialKpiRecalculoCorreosCc>,
+  actual: KpiRecalculoCorreosAplicadoCc | null,
+  fechaSv: string
+): RecalculoCorreosVigenteAlCierreCc {
+  const val = (v: ValoresKpiRecalculoCorreosCc, aplicadoEn: string) => ({
+    colaboradoresEvaluadosCorreos:
+      typeof v.colaboradoresEvaluadosCorreos === 'number' && v.colaboradoresEvaluadosCorreos >= 1
+        ? v.colaboradoresEvaluadosCorreos
+        : null,
+    pisoCorreosDia: typeof v.pisoCorreosDia === 'number' && Number.isFinite(v.pisoCorreosDia) ? v.pisoCorreosDia : 0,
+    cicloDesde: v.cicloDesde,
+    cicloHasta: v.cicloHasta,
+    aplicadoEn,
+  })
+  const fin = Date.parse(finDiaSvIsoCc(fechaSv))
+  const orden = [...historial]
+    .filter((h) => Number.isFinite(Date.parse(h.aplicadoEn)))
+    .sort((a, b) => Date.parse(a.aplicadoEn) - Date.parse(b.aplicadoEn))
+  if (!orden.length) {
+    if (actual && Date.parse(actual.aplicadoEn) < fin) return val(actual, actual.aplicadoEn)
+    return null
+  }
+  let vigente: HistorialKpiRecalculoCorreosCc | null = null
+  let primeraPosterior: HistorialKpiRecalculoCorreosCc | null = null
+  for (const h of orden) {
+    if (Date.parse(h.aplicadoEn) < fin) vigente = h
+    else if (!primeraPosterior) primeraPosterior = h
+  }
+  if (vigente) return val(vigente, vigente.aplicadoEn)
+  if (primeraPosterior?.anterior) return val(primeraPosterior.anterior, '')
+  return null
 }

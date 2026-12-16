@@ -19,6 +19,8 @@ import { fetchPausasRangoEquipoCc } from './pausasCc'
 import {
   leerKpiRecalculoAplicadoCc,
   listarHistorialKpiRecalculoCc,
+  leerKpiRecalculoCorreosAplicadoCc,
+  listarHistorialKpiRecalculoCorreosCc,
 } from './kpiRecalculoAplicadoCc'
 import { loadSiacOperativo } from '@/modules/mantenimiento/api/siacOperativo'
 import {
@@ -34,6 +36,7 @@ import {
   idDiaMetaCc,
   listarFechasYmdCc,
   recalculoVigenteAlCierreCc,
+  recalculoCorreosVigenteAlCierreCc,
   sumarDiasYmdCc,
   type AgenteCierreDiaCc,
   type AgenteMetaCerradaCc,
@@ -128,6 +131,11 @@ export async function calcularCierreDiaCc(
     listarHistorialKpiRecalculoCc(500).catch(() => []),
   ])
   const vigente = recalculoVigenteAlCierreCc(historial, actual, fechaSv)
+  const [actualCorreos, historialCorreos] = await Promise.all([
+    leerKpiRecalculoCorreosAplicadoCc().catch(() => null),
+    listarHistorialKpiRecalculoCorreosCc(500).catch(() => []),
+  ])
+  const vigenteCorreos = recalculoCorreosVigenteAlCierreCc(historialCorreos, actualCorreos, fechaSv)
   const modo = cfg?.kpiUmbralesCc?.gestionesDiaModo || 'AUTO_HIBRIDO_MES'
   const meta = await fetchMetaKpiColaboradorCc({
     hoy: fechaSv,
@@ -141,6 +149,9 @@ export async function calcularCierreDiaCc(
           aplicadoPorEmail: '',
           aplicadoEn: vigente.aplicadoEn,
         }
+      : null,
+    aplicadoCorreosOverride: vigenteCorreos
+      ? { ...vigenteCorreos, aplicadoPorEmail: '' }
       : null,
   })
 

@@ -28,6 +28,8 @@ export type ListCorreosResult = {
   message?: string
   data: CorreoBuzonItem[]
   total?: number
+  /** Total real de pendientes sin el tope de hilos (GAS nuevo). */
+  totalReal?: number
   asesoria?: number
   sugerencias?: number
   gmailCuenta?: string

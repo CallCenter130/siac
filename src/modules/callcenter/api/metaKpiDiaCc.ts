@@ -1,6 +1,6 @@
 import { cicloVigenteRecalculoAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
-import { leerKpiRecalculoAplicadoCc } from './kpiRecalculoAplicadoCc'
-import type { KpiRecalculoAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
+import { leerKpiRecalculoAplicadoCc, leerKpiRecalculoCorreosAplicadoCc } from './kpiRecalculoAplicadoCc'
+import type { KpiRecalculoAplicadoCc, KpiRecalculoCorreosAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
 import { listarSnapshotsDesempenoDiaCc, type DesempenoSnapshotCc } from './desempenoSnapshotsCc'
 import { listarResumenPlantaDiasCc } from './desempenoCapturasCc'
 import {
@@ -38,6 +38,22 @@ export type MetaKpiColaboradorLiveCc = ResultadoMetaDiariaCc & {
   fallbackUsado: boolean
   descripcionVentana: string
   correos: ResultadoMetaDiariaCorreosCc
+}
+
+/**
+ * Ventana propia de la meta de correos cuando hay un recálculo de correos aplicado: igual que el de
+ * llamadas, el ciclo elegido al aplicar vale hasta el siguiente jueves y luego avanza solo al último
+ * ciclo Jue–Mié cerrado. null = usar la misma ventana que las llamadas (comportamiento actual).
+ */
+function ventanaCorreosRecalculoCc(
+  aplicado: KpiRecalculoCorreosAplicadoCc | null,
+  hoy: string,
+  modo: ModoMetaDiariaCc,
+  opts?: { rangoDesde?: string }
+): { desde: string; hasta: string } | null {
+  if (!aplicado || modo !== 'AUTO_HIBRIDO_MES' || opts?.rangoDesde) return null
+  const c = cicloVigenteRecalculoAplicadoCc(aplicado, hoy)
+  return c ? { desde: c.desde, hasta: c.hasta } : null
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -121,13 +137,25 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
    * `undefined` = leer el vigente; `null` = ninguno estaba aplicado.
    */
   aplicadoOverride?: KpiRecalculoAplicadoCc | null
+  /**
+   * Cierre de día: recálculo de la meta de correos vigente al terminar ese día.
+   * `undefined` = leer el vigente; `null` = ninguno estaba aplicado (automático).
+   */
+  aplicadoCorreosOverride?: KpiRecalculoCorreosAplicadoCc | null
 }): Promise<MetaKpiColaboradorLiveCc> {
   const hoy = opts?.hoy || fechaSvHoy()
   const usaOverride = opts !== undefined && 'aplicadoOverride' in opts
-  const [cfg, aplicadoRecalculo] = await Promise.all([
+  const usaOverrideCorreos = opts !== undefined && 'aplicadoCorreosOverride' in opts
+  const [cfg, aplicadoRecalculo, aplicadoCorreos] = await Promise.all([
     loadSiacOperativo().catch(() => null),
     usaOverride ? Promise.resolve(opts?.aplicadoOverride ?? null) : leerKpiRecalculoAplicadoCc().catch(() => null),
+    usaOverrideCorreos
+      ? Promise.resolve(opts?.aplicadoCorreosOverride ?? null)
+      : leerKpiRecalculoCorreosAplicadoCc().catch(() => null),
   ])
+  // Meta de correos: divisor/piso aplicados por la jefatura (vacío = agentes activos, sin piso).
+  const corrColab = aplicadoCorreos?.colaboradoresEvaluadosCorreos ?? null
+  const corrPiso = aplicadoCorreos?.pisoCorreosDia ?? null
   // El recálculo aplicado por la jefatura (divisor y piso) tiene prioridad sobre Mantenimiento → Operativo.
   const umbralesBase = cfg?.kpiUmbralesCc
   const umbrales = aplicadoRecalculo
@@ -176,6 +204,8 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
       totalGestionesCorreo: gestFetched?.correos || 0,
       dias: diasEfectivos,
       agentesActivos: Math.max(1, agentesSet.size),
+      colaboradoresEvaluados: corrColab,
+      pisoCorreosDia: corrPiso,
     })
     return {
       ...resLlamadas,
@@ -190,8 +220,9 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   }
 
   const targetRange = { desde: ventana.desde, hasta: ventana.hasta }
+  const ventanaCorreos = ventanaCorreosRecalculoCc(aplicadoCorreos, hoy, modo, opts)
 
-  const cacheKey = `${modo}_${ventana.fase}_${targetRange.desde}_${targetRange.hasta}`
+  const cacheKey = `${modo}_${ventana.fase}_${targetRange.desde}_${targetRange.hasta}_c${corrColab ?? 'a'}_${corrPiso ?? 0}_${ventanaCorreos ? ventanaCorreos.desde + '_' + ventanaCorreos.hasta : ''}`
   const hit = cache.get(cacheKey)
   const usarGestHoy =
     modo === 'AUTO_RANGO' &&
@@ -267,6 +298,26 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
 
   agentesDesdeGestiones(gest, agentesSet)
 
+  // Ciclo propio del recálculo de correos (si la jefatura lo aplicó): la ventana de correos puede diferir.
+  let correosInsumos: { buzon: number; gestCorreo: number; dias: number; agentes: number } | null = null
+  if (ventanaCorreos && (ventanaCorreos.desde !== targetRange.desde || ventanaCorreos.hasta !== targetRange.hasta)) {
+    const fC = fechasEntre(ventanaCorreos.desde, ventanaCorreos.hasta)
+    const [gC, bC, llC] = await Promise.all([
+      fetchGestionesRangoCc(ventanaCorreos.desde, ventanaCorreos.hasta, fC).catch(() => null),
+      fetchBuzonRangoCc(fC).catch(() => []),
+      fetchLlamadasRangoEquipoCc(fC, 300).catch(() => []),
+    ])
+    const agC = new Set<string>()
+    for (const l of llC) if (l.agenteEmail) agC.add(l.agenteEmail.trim().toLowerCase())
+    if (gC) agentesDesdeGestiones(gC, agC)
+    correosInsumos = {
+      buzon: totalRecibidosBuzonVentanaCc(bC),
+      gestCorreo: gC?.correos || 0,
+      dias: diasEfectivosPeriodoCc(fC, true).diasEfectivos,
+      agentes: Math.max(1, agC.size),
+    }
+  }
+
   const { diasEfectivos } = diasEfectivosPeriodoCc(fechas, true)
   const agentesActivos = Math.max(1, agentesSet.size)
   const res = calcularMetaDiariaLlamadasCc({
@@ -283,10 +334,12 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   })
   const correos = calcularMetaDiariaCorreosCc({
     modo,
-    totalCorreosBuzon: totalRecibidosBuzonVentanaCc(buzones),
-    totalGestionesCorreo: gest.correos || 0,
-    dias: diasEfectivos,
-    agentesActivos,
+    totalCorreosBuzon: correosInsumos ? correosInsumos.buzon : totalRecibidosBuzonVentanaCc(buzones),
+    totalGestionesCorreo: correosInsumos ? correosInsumos.gestCorreo : gest.correos || 0,
+    dias: correosInsumos ? correosInsumos.dias : diasEfectivos,
+    agentesActivos: correosInsumos ? correosInsumos.agentes : agentesActivos,
+    colaboradoresEvaluados: corrColab,
+    pisoCorreosDia: corrPiso,
   })
 
   // Si en arranque de jornada aún no hay llamadas ni gestiones, usar referencia manual para no exigir 0.

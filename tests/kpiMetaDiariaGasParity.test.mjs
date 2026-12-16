@@ -22,7 +22,7 @@ import {
 } from '../src/modules/callcenter/lib/kpiPlantaRealCc.ts'
 import { clasificarCanalGestionKpiCc } from '../src/modules/callcenter/lib/gestionesDiaCc.ts'
 import { totalRecibidosBuzonVentanaCc } from '../src/modules/callcenter/lib/buzonDiaCc.ts'
-import { recalculoVigenteAlCierreCc, listarFechasYmdCc } from '../src/modules/callcenter/lib/kpiMetaDiariaCc.ts'
+import { recalculoVigenteAlCierreCc, recalculoCorreosVigenteAlCierreCc, listarFechasYmdCc } from '../src/modules/callcenter/lib/kpiMetaDiariaCc.ts'
 
 const SRC = readFileSync(new URL('../gas/siac/KpiMetaDiariaCc.js', import.meta.url), 'utf8')
 
@@ -44,6 +44,9 @@ function cargarGas(db) {
     },
     _siacFsFromFields_: (f) => f,
     _siacFsFetch_: (path) => {
+      if (path.startsWith('/ccKpiRecalculoAplicado/correos/historial')) {
+        return { documents: Object.entries(db).filter(([k]) => k.startsWith('ccKpiRecalculoAplicado/correos/historial/')).map(([, v]) => ({ fields: v })) }
+      }
       if (path.startsWith('/ccKpiRecalculoAplicado/actual/historial')) {
         return { documents: Object.entries(db).filter(([k]) => k.startsWith('ccKpiRecalculoAplicado/actual/historial/')).map(([, v]) => ({ fields: v })) }
       }
@@ -74,6 +77,8 @@ function referencia(db, fechaSv) {
   const aplicado = recalculoVigenteAlCierreCc(historial, db['ccKpiRecalculoAplicado/actual'] ?? null, fechaSv)
   const colab = aplicado ? aplicado.colaboradoresEvaluados : umb.colab
   const piso = aplicado ? aplicado.pisoGestionesDia : umb.piso
+  const histC = Object.entries(db).filter(([k]) => k.startsWith('ccKpiRecalculoAplicado/correos/historial/')).map(([k, v]) => ({ ...v, id: k }))
+  const apC = recalculoCorreosVigenteAlCierreCc(histC, db['ccKpiRecalculoAplicado/correos'] ?? null, fechaSv)
   const modo = umb.modo
   const ciclo = cicloVigenteRecalculoAplicadoCc(aplicado, fechaSv)
   const cicloAplicado = ciclo && modo === 'AUTO_HIBRIDO_MES' ? ciclo : null
@@ -112,10 +117,12 @@ function referencia(db, fechaSv) {
       correosGest += g.correos
       for (const [em, a] of Object.entries(g.porAgente)) if (a.count > 0) ag.add(em)
     }
-    correos = calcularMetaDiariaCorreosCc({ modo, totalCorreosBuzon: totalRecibidosBuzonVentanaCc(fechas.map((f) => db[`ccBuzonDia/${f}`] ? { ...db[`ccBuzonDia/${f}`], fecha: f } : null).filter(Boolean)), totalGestionesCorreo: correosGest, dias: diasEfectivosPeriodoCc(fechas, true).diasEfectivos, agentesActivos: Math.max(1, ag.size) })
+    correos = calcularMetaDiariaCorreosCc({ modo, totalCorreosBuzon: totalRecibidosBuzonVentanaCc(fechas.map((f) => db[`ccBuzonDia/${f}`] ? { ...db[`ccBuzonDia/${f}`], fecha: f } : null).filter(Boolean)), totalGestionesCorreo: correosGest, dias: diasEfectivosPeriodoCc(fechas, true).diasEfectivos, agentesActivos: Math.max(1, ag.size), colaboradoresEvaluados: apC?.colaboradoresEvaluadosCorreos ?? null, pisoCorreosDia: apC?.pisoCorreosDia ?? null })
   } else {
     const agentes = new Set()
-    const planta = {}, siac = {}
+    const buzones = {}
+  for (const f of fechas) if (db[`ccBuzonDia/${f}`]) buzones[f] = db[`ccBuzonDia/${f}`]
+  const planta = {}, siac = {}
     let totalGest = 0, correosGest = 0, totalSiac = 0
     const lim = modo === 'AUTO_RANGO' ? 120 : 300
     for (const f of fechas) {
@@ -134,7 +141,24 @@ function referencia(db, fechaSv) {
     const activos = Math.max(1, agentes.size)
     meta = calcularMetaDiariaLlamadasCc({ modo, manualUmbral: umb.manual, totalLlamadasPlanta: dem.total, fuenteDemanda: dem.fuente, totalLlamadasSiac: totalSiac, totalGestiones: totalGest, dias, agentesActivos: activos, colaboradoresEvaluados: colab, pisoGestionesDia: piso })
     if (meta.totalRecibidas === 0 && umb.manual > 0 && !meta.pisoAplicado) meta = { ...meta, metaPorAgenteDia: umb.manual }
-    correos = calcularMetaDiariaCorreosCc({ modo, totalCorreosBuzon: totalRecibidosBuzonVentanaCc(fechas.map((f) => db[`ccBuzonDia/${f}`] ? { ...db[`ccBuzonDia/${f}`], fecha: f } : null).filter(Boolean)), totalGestionesCorreo: correosGest, dias, agentesActivos: activos })
+    let fC = fechas, gC = correosGest, aC = activos, bz = buzones
+    const vc = apC && modo === 'AUTO_HIBRIDO_MES' ? cicloVigenteRecalculoAplicadoCc(apC, fechaSv) : null
+    if (vc && (vc.desde !== ventana.desde || vc.hasta !== ventana.hasta)) {
+      fC = listarFechasYmdCc(vc.desde, vc.hasta)
+      gC = 0
+      const ag2 = new Set()
+      bz = {}
+      for (const f of fC) {
+        const g = gestDia(f)
+        gC += g.correos
+        for (const [em, a] of Object.entries(g.porAgente)) if (a.count > 0) ag2.add(em)
+        for (const l of llamadasDia(f, 300)) if (l.agenteEmail) ag2.add(String(l.agenteEmail).trim().toLowerCase())
+        if (db[`ccBuzonDia/${f}`]) bz[f] = db[`ccBuzonDia/${f}`]
+      }
+      aC = Math.max(1, ag2.size)
+    }
+    const diasC = fC !== fechas ? diasEfectivosPeriodoCc(fC, true).diasEfectivos : dias
+    correos = calcularMetaDiariaCorreosCc({ modo, totalCorreosBuzon: totalRecibidosBuzonVentanaCc(fC.map((f) => bz[f] ? { ...bz[f], fecha: f } : null).filter(Boolean)), totalGestionesCorreo: gC, dias: diasC, agentesActivos: aC, colaboradoresEvaluados: apC?.colaboradoresEvaluadosCorreos ?? null, pisoCorreosDia: apC?.pisoCorreosDia ?? null })
   }
   // colaboradores del día
   const nombres = new Map()
@@ -183,6 +207,13 @@ function fixture(opts = {}) {
   db[`ccLlamadasDia/${d}_p4`] = { fecha: d, registroTipo: 'PAUSA_CC', agenteEmail: 'agente02@example.com', pausaTipo: 'DESCANSO', startedAt: `${d}T17:00:00.000Z`, endedAt: `${d}T17:15:00.000Z` }
   if (opts.historial) opts.historial.forEach((h, i) => { db[`ccKpiRecalculoAplicado/actual/historial/h${i}`] = h })
   if (opts.actual) db['ccKpiRecalculoAplicado/actual'] = opts.actual
+  if (opts.historialCorreos) opts.historialCorreos.forEach((h, i) => { db[`ccKpiRecalculoAplicado/correos/historial/h${i}`] = h })
+  if (opts.actualCorreos) db['ccKpiRecalculoAplicado/correos'] = opts.actualCorreos
+  // ciclo anterior (26 nov–2 dic) con otros volúmenes de buzón
+  for (const f of ['2026-11-26', '2026-11-27', '2026-11-30', '2026-12-01', '2026-12-02']) {
+    db[`ccBuzonDia/${f}`] = { carga: { total: 30 }, acarreo: { total: 0 }, nuevos: { total: 30 } }
+    db[`gestiones/${f}_c`] = { fechaSv: f, origen: 'CALLCENTER', agenteEmail: 'agente02@example.com', canal: 'CORREOS' }
+  }
   return db
 }
 
@@ -198,6 +229,14 @@ const casos = [
   { nombre: 'modo AUTO_MES_ANTERIOR', opts: { modo: 'AUTO_MES_ANTERIOR' } },
   { nombre: 'modo MANUAL', opts: { modo: 'MANUAL' } },
   { nombre: 'config sin umbrales (valores por defecto)', opts: { sinCfg: true } },
+  { nombre: 'correos: recálculo aplicado (divisor y piso) antes del día', opts: { historialCorreos: [{ colaboradoresEvaluadosCorreos: 3, pisoCorreosDia: 1, cicloDesde: '2026-12-03', cicloHasta: '2026-12-09', aplicadoEn: '2026-12-10T15:00:00.000Z', anterior: null }] } },
+  { nombre: 'correos: piso alto aplicado', opts: { actualCorreos: { colaboradoresEvaluadosCorreos: null, pisoCorreosDia: 40, cicloDesde: '2026-12-03', cicloHasta: '2026-12-09', aplicadoEn: '2026-12-09T15:00:00.000Z' } } },
+  { nombre: 'correos: ciclo propio distinto al de llamadas', opts: { historialCorreos: [{ colaboradoresEvaluadosCorreos: null, pisoCorreosDia: 0, cicloDesde: '2026-11-26', cicloHasta: '2026-12-02', aplicadoEn: '2026-12-10T15:00:00.000Z', anterior: null }] } },
+  { nombre: 'correos: recálculo aplicado después del día no afecta el cierre', opts: { historialCorreos: [
+      { colaboradoresEvaluadosCorreos: null, pisoCorreosDia: 0, cicloDesde: '2026-12-03', cicloHasta: '2026-12-09', aplicadoEn: '2026-12-08T15:00:00.000Z', anterior: null },
+      { colaboradoresEvaluadosCorreos: 2, pisoCorreosDia: 30, cicloDesde: '2026-12-03', cicloHasta: '2026-12-09', aplicadoEn: '2026-12-11T15:00:00.000Z', anterior: { colaboradoresEvaluadosCorreos: null, pisoCorreosDia: 0, cicloDesde: '2026-12-03', cicloHasta: '2026-12-09' } },
+    ] } },
+  { nombre: 'correos: modo MANUAL con divisor aplicado', opts: { modo: 'MANUAL', historialCorreos: [{ colaboradoresEvaluadosCorreos: 2, pisoCorreosDia: 0, cicloDesde: '2026-12-03', cicloHasta: '2026-12-09', aplicadoEn: '2026-12-10T15:00:00.000Z', anterior: null }] } },
 ]
 
 describe('paridad Apps Script vs app — cierre de meta KPI diaria', () => {

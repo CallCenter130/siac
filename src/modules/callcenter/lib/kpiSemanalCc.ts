@@ -489,6 +489,8 @@ export type FuenteMetaCorreosCc =
 
 export type ResultadoMetaDiariaCorreosCc = Omit<ResultadoMetaDiariaCc, 'fuente'> & {
   fuente: FuenteMetaCorreosCc
+  /** Agentes activos detectados en los datos (divisor automático). */
+  agentesDetectados?: number
 }
 
 export type AvanceKpiCanalCc = {
@@ -514,9 +516,21 @@ export function calcularMetaDiariaCorreosCc(opts: {
   totalGestionesCorreo: number
   dias: number
   agentesActivos: number
+  /**
+   * «Colaboradores evaluados para correos» (recálculo de la meta de correos aplicado).
+   * null/undefined/0 = automático: se usa `agentesActivos`.
+   */
+  colaboradoresEvaluados?: number | null
+  /** Piso mínimo de correos/día: meta = max(correos ÷ días ÷ divisor, piso). 0/null = sin piso. */
+  pisoCorreosDia?: number | null
 }): ResultadoMetaDiariaCorreosCc {
   const dias = Math.max(1, Math.round(opts.dias) || 1)
-  const agentesActivos = Math.max(1, Math.round(opts.agentesActivos) || 1)
+  const { divisor: agentesActivos, divisorConfigurado } = normalizarDivisor(
+    opts.colaboradoresEvaluados,
+    opts.agentesActivos
+  )
+  const piso = normalizarPiso(opts.pisoCorreosDia)
+  const agentesDetectados = Math.max(1, Math.round(opts.agentesActivos) || 1)
   const buzon = Math.max(0, Number(opts.totalCorreosBuzon) || 0)
   const gest = Math.max(0, Number(opts.totalGestionesCorreo) || 0)
 
@@ -531,27 +545,41 @@ export function calcularMetaDiariaCorreosCc(opts: {
   }
 
   if (totalRecibidas <= 0) {
+    // Sin datos de correo: igual que antes la meta es 0, salvo que haya un piso aplicado.
+    const conPiso = piso > 0
     return {
       modo: opts.modo,
-      metaPorAgenteDia: 0,
+      metaPorAgenteDia: conPiso ? redondear2(piso) : 0,
       promedioEquipoDia: 0,
       totalRecibidas: 0,
       dias,
       agentesActivos,
       fuente: 'Sin datos',
+      agentesDetectados,
+      metaPorDemanda: 0,
+      pisoGestionesDia: piso,
+      pisoAplicado: conPiso,
+      divisorConfigurado,
     }
   }
 
   const promedioEquipoDia = totalRecibidas / dias
-  const metaPorAgenteDia = promedioEquipoDia / agentesActivos
+  const metaPorDemanda = promedioEquipoDia / agentesActivos
+  const pisoAplicado = piso > metaPorDemanda
+  const metaPorAgenteDia = pisoAplicado ? piso : metaPorDemanda
   return {
     modo: opts.modo,
-    metaPorAgenteDia: Math.round(metaPorAgenteDia * 100) / 100,
-    promedioEquipoDia: Math.round(promedioEquipoDia * 100) / 100,
+    metaPorAgenteDia: redondear2(metaPorAgenteDia),
+    promedioEquipoDia: redondear2(promedioEquipoDia),
     totalRecibidas,
     dias,
     agentesActivos,
     fuente,
+    agentesDetectados,
+    metaPorDemanda: redondear2(metaPorDemanda),
+    pisoGestionesDia: piso,
+    pisoAplicado,
+    divisorConfigurado,
   }
 }
 

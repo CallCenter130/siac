@@ -139,3 +139,57 @@ export function cicloVigenteRecalculoAplicadoCc(
   }
   return { ...cerrado, origen: 'avance_automatico' }
 }
+
+// ---------------------------------------------------------------------------
+// Meta de correos: recálculo aplicado propio (doc `ccKpiRecalculoAplicado/correos`, historial
+// `ccKpiRecalculoAplicado/correos/historial`). Mismo funcionamiento que el de llamadas, adaptado a correos.
+// Vacío / sin aplicación = comportamiento automático actual (divisor = agentes activos, sin piso).
+// ---------------------------------------------------------------------------
+
+export const DOC_KPI_RECALCULO_CORREOS = 'correos'
+
+export type ValoresKpiRecalculoCorreosCc = {
+  /** null = automático (agentes activos detectados). */
+  colaboradoresEvaluadosCorreos: number | null
+  /** 0 = sin piso. */
+  pisoCorreosDia: number
+  cicloDesde: string
+  cicloHasta: string
+}
+
+export type KpiRecalculoCorreosAplicadoCc = ValoresKpiRecalculoCorreosCc & {
+  aplicadoPorEmail: string
+  aplicadoEn: string
+}
+
+export type HistorialKpiRecalculoCorreosCc = KpiRecalculoCorreosAplicadoCc & {
+  id: string
+  anterior: ValoresKpiRecalculoCorreosCc | null
+}
+
+export function mismosValoresKpiRecalculoCorreosCc(
+  a: ValoresKpiRecalculoCorreosCc | null,
+  b: ValoresKpiRecalculoCorreosCc
+): boolean {
+  return (
+    !!a &&
+    a.colaboradoresEvaluadosCorreos === b.colaboradoresEvaluadosCorreos &&
+    a.pisoCorreosDia === b.pisoCorreosDia &&
+    a.cicloDesde === b.cicloDesde &&
+    a.cicloHasta === b.cicloHasta
+  )
+}
+
+export function validarValoresKpiRecalculoCorreosCc(v: {
+  colaboradoresEvaluadosCorreos: number | null
+  pisoCorreosDia: number
+}): string | null {
+  const c = v.colaboradoresEvaluadosCorreos
+  if (c !== null && (!Number.isInteger(c) || c < 1 || c > 100)) {
+    return 'Los colaboradores evaluados para correos deben ser un entero entre 1 y 100 (o vacío para automático).'
+  }
+  if (!Number.isFinite(v.pisoCorreosDia) || v.pisoCorreosDia < 0 || v.pisoCorreosDia > 500) {
+    return 'El piso mínimo de correos debe estar entre 0 y 500.'
+  }
+  return null
+}
