@@ -7,17 +7,34 @@ import {
   MENSAJE_CAPTURA_ENVIADA,
   armarCuerpoCaptura,
   estadoPanelCaptura,
+  esCancelacionCaptura,
   mensajeErrorCaptura,
+  tipoImagenBase64,
   type ModoCaptura,
 } from '../lib/imagenCaptura'
-import { capturarPantallaCompleta, capturarVistaApp } from '../lib/tomarCaptura'
+import {
+  capturarPantallaCompleta,
+  capturarVistaApp,
+  detenerPantallaCompartida,
+  pantallaCompartidaActiva,
+  pantallaCompartidaSoportada,
+  suscribirPantallaCompartida,
+} from '../lib/tomarCaptura'
 import { esRutaCallCenter } from '../lib/rutaCallCenter'
 
 type Trabajo = 'vista' | 'pantalla' | 'envio'
 
+function esperarPintado(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.setTimeout(resolve, 60)))
+  })
+}
+
 /**
  * En el header del personal autenticado (AppLayout / StaffAuthGate).
- * Captura la vista de SIAC sin permiso del sistema, o la pantalla si la persona lo autoriza.
+ * Un clic toma la pantalla completa (monitor, con lo que esté encima de SIAC).
+ * El navegador pide permiso una vez por sesión de página; la vista de SIAC
+ * (html2canvas) queda como respaldo si no se comparte la pantalla.
  */
 export function BotonCapturaChat() {
   const auth = useAuth()
@@ -34,9 +51,12 @@ export function BotonCapturaChat() {
   const [trabajo, setTrabajo] = useState<Trabajo | null>(null)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
+  const [nota, setNota] = useState('')
+  const [compartiendo, setCompartiendo] = useState(() => pantallaCompartidaActiva())
 
-  const puedePantalla =
-    typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getDisplayMedia)
+  useEffect(() => suscribirPantallaCompartida(() => setCompartiendo(pantallaCompartidaActiva())), [])
+
+  const puedePantalla = pantallaCompartidaSoportada()
   const ocupado = trabajo !== null
   const enviada = Boolean(aviso)
   const panel = estadoPanelCaptura({
@@ -52,6 +72,7 @@ export function BotonCapturaChat() {
     setMotivo('')
     setError('')
     setAviso('')
+    setNota('')
     setOculto(false)
   }, [ocupado])
 
@@ -80,13 +101,42 @@ export function BotonCapturaChat() {
     return () => window.clearTimeout(timer)
   }, [open, aviso, cerrar, panel.cerrarAutomaticoMs])
 
+  /** Toma un cuadro de la pantalla compartida con el panel oculto. */
+  async function tomarPantalla(): Promise<string> {
+    flushSync(() => setOculto(true))
+    // Si hay que pedir permiso, no se espera: getDisplayMedia necesita el gesto del clic.
+    if (pantallaCompartidaActiva()) await esperarPintado()
+    return capturarPantallaCompleta()
+  }
+
   async function iniciar() {
     if (ocupado || open || !auth.user) return
-    setTrabajo('vista')
     setError('')
     setAviso('')
+    setNota('')
     setMotivo('')
     setImagen('')
+    if (puedePantalla) {
+      setTrabajo('pantalla')
+      try {
+        const b64 = await tomarPantalla()
+        setImagen(b64)
+        setModo('pantalla')
+        setTrabajo(null)
+        setOpen(true)
+        return
+      } catch (err) {
+        // Sin permiso o cancelado: se usa la vista de la aplicación como respaldo.
+        setNota(
+          esCancelacionCaptura(err)
+            ? 'No se compartió la pantalla; se tomó solo la vista de SIAC.'
+            : 'No se pudo tomar la pantalla completa; se tomó solo la vista de SIAC.'
+        )
+      } finally {
+        setOculto(false)
+      }
+    }
+    setTrabajo('vista')
     try {
       const b64 = await capturarVistaApp()
       setImagen(b64)
@@ -106,9 +156,9 @@ export function BotonCapturaChat() {
     setAviso('')
     // La vista usa data-html2canvas-ignore y no pide gesto. La pantalla completa
     // sí: ocultar el panel en el mismo clic, antes del cuadro de permiso.
-    if (siguiente === 'pantalla') flushSync(() => setOculto(true))
+    setNota('')
     try {
-      const b64 = siguiente === 'pantalla' ? await capturarPantallaCompleta() : await capturarVistaApp()
+      const b64 = siguiente === 'pantalla' ? await tomarPantalla() : await capturarVistaApp()
       setImagen(b64)
       setModo(siguiente)
     } catch (err) {
@@ -174,8 +224,23 @@ export function BotonCapturaChat() {
         >
           <path d="M9.5 6.5 8.2 8H5.5A1.5 1.5 0 0 0 4 9.5v8A1.5 1.5 0 0 0 5.5 19h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 8H15.8l-1.3-1.5h-5ZM12 16.25A3.25 3.25 0 1 1 12 9.75a3.25 3.25 0 0 1 0 6.5Z" />
         </svg>
-        <span className="hidden sm:inline">{trabajo === 'vista' && !open ? 'Capturando…' : 'Captura'}</span>
+        <span className="hidden sm:inline">{trabajo !== null && !open && trabajo !== 'envio' ? 'Capturando…' : 'Captura'}</span>
       </button>
+      {compartiendo && !oculto ? (
+        <button
+          type="button"
+          onClick={() => detenerPantallaCompartida()}
+          data-captura-ignorar="true"
+          data-html2canvas-ignore="true"
+          className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] text-white/90 hover:bg-white/25"
+          title="La pantalla sigue compartida: cada captura es de un clic. Pulse para dejar de compartir."
+          aria-label="Dejar de compartir la pantalla"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden />
+          <span className="hidden md:inline">Compartiendo</span>
+          <span aria-hidden>×</span>
+        </button>
+      ) : null}
       {open ? (
         <div
           ref={panelRef}
@@ -200,7 +265,7 @@ export function BotonCapturaChat() {
             </p>
           ) : imagen ? (
             <img
-              src={`data:image/jpeg;base64,${imagen}`}
+              src={`data:${tipoImagenBase64(imagen)};base64,${imagen}`}
               alt="Vista previa de la captura"
               className="mt-1 max-h-36 w-full rounded border border-mtps-line bg-white object-contain"
             />
@@ -227,16 +292,11 @@ export function BotonCapturaChat() {
           <p className="mt-1 text-[11px] leading-snug text-mtps-ink/70">
             Opcional. Si lo escribe, se incluye en el mensaje de Chat.
           </p>
+          {nota && !aviso ? (
+            <p className="mt-2 text-[11px] leading-snug text-mtps-ink/70">{nota}</p>
+          ) : null}
           {panel.mostrarRecaptura ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void capturar('vista')}
-                disabled={ocupado}
-                className="text-[11px] font-semibold text-mtps-navy underline-offset-2 hover:underline disabled:opacity-60"
-              >
-                {trabajo === 'vista' ? 'Capturando…' : 'Volver a capturar la vista'}
-              </button>
               {puedePantalla ? (
                 <button
                   type="button"
@@ -245,9 +305,17 @@ export function BotonCapturaChat() {
                   className="text-[11px] font-semibold text-mtps-navy underline-offset-2 hover:underline disabled:opacity-60"
                   title="El navegador pedirá permiso para compartir la pantalla"
                 >
-                  {trabajo === 'pantalla' ? 'Capturando…' : 'Pantalla completa'}
+                  {trabajo === 'pantalla' ? 'Capturando…' : 'Volver a capturar la pantalla'}
                 </button>
               ) : null}
+              <button
+                type="button"
+                onClick={() => void capturar('vista')}
+                disabled={ocupado}
+                className="text-[11px] font-semibold text-mtps-navy underline-offset-2 hover:underline disabled:opacity-60"
+              >
+                {trabajo === 'vista' ? 'Capturando…' : 'Usar solo la vista de SIAC'}
+              </button>
             </div>
           ) : null}
           {aviso ? (

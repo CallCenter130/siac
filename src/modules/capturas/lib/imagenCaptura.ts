@@ -1,13 +1,20 @@
 /**
- * Tope del JPEG (o PNG heredado) ya decodificado.
- * El servidor admite hasta 2.5 MB; el cliente se queda en ~800 KB para que
- * JSON.parse + base64Decode quepan en la memoria de Apps Script.
+ * Tope de la imagen (PNG o JPEG) ya decodificada de la pantalla completa.
+ * Pantalla completa en resolución nativa (hasta 3840 px de lado mayor).
+ * El servidor admite hasta 4 MB decodificados.
  */
-export const CAPTURA_MAX_BYTES = 800 * 1024
-/** Calidad de `canvas.toDataURL('image/jpeg', …)`. */
-export const CAPTURA_JPEG_CALIDAD = 0.82
-/** Lado mayor máximo antes de codificar. */
-export const CAPTURA_LADO_MAX = 1600
+export const CAPTURA_MAX_BYTES = 4 * 1024 * 1024
+/** Calidad de `canvas.toDataURL('image/jpeg', …)` cuando el PNG no cabe. */
+export const CAPTURA_JPEG_CALIDAD = 0.92
+/** Lado mayor máximo antes de codificar la pantalla completa. */
+export const CAPTURA_LADO_MAX = 3840
+/**
+ * La vista de la aplicación (html2canvas, respaldo y evidencia automática) conserva
+ * el tamaño liviano de antes: lado mayor 1600 px, JPEG 0.82 y tope 800 KB.
+ */
+export const CAPTURA_VISTA_LADO_MAX = 1600
+export const CAPTURA_VISTA_MAX_BYTES = 800 * 1024
+export const CAPTURA_VISTA_JPEG_CALIDAD = 0.82
 export const CAPTURA_COMENTARIO_MAX = 800
 
 const PNG_MAGIC_B64 = 'iVBORw0KGgo'
@@ -49,6 +56,11 @@ export function extraerBase64Imagen(dataUrlOrB64: string): string {
     throw new Error('La captura no es una imagen PNG o JPEG válida.')
   }
   return s
+}
+
+/** Tipo MIME según la firma: PNG o JPEG. */
+export function tipoImagenBase64(b64: string): 'image/png' | 'image/jpeg' {
+  return String(b64 || '').startsWith(PNG_MAGIC_B64) ? 'image/png' : 'image/jpeg'
 }
 
 export function bytesDeBase64(b64: string): number {

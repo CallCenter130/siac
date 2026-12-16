@@ -8,6 +8,10 @@ import {
   CAPTURA_JPEG_CALIDAD,
   CAPTURA_LADO_MAX,
   CAPTURA_MAX_BYTES,
+  CAPTURA_VISTA_JPEG_CALIDAD,
+  CAPTURA_VISTA_LADO_MAX,
+  CAPTURA_VISTA_MAX_BYTES,
+  tipoImagenBase64,
   armarCuerpoCaptura,
   bytesDeBase64,
   capturaDentroDeLimite,
@@ -19,6 +23,12 @@ import {
   MENSAJE_CAPTURA_QUIZAS_ENVIADA,
   mensajeErrorCaptura,
 } from '../src/modules/capturas/lib/imagenCaptura.ts'
+import { readFileSync } from 'node:fs'
+import {
+  ESTILO_CLON_CAPTURA,
+  escalaVistaHtml2Canvas,
+  opcionesPantallaCompleta,
+} from '../src/modules/capturas/lib/tomarCaptura.ts'
 
 const PNG_1X1 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -29,9 +39,15 @@ describe('captura de pantalla', () => {
   it('extrae PNG o JPEG y rechaza otro tipo', () => {
     assert.equal(extraerBase64Imagen(`data:image/png;base64,${PNG_1X1}`), PNG_1X1)
     assert.equal(extraerBase64Imagen(`data:image/jpeg;base64,${JPEG_MINI}`), JPEG_MINI)
-    assert.equal(CAPTURA_JPEG_CALIDAD, 0.82)
-    assert.equal(CAPTURA_LADO_MAX, 1600)
-    assert.equal(CAPTURA_MAX_BYTES, 800 * 1024)
+    assert.equal(CAPTURA_JPEG_CALIDAD, 0.92)
+    assert.equal(CAPTURA_LADO_MAX, 3840)
+    assert.equal(CAPTURA_MAX_BYTES, 4 * 1024 * 1024)
+    // La vista (respaldo y evidencia automática) conserva el tamaño liviano.
+    assert.equal(CAPTURA_VISTA_JPEG_CALIDAD, 0.82)
+    assert.equal(CAPTURA_VISTA_LADO_MAX, 1600)
+    assert.equal(CAPTURA_VISTA_MAX_BYTES, 800 * 1024)
+    assert.equal(tipoImagenBase64(PNG_1X1), 'image/png')
+    assert.equal(tipoImagenBase64(JPEG_MINI), 'image/jpeg')
     assert.throws(() => extraerBase64Imagen('data:image/gif;base64,R0lGODlhAQABAAAAACw='), /PNG o JPEG/)
   })
 
@@ -46,7 +62,59 @@ describe('captura de pantalla', () => {
 
   it('escala solo si el lado mayor pasa el máximo', () => {
     assert.equal(escalaParaLimite(800, 600), 1)
-    assert.equal(escalaParaLimite(3200, 800), 0.5)
+    assert.equal(escalaParaLimite(3200, 800), 1)
+    // Pantalla completa: 1920×1080 y 2560×1440 quedan nativas; 4K es el tope.
+    assert.equal(escalaParaLimite(1920, 1080), 1)
+    assert.equal(escalaParaLimite(2560, 1440), 1)
+    assert.equal(escalaParaLimite(3840, 2160), 1)
+    assert.equal(escalaParaLimite(5120, 1440), 3840 / 5120)
+    // Vista: sigue bajando a 1600 px.
+    assert.equal(escalaParaLimite(3200, 800, CAPTURA_VISTA_LADO_MAX), 0.5)
+  })
+
+  it('acepta una imagen de hasta 4 MB y rechaza una mayor', () => {
+    const b64De = (bytes) => PNG_1X1.replace(/=+$/, '') + 'A'.repeat(Math.ceil((bytes * 4) / 3))
+    const dosMb = b64De(2 * 1024 * 1024)
+    assert.equal(armarCuerpoCaptura({ idToken: 'tok', imageBase64: dosMb, modo: 'pantalla' }).modo, 'pantalla')
+    const cincoMb = b64De(5 * 1024 * 1024)
+    assert.throws(() => armarCuerpoCaptura({ idToken: 'tok', imageBase64: cincoMb }), /demasiado grande/)
+  })
+
+  it('el servidor admite 4 MB y un base64 acorde', () => {
+    const gas = readFileSync(new URL('../gas/siac/CapturasChat.js', import.meta.url), 'utf8')
+    assert.match(gas, /CAPTURAS_CHAT_MAX_BYTES_ = 4 \* 1024 \* 1024;/)
+    const m = gas.match(/CAPTURAS_CHAT_MAX_B64_ = (\d+);/)
+    assert.ok(m)
+    assert.ok(Number(m[1]) >= Math.ceil((CAPTURA_MAX_BYTES * 4) / 3))
+  })
+
+  it('html2canvas usa la densidad de pantalla (1 a 2) y normaliza el espaciado', () => {
+    assert.equal(escalaVistaHtml2Canvas(1), 1)
+    assert.equal(escalaVistaHtml2Canvas(1.25), 1.25)
+    assert.equal(escalaVistaHtml2Canvas(2), 2)
+    assert.equal(escalaVistaHtml2Canvas(3), 2)
+    assert.equal(escalaVistaHtml2Canvas(0.5), 1)
+    assert.equal(escalaVistaHtml2Canvas(Number.NaN), 1)
+    assert.match(ESTILO_CLON_CAPTURA, /letter-spacing:normal!important/)
+    assert.match(ESTILO_CLON_CAPTURA, /word-spacing:normal!important/)
+    assert.match(ESTILO_CLON_CAPTURA, /font-variant-ligatures:none!important/)
+  })
+
+  it('la pantalla completa prefiere el monitor y reutiliza el flujo de la sesión', () => {
+    const o = opcionesPantallaCompleta()
+    assert.equal(o.video.displaySurface, 'monitor')
+    assert.equal(o.audio, false)
+    assert.equal(o.selfBrowserSurface, 'include')
+    const src = readFileSync(new URL('../src/modules/capturas/lib/tomarCaptura.ts', import.meta.url), 'utf8')
+    // No se detiene el flujo después de cada cuadro.
+    assert.doesNotMatch(src, /stream\.getTracks\(\)\.forEach\(\(t\) => t\.stop\(\)\)\s*\n\s*video\.srcObject = null\s*\n\s*}\s*\n}/)
+    assert.match(src, /if \(pistaViva\(streamSesion\)\) return streamSesion/)
+    const btn = readFileSync(
+      new URL('../src/modules/capturas/components/BotonCapturaChat.tsx', import.meta.url),
+      'utf8'
+    )
+    assert.match(btn, /const b64 = await tomarPantalla\(\)/)
+    assert.match(btn, /detenerPantallaCompartida/)
   })
 
   it('arma el cuerpo con un JPEG y sin secretos de Chat', () => {
@@ -92,7 +160,7 @@ describe('captura de pantalla', () => {
 
   it('rechaza sesión vacía y un PNG que supera el tope', () => {
     assert.throws(() => armarCuerpoCaptura({ idToken: '  ', imageBase64: PNG_1X1 }), /Sesión/)
-    const enorme = PNG_1X1.replace(/=+$/, '') + 'A'.repeat(5_000_000)
+    const enorme = PNG_1X1.replace(/=+$/, '') + 'A'.repeat(6_000_000)
     assert.throws(() => armarCuerpoCaptura({ idToken: 'tok', imageBase64: enorme }), /demasiado grande/)
   })
 
