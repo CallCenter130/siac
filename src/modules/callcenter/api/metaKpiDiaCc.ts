@@ -1,5 +1,6 @@
 import { cicloVigenteRecalculoAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
 import { leerKpiRecalculoAplicadoCc } from './kpiRecalculoAplicadoCc'
+import type { KpiRecalculoAplicadoCc } from '../lib/kpiRecalculoAplicadoCc'
 import { listarSnapshotsDesempenoDiaCc, type DesempenoSnapshotCc } from './desempenoSnapshotsCc'
 import { listarResumenPlantaDiasCc } from './desempenoCapturasCc'
 import {
@@ -115,11 +116,17 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
   rangoHasta?: string
   gestionesHoy?: GestionesDiaCc
   forceRefresh?: boolean
+  /**
+   * Cierre de día: recálculo aplicado vigente al terminar ese día (en vez del vigente hoy).
+   * `undefined` = leer el vigente; `null` = ninguno estaba aplicado.
+   */
+  aplicadoOverride?: KpiRecalculoAplicadoCc | null
 }): Promise<MetaKpiColaboradorLiveCc> {
   const hoy = opts?.hoy || fechaSvHoy()
+  const usaOverride = opts !== undefined && 'aplicadoOverride' in opts
   const [cfg, aplicadoRecalculo] = await Promise.all([
     loadSiacOperativo().catch(() => null),
-    leerKpiRecalculoAplicadoCc().catch(() => null),
+    usaOverride ? Promise.resolve(opts?.aplicadoOverride ?? null) : leerKpiRecalculoAplicadoCc().catch(() => null),
   ])
   // El recálculo aplicado por la jefatura (divisor y piso) tiene prioridad sobre Mantenimiento → Operativo.
   const umbralesBase = cfg?.kpiUmbralesCc
@@ -192,7 +199,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
     targetRange.hasta === hoy &&
     opts?.gestionesHoy
 
-  if (!opts?.forceRefresh && hit && Date.now() - hit.at < CACHE_TTL_MS && !usarGestHoy) {
+  if (!opts?.forceRefresh && !usaOverride && hit && Date.now() - hit.at < CACHE_TTL_MS && !usarGestHoy) {
     return hit.res
   }
 
@@ -308,6 +315,7 @@ export async function fetchMetaKpiColaboradorCc(opts?: {
         correos,
       }
 
-  cache.set(cacheKey, { at: Date.now(), res: finalRes })
+  // Un cálculo histórico (cierre de día) no debe contaminar la caché de la meta vigente.
+  if (!usaOverride) cache.set(cacheKey, { at: Date.now(), res: finalRes })
   return finalRes
 }

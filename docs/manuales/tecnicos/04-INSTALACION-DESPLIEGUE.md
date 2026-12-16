@@ -94,6 +94,8 @@ clasp.cmd push --force
 Incluye `gas/siac/*` (FinDeDía, HistóricoPersistente, listas, etc.) y `gas/atus/`.
 Detalle: `gas/README.md`. Tras el push, confirmar triggers en el editor GAS.
 
+**Cierre diario de la meta KPI (Call Center):** después de publicar GAS, ejecutar una sola vez `instalarTriggerCierreKpiMetaDiariaCc` (archivo `gas/siac/KpiMetaDiariaCc.js`) para instalar el disparador diario de las 00:15 (America/El_Salvador) que guarda la meta del día anterior en `ccKpiMetaDiaria`. Para cerrar a mano el día anterior y los días recientes sin cerrar: `cerrarKpiMetaDiariaAyerCc` (mismo archivo). Las reglas de `ccKpiMetaDiaria` solo permiten crear; nadie modifica ni borra un día cerrado.
+
 ## 6. Semillas de catálogo
 
 | Workflow | Qué siembra |
@@ -147,3 +149,4 @@ commit anterior.
 | 2026-07-29 | 1.0 | Contenido real: entorno local, workflows de hosting/reglas/semillas, guardas de CI y go-live | Equipo |
 | 2026-08-07 | 1.1 | CLI Firestore · sección GAS/clasp · checklist CC · enlace doc 34 | SIAC |
 | 2026-12-15 | 1.2 | Cabeceras de Hosting por ruta: /ranking-cc incrustable | SIAC |
+| 2026-12-16 | 1.3 | Disparador de cierre diario de la meta KPI CC (`instalarTriggerCierreKpiMetaDiariaCc`) | SIAC |

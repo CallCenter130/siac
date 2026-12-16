@@ -3937,6 +3937,76 @@ async function testCorreccionesCalidad() {
   if (h.size !== 6) throw new Error('El historial debía tener 6 entradas y tiene ' + h.size)
 }
 
+
+/** Meta KPI diaria registrada al cierre: se lee por usuarios activos; solo se crea (días pasados, supervisión+); nadie modifica ni borra. */
+async function testKpiMetaDiariaCierre() {
+  await seedStaff('km-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('km-sup', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
+  await seedStaff('km-ag', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  await seedStaff('km-root', ['ROOT'], 'agente04@mtps.gob.sv')
+  const jefe = ctxStaff('km-jefe', 'agente03@mtps.gob.sv')
+  const sup = ctxStaff('km-sup', 'agente01@mtps.gob.sv')
+  const ag = ctxStaff('km-ag', 'agente02@mtps.gob.sv')
+  const root = ctxStaff('km-root', 'agente04@mtps.gob.sv')
+  const hoySv = new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10)
+  const base = (fecha, por, extra = {}) => ({
+    version: 1,
+    fechaSv: fecha,
+    origen: 'respaldo_acceso',
+    cerradoTarde: true,
+    cerradoEn: new Date().toISOString(),
+    cerradoPor: por,
+    ...extra,
+  })
+  const dia = (fecha, por, extra = {}) => ({
+    ...base(fecha, por),
+    tipo: 'dia',
+    metaDia: 35,
+    metaCorreosDia: 4,
+    insumos: { modo: 'AUTO_HIBRIDO_MES' },
+    agentes: [],
+    ...extra,
+  })
+  const agente = (fecha, por) => ({
+    ...base(fecha, por),
+    tipo: 'agente',
+    email: 'agente02@example.com',
+    nombre: 'AGENTE PRUEBA',
+    gestiones: 30,
+    minutosNoLinea: 0,
+    metaDia: 35,
+    metaAjustadaDia: 35,
+  })
+  // Agente no puede crear
+  await assertFails(setDoc(doc(db(ag), 'ccKpiMetaDiaria/dia_2026-12-01'), dia('2026-12-01', 'agente02@mtps.gob.sv')))
+  // No se puede cerrar hoy ni un día futuro
+  await assertFails(setDoc(doc(db(jefe), `ccKpiMetaDiaria/dia_${hoySv}`), dia(hoySv, 'agente03@mtps.gob.sv')))
+  // Origen distinto al respaldo no se acepta desde el cliente
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiMetaDiaria/dia_2026-12-01'), dia('2026-12-01', 'agente03@mtps.gob.sv', { origen: 'trigger_gas' })))
+  // Firmado por otro correo
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiMetaDiaria/dia_2026-12-01'), dia('2026-12-01', 'agente01@mtps.gob.sv')))
+  // Fila de colaborador sin crear el día en el mismo lote
+  await assertFails(setDoc(doc(db(sup), 'ccKpiMetaDiaria/2026-12-01_agente02_example_com'), agente('2026-12-01', 'agente01@mtps.gob.sv')))
+  // Cierre correcto en lote: día + colaborador
+  const b1 = writeBatch(db(sup))
+  b1.set(doc(db(sup), 'ccKpiMetaDiaria/dia_2026-12-01'), dia('2026-12-01', 'agente01@mtps.gob.sv'))
+  b1.set(doc(db(sup), 'ccKpiMetaDiaria/2026-12-01_agente02_example_com'), agente('2026-12-01', 'agente01@mtps.gob.sv'))
+  await assertSucceeds(b1.commit())
+  await assertSucceeds(getDoc(doc(db(ag), 'ccKpiMetaDiaria/dia_2026-12-01')))
+  await assertSucceeds(getDocs(query(collection(db(jefe), 'ccKpiMetaDiaria'), where('fechaSv', '>=', '2026-12-01'), where('fechaSv', '<=', '2026-12-02'))))
+  // Inmutable: ni sobrescribir (set), ni actualizar, ni borrar, para ningún rol
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiMetaDiaria/dia_2026-12-01'), dia('2026-12-01', 'agente03@mtps.gob.sv', { metaDia: 10 })))
+  await assertFails(updateDoc(doc(db(jefe), 'ccKpiMetaDiaria/dia_2026-12-01'), { metaDia: 10 }))
+  await assertFails(updateDoc(doc(db(root), 'ccKpiMetaDiaria/dia_2026-12-01'), { metaDia: 10 }))
+  await assertFails(deleteDoc(doc(db(root), 'ccKpiMetaDiaria/dia_2026-12-01')))
+  await assertFails(deleteDoc(doc(db(jefe), 'ccKpiMetaDiaria/2026-12-01_agente02_example_com')))
+  await assertFails(updateDoc(doc(db(ag), 'ccKpiMetaDiaria/2026-12-01_agente02_example_com'), { metaAjustadaDia: 1 }))
+  // Después del cierre no se agregan filas de colaboradores
+  await assertFails(setDoc(doc(db(jefe), 'ccKpiMetaDiaria/2026-12-01_agente05_example_com'), agente('2026-12-01', 'agente03@mtps.gob.sv')))
+  // Jefatura puede cerrar otro día
+  await assertSucceeds(setDoc(doc(db(jefe), 'ccKpiMetaDiaria/dia_2026-12-02'), dia('2026-12-02', 'agente03@mtps.gob.sv')))
+}
+
 const PRUEBAS = {
   testConsultaGestionesUsuarioSoloJefaturaSupervision,
   testRankingCcLecturaPorRol,
@@ -3970,6 +4040,7 @@ const PRUEBAS = {
   testEvaluacionesJefeSup,
   testAlertasQuitadasSup,
   testKpiRecalculoAplicado,
+  testKpiMetaDiariaCierre,
   testQuejasRevision,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
