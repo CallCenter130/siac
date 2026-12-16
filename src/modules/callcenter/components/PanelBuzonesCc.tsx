@@ -108,7 +108,11 @@ export function PanelBuzonesCc({
           sugerencias,
         })
         const bits = [
-          res.total != null ? `${res.total} pendientes` : null,
+          res.total != null
+            ? typeof res.totalReal === 'number' && res.totalReal > res.total
+              ? `${res.total} de ${res.totalReal} pendientes`
+              : `${typeof res.totalReal === 'number' ? res.totalReal : res.total} pendientes`
+            : null,
           res.fromCache ? 'caché' : null,
           res.message || null,
         ].filter(Boolean)

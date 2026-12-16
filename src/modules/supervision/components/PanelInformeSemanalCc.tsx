@@ -1,4 +1,6 @@
 import { leerKpiRecalculoAplicadoCc } from '@/modules/callcenter/api/kpiRecalculoAplicadoCc'
+import { fetchMetaKpiColaboradorCc } from '@/modules/callcenter/api/metaKpiDiaCc'
+import type { ResultadoMetaDiariaCorreosCc } from '@/modules/callcenter/lib/kpiSemanalCc'
 import { cicloVigenteRecalculoAplicadoCc, type KpiRecalculoAplicadoCc } from '@/modules/callcenter/lib/kpiRecalculoAplicadoCc'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fechaSvHoy } from '@/modules/callcenter/api/llamadasDiaCc'
@@ -482,6 +484,38 @@ export function PanelInformeSemanalCc() {
       cuentaDia: (f) => esDiaHabilParaMetaCc(f, soloDiasHabilesColab),
     })
   }, [informe, hoy, metasCerradas.dias, kpiExigidoColaborador?.metaPorAgenteDia, soloDiasHabilesColab])
+  // Meta de correos exigida (recálculo de correos aplicado por la jefatura, si lo hay). Días pasados usan
+  // la meta de correos registrada al cierre (inmutable); hoy va en vivo.
+  const [metaCorreosVigente, setMetaCorreosVigente] = useState<ResultadoMetaDiariaCorreosCc | null>(null)
+  useEffect(() => {
+    let cancelado = false
+    void fetchMetaKpiColaboradorCc({ hoy })
+      .then((m) => {
+        if (!cancelado) setMetaCorreosVigente(m.correos)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelado = true
+    }
+  }, [hoy])
+  const resumenMetaCorreosHist = useMemo(() => {
+    if (!informe) return null
+    const diasCorreos = new Map<string, { metaDia: number }>()
+    metasCerradas.dias.forEach((d, f) => diasCorreos.set(f, { metaDia: d.metaCorreosDia ?? 0 }))
+    return resumirPeriodoMetaCc({
+      fechas: informe.fechas,
+      hoy,
+      diasCerrados: diasCorreos,
+      metaVigenteDia: metaCorreosVigente?.metaPorAgenteDia ?? 0,
+      cuentaDia: (f) => esDiaHabilParaMetaCc(f, soloDiasHabilesColab),
+    })
+  }, [informe, hoy, metasCerradas.dias, metaCorreosVigente?.metaPorAgenteDia, soloDiasHabilesColab])
+  const metaCorreosHistAplicada = Boolean(resumenMetaCorreosHist && resumenMetaCorreosHist.diasRegistrados > 0)
+  const metaInformeCorreosDia =
+    metaCorreosHistAplicada && resumenMetaCorreosHist
+      ? resumenMetaCorreosHist.metaPromedioDia
+      : metaCorreosVigente?.metaPorAgenteDia ?? 0
+
   const metaHistAplicada = Boolean(resumenMetaHist && resumenMetaHist.diasRegistrados > 0)
   const metaInformeDia =
     metaHistAplicada && resumenMetaHist ? resumenMetaHist.metaPromedioDia : kpiExigidoColaborador?.metaPorAgenteDia ?? 0
@@ -1315,6 +1349,21 @@ export function PanelInformeSemanalCc() {
                         {notaMetaHist ? (
                           <p className="text-[10px] font-normal text-slate-600">{notaMetaHist}</p>
                         ) : null}
+                      </div>
+                    )}
+                    {metaCorreosVigente && (
+                      <div className="rounded-lg border border-sky-700/25 bg-sky-50/60 px-3 py-1.5 text-right">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-mtps-navy">
+                          Meta de correos exigida al colaborador
+                        </p>
+                        <p className="text-sm font-bold tabular-nums text-mtps-navy">
+                          {metaInformeCorreosDia} correos/día
+                          <span className="ml-1.5 text-[11px] font-normal text-slate-600">
+                            {metaCorreosHistAplicada
+                              ? '(metas registradas al cierre)'
+                              : `(${metaCorreosVigente.fuente}: ${metaCorreosVigente.totalRecibidas} ÷ ${metaCorreosVigente.dias} días ÷ ${metaCorreosVigente.agentesActivos} ${metaCorreosVigente.divisorConfigurado ? 'colaborador(es) evaluados' : 'agente(s) activo(s)'}${(metaCorreosVigente.pisoGestionesDia ?? 0) > 0 ? `; piso ${metaCorreosVigente.pisoGestionesDia}${metaCorreosVigente.pisoAplicado ? ' (aplica piso)' : ''}` : ''})`}
+                          </span>
+                        </p>
                       </div>
                     )}
                   </div>

@@ -9,7 +9,7 @@
  * Cuota Gmail (evitar agotar Workspace ~50k ops/día):
  *   - listCorreos: CacheService 90 s (0 Gmail si hay caché)
  *   - syncCorreos: cooldown 120 s entre lecturas reales a Gmail
- *   - tope 30 hilos; sin getLabels() por hilo (búsquedas tipadas)
+ *   - tope 50 hilos; sin getLabels() por hilo (búsquedas tipadas)
  *
  * API (WebApi doGet):
  *   page=api&action=pingBuzones|listCorreos|syncCorreos|detalleCorreo
@@ -18,7 +18,7 @@
 var SIAC_BUZONES_DEFAULT_CUENTA_ = 'asesorialaboral@mtps.gob.sv';
 var SIAC_BUZONES_CACHE_SEC_ = 90;
 var SIAC_BUZONES_SYNC_COOLDOWN_MS_ = 120000;
-var SIAC_BUZONES_MAX_HILOS_ = 30;
+var SIAC_BUZONES_MAX_HILOS_ = 50;
 
 var SIAC_BUZONES_DEFS_ = [
   {
@@ -232,9 +232,45 @@ function siacBuscarPorEtiqueta_(def, max, intoItems, seen) {
 }
 
 /**
- * Máx. ~3 búsquedas Gmail + 1 getMessages por hilo (tope 30).
+ * Máx. ~3 búsquedas Gmail + 1 getMessages por hilo (tope 50).
  * Sin getLabels() por hilo (eso multiplicaba la cuota en el CRM).
  */
+/**
+ * Total real de pendientes (sin el tope de hilos), con lecturas baratas de contadores de Gmail:
+ *  - general / todos: no leídos de la bandeja de entrada;
+ *  - asesoria / sugerencias: no leídos de las etiquetas del buzón.
+ * Devuelve null si no se puede calcular (el front usa entonces `total`).
+ */
+function siacTotalRealPendientes_(filtro) {
+  var f = String(filtro || 'general');
+  try {
+    if (f === 'general' || f === 'todos') {
+      return GmailApp.getInboxUnreadCount();
+    }
+    var total = 0;
+    var defs = siacResolverDefs_();
+    var encontrado = false;
+    defs.forEach(function (def) {
+      if (f !== def.badge) return;
+      def.labels.forEach(function (labelName) {
+        try {
+          var lab = GmailApp.getUserLabelByName(labelName);
+          if (lab) {
+            total += lab.getUnreadCount();
+            encontrado = true;
+          }
+        } catch (e2) {
+          Logger.log('siacTotalRealPendientes_ ' + labelName + ': ' + e2.message);
+        }
+      });
+    });
+    return encontrado ? total : null;
+  } catch (e) {
+    Logger.log('siacTotalRealPendientes_: ' + e.message);
+    return null;
+  }
+}
+
 function siacBuscarPendientes_(filtro, limite) {
   var max = Math.min(Number(limite) || SIAC_BUZONES_MAX_HILOS_, SIAC_BUZONES_MAX_HILOS_);
   var defs = siacResolverDefs_();
@@ -297,10 +333,14 @@ function siacBuscarPendientes_(filtro, limite) {
     return (b.fechaTs || 0) - (a.fechaTs || 0);
   });
 
+  var totalReal = siacTotalRealPendientes_(f);
+  if (totalReal !== null && totalReal < items.length) totalReal = items.length;
+
   return {
     success: true,
     data: items.slice(0, max),
     total: items.length,
+    totalReal: totalReal === null ? items.length : totalReal,
     asesoria: counts.asesoria,
     sugerencias: counts.sugerencias,
     gmailCuenta: siacGmailCuentaBuzones_(),
