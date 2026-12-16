@@ -15,6 +15,8 @@
  */
 
 function getProp(key) {
+  // Los secretos viven en el libro de secretos tras la migración (SecretosSiac.js).
+  if (typeof siacEsSecreto_ === 'function' && siacEsSecreto_(key)) return siacGetSecret_(key) || null;
   return PropertiesService.getScriptProperties().getProperty(key);
 }
 
@@ -49,6 +51,8 @@ function syncConfigFromSheet() {
     for (let i = 1; i < data.length; i++) {
       const clave = String(data[i][0] || '').trim();
       const valor = String(data[i][1] || '').trim();
+      // Nunca copiar secretos desde la hoja CONFIG a Script Properties.
+      if (clave && typeof siacEsSecreto_ === 'function' && (siacEsSecreto_(clave) || clave === 'FIREBASE_SA_JSON')) continue;
       if (clave) propsToSet[clave] = valor;
     }
     propsToSet.ID_FILE_CONFIGURACION = masterId;
@@ -74,6 +78,15 @@ function saveConfigProperty(key, value, description) {
     const k = String(key || '').trim();
     if (!k) return { success: false, error: 'Clave vacía' };
     const v = value == null ? '' : String(value);
+
+    if (typeof siacEsSecreto_ === 'function' && siacEsSecreto_(k)) {
+      // Secretos: al libro de secretos (o Script Properties antes de migrar); nunca a la hoja CONFIG.
+      siacSetSecret_(k, v);
+      return { success: true };
+    }
+    if (k === 'FIREBASE_SA_JSON') {
+      return { success: false, error: 'FIREBASE_SA_JSON ya no se usa: Firestore usa el token OAuth de la cuenta ejecutora.' };
+    }
 
     PropertiesService.getScriptProperties().setProperty(k, v);
 
@@ -174,6 +187,12 @@ function registrarLogAction_(tipo, funcion, detalle, sedeId) {
 /** Diagnóstico rápido para ROOT. */
 function getConfigForAdmin() {
   const props = PropertiesService.getScriptProperties().getProperties();
+  // Nunca devolver valores de secretos.
+  Object.keys(props).forEach(function (k) {
+    if (k === 'FIREBASE_SA_JSON' || (typeof siacEsSecreto_ === 'function' && siacEsSecreto_(k))) {
+      props[k] = props[k] ? '[oculto]' : '';
+    }
+  });
   return {
     success: true,
     scriptProperties: props,

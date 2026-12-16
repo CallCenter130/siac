@@ -2,7 +2,7 @@
 
 **Módulo:** Mantenimiento general  
 **Audiencia:** ADMINISTRADOR, SEDE ADMINISTRADOR  
-**Versión:** 0.4  
+**Versión:** 0.6  
 **Estado:** Borrador  
 **Última actualización:** 2026-12-10  
 
@@ -129,3 +129,9 @@ Google Sheets admite como máximo **10 000 000 de celdas por archivo** (suma de 
 
 No se envían correos por capacidad.
 | 2026-12-16 | 0.5 | Sección «Respaldos en Google Sheets · capacidad»: archivos, umbrales y vista gráfica | Equipo |
+
+## Secretos
+
+Los tokens, claves y el webhook ya no deben quedar en las Propiedades del script, porque cualquier editor del proyecto GAS los ve. Pasan a un libro restringido `SIAC_SECRETOS (acceso restringido)` y `FIREBASE_SA_JSON` se elimina (Firestore usa el token OAuth de la cuenta que ejecuta). Pasos y funciones: ver «Secretos fuera de las Propiedades del script» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`. Todas las funciones están en `gas/siac/SecretosSiac.js` y ninguna muestra valores. Para cambiar un secreto después de migrar, use las funciones de configuración existentes o edite la fila en el libro; el cambio se aplica en máximo 5 minutos por la caché.
+
+| 2026-12-16 | 0.6 | Secretos fuera de las Propiedades del script | Equipo |

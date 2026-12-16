@@ -42,12 +42,11 @@ var SICAP_SV_OFFSET_MIN_ = 360;
 /* ───────────────────────── Autenticación (token propio, fail-closed) ───────────────────────── */
 
 function sicapServiceTokenCandidates_() {
-  var props = PropertiesService.getScriptProperties();
   var keys = [SICAP_SERVICE_TOKEN_PROP_, SICAP_SERVICE_TOKEN_ANTERIOR_PROP_];
   var out = [];
   var seen = {};
   for (var i = 0; i < keys.length; i++) {
-    var v = String(props.getProperty(keys[i]) || '').trim();
+    var v = String(siacGetSecret_(keys[i]) || '').trim();
     if (v.length >= 16 && !seen[v]) {
       seen[v] = true;
       out.push(v);
@@ -96,8 +95,8 @@ function assertSicapServiceToken_(token) {
 /** Editor, SIN argumentos. Nunca muestra el valor del token. */
 function estadoServicioSicap() {
   var props = PropertiesService.getScriptProperties();
-  var actual = String(props.getProperty(SICAP_SERVICE_TOKEN_PROP_) || '').trim();
-  var anterior = String(props.getProperty(SICAP_SERVICE_TOKEN_ANTERIOR_PROP_) || '').trim();
+  var actual = String(siacGetSecret_(SICAP_SERVICE_TOKEN_PROP_) || '').trim();
+  var anterior = String(siacGetSecret_(SICAP_SERVICE_TOKEN_ANTERIOR_PROP_) || '').trim();
   var asistenciaSsId = String(props.getProperty('SICAP_ASISTENCIA_SS_ID') || '').trim();
   var resultado = {
     tokenConfigurado: actual.length >= 16,

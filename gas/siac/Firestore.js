@@ -1,6 +1,7 @@
 /**
  * SIAC — Cliente Firestore REST (named DB `siac`)
- * Auth: Script Property FIREBASE_SA_JSON (cuenta de servicio) o ScriptApp OAuth.
+ * Auth: ScriptApp OAuth de la cuenta que ejecuta; FIREBASE_SA_JSON solo como respaldo
+ * mientras exista (ver SecretosSiac.js, retirarFirebaseSaJsonSiac).
  * Doc: 15 · F0.4
  */
 
@@ -36,40 +37,65 @@ function _siacFsBaseUrl() {
 
 /**
  * Token OAuth para Firestore.
- * Preferir FIREBASE_SA_JSON (mismo JSON que Actions); fallback ScriptApp.getOAuthToken().
+ * 1) ScriptApp.getOAuthToken() de la cuenta que ejecuta (scope datastore del manifiesto).
+ * 2) Solo si Firestore rechaza ese token (401/403) y aún existe FIREBASE_SA_JSON en
+ *    Script Properties, se usa la cuenta de servicio (transición). Tras retirar
+ *    FIREBASE_SA_JSON no queda ninguna clave privada almacenada.
+ * Caché por USUARIO (User Cache): el token OAuth pertenece a la cuenta que ejecuta.
  */
+function _siacFsTokenCacheStore_() {
+  try {
+    return CacheService.getUserCache();
+  } catch (ignoreCache) {
+    return null;
+  }
+}
+
+function _siacFsGuardarToken_(token, origen) {
+  var now = Math.floor(Date.now() / 1000);
+  _siacFsTokenCache_ = { value: token, exp: now + 3000, origen: origen };
+  var cache = _siacFsTokenCacheStore_();
+  if (cache && token) {
+    try {
+      cache.put('siacFsTok', token, 3000);
+      cache.put('siacFsTokOrigen', origen, 3000);
+    } catch (ignorePut) {}
+  }
+}
+
 function _siacFsAccessToken() {
   var now = Math.floor(Date.now() / 1000);
   if (_siacFsTokenCache_.value && _siacFsTokenCache_.exp > now + 60) {
     return _siacFsTokenCache_.value;
   }
-  var cache = null;
-  try {
-    cache = CacheService.getScriptCache();
-  } catch (ignoreCache) {
-    cache = null;
-  }
+  var cache = _siacFsTokenCacheStore_();
   if (cache) {
     var guardado = cache.get('siacFsTok');
     if (guardado) {
-      _siacFsTokenCache_ = { value: guardado, exp: now + 3000 };
+      _siacFsTokenCache_ = {
+        value: guardado,
+        exp: now + 3000,
+        origen: cache.get('siacFsTokOrigen') || 'oauth',
+      };
       return guardado;
     }
   }
-  var raw = getProp(SIAC_FS.SA_JSON_PROP);
-  var token;
-  if (raw) {
-    var sa = JSON.parse(raw);
-    token = _siacFsTokenFromServiceAccount_(sa);
-  } else {
-    token = ScriptApp.getOAuthToken();
+  var token = ScriptApp.getOAuthToken();
+  _siacFsGuardarToken_(token, 'oauth');
+  return token;
+}
+
+/** Token de la cuenta de servicio si FIREBASE_SA_JSON sigue en Script Properties; si no, ''. */
+function _siacFsTokenSaRespaldo_() {
+  var raw = '';
+  try {
+    raw = getProp(SIAC_FS.SA_JSON_PROP);
+  } catch (ignoreProp) {
+    raw = '';
   }
-  _siacFsTokenCache_ = { value: token, exp: now + 3000 };
-  if (cache && token) {
-    try {
-      cache.put('siacFsTok', token, 3000);
-    } catch (ignorePut) {}
-  }
+  if (!raw) return '';
+  var token = _siacFsTokenFromServiceAccount_(JSON.parse(raw));
+  _siacFsGuardarToken_(token, 'sa');
   return token;
 }
 
@@ -117,6 +143,19 @@ function _siacFsFetch_(pathOrUrl, options) {
   }
   var resp = UrlFetchApp.fetch(url, opts);
   var code = resp.getResponseCode();
+  if ((code === 401 || code === 403) && _siacFsTokenCache_.origen !== 'sa') {
+    var tokenSa = '';
+    try {
+      tokenSa = _siacFsTokenSaRespaldo_();
+    } catch (ignoreSa) {
+      tokenSa = '';
+    }
+    if (tokenSa) {
+      opts.headers.Authorization = 'Bearer ' + tokenSa;
+      resp = UrlFetchApp.fetch(url, opts);
+      code = resp.getResponseCode();
+    }
+  }
   var text = resp.getContentText();
   var parsed = null;
   try {

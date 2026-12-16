@@ -68,6 +68,7 @@ function cargarSupervisionSicap(propsIniciales) {
     console,
   }
   vm.createContext(context)
+  vm.runInContext(fs.readFileSync(new URL('../gas/siac/SecretosSiac.js', import.meta.url), 'utf8'), context)
   vm.runInContext(codeHistorico, context)
   vm.runInContext(codeSicap, context)
   return context

@@ -101,7 +101,7 @@ function verificarFirebaseIdTokenSiac_(idToken) {
   }
 
   var apiKey = String(
-    PropertiesService.getScriptProperties().getProperty('FIREBASE_WEB_API_KEY') || ''
+    siacGetSecret_('FIREBASE_WEB_API_KEY') || ''
   ).trim();
   if (!apiKey) throw new Error('Configure FIREBASE_WEB_API_KEY en Script Properties.');
 
@@ -295,7 +295,7 @@ function configurarFirebaseWebApiKeySiac(apiKey) {
   if (!val || val.length < 20) {
     return { success: false, message: 'API key vacía o demasiado corta.' };
   }
-  PropertiesService.getScriptProperties().setProperty('FIREBASE_WEB_API_KEY', val);
+  siacSetSecret_('FIREBASE_WEB_API_KEY', val);
   return {
     success: true,
     message: 'FIREBASE_WEB_API_KEY guardada en Script Properties.',

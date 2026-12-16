@@ -18,16 +18,16 @@ function configurarSiacRolesPushToken(token) {
   var props = PropertiesService.getScriptProperties();
   var servicio = '';
   try {
-    servicio = props.getProperty('SICAP_SERVICE_TOKEN') || '';
+    servicio = siacGetSecret_('SICAP_SERVICE_TOKEN') || '';
   } catch (eServicio) {
     return { success: false, message: 'Token de push no aceptado.' };
   }
   if (!tokenPushAceptable_(v, servicio)) {
     return { success: false, message: v.length < 32 ? 'Token demasiado corto.' : 'Token de push no aceptado.' };
   }
-  var anterior = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
-  if (anterior) props.setProperty('SIAC_ROLES_PUSH_TOKEN_ANTERIOR', anterior);
-  props.setProperty('SIAC_ROLES_PUSH_TOKEN', v);
+  var anterior = siacGetSecret_('SIAC_ROLES_PUSH_TOKEN') || '';
+  if (anterior) siacSetSecret_('SIAC_ROLES_PUSH_TOKEN_ANTERIOR', anterior);
+  siacSetSecret_('SIAC_ROLES_PUSH_TOKEN', v);
   return { success: true, message: 'Token de push guardado.' };
 }
 
@@ -257,7 +257,7 @@ function siacResumenPushApagado_(pendientes) {
 
 function siacEnviarEventoRoles_(ev) {
   var props = PropertiesService.getScriptProperties();
-  var clave = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
+  var clave = siacGetSecret_('SIAC_ROLES_PUSH_TOKEN') || '';
   var url = props.getProperty('SICAP_ROLES_PUSH_URL') || '';
   if (!url || clave.length < 32) {
     siacAuditAccion_('push_roles', ev.eventId, 'CONFIG_INCOMPLETA', '');
@@ -292,7 +292,7 @@ function siacEnviarEventoRoles_(ev) {
 function siacEnviarSobre_(sobre) {
   var props = PropertiesService.getScriptProperties();
   var url = props.getProperty('SICAP_ROLES_PUSH_URL') || '';
-  var clave = props.getProperty('SIAC_ROLES_PUSH_TOKEN') || '';
+  var clave = siacGetSecret_('SIAC_ROLES_PUSH_TOKEN') || '';
   if (!url || clave.length < 32) return { jsonOk: false, codigo: 'CONFIG_INCOMPLETA' };
   var canonica = canonicaPush_(sobre.action, sobre.ts, sobre.eventId, sobre.cuerpo);
   sobre.firma = siacHmacHex_(canonica, clave);

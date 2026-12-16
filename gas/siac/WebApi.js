@@ -316,7 +316,7 @@ function doGet(e) {
 
 function lookupPhoneSiac_(phone) {
   const apiKey = String(
-    PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || ''
+    siacGetSecret_('NUM_LOOKUP_API_KEY') || ''
   ).trim();
   if (!apiKey) {
     return {
@@ -371,7 +371,7 @@ function configurarNumLookupSiac(apiKey) {
   if (!val || val.length < 8) {
     return { success: false, message: 'Clave vacía o demasiado corta.' };
   }
-  PropertiesService.getScriptProperties().setProperty('NUM_LOOKUP_API_KEY', val);
+  siacSetSecret_('NUM_LOOKUP_API_KEY', val);
   try {
     if (typeof saveConfigProperty === 'function') {
       // No espejar la key en el Sheet (evita exponer secreto en Drive).
@@ -387,7 +387,7 @@ function configurarNumLookupSiac(apiKey) {
 
 /** Diagnóstico sin revelar la key. */
 function estadoNumLookupSiac() {
-  const t = String(PropertiesService.getScriptProperties().getProperty('NUM_LOOKUP_API_KEY') || '').trim();
+  const t = String(siacGetSecret_('NUM_LOOKUP_API_KEY') || '').trim();
   return { configured: !!t, length: t.length };
 }
 
