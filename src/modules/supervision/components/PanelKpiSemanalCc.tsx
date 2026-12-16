@@ -88,8 +88,18 @@ import {
   type HistorialKpiRecalculoCc,
   type KpiRecalculoAplicadoCc,
 } from '@/modules/callcenter/lib/kpiRecalculoAplicadoCc'
+import { useMetasCerradasKpiCc } from '@/modules/callcenter/hooks/useMetasCerradasKpiCc'
+import {
+  ETIQUETA_ESTADO_DIA_META_CC,
+  etiquetaOrigenCierreCc,
+  resumirAgentePeriodoMetaCc,
+  resumirPeriodoMetaCc,
+} from '@/modules/callcenter/lib/kpiMetaDiariaCc'
+import { HistorialMetaDiariaKpiCc } from './HistorialMetaDiariaKpiCc'
 
 const MAX_DIAS = 31
+
+const red2 = (n: number) => Math.round(n * 100) / 100
 
 type FilaAgente = {
   email: string
@@ -100,6 +110,8 @@ type FilaAgente = {
   bajoUmbral: boolean
   /** Meta del período ajustada por pausas fuera de línea (capacitación, misión oficial, clínica). */
   meta: MetaAjustadaCc
+  /** Días pasados del rango sin registro de cierre (se usó la meta vigente). */
+  diasSinRegistro: number
 }
 
 type FilaPlanta = {
@@ -673,6 +685,46 @@ export function PanelKpiSemanalCc() {
     return diasEfectivosPeriodoCc(fBench, soloDiasHabiles)
   }, [ventanaResuelta.desde, ventanaResuelta.hasta, soloDiasHabiles])
 
+  // Metas diarias registradas al cierre de cada día (historial inmutable). Días pasados sin cerrar se
+  // cierran por respaldo al consultar (solo supervisión/jefatura/ADMIN/ROOT pueden crear el registro).
+  const puedeCerrarDias = hasAnyRole(auth.profile?.roles, ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC'])
+  const metasCerradas = useMetasCerradasKpiCc(rango.desde, rango.hasta, {
+    puedeCerrar: puedeCerrarDias,
+    actorEmail: yoEmail,
+  })
+  // Un ajuste de sesión («Recalcular» sin aplicar) es una simulación: se muestra el cálculo vigente.
+  const usarHistorial = ajusteSesion === null
+  const minutosNoLineaDia = useMemo(() => {
+    const m = new Map<string, Record<string, number>>()
+    for (const f of fechasRango) {
+      m.set(f, minutosNoLineaPorAgenteCc(pausasPorFecha[f] || []))
+    }
+    return m
+  }, [fechasRango, pausasPorFecha])
+  const cuentaDiaMeta = useCallback(
+    (f: string) => esDiaHabilParaMetaCc(f, soloDiasHabiles),
+    [soloDiasHabiles]
+  )
+  const resumenPeriodoHist = useMemo(
+    () =>
+      resumirPeriodoMetaCc({
+        fechas: fechasRango,
+        hoy,
+        diasCerrados: metasCerradas.dias,
+        metaVigenteDia: metaDiaria.metaPorAgenteDia,
+        cuentaDia: cuentaDiaMeta,
+      }),
+    [fechasRango, hoy, metasCerradas.dias, metaDiaria.metaPorAgenteDia, cuentaDiaMeta]
+  )
+  const metaPeriodoMostrada =
+    usarHistorial && resumenPeriodoHist.diasRegistrados > 0
+      ? resumenPeriodoHist.metaPeriodo
+      : Math.round(metaDiaria.metaPorAgenteDia * dias * 100) / 100
+  const metaDiaMostrada =
+    usarHistorial && resumenPeriodoHist.diasRegistrados > 0
+      ? resumenPeriodoHist.metaPromedioDia
+      : metaDiaria.metaPorAgenteDia
+
   const filasAgente: FilaAgente[] = useMemo(() => {
     const byEmail = new Map<string, LlamadaDiaCc[]>()
     for (const l of llamadas) {
@@ -686,12 +738,35 @@ export function PanelKpiSemanalCc() {
     return usar.map((row) => {
       const ll = resumirLlamadasDia(byEmail.get(row.email) || [])
       const prom = row.count / dias
-      const meta = metaAjustadaPorPausasCc({
+      let meta = metaAjustadaPorPausasCc({
         metaDiaria: metaDiaria.metaPorAgenteDia,
         dias,
         minutosNoLinea: minutosNoLinea[row.email.trim().toLowerCase()] || 0,
         jornadaMin: JORNADA_MIN_DIA_CC,
       })
+      let diasSinRegistro = 0
+      if (usarHistorial && metasCerradas.dias.size > 0) {
+        const h = resumirAgentePeriodoMetaCc({
+          email: row.email,
+          fechas: fechasRango,
+          hoy,
+          diasCerrados: metasCerradas.dias,
+          agentesCerrados: metasCerradas.agentes,
+          metaVigenteDia: metaDiaria.metaPorAgenteDia,
+          minutosNoLineaDia: (f, em) => minutosNoLineaDia.get(f)?.[em] || 0,
+          cuentaDia: cuentaDiaMeta,
+          jornadaMin: JORNADA_MIN_DIA_CC,
+        })
+        diasSinRegistro = h.diasSinRegistro
+        meta = {
+          metaBasePeriodo: h.metaBasePeriodo,
+          minutosNoLinea: meta.minutosNoLinea,
+          diasDescontados: meta.diasDescontados,
+          metaAjustadaPeriodo: h.metaAjustadaPeriodo,
+          metaAjustadaDia: dias > 0 ? red2(h.metaAjustadaPeriodo / dias) : 0,
+          ajustada: h.metaAjustadaPeriodo < h.metaBasePeriodo,
+        }
+      }
       return {
         email: row.email,
         nombre: row.nombre,
@@ -700,6 +775,7 @@ export function PanelKpiSemanalCc() {
         llamadas: ll,
         bajoUmbral: row.count < meta.metaAjustadaPeriodo,
         meta,
+        diasSinRegistro,
       }
     })
   }, [
@@ -709,6 +785,13 @@ export function PanelKpiSemanalCc() {
     metaDiaria.metaPorAgenteDia,
     excluirResiduales,
     minutosNoLinea,
+    usarHistorial,
+    metasCerradas.dias,
+    metasCerradas.agentes,
+    fechasRango,
+    hoy,
+    minutosNoLineaDia,
+    cuentaDiaMeta,
   ])
 
   const resumenSinResiduales = useMemo(() => {
@@ -798,7 +881,7 @@ export function PanelKpiSemanalCc() {
 
   const alertasPlanta = filasPlanta.filter((f) => f.alertas.length > 0).length
   const bajoGest = filasAgente.filter((f) => f.bajoUmbral).length
-  const metaPeriodo = Math.round(metaDiaria.metaPorAgenteDia * dias * 100) / 100
+  const metaPeriodo = metaPeriodoMostrada
 
   const aplicarPreset = (r: { desde: string; hasta: string }) => {
     rangoTocadoRef.current = true
@@ -918,6 +1001,30 @@ export function PanelKpiSemanalCc() {
           .map(csvEscape)
           .join(',')
       )
+    }
+    for (const f of fechasRango) {
+      if (f > hoy) continue
+      const d = metasCerradas.dias.get(f)
+      if (f < hoy && d) {
+        lines.push(
+          ['metaDiaRegistrada', f, 'metaDia', d.metaDia, `${etiquetaOrigenCierreCc(d.origen, d.cerradoTarde)} · ${d.insumos?.descripcionVentana || ''}`]
+            .map(csvEscape)
+            .join(',')
+        )
+        for (const a of d.agentes || []) {
+          lines.push(
+            ['metaDiaRegistradaColaborador', `${f} ${a.email}`, 'metaAjustadaDia', a.metaAjustadaDia, `gestiones ${a.gestiones} · ${a.minutosNoLinea} min fuera de línea`]
+              .map(csvEscape)
+              .join(',')
+          )
+        }
+      } else {
+        lines.push(
+          ['metaDiaRegistrada', f, 'metaDia', metaDiaria.metaPorAgenteDia, f === hoy ? ETIQUETA_ESTADO_DIA_META_CC.hoy_en_vivo : ETIQUETA_ESTADO_DIA_META_CC.sin_registro]
+            .map(csvEscape)
+            .join(',')
+        )
+      }
     }
     for (const a of filasAgente) {
       lines.push(
@@ -1084,7 +1191,7 @@ export function PanelKpiSemanalCc() {
             </p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-3xl font-bold tabular-nums text-mtps-navy">
-                {benchBusy ? '…' : metaDiaria.metaPorAgenteDia}
+                {benchBusy ? '…' : metaDiaMostrada}
               </span>
               <span className="text-sm font-semibold text-mtps-navy/80">
                 gestiones / día hábil por colaborador
@@ -1110,6 +1217,21 @@ export function PanelKpiSemanalCc() {
             <p className="mt-1 rounded border border-mtps-navy/15 bg-white/80 px-2 py-1 text-[11px] text-slate-700">
               <strong>Ventana de ponderación:</strong> {ventanaResuelta.descripcion}
             </p>
+            {usarHistorial && resumenPeriodoHist.diasRegistrados > 0 ? (
+              <p className="mt-1 text-[11px] text-slate-700">
+                Promedio de las metas diarias del rango: {resumenPeriodoHist.diasRegistrados} día(s) con meta
+                registrada al cierre
+                {resumenPeriodoHist.diasSinRegistro
+                  ? ` · ${resumenPeriodoHist.diasSinRegistro} día(s) sin registro (calculados con valores vigentes)`
+                  : ''}
+                {resumenPeriodoHist.incluyeHoy ? ' · hoy en vivo' : ''}. Meta vigente hoy:{' '}
+                {metaDiaria.metaPorAgenteDia}/día.
+              </p>
+            ) : usarHistorial && resumenPeriodoHist.diasSinRegistro > 0 ? (
+              <p className="mt-1 text-[11px] font-semibold text-amber-900">
+                {resumenPeriodoHist.diasSinRegistro} día(s) pasado(s) sin registro de cierre: calculada con valores vigentes.
+              </p>
+            ) : null}
           </div>
 
           <div className="rounded border border-mtps-line bg-white px-3 py-2">
@@ -1333,7 +1455,7 @@ export function PanelKpiSemanalCc() {
               : 'border-emerald-200 bg-emerald-50 text-emerald-950'
           }`}
         >
-          Agentes bajo KPI ({metaDiaria.metaPorAgenteDia}/día): {bajoGest}
+          Agentes bajo KPI ({metaDiaMostrada}/día): {bajoGest}
         </span>
         <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600">
           TMO≤{umbrales.tmoSegMax}s · NS≥{umbrales.nivelServicioPctMin}% · Acc≥
@@ -1669,11 +1791,22 @@ export function PanelKpiSemanalCc() {
         </section>
       ) : null}
 
+      <HistorialMetaDiariaKpiCc
+        fechas={fechasRango}
+        hoy={hoy}
+        dias={metasCerradas.dias}
+        agentes={metasCerradas.agentes}
+        colaboradores={filasAgente.map((a) => ({ email: a.email, nombre: a.nombre }))}
+        metaVigenteDia={metaDiaria.metaPorAgenteDia}
+        cargado={metasCerradas.cargado}
+        cerradosAhora={metasCerradas.cerradosAhora}
+      />
+
       <section className="border border-mtps-line bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-mtps-line bg-mtps-mist/50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-mtps-navy">
           <span>Agentes · gestiones y llamadas en el rango</span>
           <span className="tabular-nums text-mtps-navy/80">
-            KPI exigido: {metaDiaria.metaPorAgenteDia}/día · {metaPeriodo} en el período
+            KPI exigido: {metaDiaMostrada}/día · {metaPeriodo} en el período
           </span>
         </div>
         <p className="border-b border-mtps-line/60 px-3 py-1.5 text-[11px] text-slate-600">

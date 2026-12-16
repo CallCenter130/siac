@@ -47,7 +47,11 @@ function siacProductividadHist_(p) {
   var sh = ss.getSheetByName('DATOS') || ss.getSheets()[0];
   if (!sh) return { success: false, message: 'Sin hoja DATOS en SIAC_HIST_TURNOS' };
 
-  var values = sh.getDataRange().getValues();
+  // Incluye las partes cerradas si el histórico de turnos rotó por capacidad.
+  var values =
+    typeof respaldoSheetsLeerPartes_ === 'function'
+      ? respaldoSheetsLeerPartes_('TURNOS', histId, 'DATOS')
+      : sh.getDataRange().getValues();
   if (!values || values.length < 2) {
     return { success: true, turnos: [], truncado: false, fuente: 'hist', rows: 0 };
   }

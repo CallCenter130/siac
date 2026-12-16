@@ -1463,6 +1463,67 @@ service cloud.firestore {
       }
     }
 
+    // Meta KPI diaria registrada al cierre de cada día (historial inmutable). Después de las 23:59 SV se
+    // guarda la meta que regía ese día: doc de día `dia_{fechaSv}` y un doc por colaborador
+    // `{fechaSv}_{claveCorreo}`. Solo se CREA (cierre automático de Apps Script o respaldo al consultar un
+    // día pasado). Nadie puede modificar ni borrar un registro cerrado, tampoco ROOT: un recálculo posterior
+    // solo afecta lo vigente y los días futuros. Leen los usuarios activos (incluye colaboradores CC).
+    match /ccKpiMetaDiaria/{docId} {
+      function kpiMetaStaff() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list;
+      }
+      function kpiMetaCierre() {
+        return kpiMetaStaff()
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']);
+      }
+      // Fecha de hoy en America/El_Salvador (UTC-6) según la hora del servidor.
+      function kpiMetaHoySv() {
+        let t = request.time - duration.value(6, 'h');
+        let m = t.month();
+        let d = t.day();
+        return string(t.year()) + '-' + (m < 10 ? '0' : '') + string(m) + '-' + (d < 10 ? '0' : '') + string(d);
+      }
+      function kpiMetaBaseValida(x) {
+        return x.fechaSv is string
+          && x.fechaSv.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && x.fechaSv < kpiMetaHoySv()
+          && x.origen == 'respaldo_acceso'
+          && x.cerradoTarde is bool
+          && x.cerradoEn is string
+          && x.cerradoPor is string
+          && x.cerradoPor.lower() == email().lower()
+          && x.version is int;
+      }
+      allow read: if kpiMetaStaff();
+      allow create: if
+        kpiMetaCierre()
+        && kpiMetaBaseValida(request.resource.data)
+        && (
+          (
+            request.resource.data.tipo == 'dia'
+            && docId == 'dia_' + request.resource.data.fechaSv
+            && request.resource.data.metaDia is number
+            && request.resource.data.metaDia >= 0
+            && request.resource.data.insumos is map
+            && request.resource.data.agentes is list
+            && request.resource.data.agentes.size() <= 200
+          )
+          ||
+          (
+            request.resource.data.tipo == 'agente'
+            && docId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[a-z0-9_]+$')
+            && docId[0:10] == request.resource.data.fechaSv
+            && request.resource.data.email is string
+            && request.resource.data.metaDia is number
+            && request.resource.data.metaAjustadaDia is number
+            // Solo en el mismo lote/transacción que crea el doc del día: después del cierre no se agregan filas.
+            && !exists(/databases/$(database)/documents/ccKpiMetaDiaria/$('dia_' + request.resource.data.fechaSv))
+            && existsAfter(/databases/$(database)/documents/ccKpiMetaDiaria/$('dia_' + request.resource.data.fechaSv))
+          )
+        );
+      allow update, delete: if false;
+    }
+
     // Control de calidad de quejas: revisión del supervisor (visto bueno o paso a Monitoreo).
     // Doc `ccQuejasRevision/{gestionId}` = estado vigente; `historial/{version}` = auditoría inmutable
     // (quién, cuándo, acción y comentario). Leen y escriben ROOT, ADMIN, JEFE_CC y SUPERVISOR_CC;
@@ -3095,6 +3156,65 @@ service cloud.firestore {
     }
 
     // Deny-by-default for anything else
+    // Capacidad de los respaldos en Google Sheets (10 M celdas). Estado por dominio escrito solo por
+    // Apps Script (cuenta de servicio): lo leen ROOT, ADMIN y JEFE_CC para el panel de Mantenimiento.
+    match /ccRespaldoSheetsEstado/{dominio} {
+      function respaldoManto() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      allow read: if respaldoManto();
+      allow write: if false;
+    }
+
+    // Umbrales (%) por dominio, doc ccRespaldoSheetsConfig/umbrales, campo `umbrales` {DOMINIO: 50..90}.
+    // Cambian solo ROOT, ADMIN y JEFE_CC, dejando quién y cuándo (hora del servidor). Cada cambio agrega
+    // una entrada inmutable en /historial.
+    match /ccRespaldoSheetsConfig/{docId} {
+      function respaldoCfgManto() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      function respaldoUmbralOk(u, k) {
+        return !(k in u) || (u[k] is number && u[k] >= 50 && u[k] <= 90);
+      }
+      function respaldoCfgValido() {
+        let d = request.resource.data;
+        let u = d.umbrales;
+        return docId == 'umbrales'
+          && d.keys().hasOnly(['umbrales', 'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+          && u is map
+          && u.keys().hasOnly(['TURNOS', 'HIST_GESTIONES', 'HIST_CASOS', 'KPI_META', 'PRODUCTIVIDAD', 'GESTIONES_CC'])
+          && respaldoUmbralOk(u, 'TURNOS') && respaldoUmbralOk(u, 'HIST_GESTIONES')
+          && respaldoUmbralOk(u, 'HIST_CASOS') && respaldoUmbralOk(u, 'KPI_META')
+          && respaldoUmbralOk(u, 'PRODUCTIVIDAD') && respaldoUmbralOk(u, 'GESTIONES_CC')
+          && d.actualizadoPor is string && d.actualizadoPor.lower() == email().lower()
+          && d.actualizadoPorUid == request.auth.uid
+          && d.actualizadoEn == request.time;
+      }
+      allow read: if respaldoCfgManto();
+      allow create, update: if respaldoCfgManto() && respaldoCfgValido();
+      allow delete: if false;
+
+      match /historial/{entradaId} {
+        function respaldoHistManto() {
+          return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list
+            && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+        }
+        allow read: if respaldoHistManto();
+        allow create: if respaldoHistManto()
+          && docId == 'umbrales'
+          && getAfter(/databases/$(database)/documents/ccRespaldoSheetsConfig/umbrales).data.actualizadoEn == request.time
+          && request.resource.data.keys().hasOnly(['umbrales', 'anteriores', 'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+          && request.resource.data.actualizadoPor is string
+          && request.resource.data.actualizadoPor.lower() == email().lower()
+          && request.resource.data.actualizadoPorUid == request.auth.uid
+          && request.resource.data.actualizadoEn == request.time
+          && request.resource.data.umbrales == getAfter(/databases/$(database)/documents/ccRespaldoSheetsConfig/umbrales).data.umbrales;
+        allow update, delete: if false;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

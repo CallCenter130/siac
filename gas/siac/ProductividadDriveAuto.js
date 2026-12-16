@@ -186,11 +186,17 @@ function _prodDriveExportarRango_(desde, hasta) {
 
   var destId = _prodDriveSsId_();
   var hojaName = _prodDriveHoja_();
-  var ss = SpreadsheetApp.openById(destId);
+  var ss =
+    typeof respaldoSheetsArchivoActivo_ === 'function'
+      ? respaldoSheetsArchivoActivo_('PRODUCTIVIDAD', PRODUCTIVIDAD_DRIVE_HEADERS, hojaName)
+      : SpreadsheetApp.openById(destId);
   var sh = ss.getSheetByName(hojaName);
   if (!sh) {
     sh = ss.insertSheet(hojaName);
   }
+  // Partes cerradas del mismo dominio: sus claves también cuentan para no duplicar.
+  var idsProductividad =
+    typeof respaldoSheetsIdsLectura_ === 'function' ? respaldoSheetsIdsLectura_('PRODUCTIVIDAD', destId) : [destId];
 
   var lastRow = sh.getLastRow();
   var lastCol = Math.max(sh.getLastColumn(), PRODUCTIVIDAD_DRIVE_HEADERS.length);
@@ -225,6 +231,27 @@ function _prodDriveExportarRango_(desde, hasta) {
       if (f < desde || f > hasta) continue;
       existingKeys[f + '|' + t] = true;
     }
+  for (var ip = 0; ip < idsProductividad.length; ip++) {
+    if (idsProductividad[ip] === ss.getId()) continue;
+    try {
+      var ssp = SpreadsheetApp.openById(idsProductividad[ip]);
+      var shp = ssp.getSheetByName(hojaName) || ssp.getSheets()[0];
+      if (!shp || shp.getLastRow() < 2) continue;
+      var dp = shp.getRange(1, 1, shp.getLastRow(), Math.max(shp.getLastColumn(), PRODUCTIVIDAD_DRIVE_HEADERS.length)).getValues();
+      var hp = dp[0].map(function (h) { return String(h || '').trim().toLowerCase(); });
+      var fp = hp.indexOf('fecha'); if (fp < 0) fp = 0;
+      var tp = hp.indexOf('turno'); if (tp < 0) tp = 4;
+      for (var rp = 1; rp < dp.length; rp++) {
+        var f2 = _prodDriveCellFecha_(dp[rp][fp]);
+        var t2 = String(dp[rp][tp] || '').trim();
+        if (!f2 || !t2 || f2 < desde || f2 > hasta) continue;
+        existingKeys[f2 + '|' + t2] = true;
+      }
+    } catch (eParte) {
+      // Sin las claves de una parte cerrada se podrían duplicar filas: se aborta la corrida.
+      throw new Error('No se pudo leer la parte cerrada de productividad ' + idsProductividad[ip] + ': ' + (eParte && eParte.message ? eParte.message : eParte));
+    }
+  }
   }
 
   var rows = [];
@@ -247,6 +274,11 @@ function _prodDriveExportarRango_(desde, hasta) {
       rows
     );
   }
+
+  try {
+    if (typeof respaldoSheetsRecortar_ === 'function') respaldoSheetsRecortar_(sh, 50);
+    if (typeof respaldoSheetsActualizarEstado_ === 'function') respaldoSheetsActualizarEstado_('PRODUCTIVIDAD', ss);
+  } catch (eCap) {}
 
   var prefijo = rangoInicialHint_(desde, hasta);
   return {
@@ -292,7 +324,11 @@ function _prodDriveLeerHist_(desde, hasta) {
   var sh = ss.getSheetByName('DATOS') || ss.getSheets()[0];
   if (!sh) return { success: false, message: 'Sin hoja DATOS en SIAC_HIST_TURNOS' };
 
-  var values = sh.getDataRange().getValues();
+  // Incluye las partes cerradas si el histórico de turnos rotó por capacidad.
+  var values =
+    typeof respaldoSheetsLeerPartes_ === 'function'
+      ? respaldoSheetsLeerPartes_('TURNOS', histId, 'DATOS')
+      : sh.getDataRange().getValues();
   if (!values || values.length < 2) {
     return { success: true, rows: [], truncado: false };
   }

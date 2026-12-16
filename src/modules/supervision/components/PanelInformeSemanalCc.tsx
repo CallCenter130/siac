@@ -47,6 +47,11 @@ import { MapaElSalvadorZonasCc } from './MapaElSalvadorZonasCc'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { aplicarNombresRegistradosInformeSemanalCc } from '@/modules/callcenter/lib/nombresInformeSemanalCc'
 import { SeccionQuejasInformeCc } from './SeccionQuejasInformeCc'
+import { useAuth } from '@/core'
+import { hasAnyRole } from '@/core/auth/roles'
+import { useMetasCerradasKpiCc } from '@/modules/callcenter/hooks/useMetasCerradasKpiCc'
+import { esDiaHabilParaMetaCc } from '@/modules/callcenter/lib/kpiPlantaRealCc'
+import { resumirPeriodoMetaCc } from '@/modules/callcenter/lib/kpiMetaDiariaCc'
 
 const MAX_DIAS_SEMANAL = 31
 
@@ -459,6 +464,39 @@ export function PanelInformeSemanalCc() {
     }
   }, [informe, umbralesKpi, promediosColaborador, hoy, soloDiasHabilesColab])
 
+  // Meta diaria registrada al cierre de cada día (historial inmutable). Los días pasados usan su registro;
+  // si falta, se usa la meta vigente y se indica «sin registro». Hoy va en vivo.
+  const authMeta = useAuth()
+  const yoEmailMeta = (authMeta.user?.email || authMeta.profile?.email || '').trim().toLowerCase()
+  const metasCerradas = useMetasCerradasKpiCc(informe?.desde || hoy, informe?.hasta || hoy, {
+    puedeCerrar: Boolean(informe) && hasAnyRole(authMeta.profile?.roles, ['ROOT', 'ADMIN', 'JEFE_CC', 'SUPERVISOR_CC']),
+    actorEmail: yoEmailMeta,
+  })
+  const resumenMetaHist = useMemo(() => {
+    if (!informe) return null
+    return resumirPeriodoMetaCc({
+      fechas: informe.fechas,
+      hoy,
+      diasCerrados: metasCerradas.dias,
+      metaVigenteDia: kpiExigidoColaborador?.metaPorAgenteDia ?? 0,
+      cuentaDia: (f) => esDiaHabilParaMetaCc(f, soloDiasHabilesColab),
+    })
+  }, [informe, hoy, metasCerradas.dias, kpiExigidoColaborador?.metaPorAgenteDia, soloDiasHabilesColab])
+  const metaHistAplicada = Boolean(resumenMetaHist && resumenMetaHist.diasRegistrados > 0)
+  const metaInformeDia =
+    metaHistAplicada && resumenMetaHist ? resumenMetaHist.metaPromedioDia : kpiExigidoColaborador?.metaPorAgenteDia ?? 0
+  const notaMetaHist = !resumenMetaHist
+    ? ''
+    : metaHistAplicada
+      ? `Promedio de las metas diarias registradas al cierre de cada día (${resumenMetaHist.diasRegistrados} día(s))${
+          resumenMetaHist.diasSinRegistro
+            ? ` · ${resumenMetaHist.diasSinRegistro} día(s) sin registro: calculados con valores vigentes`
+            : ''
+        }${resumenMetaHist.incluyeHoy ? ' · hoy en vivo' : ''}`
+      : resumenMetaHist.diasSinRegistro > 0
+        ? `Sin registro de cierre para ${resumenMetaHist.diasSinRegistro} día(s): calculada con valores vigentes`
+        : ''
+
   const cumplimientoPausasPct = useMemo(() => {
     if (!resPausas || resPausas.total === 0) return 100
     const ok = Math.max(0, resPausas.total - resPausas.excedidas)
@@ -537,8 +575,8 @@ export function PanelInformeSemanalCc() {
                   excluirMaxGestiones: excluirResidualesColab ? 2 : 0,
                   kpiExigidoMeta: kpiExigidoColaborador
                     ? {
-                        metaPorAgenteDia: kpiExigidoColaborador.metaPorAgenteDia,
-                        fuente: kpiExigidoColaborador.fuente,
+                        metaPorAgenteDia: metaInformeDia,
+                        fuente: metaHistAplicada ? 'Meta registrada al cierre de cada día' : kpiExigidoColaborador.fuente,
                         totalRecibidas: kpiExigidoColaborador.totalRecibidas,
                         dias: kpiExigidoColaborador.dias,
                         agentesActivos: kpiExigidoColaborador.agentesActivos,
@@ -1268,12 +1306,15 @@ export function PanelInformeSemanalCc() {
                           KPI exigido al colaborador
                         </p>
                         <p className="text-sm font-bold tabular-nums text-mtps-navy">
-                          {kpiExigidoColaborador.metaPorAgenteDia} gest./día
+                          {metaInformeDia} gest./día
                           <span className="ml-1.5 text-[11px] font-normal text-slate-600">
-                            ({kpiExigidoColaborador.fuente}:{' '}
-                            {describirFormulaMetaKpiCc(kpiExigidoColaborador)})
+                            ({metaHistAplicada ? 'metas registradas al cierre' : `${kpiExigidoColaborador.fuente}:`}{' '}
+                            {metaHistAplicada ? '' : describirFormulaMetaKpiCc(kpiExigidoColaborador)})
                           </span>
                         </p>
+                        {notaMetaHist ? (
+                          <p className="text-[10px] font-normal text-slate-600">{notaMetaHist}</p>
+                        ) : null}
                       </div>
                     )}
                   </div>
@@ -1322,7 +1363,7 @@ export function PanelInformeSemanalCc() {
 
                   <div className="space-y-2">
                     {(() => {
-                      const metaReq = kpiExigidoColaborador?.metaPorAgenteDia ?? 0
+                      const metaReq = metaInformeDia
                       const maxProm = Math.max(
                         0.1,
                         metaReq,

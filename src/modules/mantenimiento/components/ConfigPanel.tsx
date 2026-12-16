@@ -1,3 +1,4 @@
+import { RespaldoSheetsPanel } from './RespaldoSheetsPanel'
 import { useEffect, useState } from 'react'
 import { DEFAULT_SYSTEM_STATUS, useSystemStatus } from '@/core'
 import { useConfirm } from '@/modules/shared-ui'
@@ -279,6 +280,7 @@ export function ConfigPanel({ canRoot, canWrite, currentEmail, currentUid }: Con
           </li>
         </ol>
       </section>
+      <RespaldoSheetsPanel puedeEditar={Boolean(canRoot || canWrite)} actorEmail={currentEmail} actorUid={currentUid} />
     </div>
   )
 }

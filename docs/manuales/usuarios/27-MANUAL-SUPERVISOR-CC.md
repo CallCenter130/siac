@@ -588,6 +588,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 
 | Versión | Fecha | Cambio |
 |---------|-------|--------|
+| 1.14 | 2026-12-16 | Pestaña «Respaldos Sheets»: capacidad de los respaldos en Google Sheets, umbrales y vista gráfica. |
 | 1.13 | 2026-12-14 | Registros de QA / Monitoreo: al hacer clic en una fila o en el folio se abre la evaluación completa en solo lectura (supervisores, jefatura, ADMIN y ROOT), con criterios, puntaje, errores críticos, observaciones, evaluador, gestión vinculada e historial de cambios. La jefatura, ADMIN y ROOT pueden pulsar «Editar» (criterios, errores críticos, alertas y observaciones; el puntaje se recalcula) con motivo obligatorio; cada edición queda en un historial que no se puede modificar. |
 | 1.12 | 2026-12-14 | Correcciones sobre gestiones que no son quejas: desde la evaluación de calidad la supervisión pide o registra la corrección (qué se corrigió, quién y cuándo, con historial); si la debe hacer el colaborador le aparece en sus Pendientes; se ve en «Calidad (resumen)» y en Pendientes del supervisor. |
 | 1.11 | 2026-12-14 | Nueva pestaña **Llamadas sin formulario** (solo lectura) para supervisores y jefatura: llamadas contestadas sin formulario por colaborador y por fecha, ciclo jueves a miércoles o rango (sección 28). |
@@ -670,3 +671,7 @@ Las horas de QA, el fin de jornada, los plazos de pausa, incidente y reacción s
 **Estados:** «Sin formulario» y «En captura (< 7 min)». La segunda marca llamadas que terminaron hace menos de 7 minutos: el colaborador todavía puede estar llenando el formulario dentro del tiempo del reloj de captura. Cuentan en el total; vuelva a consultar pasados unos minutos.
 
 **Qué revisar:** colaboradores con varias llamadas sin formulario en el ciclo; hable con ellos y confirme si la llamada no requería formulario.
+
+## 29. Respaldos Sheets: capacidad
+
+Muestra, por dominio, cada archivo de respaldo en Google Sheets (activo y partes cerradas) con enlace a Drive, filas, columnas, celdas usadas y porcentaje del límite de 10 000 000 de celdas. La barra es verde, ámbar cuando está cerca del umbral o roja cuando lo alcanza. El umbral por defecto es 85 %. ADMIN, ROOT y JEFE_CC pueden ajustarlo por dominio entre 50 % y 90 %; el sistema no guarda un umbral si la holgura no cubre la mayor corrida esperada, y registra quién lo cambió y cuándo. Gestiones Call Center es un archivo único: si llega al umbral se avisa para archivar años cerrados manualmente. Para medir en el momento, ejecute `revisarCapacidadRespaldosSheets` en Apps Script (archivo `gas/siac/RespaldoSheetsCapacidad.js`) y pulse «Actualizar vista».
