@@ -1,12 +1,11 @@
 /**
- * Cliente JSONP/GET hacia el Web App GAS SIAC.
- * El token (VITE_SIAC_BUZONES_TOKEN) es obligatorio para acciones sensibles
- * (buzones, notify*, lookupPhone). marcarPrimerAcceso y marcarCierreSesion NO lo usan:
- * autentican con el ID token de Firebase (parámetro idToken).
+ * Cliente hacia el Web App GAS SIAC (POST text/plain y, de respaldo, JSONP/GET).
+ * Autenticación: SOLO el ID token de Firebase de la sesión (+ App Check). GAS lo
+ * verifica (aud/iss mtpssv, exp, accounts:lookup) y exige el rol por acción.
+ * El bundle no lleva ningún token compartido: no agregar VITE_*_TOKEN.
  *
- * Riesgo menor: el transporte es JSONP/GET, así que idToken viaja en la URL
- * (logs de proxy, historial). El ID token dura ~1 h; no reutilizar ni ampliar
- * el token compartido VITE_SIAC_BUZONES_TOKEN.
+ * Riesgo menor: en el respaldo JSONP/GET el idToken viaja en la URL (logs de
+ * proxy, historial). El ID token dura ~1 h.
  */
 
 import { ticketSiacValido } from './tickets'
@@ -15,24 +14,8 @@ export function siacGasUrl(): string {
   return String(import.meta.env.VITE_SIAC_GAS_URL || '').trim()
 }
 
-export function siacGasToken(): string {
-  const primary = String(import.meta.env.VITE_SIAC_BUZONES_TOKEN || '').trim()
-  if (primary) return primary
-  return String(import.meta.env.VITE_CALLCENTER_BUZONES_TOKEN || '').trim()
-}
-
 export function siacGasConfigured(): boolean {
-  return Boolean(siacGasUrl() && siacGasToken())
-}
-
-/** Añade token= a la URL del Web App. No-op si el token está vacío. */
-export function attachSiacGasToken(u: URL, token: string): void {
-  const tok = String(token || '').trim()
-  if (tok) u.searchParams.set('token', tok)
-}
-
-export function applySiacGasAuth(u: URL): void {
-  attachSiacGasToken(u, siacGasToken())
+  return Boolean(siacGasUrl())
 }
 
 /**
@@ -87,7 +70,6 @@ export async function adjuntarIdentidadSiac(u: URL): Promise<void> {
 
 export function siacGasMissingConfigMessage(): string {
   if (!siacGasUrl()) return 'Sin VITE_SIAC_GAS_URL'
-  if (!siacGasToken()) return 'Sin VITE_SIAC_BUZONES_TOKEN'
   return 'API GAS SIAC no configurada'
 }
 
@@ -134,11 +116,6 @@ export type SiacGasJsonpOptions = {
   params?: Record<string, string>
   /** Timeout ms (default 20000). */
   timeoutMs?: number
-  /**
-   * Si true, adjunta VITE_SIAC_BUZONES_TOKEN. Default true (compat con buzones).
-   * marcarPrimerAcceso y marcarCierreSesion deben pasar false.
-   */
-  withSharedToken?: boolean
   /** Default true. Adjunta el ID token y App Check de la sesión Firebase. */
   withIdentity?: boolean
 }
@@ -156,7 +133,6 @@ export function siacGasJsonp<T = unknown>(
     return Promise.reject(new Error(siacGasMissingConfigMessage()))
   }
   const timeoutMs = options.timeoutMs ?? 20_000
-  const withSharedToken = options.withSharedToken !== false
 
   return new Promise<T>((resolve, reject) => {
     void (async () => {
@@ -202,7 +178,6 @@ export function siacGasJsonp<T = unknown>(
         if (v) u.searchParams.set(k, v)
       }
     }
-    if (withSharedToken) applySiacGasAuth(u)
     if (options.withIdentity !== false) await adjuntarIdentidadSiac(u)
 
     const src = u.toString()
@@ -324,7 +299,7 @@ export async function siacGasPost<T = unknown>(body: unknown, timeoutMs = 60_000
  * POST JSON al mismo /exec para las acciones que antes iban por JSONP
  * (marcas, buzones, notify, lookup, productividad). El cuerpo es text/plain
  * (sin preflight). doPost reenvía a doGet con los mismos parámetros, así que
- * el token estático, el ID token y App Check se exigen igual que en el GET.
+ * el ID token, el rol y App Check se exigen igual que en el GET.
  */
 export async function siacApiPost<T = unknown>(
   body: Record<string, unknown>,
@@ -350,7 +325,6 @@ export async function siacApiPost<T = unknown>(
         params,
         // El respaldo no suma otra espera completa: usa el tiempo que queda (mínimo 8 s).
         timeoutMs: Math.max(8_000, timeoutMs - (Date.now() - inicioMs)),
-        withSharedToken: !('token' in params),
         withIdentity: !params.idToken,
       })
     } catch (jsonpErr) {

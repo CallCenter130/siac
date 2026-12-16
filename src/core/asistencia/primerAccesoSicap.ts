@@ -4,7 +4,7 @@
  * Disparo: AuthProvider (src/core/auth/AuthProvider.tsx) cuando el perfil
  * está listo y el usuario tiene rol AGENTE_CC (src/core/auth/roles.ts).
  * Transporte: siacApiPost → action marcarPrimerAcceso. idToken y appCheckToken van
- * en el cuerpo (el query JSONP se quedaba sin App Check). Sin VITE_SIAC_BUZONES_TOKEN.
+ * en el cuerpo (el query JSONP se quedaba sin App Check). Sin token compartido.
  *
  * Idempotencia cliente: localStorage clave `siac.primerAcceso.<uid>.<yyyy-MM-dd>`
  * (fecha America/El_Salvador). Un fallo limpia la marca y permite un reintento

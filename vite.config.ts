@@ -8,6 +8,17 @@ import path from 'node:path'
  */
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  // Nada con forma de secreto entra al bundle: todo VITE_* termina en el JS público.
+  // La Web API GAS autentica con el ID token de Firebase (sin token compartido).
+  const secretoEnBundle = /^VITE_[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE|CREDENTIAL)/
+  const vitesSecretas = Object.keys({ ...env, ...process.env }).filter(
+    (k) => secretoEnBundle.test(k) && String(process.env[k] ?? env[k] ?? '').trim() !== ''
+  )
+  if (vitesSecretas.length) {
+    throw new Error(
+      'Variables VITE_* con forma de secreto no permitidas (irían al bundle público): ' + vitesSecretas.join(', ')
+    )
+  }
   const stable = mode === 'stable'
   const upstream = String(env.ATUS_UPSTREAM_URL || '').trim()
   const banderaCruda = process.env.VITE_SIAC_ACCESO_GAS || env.VITE_SIAC_ACCESO_GAS || ''

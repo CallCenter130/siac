@@ -9,14 +9,10 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID: string
   /** URL Web App GAS SIAC (`…/exec`) — NumLookup / notify / Buzones. */
   readonly VITE_SIAC_GAS_URL?: string
-  /** Token Script Property SIAC_BUZONES_TOKEN (obligatorio en API JSONP GAS). */
-  readonly VITE_SIAC_BUZONES_TOKEN?: string
   /** Opcional: respaldo JSONP de teléfono internacional. La pestaña «Sistema anterior» ya no existe. */
   readonly VITE_CALLCENTER_CRM_URL?: string
   /** Opcional. Si se define, el /exec de SICAP queda en el bundle. Preferir Firestore. */
   readonly VITE_SICAP_ASISTENCIA_URL?: string
-  /** @deprecated preferir VITE_SIAC_BUZONES_TOKEN */
-  readonly VITE_CALLCENTER_BUZONES_TOKEN?: string
   /** Softphone / planta. Vacío = host LAN en src/core/pbxEnv.ts. */
   readonly VITE_PBX_AGENTE_URL?: string
   readonly VITE_PBX_ORIGEN?: string

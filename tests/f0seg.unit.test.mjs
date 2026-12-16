@@ -152,7 +152,7 @@ function cuerpoFuncion(src, nombre) {
 test('el actor se verifica y legacy no autoriza', () => {
   const acceso = readFileSync(join('gas', 'siac', 'UsuariosRolesSiac.js'), 'utf8')
   const roles = readFileSync(join('gas', 'siac', 'SiacRoles.js'), 'utf8')
-  for (const cuerpo of [cuerpoFuncion(acceso, 'siacGestionarAcceso_'), cuerpoFuncion(roles, 'exigirRolSiac_')]) {
+  for (const cuerpo of [cuerpoFuncion(acceso, 'siacGestionarAcceso_'), cuerpoFuncion(roles, 'exigirRolSiac_') + cuerpoFuncion(roles, 'siacExigirRolPorAccion_')]) {
     assert.match(cuerpo, /verificarFirebaseIdTokenSiac_\(/)
     assert.doesNotMatch(cuerpo, /siacJwtPayload_/)
     assert.match(cuerpo, /legacy/)

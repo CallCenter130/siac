@@ -31,9 +31,9 @@
  */
 
 var SIAC_SECRETOS_DEF_ = {
-  SIAC_API_TOKEN: { min: 16, etiqueta: 'Token de la Web API SIAC' },
-  SIAC_BUZONES_TOKEN: { min: 16, etiqueta: 'Token de la Web API SIAC (alias buzones)' },
-  SIAC_API_TOKEN_ANTERIOR: { min: 16, etiqueta: 'Token anterior de la Web API (rotación)' },
+  SIAC_API_TOKEN: { min: 16, etiqueta: 'Token estático de la Web API (solo servicios)' },
+  SIAC_BUZONES_TOKEN: { min: 16, etiqueta: 'Token estático de la Web API (alias, solo servicios)' },
+  SIAC_API_TOKEN_ANTERIOR: { min: 16, etiqueta: 'Token estático anterior de la Web API (rotación)' },
   SICAP_SERVICE_TOKEN: { min: 16, etiqueta: 'Token de servicio SICAP → SIAC' },
   SICAP_SERVICE_TOKEN_ANTERIOR: { min: 16, etiqueta: 'Token anterior de servicio SICAP (rotación)' },
   SIAC_ROLES_PUSH_TOKEN: { min: 32, etiqueta: 'Token del envío de roles SIAC → SICAP' },

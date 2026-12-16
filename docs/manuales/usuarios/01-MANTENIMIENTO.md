@@ -137,7 +137,7 @@ Pestaña **Secretos del sistema**. Sirve para cargar, rotar o borrar los tokens,
 1. Pulse **Confirmar con Google** (o con contraseña). Tiene 5 minutos para hacer cambios.
 2. Elija el secreto, pegue el valor nuevo y pulse **Guardar cifrado**. En los tokens con versión anterior puede marcar **Rotar**: el valor vigente se sigue aceptando como «anterior» mientras los otros sistemas se actualizan.
 3. Compare la **huella** que aparece (8 caracteres) con la de quien le entregó el valor, si la tiene.
-4. **Borrar** quita el secreto; lo que dependa de él deja de funcionar hasta cargar otro.
+4. **Borrar** quita el secreto; lo que dependa de él deja de funcionar hasta cargar otro. Los tokens estáticos de la Web API (`SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN`, `SIAC_API_TOKEN_ANTERIOR`) ya no los usa la app y se pueden borrar.
 
 La tabla muestra si cada secreto está configurado, dónde (Cifrado o «Propiedades del script (migrar)»), el último cambio, quién lo hizo y la huella. Abajo está la bitácora de los últimos 50 cambios, sin valores. Tras varios intentos fallidos la sección se bloquea 15 minutos. Detalle técnico y migración: «Secretos cifrados» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`.
 

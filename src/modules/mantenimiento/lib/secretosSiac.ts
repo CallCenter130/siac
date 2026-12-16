@@ -16,14 +16,14 @@ export type SecretoSiacDef = {
 export const SECRETOS_SIAC: SecretoSiacDef[] = [
   {
     nombre: 'SIAC_API_TOKEN',
-    etiqueta: 'Token de la Web API SIAC',
+    etiqueta: 'Token estático de la Web API (solo servicios)',
     min: 16,
     rotable: true,
     ayuda:
-      'Debe coincidir con el secreto de GitHub VITE_SIAC_BUZONES_TOKEN del build. Al rotar, actualice ese secreto y publique la app; el anterior se sigue aceptando mientras tanto.',
+      'La app web ya no lo usa: autentica con el ID token de Firebase de cada usuario. GAS solo lo acepta en acciones marcadas para servicios (hoy ninguna), así que puede borrarse.',
   },
-  { nombre: 'SIAC_BUZONES_TOKEN', etiqueta: 'Token de la Web API SIAC (alias buzones)', min: 16 },
-  { nombre: 'SIAC_API_TOKEN_ANTERIOR', etiqueta: 'Token anterior de la Web API (rotación)', min: 16 },
+  { nombre: 'SIAC_BUZONES_TOKEN', etiqueta: 'Token estático de la Web API (alias, solo servicios)', min: 16 },
+  { nombre: 'SIAC_API_TOKEN_ANTERIOR', etiqueta: 'Token estático anterior de la Web API (rotación)', min: 16 },
   {
     nombre: 'SICAP_SERVICE_TOKEN',
     etiqueta: 'Token de servicio SICAP → SIAC',

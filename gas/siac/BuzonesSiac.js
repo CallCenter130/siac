@@ -4,7 +4,7 @@
  *
  * Properties:
  *   GMAIL_CUENTA_BUZONES (default asesorialaboral@mtps.gob.sv)
- *   SIAC_BUZONES_TOKEN / SIAC_API_TOKEN (obligatorio; JSONP debe enviar token=)
+ *   ID token de Firebase + rol por acción (exigirAccesoApiSiac_); sin token compartido
  *
  * Cuota Gmail (evitar agotar Workspace ~50k ops/día):
  *   - listCorreos: CacheService 90 s (0 Gmail si hay caché)
@@ -53,14 +53,13 @@ function siacGmailServicioOk_() {
   }
 }
 
-function assertSiacBuzonesApi_(agenteEmail, token) {
-  var email = String(agenteEmail || '')
+/** Correo del agente = identidad verificada del ID token (no un parámetro del cliente). */
+function siacBuzonesAgenteVerificado_() {
+  var ident = typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
+  var email = String((ident && ident.email) || '')
     .toLowerCase()
     .trim();
-  if (!email || !/@mtps\.gob\.sv$/i.test(email)) {
-    throw new Error('agenteEmail @mtps.gob.sv requerido');
-  }
-  assertSiacApiToken_({ parameter: { token: token } });
+  if (!email || !/@mtps\.gob\.sv$/i.test(email)) throw new Error('No autorizado');
   return email;
 }
 
@@ -693,8 +692,7 @@ function handleSiacBuzonesApi_(e) {
 
   if (action === 'pingBuzones') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'pingBuzones');
+      exigirAccesoApiSiac_(e, 'pingBuzones');
     } catch (authErr) {
       return { success: false, message: 'No autorizado' };
     }
@@ -709,11 +707,8 @@ function handleSiacBuzonesApi_(e) {
   }
 
   try {
-    var agente = assertSiacBuzonesApi_(
-      e.parameter.agenteEmail || e.parameter.email,
-      e.parameter.token
-    );
-    if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+    exigirAccesoApiSiac_(e, action);
+    var agente = siacBuzonesAgenteVerificado_();
     var filtro = String(e.parameter.filtro || e.parameter.filtroBuzon || 'general')
       .trim()
       .toLowerCase();

@@ -180,15 +180,13 @@ async function fetchEficienciaCc(
   eficiencia?: InformeEstadisticoDa['eficiencia']
 }> {
   try {
-    const { siacApiPost, siacGasUrl, siacGasToken } = await import('@/core/siacGasClient')
+    const { siacApiPost, siacGasUrl } = await import('@/core/siacGasClient')
     if (!siacGasUrl()) return {}
-    const token = siacGasToken()
     const r = await siacApiPost<EfiGasResp>(
       {
         action: 'eficienciaCcMes',
         anio,
         mes,
-        ...(token ? { token } : {}),
       },
       90_000
     )

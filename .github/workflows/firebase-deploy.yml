@@ -66,7 +66,6 @@ jobs:
           VITE_FIREBASE_APPCHECK_ENABLED: ${{ secrets.VITE_FIREBASE_APPCHECK_ENABLED }}
           VITE_FIREBASE_APPCHECK_KEY: ${{ secrets.VITE_FIREBASE_APPCHECK_KEY }}
           VITE_SIAC_GAS_URL: ${{ secrets.VITE_SIAC_GAS_URL }}
-          VITE_SIAC_BUZONES_TOKEN: ${{ secrets.VITE_SIAC_BUZONES_TOKEN }}
           VITE_PBX_AGENTE_URL: ${{ vars.VITE_PBX_AGENTE_URL }}
           VITE_PBX_ORIGEN: ${{ vars.VITE_PBX_ORIGEN }}
           VITE_PBX_ORIGEN_ALT: ${{ vars.VITE_PBX_ORIGEN_ALT }}
@@ -86,6 +85,9 @@ jobs:
 
       - name: Escáner anti-datos en dist
         run: node scripts/checks/anti-datos-personales.mjs --dir dist
+
+      - name: Escáner de secretos (dist y fuentes GAS)
+        run: node scripts/checks/secretos-scan.mjs --dir dist --gas gas
 
       - name: Publicar manuales técnicos en Firestore
         run: node scripts/publicarManualesTecnicos.mjs

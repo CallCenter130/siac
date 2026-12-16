@@ -191,7 +191,7 @@ Las Propiedades del script se ven en texto plano desde **Configuración del proy
 
 | Nombre | Uso |
 |---|---|
-| `SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN`, `SIAC_API_TOKEN_ANTERIOR` | Token de la Web API SIAC (igual al secreto de GitHub `VITE_SIAC_BUZONES_TOKEN`) |
+| `SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN`, `SIAC_API_TOKEN_ANTERIOR` | Token estático de la Web API: ya **no** lo usa la app web (ID token de Firebase + rol); solo servicios en `SIAC_API_ACCIONES_SERVICIO_` (hoy ninguno). Se puede borrar |
 | `SICAP_SERVICE_TOKEN`, `SICAP_SERVICE_TOKEN_ANTERIOR` | Token de servicio SICAP → SIAC |
 | `SIAC_ROLES_PUSH_TOKEN`, `SIAC_ROLES_PUSH_TOKEN_ANTERIOR` | Token del envío de roles SIAC → SICAP |
 | `CHAT_CAPTURAS_WEBHOOK_URL` | Webhook de Google Chat de capturas |
@@ -209,7 +209,7 @@ Las Propiedades del script se ven en texto plano desde **Configuración del proy
 
 **Mantenimiento → Secretos del sistema** (pestaña visible solo para ROOT): GAS vuelve a verificar en cada llamada el ID token de Firebase y que el usuario esté activo con rol ROOT en `users`; para cambios exige además que la última autenticación tenga menos de 5 minutos (botón «Confirmar identidad»). Solo escribe: muestra configurado sí/no, almacén, fecha, quién y huella; nunca devuelve valores. Permite guardar, rotar (el vigente pasa a `_ANTERIOR`; `SIAC_API_TOKEN` también actualiza `SIAC_BUZONES_TOKEN`) y borrar. Tras 5 fallos por usuario (o 30 en total) se bloquea 15 minutos. El campo es tipo contraseña, sin autocompletar, y se vacía al enviar.
 
-**Sin rastro en el despliegue:** CI ejecuta `node scripts/checks/secretos-scan.mjs --dir dist --gas gas` (llaves PEM, JSON de cuenta de servicio, webhooks de Chat con key/token, tokens OAuth/GitHub y, en GAS, apiKeys y hex de 64). El bundle web contiene por diseño la apiKey pública de Firebase y el token `VITE_SIAC_BUZONES_TOKEN`.
+**Sin rastro en el despliegue:** CI ejecuta `node scripts/checks/secretos-scan.mjs --dir dist --gas gas` (llaves PEM, JSON de cuenta de servicio, webhooks de Chat con key/token, tokens OAuth/GitHub y, en GAS, apiKeys y hex de 64). El bundle web solo contiene la apiKey pública de Firebase; el escáner también falla con cualquier token incrustado y `vite.config.ts` rechaza variables `VITE_*TOKEN/SECRET/PASSWORD`. La Web API GAS autentica al navegador con el ID token de Firebase (ver `gas/docs/AUTH-Y-ROTACION-TOKEN.md`).
 
 **Orden de migración (una sola vez, después de publicar).** Todas las funciones están en `gas/siac/SecretosSiac.js` y solo informan nombres:
 
@@ -219,8 +219,9 @@ Las Propiedades del script se ven en texto plano desde **Configuración del proy
 4. `retirarSecretosSiacDeScriptProperties`: borra de Script Properties solo los secretos cuyo valor descifrado coincide.
 5. `retirarSecretosSiacDeHojaConfig` con `callcenter@` (dueña de `SIAC_CONFIG`): borra de `TBL_CONFIGURACION` las filas de secretos cuyo valor coincide (p. ej. `SICAP_SERVICE_TOKEN`) y `FIREBASE_SA_JSON`.
 6. `retirarFirebaseSaJsonSiac`: prueba Firestore con OAuth y, si responde, borra `FIREBASE_SA_JSON`.
-7. Rotar lo que estuvo expuesto: eliminar la clave de la cuenta de servicio en Google Cloud, y rotar tokens y webhook desde la sección (si rota `SIAC_API_TOKEN`, actualizar el secreto de GitHub `VITE_SIAC_BUZONES_TOKEN` y publicar).
+7. Rotar lo que estuvo expuesto: eliminar la clave de la cuenta de servicio en Google Cloud, y rotar tokens y webhook desde la sección. `SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN` y `SIAC_API_TOKEN_ANTERIOR` no se rotan: se **borran** (la app web ya no los usa) y se borra el secreto de GitHub `VITE_SIAC_BUZONES_TOKEN`.
 
 **Límites:** quien edite el código puede agregar código que descifre mientras corre como una cuenta con acceso al libro y a Firestore; limite los editores del proyecto GAS. Toda cuenta que ejecute código necesita el libro compartido y permiso IAM sobre Firestore.
 
 | 2026-12-16 | 1.5 | Secretos cifrados (Firestore + llave en libro restringido), sección Secretos del sistema y escáner de secretos | SIAC |
+| 2026-12-16 | 1.6 | Web API sin token compartido en el bundle (ID token + rol); guardas de build y escáner | SIAC |

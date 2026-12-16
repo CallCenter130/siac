@@ -1,25 +1,44 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   aplicarAppCheckSiCabe,
-  attachSiacGasToken,
+  conIdentidadSiac,
   esAvisoTransporteGas,
   mensajeFalloTransporteGas,
   SIAC_GAS_JSONP_MAX_URL,
   urlJsonpExcedeTope,
 } from '../src/core/siacGasClient.ts'
 
-describe('attachSiacGasToken', () => {
-  it('añade token cuando hay valor', () => {
-    const u = new URL('https://script.google.com/macros/s/x/exec')
-    attachSiacGasToken(u, '  secreto-de-prueba-16  ')
-    assert.equal(u.searchParams.get('token'), 'secreto-de-prueba-16')
+function archivosSrc(dir) {
+  const out = []
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n)
+    if (statSync(p).isDirectory()) out.push(...archivosSrc(p))
+    else if (/\.(ts|tsx|js|mjs)$/.test(n)) out.push(p)
+  }
+  return out
+}
+
+describe('sin token compartido en el navegador', () => {
+  it('el frontend no lee VITE_*_TOKEN ni manda token= a GAS', () => {
+    for (const f of archivosSrc('src')) {
+      const s = readFileSync(f, 'utf8')
+      assert.doesNotMatch(s, /import\.meta\.env\.VITE_[A-Z0-9_]*(TOKEN|SECRET|PASSWORD|PRIVATE)/, f)
+      assert.doesNotMatch(s, /VITE_SIAC_BUZONES_TOKEN|VITE_CALLCENTER_BUZONES_TOKEN/, f)
+      assert.doesNotMatch(s, /searchParams\.set\(\s*['"]token['"]/, f)
+    }
   })
 
-  it('no añade token vacío (fail-closed en GAS, no en la URL)', () => {
-    const u = new URL('https://script.google.com/macros/s/x/exec')
-    attachSiacGasToken(u, '   ')
-    assert.equal(u.searchParams.get('token'), null)
+  it('siacGasClient ya no exporta el token compartido', async () => {
+    const mod = await import('../src/core/siacGasClient.ts')
+    for (const n of ['siacGasToken', 'attachSiacGasToken', 'applySiacGasAuth']) assert.equal(n in mod, false, n)
+  })
+
+  it('conIdentidadSiac solo agrega idToken y App Check', () => {
+    const out = conIdentidadSiac({ action: 'listCorreos' }, { idToken: 'id-1', appCheckToken: 'ac-1' })
+    assert.deepEqual(out, { action: 'listCorreos', idToken: 'id-1', appCheckToken: 'ac-1' })
   })
 })
 

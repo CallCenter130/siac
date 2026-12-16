@@ -25,6 +25,7 @@ export const SIAC_ROLES_POR_ACCION = {
   listarCalculosLiquidacion: ['ROOT'],
   reporteCalculosLiquidacion: ['ROOT'],
   secretosSiac: ['ROOT'],
+  ping: ['ROOT','ADMIN','ADMIN_SEDE','SUPERVISOR','VENTANILLA','AUDITOR','ADMIN_COMUNICACION','AGENTE_CC','SUPERVISOR_CC','JEFE_CC','CORREO_CC','NORMATIVA','CALCULO','EDITOR_DG','REVISOR_DG','COLABORADOR','ETICA'],
 }
 
 export function backoffMinutos(intentos, aleatorio) {

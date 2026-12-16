@@ -4,12 +4,12 @@
  *
  * Deploy: Implementar → Web App → Ejecutar como Yo → Cualquier persona
  *         (JSONP cross-origin). Acciones sensibles EXIGEN token
- *         (SiacApiAuth.js / SIAC_BUZONES_TOKEN).
+ *         (SiacApiAuth.js: ID token de Firebase + rol; sin token compartido).
  * Buzones Gmail: ejecutar Web App como asesorialaboral@mtps.gob.sv + scopes gmail.*
  *
  * NumLookup: Property NUM_LOOKUP_API_KEY (nunca en VITE_* ni Firestore).
  *   configurarNumLookupSiac('clave')
- * Token API: configurarSiacApiToken('…')  — mismo valor que VITE_SIAC_BUZONES_TOKEN
+ * Sin token compartido en el navegador: exigirAccesoApiSiac_ (SiacApiAuth.js)
  */
 
 /** Respuesta JSON de doPost. No usa JSONP: un callback reflejado sería XSS. */
@@ -64,7 +64,7 @@ function mensajePublicoApi_(err) {
  * Punto de entrada HTTP del Web App SIAC.
  * ?page=api&action=lookupPhone&phone=+1…
  * ?page=api&action=ping
- * ?page=api&action=historialAtus&keyAtus=… (HistorialGestionesAtus.js; token + ID token + rol)
+ * ?page=api&action=historialAtus&keyAtus=… (HistorialGestionesAtus.js; ID token + rol)
  * ?page=api&action=notifyGestion&gestionId=…&kind=oficina|cita|trasladoRemitente|trasladoArea
  * ?page=api&action=notifyAcceso&email=… | &emails=a,b,c
  * ?page=api&action=marcarPrimerAcceso&idToken=… (MarcasSicap.js; ID token Firebase, sin token compartido)
@@ -91,7 +91,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'ping') {
     try {
-      assertSiacApiToken_(e);
+      exigirAccesoApiSiac_(e, 'ping');
     } catch (errPing) {
       return respuestaNoAutorizado_(e);
     }
@@ -139,8 +139,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'lookupPhone') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'lookupPhone');
+      exigirAccesoApiSiac_(e, 'lookupPhone');
       const phone = (e.parameter && (e.parameter.phone || e.parameter.telefono)) || '';
       const out = lookupPhoneSiac_(phone);
       return jsonpOrJson_(e, out);
@@ -156,8 +155,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'notifyGestion') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'notifyGestion');
+      exigirAccesoApiSiac_(e, 'notifyGestion');
       const gestionId = (e.parameter && e.parameter.gestionId) || '';
       const kind = (e.parameter && e.parameter.kind) || '';
       const out = notifyGestionCc(gestionId, kind);
@@ -173,8 +171,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'notifyAcceso') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'notifyAcceso');
+      exigirAccesoApiSiac_(e, 'notifyAcceso');
       const one = (e.parameter && e.parameter.email) || '';
       const many = (e.parameter && e.parameter.emails) || '';
       const out = notifyAccesoSiac(many || one);
@@ -190,8 +187,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'registrarCalculoLiquidacion') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+      exigirAccesoApiSiac_(e, action);
       const out = handleRegistrarCalculoLiquidacion_(e.parameter || {});
       return jsonpOrJson_(e, out);
     } catch (err) {
@@ -202,8 +198,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'listarCalculosLiquidacion') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+      exigirAccesoApiSiac_(e, action);
       var identList =
         typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
       const outList = handleListarCalculosLiquidacion_(
@@ -219,8 +214,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'reporteCalculosLiquidacion') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, action);
+      exigirAccesoApiSiac_(e, action);
       var identRep =
         typeof siacIdentidadVerificada_ === 'function' ? siacIdentidadVerificada_() : null;
       const outRep = handleReporteCalculosLiquidacion_(
@@ -237,11 +231,8 @@ function doGet(e) {
   // Historial de gestiones del ATUS legado por KEY_ATUS (gas/atus/HistorialGestionesAtus.js).
   if (page === 'api' && action === 'historialAtus') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ !== 'function') throw new Error('No autorizado');
-      exigirIdentidadSiac_(e, 'historialAtus');
-      // Datos personales: el rol se exige siempre, aunque falte App Check en modo dual.
-      exigirRolSiac_(e, 'historialAtus');
+      // Datos personales: ID token + rol siempre (exigirAccesoApiSiac_ no depende del modo).
+      exigirAccesoApiSiac_(e, 'historialAtus');
       const keyAtus = (e.parameter && e.parameter.keyAtus) || '';
       const sinCache = String((e.parameter && e.parameter.sinCache) || '') === '1';
       return jsonpOrJson_(e, historialGestionesAtus_(keyAtus, { sinCache: sinCache }));
@@ -256,8 +247,7 @@ function doGet(e) {
 
   if (page === 'api' && action === 'productividadHist') {
     try {
-      assertSiacApiToken_(e);
-      if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, 'productividadHist');
+      exigirAccesoApiSiac_(e, 'productividadHist');
       const out = siacProductividadHist_({
         sedeId: (e.parameter && e.parameter.sedeId) || '',
         desde: (e.parameter && e.parameter.desde) || '',

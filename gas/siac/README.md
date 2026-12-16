@@ -7,10 +7,10 @@ El puente Sheet ATUS → espejo está en [`../atus/`](../atus/).
 
 **NumLookup:** Property `NUM_LOOKUP_API_KEY` vía `configurarNumLookupSiac('…')` · nunca en `VITE_*`.
 
-**Token API (obligatorio):** `configurarSiacApiToken('…')` escribe `SIAC_API_TOKEN` + `SIAC_BUZONES_TOKEN` (mín. 16). El mismo valor va en GitHub secret `VITE_SIAC_BUZONES_TOKEN`. Sin property, `lookupPhone` / `notify*` / `productividadHist` / buzones responden error.
+**Autenticación de la Web API:** `exigirAccesoApiSiac_` (`SiacApiAuth.js`): ID token de Firebase verificado + usuario activo con rol permitido (`SiacRoles.js`) + App Check según `SIAC_AUTH_MODE`. El bundle web **no** lleva token compartido. El token estático `SIAC_API_TOKEN` (alias `SIAC_BUZONES_TOKEN`) solo se acepta en `SIAC_API_ACCIONES_SERVICIO_` (hoy vacía) y puede borrarse desde Mantenimiento → Secretos del sistema.
 
-**Buzones:** `BuzonesSiac.js` + actions `listCorreos|syncCorreos|detalleCorreo|pingBuzones`. Web App como `asesorialaboral@mtps.gob.sv` + scopes gmail.* · token obligatorio.
+**Buzones:** `BuzonesSiac.js` + actions `listCorreos|syncCorreos|detalleCorreo|pingBuzones`. Web App como `asesorialaboral@mtps.gob.sv` + scopes gmail.*. El agente es el correo del ID token (no un parámetro).
 
-**Correos CC:** `notifyGestion` (kind `oficina`|`cita`) exige el mismo token.
+**Correos CC:** `notifyGestion` (kind `oficina`|`cita`): ID token + rol.
 
 **Capturas a Chat:** solo personal CC (`AGENTE_CC`, `SUPERVISOR_CC`, `JEFE_CC`, `CORREO_CC`) dentro de `/callcenter` (alias `/call` y `/cc`). `POST` `action=enviarCapturaPantalla` al mismo `/exec`. `CHAT_CAPTURAS_WEBHOOK_URL` ya está en las propiedades del script. `CAPTURAS_DRIVE_FOLDER_ID` se crea solo en el primer envío. El servidor lee los roles en Firestore `users/{uid}`. Detalle: [CAPTURAS-CHAT.md](CAPTURAS-CHAT.md).
