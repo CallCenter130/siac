@@ -12,6 +12,8 @@ Property de script. Si no está definida, el código usa **dual**.
 | `dual` (default) | Igual que hoy | Si viene, se verifica con `accounts:lookup` (aud/iss = `mtpssv`, exp, firma la comprueba Google). Si no viene, se acepta y se anota el `action`. Si viene y es inválido, se rechaza. | Se verifica la firma RS256 contra el JWKS de Firebase. Si falta o no se puede comprobar, solo se anota. |
 | `strict` | Igual que hoy | Obligatorio y válido | Obligatorio y válido. Sin `FIREBASE_PROJECT_NUMBER` también rechaza. |
 
+> Desde 2026-12-16 la columna «Token estático» ya no aplica a la app web: ver «Sin token compartido en el navegador» más abajo.
+
 Las capturas (`enviarCapturaPantalla` y la automática) ya exigían ID token antes de este cambio. En `legacy` y `dual` siguen exigiéndolo. El modo no las afloja.
 
 `marcarPrimerAcceso` y `marcarCierreSesion` siguen autenticando solo con el ID token (sin token estático).
@@ -71,14 +73,21 @@ La extensión MTPS Chrome Bridge no llama a este `/exec` (habla con `agente.php`
 
 Enforcement de App Check en Identity Toolkit y Storage sigue siendo un ajuste de consola. Ver el checklist del PR.
 
-## Rotación del token estático
+## Sin token compartido en el navegador (desde 2026-12-16)
 
-El token compartido queda como capa extra. Dev y prod no comparten valor.
+El bundle web ya no lleva `VITE_SIAC_BUZONES_TOKEN`. Todas las rutas de la Web API que lo pedían (`ping`, `lookupPhone`, `notifyGestion`, `notifyAcceso`, `registrarCalculoLiquidacion`, `listarCalculosLiquidacion`, `reporteCalculosLiquidacion`, `historialAtus`, `productividadHist` y los buzones) pasan por `exigirAccesoApiSiac_` (`gas/siac/SiacApiAuth.js`):
 
-1. Generar un secreto de al menos 16 caracteres, fuera del repo.
-2. En el GAS de **ese** entorno, ejecutar `configurarSiacApiToken('nuevo')` (`gas/siac/SiacApiAuth.js`). Copia el valor vigente a `SIAC_API_TOKEN_ANTERIOR` y escribe el nuevo en `SIAC_API_TOKEN` y `SIAC_BUZONES_TOKEN`. Los dos se aceptan hasta el corte.
-3. Poner el mismo valor nuevo en el secret del build de ese entorno (`VITE_SIAC_BUZONES_TOKEN` en GitHub Actions para prod; `.env.local` para dev). No commitear el valor.
-4. Publicar Hosting. El bundle nuevo manda el token nuevo. El bundle viejo sigue pasando mientras exista `SIAC_API_TOKEN_ANTERIOR`.
-5. Cuando no queden clientes con el token viejo, borrar la property `SIAC_API_TOKEN_ANTERIOR` en el editor (Propiedades del script).
+- **Con ID token:** se verifica (`aud`/`iss` `mtpssv`, `exp`, `iat` y `accounts:lookup`), el usuario debe estar activo en `users/{uid}` con un rol permitido para la acción (`SiacRoles.js`) y App Check se exige según `SIAC_AUTH_MODE`. Esto vale **también en `legacy`**: ese modo ya no abre la Web API, solo deja de mirar App Check.
+- **Sin ID token:** solo un servicio con el token estático válido, y solo en las acciones de `SIAC_API_ACCIONES_SERVICIO_`. La lista está **vacía**: ningún consumidor sin navegador usa ese token (SICAP usa su propio `SICAP_SERVICE_TOKEN`; el envío de roles usa `SIAC_ROLES_PUSH_TOKEN`; los paneles de pared de la planta y del CC-130 incrustan SIAC con sesión; los triggers no pasan por `doGet`/`doPost`).
+- Un bundle viejo que todavía manda `token` junto con el ID token sigue funcionando: el `token` se ignora.
+- Buzones: el agente es el correo del ID token, ya no el parámetro `agenteEmail`.
 
-No rotar con un solo corte si hay pestañas abiertas: sin el token anterior, esas pestañas reciben `No autorizado` hasta recargar el front nuevo.
+El build falla si existe una variable `VITE_*` con `TOKEN`, `SECRET`, `PASSWORD`, `PRIVATE` o `CREDENTIAL` en el nombre (`vite.config.ts`), y `scripts/checks/secretos-scan.mjs` falla si el `dist` trae un token incrustado. Corre en CI y antes de publicar Hosting.
+
+### Retiro del token estático (después de publicar)
+
+1. Publicar GAS (`clasp push` + versión nueva del mismo `/exec`) **antes o junto con** Hosting: el GAS nuevo acepta los dos bundles.
+2. Publicar Hosting (bundle sin token).
+3. En SIAC → Mantenimiento → **Secretos del sistema** (ROOT): **Borrar** `SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN` y `SIAC_API_TOKEN_ANTERIOR`. No hace falta rotarlos: ninguna ruta los acepta y el valor viejo quedó expuesto en bundles anteriores. Si algún día un servicio lo necesita, cargar un valor **nuevo** y agregar la acción a `SIAC_API_ACCIONES_SERVICIO_`.
+4. En GitHub → Settings → Secrets → Actions: borrar `VITE_SIAC_BUZONES_TOKEN` (el workflow ya no lo usa).
+5. Opcional: `estadoAuthSiac()` (`gas/siac/SiacAuthMode.js`) para revisar `ausentes` y, cuando App Check esté estable, `fijarAuthModeSiac('strict')`.

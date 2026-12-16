@@ -5,7 +5,7 @@
  * Lookup: NumLookup vía GAS SIAC (NUM_LOOKUP_API_KEY en Script Properties).
  */
 
-import { siacApiPost, siacGasToken, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
 import {
   analizarTelefonoCc,
@@ -97,9 +97,8 @@ async function lookupViaSiacGas(phoneDisplay: string): Promise<LookupPaisTelCc |
   const url = siacGasUrl()
   if (!url) return null
   try {
-    const token = siacGasToken()
     const d = await siacApiPost<Record<string, unknown>>(
-      { action: 'lookupPhone', phone: phoneDisplay, ...(token ? { token } : {}) },
+      { action: 'lookupPhone', phone: phoneDisplay },
       15_000
     )
     const country = String(d.country || d.country_name || '').trim()
@@ -127,7 +126,7 @@ async function lookupViaCrmGas(phoneDisplay: string): Promise<LookupPaisTelCc | 
 
 /**
  * País/ubicación para números internacionales.
- * GAS SIAC JSONP (NUM_LOOKUP_API_KEY en Script Properties + token API).
+ * GAS SIAC JSONP (NUM_LOOKUP_API_KEY cifrada en GAS; ID token + rol).
  * Fallback: CRM legacy JSONP solo si hay VITE_CALLCENTER_CRM_URL.
  */
 export async function lookupPaisTelefonoCc(raw: string): Promise<LookupPaisTelCc> {

@@ -2,7 +2,7 @@
  * Cliente JSONP Buzones → Web App GAS SIAC (Gmail como asesorialaboral@).
  * Independiente de CallCenter u otras carpetas.
  */
-import { siacApiPost, siacGasConfigured, siacGasMissingConfigMessage, siacGasToken } from '@/core/siacGasClient'
+import { siacApiPost, siacGasConfigured, siacGasMissingConfigMessage } from '@/core/siacGasClient'
 import type { PrefillCorreoCc } from './prefillCorreoCc'
 
 export type FiltroBuzonCc = 'general' | 'asesoria' | 'sugerencias'
@@ -53,8 +53,6 @@ function jsonpBuzones<T extends Record<string, unknown>>(
   }
 
   const cuerpo: Record<string, string> = { action }
-  const token = siacGasToken()
-  if (token) cuerpo.token = token
   for (const [k, v] of Object.entries(params)) {
     if (v) cuerpo[k] = v
   }

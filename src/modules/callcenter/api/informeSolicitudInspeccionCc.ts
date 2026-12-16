@@ -227,9 +227,8 @@ export async function generarInformeSolicitudInspeccionDesdeSheet(
   const d0 = String(desde || fechaSvHoy()).slice(0, 10)
   const d1 = String(hasta || d0).slice(0, 10)
   if (d1 < d0) throw new Error('El hasta no puede ser anterior al desde')
-  const { siacApiPost, siacGasUrl, siacGasToken } = await import('@/core/siacGasClient')
+  const { siacApiPost, siacGasUrl } = await import('@/core/siacGasClient')
   if (!siacGasUrl()) throw new Error('Sin VITE_SIAC_GAS_URL (lectura Sheet)')
-  const token = siacGasToken()
   const r = await siacApiPost<{
     ok?: boolean
     message?: string
@@ -240,7 +239,6 @@ export async function generarInformeSolicitudInspeccionDesdeSheet(
       action: 'readSolicitudInspeccion',
       desde: d0,
       hasta: d1,
-      ...(token ? { token } : {}),
     },
     120_000
   )
@@ -289,16 +287,14 @@ export async function generarInformeSolicitudInspeccion(
 export async function syncSolicitudInspeccionSheet(
   informe: InformeSolicitudInspeccion
 ): Promise<{ ok: boolean; message?: string; filas?: number }> {
-  const { siacApiPost, siacGasUrl, siacGasToken } = await import('@/core/siacGasClient')
+  const { siacApiPost, siacGasUrl } = await import('@/core/siacGasClient')
   if (!siacGasUrl()) return { ok: false, message: 'Sin VITE_SIAC_GAS_URL' }
-  const token = siacGasToken()
   const r = await siacApiPost<{ ok?: boolean; message?: string; filas?: number }>(
     {
       action: 'syncSolicitudInspeccion',
       desde: informe.desde,
       hasta: informe.hasta,
       filas: informe.filas,
-      ...(token ? { token } : {}),
     },
     120_000
   )

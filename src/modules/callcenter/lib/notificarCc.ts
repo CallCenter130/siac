@@ -1,13 +1,12 @@
 /**
  * Notificaciones CC vía Web App GAS SIAC (best-effort JSONP).
  */
-import { siacApiPost, siacGasMissingConfigMessage, siacGasToken, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
 import { resolveCrmBridgeConfig } from './crmBridge'
 
 function jsonpNotify(_urlBase: string, params: Record<string, string>): Promise<{ success: boolean; message?: string }> {
-  const token = siacGasToken()
   return siacApiPost<{ success?: boolean; message?: string }>(
-    { action: 'notifyGestion', ...(token ? { token } : {}), ...params },
+    { action: 'notifyGestion', ...params },
     20_000
   )
     .then((d) => ({ success: d?.success === true, message: d?.message }))

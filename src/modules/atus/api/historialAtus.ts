@@ -3,7 +3,7 @@
  * Reutilizable por Ventanilla y Call Center. Nunca lanza: si ATUS no responde,
  * devuelve estado `error` con aviso y el historial sigue con lo de SIAC.
  */
-import { siacApiPost, siacGasConfigured, siacGasToken } from '@/core/siacGasClient'
+import { siacApiPost, siacGasConfigured } from '@/core/siacGasClient'
 import { CacheSesion } from '../lib/cacheSesion'
 import {
   AVISO_ATUS_NO_CONFIGURADO,
@@ -59,7 +59,6 @@ export async function fetchGestionesAtusLegado(
     }
   }
   try {
-    const token = siacGasToken()
     const data = await siacApiPost<{
       success?: boolean
       configurado?: boolean
@@ -70,7 +69,6 @@ export async function fetchGestionesAtusLegado(
     }>(
       {
         action: 'historialAtus',
-        ...(token ? { token } : {}),
         keyAtus: key,
         ...(opts.forzar ? { sinCache: '1' } : {}),
       },

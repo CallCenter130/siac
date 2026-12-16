@@ -292,17 +292,15 @@ async function fetchPlantaDesdeGas(
   hasta: string
 ): Promise<{ planta: DatosPlantaSemanalCc | null; aviso?: string }> {
   try {
-    const { siacApiPost, siacGasUrl, siacGasToken } = await import(
+    const { siacApiPost, siacGasUrl } = await import(
       '@/core/siacGasClient'
     )
     if (!siacGasUrl()) return { planta: null }
-    const token = siacGasToken()
     const r = await siacApiPost<PlantaGasResp>(
       {
         action: 'plantaSemanalCc',
         desde,
         hasta,
-        ...(token ? { token } : {}),
       },
       PLANTA_TIMEOUT_MS
     )

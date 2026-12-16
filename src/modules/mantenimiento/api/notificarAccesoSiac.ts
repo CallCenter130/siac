@@ -2,15 +2,14 @@
  * Notifica acceso SIAC por correo (GAS MailApp, best-effort JSONP).
  * ?page=api&action=notifyAcceso&email=…  (varios: emails=a@…,b@…)
  */
-import { siacApiPost, siacGasMissingConfigMessage, siacGasToken, siacGasUrl } from '@/core/siacGasClient'
+import { siacApiPost, siacGasMissingConfigMessage, siacGasUrl } from '@/core/siacGasClient'
 
 function jsonpNotifyAcceso(
   _urlBase: string,
   params: Record<string, string>
 ): Promise<{ success: boolean; message?: string; sent?: number }> {
-  const token = siacGasToken()
   return siacApiPost<{ success?: boolean; message?: string; sent?: number }>(
-    { action: 'notifyAcceso', ...(token ? { token } : {}), ...params },
+    { action: 'notifyAcceso', ...params },
     25_000
   )
     .then((d) => ({

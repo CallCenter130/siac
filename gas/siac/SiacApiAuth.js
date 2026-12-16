@@ -1,18 +1,43 @@
 /**
- * Autenticación de la Web API SIAC (JSONP / GET).
+ * Autenticación de la Web API SIAC (POST text/plain y JSONP/GET).
  *
- * Script Properties (fail-closed):
- *   SIAC_API_TOKEN            — preferido (prod o dev, uno por proyecto GAS)
- *   SIAC_BUZONES_TOKEN        — mismo valor que VITE_SIAC_BUZONES_TOKEN del build
- *   SIAC_API_TOKEN_ANTERIOR   — el token previo, aceptado durante la rotación
+ * Navegador (SPA): SOLO el ID token de Firebase de la sesión. exigirAccesoApiSiac_ lo
+ * verifica (aud/iss mtpssv, exp, accounts:lookup), exige usuario activo con un rol
+ * permitido para la acción (SiacRoles.js) y App Check según SIAC_AUTH_MODE. El bundle web
+ * ya no lleva token compartido; un token= que mande un bundle viejo se ignora.
  *
- * Dev y prod usan valores distintos. El build de Hosting inyecta
- * VITE_SIAC_BUZONES_TOKEN desde el secret del entorno; no va en el repo.
- *
- * Configurar en el editor:
- *   configurarSiacApiToken('pega_token_min_16')
- *   (guarda el valor vigente y mueve el anterior a SIAC_API_TOKEN_ANTERIOR)
+ * Servicios (sin navegador): token estático SIAC_API_TOKEN (alias SIAC_BUZONES_TOKEN,
+ * anterior SIAC_API_TOKEN_ANTERIOR), guardado cifrado (SecretosSiac.js) y aceptado SOLO
+ * en las acciones de SIAC_API_ACCIONES_SERVICIO_. Hoy ningún servicio lo usa (SICAP usa su
+ * propio SICAP_SERVICE_TOKEN), así que la lista está vacía y el token puede borrarse desde
+ * Mantenimiento → Secretos del sistema.
  */
+
+/** Acciones que un servicio puede llamar con el token estático (sin ID token). */
+var SIAC_API_ACCIONES_SERVICIO_ = [];
+
+/**
+ * Puerta de la Web API. Con ID token: identidad + rol (y App Check según el modo).
+ * Sin ID token: solo un servicio con token estático válido en una acción permitida.
+ * @returns {{via: string}}
+ * @throws {Error} 'No autorizado'
+ */
+function exigirAccesoApiSiac_(e, action) {
+  var act = String(action || '');
+  var params = (e && e.parameter) || {};
+  var idToken = String(params.idToken || '').trim();
+  if (!idToken) {
+    if (SIAC_API_ACCIONES_SERVICIO_.indexOf(act) !== -1 && siacApiTokenFromEvent_(e)) {
+      assertSiacApiToken_(e);
+      return { via: 'servicio' };
+    }
+    if (typeof anotarAuthAusente_ === 'function') anotarAuthAusente_('idToken', act);
+    throw new Error('No autorizado');
+  }
+  if (typeof exigirIdentidadSiac_ === 'function') exigirIdentidadSiac_(e, act);
+  siacExigirRolPorAccion_(e, act);
+  return { via: 'usuario' };
+}
 
 function siacApiTokenCandidates_() {
   var keys = ['SIAC_API_TOKEN', 'SIAC_BUZONES_TOKEN', 'SIAC_API_TOKEN_ANTERIOR'];
@@ -58,7 +83,7 @@ function assertSiacApiToken_(e) {
   var expected = siacApiTokenCandidates_();
   if (!expected.length) {
     throw new Error(
-      'API SIAC no configurada: Script Property SIAC_BUZONES_TOKEN o SIAC_API_TOKEN (mín. 16).'
+      'API SIAC no configurada: token de servicio SIAC_API_TOKEN (mín. 16).'
     );
   }
   var got = siacApiTokenFromEvent_(e);
@@ -70,8 +95,8 @@ function assertSiacApiToken_(e) {
 }
 
 /**
- * Ejecutar UNA vez en el editor GAS (el valor debe coincidir con
- * el secreto GitHub VITE_SIAC_BUZONES_TOKEN).
+ * Editor GAS: fija el token estático para servicios (ver SIAC_API_ACCIONES_SERVICIO_).
+ * Preferir Mantenimiento → Secretos del sistema. La app web ya no lo usa.
  */
 function configurarSiacApiToken(token) {
   var val = String(token || '').trim();
