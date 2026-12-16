@@ -24,6 +24,7 @@ export const SIAC_ROLES_POR_ACCION = {
   registrarCalculoLiquidacion: ['ROOT','ADMIN','CALCULO'],
   listarCalculosLiquidacion: ['ROOT'],
   reporteCalculosLiquidacion: ['ROOT'],
+  secretosSiac: ['ROOT'],
 }
 
 export function backoffMinutos(intentos, aleatorio) {

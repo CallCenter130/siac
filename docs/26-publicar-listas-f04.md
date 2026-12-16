@@ -83,4 +83,4 @@ Firebase Console → Firestore DB **`siac`**:
 - Seed sedes: Action **Seed Firestore F0.2** (ya hecho)  
 - DTIC citas: diferido ([TRACKING-F0](TRACKING-F0.md))
 
-> Actualización 2026-12-16: `FIREBASE_SA_JSON` deja de ser necesario. Firestore REST usa el token OAuth de la cuenta que ejecuta; ver «Secretos fuera de las Propiedades del script» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`.
+> Actualización 2026-12-16: `FIREBASE_SA_JSON` deja de ser necesario. Firestore REST usa el token OAuth de la cuenta que ejecuta; ver «Secretos cifrados» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`.

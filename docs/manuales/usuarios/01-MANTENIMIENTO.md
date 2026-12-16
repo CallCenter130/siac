@@ -130,8 +130,15 @@ Google Sheets admite como máximo **10 000 000 de celdas por archivo** (suma de 
 No se envían correos por capacidad.
 | 2026-12-16 | 0.5 | Sección «Respaldos en Google Sheets · capacidad»: archivos, umbrales y vista gráfica | Equipo |
 
-## Secretos
+## Secretos del sistema (solo ROOT)
 
-Los tokens, claves y el webhook ya no deben quedar en las Propiedades del script, porque cualquier editor del proyecto GAS los ve. Pasan a un libro restringido `SIAC_SECRETOS (acceso restringido)` y `FIREBASE_SA_JSON` se elimina (Firestore usa el token OAuth de la cuenta que ejecuta). Pasos y funciones: ver «Secretos fuera de las Propiedades del script» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`. Todas las funciones están en `gas/siac/SecretosSiac.js` y ninguna muestra valores. Para cambiar un secreto después de migrar, use las funciones de configuración existentes o edite la fila en el libro; el cambio se aplica en máximo 5 minutos por la caché.
+Pestaña **Secretos del sistema**. Sirve para cargar, rotar o borrar los tokens, claves y el webhook que usa SIAC. Los valores se guardan cifrados y **nunca se muestran**, ni siquiera a ROOT.
 
-| 2026-12-16 | 0.6 | Secretos fuera de las Propiedades del script | Equipo |
+1. Pulse **Confirmar con Google** (o con contraseña). Tiene 5 minutos para hacer cambios.
+2. Elija el secreto, pegue el valor nuevo y pulse **Guardar cifrado**. En los tokens con versión anterior puede marcar **Rotar**: el valor vigente se sigue aceptando como «anterior» mientras los otros sistemas se actualizan.
+3. Compare la **huella** que aparece (8 caracteres) con la de quien le entregó el valor, si la tiene.
+4. **Borrar** quita el secreto; lo que dependa de él deja de funcionar hasta cargar otro.
+
+La tabla muestra si cada secreto está configurado, dónde (Cifrado o «Propiedades del script (migrar)»), el último cambio, quién lo hizo y la huella. Abajo está la bitácora de los últimos 50 cambios, sin valores. Tras varios intentos fallidos la sección se bloquea 15 minutos. Detalle técnico y migración: «Secretos cifrados» en `docs/manuales/tecnicos/04-INSTALACION-DESPLIEGUE.md`.
+
+| 2026-12-16 | 0.6 | Sección «Secretos del sistema» (solo ROOT) | Equipo |

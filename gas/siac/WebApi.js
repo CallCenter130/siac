@@ -490,6 +490,14 @@ function doPost(e) {
       return responderPostCaptura_(traza, { success: false, ok: false, message: 'Cuerpo JSON inválido.' });
     }
     var action = String(body.action || '').trim();
+    // Secretos del sistema (Mantenimiento, solo ROOT): el valor nunca se registra ni se devuelve.
+    if (action.indexOf('secretosSiac') === 0) {
+      return siacWebJson_(
+        typeof handleSecretosSiacPost_ === 'function'
+          ? handleSecretosSiacPost_(body)
+          : { ok: false, codigo: 'ERROR', message: 'No disponible.' }
+      );
+    }
     if (siacAccionApiGet_(action)) {
       return doGet(siacEventoApiDesdeCuerpo_(body));
     }

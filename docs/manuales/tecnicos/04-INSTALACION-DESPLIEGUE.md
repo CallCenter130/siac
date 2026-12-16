@@ -185,32 +185,42 @@ Google Sheets admite como máximo **10 000 000 de celdas por archivo** (suma de 
 No se envían correos por capacidad.
 | 2026-12-16 | 1.4 | Capacidad y rotación de respaldos en Sheets (umbral 85 %, panel de Mantenimiento) | SIAC |
 
-## Secretos fuera de las Propiedades del script
+## Secretos cifrados (fuera de las Propiedades del script)
 
-Las Propiedades del script se ven en texto plano desde **Configuración del proyecto** por cualquier persona con acceso de edición al proyecto GAS. Este cambio las saca de ahí. Nunca se documentan valores.
+Las Propiedades del script se ven en texto plano desde **Configuración del proyecto** por cualquier editor del proyecto GAS. Desde la v1.5 los secretos se guardan **cifrados** y se administran desde **Mantenimiento → Secretos del sistema** (solo ROOT). Nunca se documentan valores.
 
-| Nombre | Uso | Destino |
-|---|---|---|
-| `FIREBASE_SA_JSON` | Clave privada de cuenta de servicio para Firestore REST | Se elimina: Firestore usa el token OAuth de la cuenta que ejecuta (scope `datastore`) |
-| `SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN`, `SIAC_API_TOKEN_ANTERIOR` | Token de la Web API SIAC | Libro de secretos |
-| `SICAP_SERVICE_TOKEN`, `SICAP_SERVICE_TOKEN_ANTERIOR` | Token de servicio SICAP → SIAC (solo lectura) | Libro de secretos |
-| `SIAC_ROLES_PUSH_TOKEN`, `SIAC_ROLES_PUSH_TOKEN_ANTERIOR` | Token del envío de roles SIAC → SICAP | Libro de secretos |
-| `CHAT_CAPTURAS_WEBHOOK_URL` | Webhook de Google Chat de capturas | Libro de secretos |
-| `NUM_LOOKUP_API_KEY` | Clave del servicio de consulta de números | Libro de secretos |
-| `FIREBASE_WEB_API_KEY` | apiKey web de Firebase (pública por diseño; se usa en `accounts:lookup`) | Libro de secretos |
+| Nombre | Uso |
+|---|---|
+| `SIAC_API_TOKEN`, `SIAC_BUZONES_TOKEN`, `SIAC_API_TOKEN_ANTERIOR` | Token de la Web API SIAC (igual al secreto de GitHub `VITE_SIAC_BUZONES_TOKEN`) |
+| `SICAP_SERVICE_TOKEN`, `SICAP_SERVICE_TOKEN_ANTERIOR` | Token de servicio SICAP → SIAC |
+| `SIAC_ROLES_PUSH_TOKEN`, `SIAC_ROLES_PUSH_TOKEN_ANTERIOR` | Token del envío de roles SIAC → SICAP |
+| `CHAT_CAPTURAS_WEBHOOK_URL` | Webhook de Google Chat de capturas |
+| `NUM_LOOKUP_API_KEY` | Clave del servicio de consulta de números |
+| `FIREBASE_WEB_API_KEY` | apiKey web de Firebase (pública por diseño; `accounts:lookup`) |
+| `FIREBASE_SA_JSON` | **Se elimina.** Firestore REST usa el token OAuth de la cuenta que ejecuta (scope `datastore`, ya autorizado) |
 
-**Libro de secretos:** `migrarSecretosSiacAHoja` crea `SIAC_SECRETOS (acceso restringido)` (pestaña `SECRETOS`, columnas `CLAVE | VALOR`) y guarda su ID en la Script Property `SIAC_SECRETOS_SS_ID` (el ID no es secreto). No usar `SIAC_CONFIG` / `TBL_CONFIGURACION`: `syncConfigFromSheet` copia esa hoja a Script Properties y esa hoja puede estar compartida con más personas. `syncConfigFromSheet` y `saveConfigProperty` ya no copian secretos.
+**Diseño (confianza dividida, costo cero):**
 
-`siacGetSecret_` lee primero el libro (caché por usuario, 5 min) y, si falta, la Script Property del mismo nombre, así nada se rompe antes de migrar. Las funciones que guardan tokens (`configurarSiacApiToken`, `configurarSiacRolesPushToken`, `configurarNumLookupSiac`, `configurarFirebaseWebApiKeySiac`) escriben en el libro cuando existe.
+- **Texto cifrado** en Firestore (base `siac`), colección `ccSecretosSiac` (un documento por nombre: `v`, `iv`, `ct`, `tag`, `huella`, quién y cuándo) y bitácora `ccSecretosSiacAuditoria` (sin valores). Las reglas (`firestore.rules` y `firestore.rules.e2`) niegan **todo** acceso de clientes, incluido ROOT; lo prueba `testSecretosSiacSinAccesoCliente`. GAS accede por REST con OAuth (IAM), que no pasa por las reglas.
+- **Llave de datos** (32 bytes aleatorios) en el libro `SIAC_SECRETOS (acceso restringido)`, pestaña `LLAVE`, fila `DEK_V1`. Su ID va en la Script Property `SIAC_SECRETOS_SS_ID` (el ID no es secreto). Ni Firestore sin el libro ni el libro sin Firestore revelan un secreto.
+- **Cifrado:** HMAC-SHA256 en modo contador con IV aleatorio de 16 bytes, y cifrar-luego-autenticar (etiqueta HMAC sobre versión, nombre, IV y texto cifrado; comparación en tiempo constante). Las llaves de cifrado, autenticación y huella se derivan de la llave de datos. Un documento alterado o movido a otro nombre no se descifra.
+- **Huella:** 8 caracteres hex derivados del valor con una llave propia; sirve para confirmar un cambio sin revelar el valor.
+- `siacGetSecret_` lee primero el valor cifrado (caché de 5 min) y, si falta, la Script Property del mismo nombre, así nada se rompe antes de migrar. `syncConfigFromSheet` ya no copia secretos ni `FIREBASE_SA_JSON` desde `SIAC_CONFIG`; `getConfigForAdmin` los muestra como `[oculto]`.
 
-**Orden (después de publicar, con autorización):**
-1. Ejecutar `migrarSecretosSiacAHoja` (archivo `gas/siac/SecretosSiac.js`) con la cuenta dueña del libro, idealmente `callcenter@`.
-2. Compartir el libro **solo** con las demás cuentas que ejecutan código: dueñas de triggers y quien desplegó el Web App (`executeAs: USER_DEPLOYING`). Una cuenta sin acceso al libro solo funciona mientras el secreto siga en Script Properties.
-3. Ejecutar `verificarSecretosSiac` (archivo `gas/siac/SecretosSiac.js`) desde **cada** una de esas cuentas: debe mostrar `libro.legible: true` y `firestoreConOauth.ok: true`. Solo informa nombres.
-4. Ejecutar `retirarSecretosSiacDeScriptProperties` (archivo `gas/siac/SecretosSiac.js`): borra de Script Properties solo los secretos cuyo valor coincide en el libro.
-5. Ejecutar `retirarFirebaseSaJsonSiac` (archivo `gas/siac/SecretosSiac.js`): prueba Firestore con OAuth y, si responde, borra `FIREBASE_SA_JSON`.
-6. Rotar las claves expuestas: eliminar la clave de la cuenta de servicio en Google Cloud / Firebase, y renovar tokens y webhook, porque estuvieron visibles en Script Properties.
+**Mantenimiento → Secretos del sistema** (pestaña visible solo para ROOT): GAS vuelve a verificar en cada llamada el ID token de Firebase y que el usuario esté activo con rol ROOT en `users`; para cambios exige además que la última autenticación tenga menos de 5 minutos (botón «Confirmar identidad»). Solo escribe: muestra configurado sí/no, almacén, fecha, quién y huella; nunca devuelve valores. Permite guardar, rotar (el vigente pasa a `_ANTERIOR`; `SIAC_API_TOKEN` también actualiza `SIAC_BUZONES_TOKEN`) y borrar. Tras 5 fallos por usuario (o 30 en total) se bloquea 15 minutos. El campo es tipo contraseña, sin autocompletar, y se vacía al enviar.
 
-**Límite:** quien puede editar el código puede agregar código que lea el libro cuando corra como una cuenta con acceso. La protección real es limitar quién edita el proyecto y rotar las claves.
+**Sin rastro en el despliegue:** CI ejecuta `node scripts/checks/secretos-scan.mjs --dir dist --gas gas` (llaves PEM, JSON de cuenta de servicio, webhooks de Chat con key/token, tokens OAuth/GitHub y, en GAS, apiKeys y hex de 64). El bundle web contiene por diseño la apiKey pública de Firebase y el token `VITE_SIAC_BUZONES_TOKEN`.
 
-| 2026-12-16 | 1.5 | Secretos fuera de las Propiedades del script (libro restringido, Firestore con OAuth) | SIAC |
+**Orden de migración (una sola vez, después de publicar).** Todas las funciones están en `gas/siac/SecretosSiac.js` y solo informan nombres:
+
+1. `migrarSecretosSiacCifrados` con **la cuenta que desplegó el Web App** (`executeAs: USER_DEPLOYING`): crea el libro y la llave si faltan y cifra cada secreto desde Script Properties (o desde `TBL_CONFIGURACION` si solo está ahí). No borra nada.
+2. Compartir el libro `SIAC_SECRETOS (acceso restringido)` como **editor** solo con las demás cuentas que ejecutan código (dueñas de triggers, p. ej. `callcenter@`). Nadie más.
+3. `verificarSecretosSiac` desde **cada** cuenta: `llaveLegible`, `firestoreLegible` y `firestoreConOauth.ok` en `true`, y `descifraOk` en cada secreto.
+4. `retirarSecretosSiacDeScriptProperties`: borra de Script Properties solo los secretos cuyo valor descifrado coincide.
+5. `retirarSecretosSiacDeHojaConfig` con `callcenter@` (dueña de `SIAC_CONFIG`): borra de `TBL_CONFIGURACION` las filas de secretos cuyo valor coincide (p. ej. `SICAP_SERVICE_TOKEN`) y `FIREBASE_SA_JSON`.
+6. `retirarFirebaseSaJsonSiac`: prueba Firestore con OAuth y, si responde, borra `FIREBASE_SA_JSON`.
+7. Rotar lo que estuvo expuesto: eliminar la clave de la cuenta de servicio en Google Cloud, y rotar tokens y webhook desde la sección (si rota `SIAC_API_TOKEN`, actualizar el secreto de GitHub `VITE_SIAC_BUZONES_TOKEN` y publicar).
+
+**Límites:** quien edite el código puede agregar código que descifre mientras corre como una cuenta con acceso al libro y a Firestore; limite los editores del proyecto GAS. Toda cuenta que ejecute código necesita el libro compartido y permiso IAM sobre Firestore.
+
+| 2026-12-16 | 1.5 | Secretos cifrados (Firestore + llave en libro restringido), sección Secretos del sistema y escáner de secretos | SIAC |

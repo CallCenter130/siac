@@ -4056,6 +4056,33 @@ async function testKpiMetaDiariaCierre() {
   await assertSucceeds(setDoc(doc(db(jefe), 'ccKpiMetaDiaria/dia_2026-12-02'), dia('2026-12-02', 'agente03@mtps.gob.sv')))
 }
 
+async function testSecretosSiacSinAccesoCliente() {
+  await seedStaff('sec-root', ['ROOT'], 'agente04@mtps.gob.sv')
+  await seedStaff('sec-admin', ['ADMIN'], 'agente03@mtps.gob.sv')
+  await seedStaff('sec-ag', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'ccSecretosSiac/SIAC_API_TOKEN'), { v: 1, iv: 'aXY=', ct: 'Y3Q=', tag: 'dGFn', huella: '00000000' })
+    await setDoc(doc(c.firestore(), 'ccSecretosSiacAuditoria/a1'), { nombre: 'SIAC_API_TOKEN', accion: 'guardar', huella: '00000000' })
+  })
+  const ctxs = [
+    ctxStaff('sec-root', 'agente04@mtps.gob.sv'),
+    ctxStaff('sec-admin', 'agente03@mtps.gob.sv'),
+    ctxStaff('sec-ag', 'agente02@mtps.gob.sv'),
+    testEnv.unauthenticatedContext(),
+  ]
+  for (const ctx of ctxs) {
+    for (const col of ['ccSecretosSiac', 'ccSecretosSiacAuditoria']) {
+      const id = col === 'ccSecretosSiac' ? 'SIAC_API_TOKEN' : 'a1'
+      await assertFails(getDoc(doc(db(ctx), col + '/' + id)))
+      await assertFails(getDocs(collection(db(ctx), col)))
+      await assertFails(setDoc(doc(db(ctx), col + '/' + id), { v: 1 }))
+      await assertFails(setDoc(doc(db(ctx), col + '/nuevo'), { v: 1 }))
+      await assertFails(deleteDoc(doc(db(ctx), col + '/' + id)))
+    }
+  }
+  console.log('OK testSecretosSiacSinAccesoCliente')
+}
+
 const PRUEBAS = {
   testConsultaGestionesUsuarioSoloJefaturaSupervision,
   testRankingCcLecturaPorRol,
@@ -4091,6 +4118,7 @@ const PRUEBAS = {
   testKpiRecalculoAplicado,
   testKpiMetaDiariaCierre,
   testRespaldoSheetsEstadoConfig,
+  testSecretosSiacSinAccesoCliente,
   testQuejasRevision,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,
