@@ -30,10 +30,10 @@
  */
 
 var CAPTURAS_CHAT_TZ_ = 'America/El_Salvador';
-/** Tope del binario ya decodificado. El cliente apunta a ~800 KB. */
-var CAPTURAS_CHAT_MAX_BYTES_ = Math.floor(2.5 * 1024 * 1024);
-/** Tope del base64 (chars), revisado por longitud antes de cualquier copia. */
-var CAPTURAS_CHAT_MAX_B64_ = 3500000;
+/** Tope del binario ya decodificado. La pantalla completa (PNG nativo) apunta a ≤ 4 MB; la vista, a ~800 KB. */
+var CAPTURAS_CHAT_MAX_BYTES_ = 4 * 1024 * 1024;
+/** Tope del base64 (chars), revisado por longitud antes de cualquier copia. 4 MB → ~5.6 M chars. */
+var CAPTURAS_CHAT_MAX_B64_ = 5600000;
 var CAPTURAS_CARPETA_NOMBRE_ = '09_CAPTURAS_PANTALLA';
 /** Misma lista que ROLES_CAPTURA_PANTALLA_CC en src/core/auth/roles.ts. */
 var ROLES_CAPTURA_CC_ = ['AGENTE_CC', 'SUPERVISOR_CC', 'JEFE_CC', 'CORREO_CC'];
@@ -1170,7 +1170,7 @@ function decodificarImagenCaptura_(body, automatica) {
   }
   if (!bytes || bytes.length < 32) throw new Error('La captura está vacía.');
   if (bytes.length > CAPTURAS_CHAT_MAX_BYTES_) {
-    throw new Error('La captura supera el tamaño permitido (2.5 MB).');
+    throw new Error('La captura supera el tamaño permitido (4 MB).');
   }
   var mime = '';
   var ext = '';

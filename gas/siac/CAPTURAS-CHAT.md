@@ -11,16 +11,19 @@ Roles que pueden usarla (los de planta CC en `src/core/auth/roles.ts`, constante
 
 `ROOT` y `ADMIN` entran al módulo Call Center, pero no son personal de Call Center: no ven el botón y el servidor los rechaza si no tienen además uno de esos cuatro roles.
 
-Al pulsarlo, el navegador toma la vista de la aplicación (sin permiso del sistema), abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional) y, con **Enviar**, manda un **JPEG** al Web App. **Cancelar** descarta la imagen. Mientras envía, **Enviar** queda deshabilitado. Si sale bien, el diálogo deja solo el aviso verde y **Cerrar** (también se cierra solo a los 3 segundos). Al abrirlo de nuevo, el motivo y la vista previa vuelven a empezar.
+Al pulsarlo, el navegador toma la **pantalla completa** con `getDisplayMedia` (incluye lo que esté encima de SIAC, como otras ventanas) y abre un diálogo con la vista previa y el campo **Motivo de la captura** (opcional). Con **Enviar** manda la imagen al Web App por POST (`text/plain`, sin límite de largo de URL). **Cancelar** descarta la imagen. Mientras envía, **Enviar** queda deshabilitado. Si sale bien, el diálogo deja solo el aviso verde y **Cerrar** (también se cierra solo a los 3 segundos). Al abrirlo de nuevo, el motivo y la vista previa vuelven a empezar.
 
-La imagen se achica en el navegador antes del POST (vista de la app, pantalla completa y la captura automática usan el mismo camino):
+**Un permiso por sesión de página.** El navegador no deja capturar la pantalla sin permiso de la persona; eso no se puede saltar desde la página. SIAC pide el permiso la primera vez y deja el flujo compartido abierto, así que las siguientes capturas son de un solo clic y toman el cuadro al instante. El cuadro de permiso sugiere el **monitor completo** (`displaySurface: 'monitor'`, `selfBrowserSurface: 'include'`, `surfaceSwitching: 'include'`, `monitorTypeSurfaces: 'include'`); la persona confirma qué comparte. Mientras la pantalla sigue compartida, junto al botón aparece un indicador pequeño **● Compartiendo ×**; al pulsarlo (o con «Dejar de compartir» del navegador, o al recargar la página) se cierra el flujo y la siguiente captura vuelve a pedir permiso. Antes de tomar el cuadro se oculta el panel de envío y ese indicador (solo si la pantalla ya está compartida; cuando hay que pedir permiso no se espera, porque `getDisplayMedia` necesita el gesto del clic).
 
-- `html2canvas` con `scale = min(devicePixelRatio, 1)`.
-- El lado mayor queda en **1600 px** como máximo.
-- Se codifica **JPEG calidad 0.82**. Si aún pasa el tope, se baja escala y calidad.
-- El cliente no envía más de **800 KB** ya decodificados (`CAPTURA_MAX_BYTES`).
+**Respaldo: vista de SIAC.** Si el navegador no permite `getDisplayMedia`, o la persona cancela o rechaza el permiso, se toma la vista de la aplicación con `html2canvas`. El diálogo lo dice («No se compartió la pantalla; se tomó solo la vista de SIAC»). En el diálogo, **Volver a capturar la pantalla** y **Usar solo la vista de SIAC** permiten cambiar.
 
-Una vista de SIAC a ese tamaño suele quedar en **unos 250–450 KB** (estimación por el tipo de pantalla y la calidad; no es una medición de producción). El servidor acepta PNG o JPEG hasta **2.5 MB** y rechaza un base64 de más de 3.5 millones de caracteres **antes** de `base64Decode`, mirando solo un prefijo. Así se evita el fallo de memoria que dejaba `doPost` en Error a los 5–7 s, sin log y sin cabeceras CORS (`No se pudo contactar el servicio de capturas`).
+Tamaño y calidad:
+
+- **Pantalla completa:** resolución nativa, lado mayor hasta **3840 px** (`CAPTURA_LADO_MAX`). Se codifica **PNG** si cabe (sin pérdida, mejor para texto); si no, **JPEG calidad 0.92**. Tope del cliente **4 MB** ya decodificados (`CAPTURA_MAX_BYTES`). Solo si se pasa del tope se reduce escala y calidad, poco a poco.
+- **Vista de SIAC (respaldo y evidencia automática de llamadas):** igual que antes, lado mayor **1600 px**, JPEG 0.82 y tope **800 KB** (`CAPTURA_VISTA_*`).
+- `html2canvas` usa `scale` = densidad de píxeles de la pantalla, entre 1 y 2. Espera `document.fonts.ready` y, en el clon, normaliza `letter-spacing` y `word-spacing` y apaga ligaduras: html2canvas 1.4 dibuja letra por letra cuando hay `letter-spacing` (las utilidades `tracking-*` de Tailwind) y separaba palabras y letras.
+
+El servidor acepta PNG o JPEG hasta **4 MB** y rechaza un base64 de más de 5.6 millones de caracteres **antes** de `base64Decode`, mirando solo un prefijo. Así se evita el fallo de memoria que dejaba `doPost` en Error a los 5–7 s, sin log y sin cabeceras CORS (`No se pudo contactar el servicio de capturas`).
 
 Si el Web App responde JSON, el diálogo muestra `message`. Si el `fetch` falla, el texto pide **intentar de nuevo**.
 
@@ -69,7 +72,7 @@ En el front:
 | Dónde se muestra (rutas `/callcenter`, `/call`, `/cc`) | `esRutaCallCenter` en `src/modules/capturas/lib/rutaCallCenter.ts` |
 | Botón y diálogo | `src/modules/capturas/components/BotonCapturaChat.tsx` |
 | POST `text/plain` al mismo `/exec` | `src/core/siacGasClient.ts` (`siacGasPost`) |
-| Captura de la vista (`html2canvas`) y, si la persona lo pide, pantalla completa (`getDisplayMedia`) | `src/modules/capturas/lib/tomarCaptura.ts` |
+| Pantalla completa (`getDisplayMedia`, flujo reutilizado por sesión) y vista de respaldo (`html2canvas`) | `src/modules/capturas/lib/tomarCaptura.ts` |
 
 El botón vive en `AppLayout`, pero solo se pinta si `puedeCapturarPantallaCc` y `esRutaCallCenter` son verdaderos. El servidor repite el control de rol antes de crear el archivo. Kiosco, TV y la fila virtual no lo muestran.
 
