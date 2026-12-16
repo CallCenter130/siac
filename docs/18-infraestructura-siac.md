@@ -245,3 +245,36 @@ initializeFirestore(app, 'siac'); // named database
 - ACL Drive: evidencias éticas y SECRETOS con permisos mínimos.  
 - `SYSTEM_STATUS=MANTENIMIENTO` vía CONFIG → Properties → app respeta flag.  
 - Dominio `ALLOWED_DOMAIN=mtps.gob.sv`.
+
+## Respaldos en Google Sheets: capacidad y rotación (2026-12-16)
+
+Google Sheets admite como máximo **10 000 000 de celdas por archivo** (suma de filas × columnas de todas las hojas, incluidas las vacías). El módulo `gas/siac/RespaldoSheetsCapacidad.js` mide cada archivo de respaldo después de cada corrida y publica el estado en Firestore `ccRespaldoSheetsEstado/{dominio}`.
+
+| Dominio | Archivo | Rotación |
+|---|---|---|
+| GESTIONES_CC | DB_DatosCCSIAC (`ID_FILE_GESTIONES_CC_DRIVE`) | **No rota**: archivo único (mismo id y hoja). Solo se mide y alerta |
+| TURNOS | SIAC_HIST_TURNOS (`ID_FILE_HIST_TURNOS`) | Sí: `SIAC_HIST_TURNOS_<año>_parteN` |
+| HIST_GESTIONES | `ID_FILE_HIST_GESTIONES` | Sí |
+| HIST_CASOS | `ID_FILE_HIST_CASOS` | Sí |
+| KPI_META | SIAC_HIST_KPI_META (se crea si no existe) | Sí |
+| PRODUCTIVIDAD | `ID_FILE_PRODUCTIVIDAD_DRIVE` | Sí |
+
+- **Umbral:** 85 % por defecto (configurable 50–90 %). Orden de lectura: Firestore `ccRespaldoSheetsConfig/umbrales` (lo ajusta ADMIN/ROOT/JEFE_CC desde la sección «Respaldos en Google Sheets · capacidad»), luego la Script Property `RESPALDO_SHEETS_UMBRAL_PCT`, luego 85 %.
+- **Rotación:** cuando el archivo activo alcanza el umbral, la siguiente escritura crea la parte siguiente en `08_BACKUP` (`ID_FOLDER_BACKUP`; se crea la carpeta si falta), copia los encabezados y recorta filas/columnas vacías. Los archivos anteriores se conservan; no se borra nada. El registro de partes vive en `RESPALDO_SHEETS_REGISTRO_<DOMINIO>`. Las lecturas del histórico de turnos y el control de duplicados de productividad recorren todas las partes.
+- **Validación del umbral:** la holgura entre lo usado por el archivo activo y el umbral debe cubrir la mayor corrida esperada (Gestiones CC semanal: 15 000 filas × 43 columnas = 645 000 celdas). Si no alcanza, el panel bloquea el guardado. Cada cambio queda auditado con quién y cuándo en `ccRespaldoSheetsConfig/umbrales/historial`.
+- **Vista gráfica:** barra horizontal por archivo con marca del umbral; verde, ámbar (a 10 puntos o menos del umbral) y rojo (≥ umbral), más el historial de % por corrida (últimas 60). Está en Mantenimiento → Configuración y en Supervisión → Call Center → Respaldos Sheets (esta última para JEFE_CC, que no entra a Mantenimiento).
+- **Meta KPI diaria:** el cierre nocturno copia a SIAC_HIST_KPI_META una fila por colaborador por día cerrado (también los días cerrados por el respaldo al consultar). Solo agrega filas; los días ya copiados se controlan con el índice `KPI_META_SHEETS_DIAS_COPIADOS`.
+- **Gestiones CC:** la deduplicación lee solo la columna gestionId y el mantenimiento de encabezados no relee la hoja completa si el esquema no cambió. Si llega al umbral, la alerta indica archivar años cerrados con la función manual.
+
+**Capacidad proyectada de DB_DatosCCSIAC:** años restantes ≈ (10 000 000 × umbral/100 − celdas usadas) ÷ (filas por año × 43). Ejemplo: con umbral 85 %, 2 000 000 celdas usadas y 60 000 gestiones al año: (8 500 000 − 2 000 000) ÷ (60 000 × 43) ≈ 2,5 años.
+
+**Funciones de ejecución única o manual (Apps Script):**
+
+| Función | Archivo | Uso |
+|---|---|---|
+| `revisarCapacidadRespaldosSheets` | `gas/siac/RespaldoSheetsCapacidad.js` | Manual: mide todos los dominios y actualiza el panel |
+| `archivarGestionesCcAniosCerradosManual` | `gas/siac/GestionesCcDriveAuto.js` | Manual: mueve años cerrados de DB_DatosCCSIAC a SIAC_GESTIONES_CC_ARCHIVO en 08_BACKUP |
+| `exportarKpiMetaCerradaSheets` | `gas/siac/KpiMetaDiariaCc.js` | Primera copia de la meta KPI a Sheets; luego la llama el cierre nocturno |
+| `instalarTriggerCierreKpiMetaDiariaCc` | `gas/siac/KpiMetaDiariaCc.js` | Una vez: disparador diario 00:15 SV |
+
+No se envían correos por capacidad.

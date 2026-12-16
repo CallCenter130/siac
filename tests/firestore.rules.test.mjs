@@ -3939,6 +3939,55 @@ async function testCorreccionesCalidad() {
 
 
 /** Meta KPI diaria registrada al cierre: se lee por usuarios activos; solo se crea (días pasados, supervisión+); nadie modifica ni borra. */
+async function testRespaldoSheetsEstadoConfig() {
+  await seedStaff('rs-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
+  await seedStaff('rs-ag', ['AGENTE_CC'], 'agente02@mtps.gob.sv')
+  await seedStaff('rs-root', ['ROOT'], 'agente04@mtps.gob.sv')
+  const jefe = ctxStaff('rs-jefe', 'agente03@mtps.gob.sv')
+  const ag = ctxStaff('rs-ag', 'agente02@mtps.gob.sv')
+  const root = ctxStaff('rs-root', 'agente04@mtps.gob.sv')
+  await testEnv.withSecurityRulesDisabled(async (c) => {
+    await setDoc(doc(c.firestore(), 'ccRespaldoSheetsEstado/GESTIONES_CC'), { dominio: 'GESTIONES_CC', pctUsado: 12 })
+  })
+  await assertSucceeds(getDoc(doc(db(jefe), 'ccRespaldoSheetsEstado/GESTIONES_CC')))
+  await assertSucceeds(getDoc(doc(db(root), 'ccRespaldoSheetsEstado/GESTIONES_CC')))
+  await assertFails(getDoc(doc(db(ag), 'ccRespaldoSheetsEstado/GESTIONES_CC')))
+  await assertFails(setDoc(doc(db(root), 'ccRespaldoSheetsEstado/GESTIONES_CC'), { pctUsado: 0 }))
+  const cfg = (uid, por, u, extra = {}) => ({
+    umbrales: u,
+    actualizadoPor: por,
+    actualizadoPorUid: uid,
+    actualizadoEn: serverTimestamp(),
+    ...extra,
+  })
+  await assertFails(setDoc(doc(db(ag), 'ccRespaldoSheetsConfig/umbrales'), cfg('rs-ag', 'agente02@mtps.gob.sv', { TURNOS: 80 })))
+  await assertFails(setDoc(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales'), cfg('rs-jefe', 'agente03@mtps.gob.sv', { TURNOS: 95 })))
+  await assertFails(setDoc(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales'), cfg('rs-jefe', 'agente03@mtps.gob.sv', { TURNOS: 40 })))
+  await assertFails(setDoc(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales'), cfg('rs-jefe', 'agente02@mtps.gob.sv', { TURNOS: 80 })))
+  await assertFails(
+    setDoc(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales'), cfg('rs-jefe', 'agente03@mtps.gob.sv', { TURNOS: 80 }, { actualizadoEn: new Date(2020, 0, 1) })),
+  )
+  const b = writeBatch(db(jefe))
+  b.set(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales'), cfg('rs-jefe', 'agente03@mtps.gob.sv', { TURNOS: 80, GESTIONES_CC: 85 }))
+  b.set(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales/historial/h1'), {
+    ...cfg('rs-jefe', 'agente03@mtps.gob.sv', { TURNOS: 80, GESTIONES_CC: 85 }),
+    anteriores: {},
+  })
+  await assertSucceeds(b.commit())
+  // Historial suelto (sin cambio de config en el mismo lote) o con otros valores: rechazado
+  await assertFails(
+    setDoc(doc(db(jefe), 'ccRespaldoSheetsConfig/umbrales/historial/h2'), {
+      ...cfg('rs-jefe', 'agente03@mtps.gob.sv', { TURNOS: 80, GESTIONES_CC: 85 }),
+      anteriores: {},
+    }),
+  )
+  await assertSucceeds(getDocs(query(collection(db(root), 'ccRespaldoSheetsConfig/umbrales/historial'), orderBy('actualizadoEn', 'desc'))))
+  await assertFails(getDocs(collection(db(ag), 'ccRespaldoSheetsConfig/umbrales/historial')))
+  await assertFails(updateDoc(doc(db(root), 'ccRespaldoSheetsConfig/umbrales/historial/h1'), { actualizadoPor: 'x' }))
+  await assertFails(deleteDoc(doc(db(root), 'ccRespaldoSheetsConfig/umbrales')))
+  console.log('OK testRespaldoSheetsEstadoConfig')
+}
+
 async function testKpiMetaDiariaCierre() {
   await seedStaff('km-jefe', ['JEFE_CC'], 'agente03@mtps.gob.sv')
   await seedStaff('km-sup', ['SUPERVISOR_CC'], 'agente01@mtps.gob.sv')
@@ -4041,6 +4090,7 @@ const PRUEBAS = {
   testAlertasQuitadasSup,
   testKpiRecalculoAplicado,
   testKpiMetaDiariaCierre,
+  testRespaldoSheetsEstadoConfig,
   testQuejasRevision,
   testCiudadanosSoloOperadores,
   testFichaAtusIdentidadYEspejo,

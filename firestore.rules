@@ -3548,6 +3548,65 @@ service cloud.firestore {
     }
 
     // Deny-by-default for anything else
+    // Capacidad de los respaldos en Google Sheets (10 M celdas). Estado por dominio escrito solo por
+    // Apps Script (cuenta de servicio): lo leen ROOT, ADMIN y JEFE_CC para el panel de Mantenimiento.
+    match /ccRespaldoSheetsEstado/{dominio} {
+      function respaldoManto() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      allow read: if respaldoManto();
+      allow write: if false;
+    }
+
+    // Umbrales (%) por dominio, doc ccRespaldoSheetsConfig/umbrales, campo `umbrales` {DOMINIO: 50..90}.
+    // Cambian solo ROOT, ADMIN y JEFE_CC, dejando quién y cuándo (hora del servidor). Cada cambio agrega
+    // una entrada inmutable en /historial.
+    match /ccRespaldoSheetsConfig/{docId} {
+      function respaldoCfgManto() {
+        return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list
+          && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+      }
+      function respaldoUmbralOk(u, k) {
+        return !(k in u) || (u[k] is number && u[k] >= 50 && u[k] <= 90);
+      }
+      function respaldoCfgValido() {
+        let d = request.resource.data;
+        let u = d.umbrales;
+        return docId == 'umbrales'
+          && d.keys().hasOnly(['umbrales', 'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+          && u is map
+          && u.keys().hasOnly(['TURNOS', 'HIST_GESTIONES', 'HIST_CASOS', 'KPI_META', 'PRODUCTIVIDAD', 'GESTIONES_CC'])
+          && respaldoUmbralOk(u, 'TURNOS') && respaldoUmbralOk(u, 'HIST_GESTIONES')
+          && respaldoUmbralOk(u, 'HIST_CASOS') && respaldoUmbralOk(u, 'KPI_META')
+          && respaldoUmbralOk(u, 'PRODUCTIVIDAD') && respaldoUmbralOk(u, 'GESTIONES_CC')
+          && d.actualizadoPor is string && d.actualizadoPor.lower() == email().lower()
+          && d.actualizadoPorUid == request.auth.uid
+          && d.actualizadoEn == request.time;
+      }
+      allow read: if respaldoCfgManto();
+      allow create, update: if respaldoCfgManto() && respaldoCfgValido();
+      allow delete: if false;
+
+      match /historial/{entradaId} {
+        function respaldoHistManto() {
+          return isMtps() && hasUserDoc() && userDoc().activo != false && userDoc().roles is list
+            && userDoc().roles.hasAny(['ROOT', 'ADMIN', 'JEFE_CC']);
+        }
+        allow read: if respaldoHistManto();
+        allow create: if respaldoHistManto()
+          && docId == 'umbrales'
+          && getAfter(/databases/$(database)/documents/ccRespaldoSheetsConfig/umbrales).data.actualizadoEn == request.time
+          && request.resource.data.keys().hasOnly(['umbrales', 'anteriores', 'actualizadoPor', 'actualizadoPorUid', 'actualizadoEn'])
+          && request.resource.data.actualizadoPor is string
+          && request.resource.data.actualizadoPor.lower() == email().lower()
+          && request.resource.data.actualizadoPorUid == request.auth.uid
+          && request.resource.data.actualizadoEn == request.time
+          && request.resource.data.umbrales == getAfter(/databases/$(database)/documents/ccRespaldoSheetsConfig/umbrales).data.umbrales;
+        allow update, delete: if false;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

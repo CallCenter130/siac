@@ -385,6 +385,21 @@ function _siacHistEnsureHeader_(sh) {
 }
 
 function _siacHistAppendTurnos_(histId, rows) {
+  if (typeof respaldoSheetsArchivoActivo_ === 'function') {
+    // Respaldo con rotación por capacidad: escribe en el archivo activo del dominio TURNOS.
+    var ssActivo = respaldoSheetsArchivoActivo_('TURNOS', FIN_DIA_HIST_HEADERS, 'DATOS');
+    var shActivo = ssActivo.getSheetByName('DATOS') || ssActivo.getSheets()[0];
+    _siacHistEnsureHeader_(shActivo);
+    if (rows.length) {
+      var necesariasT = shActivo.getLastRow() + rows.length + 10;
+      if (shActivo.getMaxRows() < necesariasT) shActivo.insertRowsAfter(shActivo.getMaxRows(), necesariasT - shActivo.getMaxRows());
+      shActivo.getRange(shActivo.getLastRow() + 1, 1, rows.length, FIN_DIA_HIST_HEADERS.length).setValues(rows);
+      SpreadsheetApp.flush();
+    }
+    respaldoSheetsRecortar_(shActivo, 50);
+    respaldoSheetsActualizarEstado_('TURNOS', ssActivo);
+    return;
+  }
   var ss = SpreadsheetApp.openById(histId);
   var sh = ss.getSheetByName('DATOS') || ss.getSheets()[0];
   if (!sh) throw new Error('Sin hoja en SIAC_HIST_TURNOS');

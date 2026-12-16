@@ -1,3 +1,4 @@
+import { RespaldoSheetsPanel } from '@/modules/mantenimiento/components/RespaldoSheetsPanel'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -105,6 +106,7 @@ type TabCc =
   | 'eva-sup'
   | 'cumplimiento'
   | 'gestion-sup'
+  | 'respaldos-sheets'
 
 const TABS_TOMA_TURNO: { id: TabTt; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -138,6 +140,7 @@ const TABS_CALL_CENTER_BASE: { id: TabCc; label: string }[] = [
   { id: 'eva-sup', label: 'Eval. supervisor' },
   { id: 'gestion-sup', label: 'Gestión de supervisión' },
   { id: 'tablero', label: 'Tablero' },
+  { id: 'respaldos-sheets', label: 'Respaldos Sheets' },
 ]
 
 function mensajePermiso(err: Error): string {
@@ -215,9 +218,10 @@ export function SupervisionPage() {
           (t.id !== 'eva-sup' || puedeEvalSupervisor) &&
           (t.id !== 'eficiencia-sup' || puedeEvalSupervisor) &&
           (t.id !== 'calidad-resumen' || puedeEvalSupervisor) &&
-          (t.id !== 'admin-pausas' || veAdminPausasCc)
+          (t.id !== 'admin-pausas' || veAdminPausasCc) &&
+          (t.id !== 'respaldos-sheets' || puedeEvalSupervisor)
       ),
-    [puedeEvalSupervisor, veAdminPausasCc]
+    [puedeEvalSupervisor, veAdminPausasCc],
   )
   const tabsTomaTurno = useMemo(
     () => TABS_TOMA_TURNO.filter((t) => t.id !== 'admin-pausas' || veAdminPausasTt),
@@ -481,6 +485,12 @@ export function SupervisionPage() {
               }}
               onAbrirColaborador={abrirColaboradorEnConsulta}
               onVerEficiencia={esJefaturaCc ? verEficienciaSupervisor : undefined}
+            />
+          ) : subTab === 'respaldos-sheets' && puedeEvalSupervisor ? (
+            <RespaldoSheetsPanel
+              puedeEditar
+              actorEmail={auth.profile?.email || auth.user?.email || undefined}
+              actorUid={auth.user?.uid || undefined}
             />
           ) : subTab === 'agentes' ? (
             <PanelAgentesActivosCc />

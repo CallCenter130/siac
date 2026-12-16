@@ -57,6 +57,15 @@ export const AYUDA_PESTANAS_SUP_CC: Record<string, AyudaPestanaSup> = {
     ],
     seccionManual: '9. Reporte de pausas',
   },
+  'respaldos-sheets': {
+    queEs: 'Capacidad de los respaldos en Google Sheets (límite 10 000 000 de celdas por archivo), por dominio y archivo.',
+    pasos: [
+      'Revise la barra de cada archivo: verde, ámbar (cerca del umbral) o rojo (alcanzó el umbral).',
+      'ADMIN, ROOT y JEFE_CC pueden ajustar el umbral de cada dominio entre 50 % y 90 %; se bloquea si no queda holgura para la mayor corrida esperada.',
+      'Para medir ahora, ejecute revisarCapacidadRespaldosSheets en Apps Script (gas/siac/RespaldoSheetsCapacidad.js) y pulse «Actualizar vista».',
+    ],
+    seccionManual: '29. Respaldos Sheets: capacidad',
+  },
   'admin-pausas': {
     queEs: 'Administrador de pausas: en vivo, catálogo de tipos de pausa y bitácora de auditoría.',
     pasos: [

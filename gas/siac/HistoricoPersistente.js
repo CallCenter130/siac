@@ -394,6 +394,11 @@ function _siacFsArrayField_(field) {
 }
 
 function _siacHistAppendGeneric_(spreadsheetId, sheetName, headers, rows) {
+  if (typeof respaldoSheetsAppend_ === 'function') {
+    var dominioHist = headers === HIST_CASOS_HEADERS ? 'HIST_CASOS' : 'HIST_GESTIONES';
+    respaldoSheetsAppend_(dominioHist, sheetName, headers, rows);
+    return;
+  }
   var ss = SpreadsheetApp.openById(spreadsheetId);
   var sh = ss.getSheetByName(sheetName) || ss.getSheets()[0];
   if (!sh) throw new Error('Sin hoja en spreadsheet ' + spreadsheetId);

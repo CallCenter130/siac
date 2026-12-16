@@ -226,18 +226,27 @@ function _gestCcDriveExportarRango_(desde, hasta) {
     lastRow = 1;
   }
 
-  var data = sh.getRange(1, 1, Math.max(lastRow, 1), lastCol).getValues();
-  var header = data[0].map(function (h) {
-    return String(h || '')
-      .trim()
-      .toLowerCase();
-  });
+  // Deduplicación incremental: solo se lee la columna gestionId (no la hoja completa).
+  var header = sh
+    .getRange(1, 1, 1, lastCol)
+    .getValues()[0]
+    .map(function (h) {
+      return String(h || '')
+        .trim()
+        .toLowerCase();
+    });
   var iId = header.indexOf('gestionid');
   if (iId < 0) iId = 0;
-  for (var r = 1; r < data.length; r++) {
-    var gid = String(data[r][iId] || '').trim();
-    if (gid) existingKeys[gid] = true;
+  if (lastRow >= 2) {
+    var idsCol = sh.getRange(2, iId + 1, lastRow - 1, 1).getValues();
+    for (var r = 0; r < idsCol.length; r++) {
+      var gid = String(idsCol[r][0] || '').trim();
+      if (gid) existingKeys[gid] = true;
+    }
   }
+  // Gestiones archivadas (años cerrados movidos a 08_BACKUP) no se vuelven a agregar.
+  var archivadas = _gestCcDriveIdsArchivados_();
+  for (var ka in archivadas) existingKeys[ka] = true;
 
   var rows = [];
   var skipped = 0;
@@ -262,6 +271,16 @@ function _gestCcDriveExportarRango_(desde, hasta) {
     }
     // getRange(row, column, numRows, numColumns) — NO lastRow/lastColumn
     sh.getRange(startRow, 1, rows.length, GESTIONES_CC_DRIVE_HEADERS.length).setValues(rows);
+  }
+
+  try {
+    var propsW = PropertiesService.getScriptProperties();
+    var prevW = String(propsW.getProperty('GESTIONES_CC_DRIVE_ULTIMA_FECHA') || '');
+    if (String(hasta) > prevW) propsW.setProperty('GESTIONES_CC_DRIVE_ULTIMA_FECHA', String(hasta));
+    if (typeof respaldoSheetsRecortar_ === 'function') respaldoSheetsRecortar_(sh, 50);
+    if (typeof respaldoSheetsActualizarEstado_ === 'function') respaldoSheetsActualizarEstado_('GESTIONES_CC', ss);
+  } catch (eCap) {
+    console.log('[SIAC] capacidad DB_DatosCCSIAC: ' + (eCap && eCap.message ? eCap.message : eCap));
   }
 
   var prefijo = '';
@@ -303,6 +322,26 @@ function _gestCcDriveAsegurarHeadersYRegionIso_(sh) {
   if (lastRow < 1) {
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     return { backfilled: 0 };
+  }
+
+  // Esquema vigente: solo se lee la fila de encabezados. Si coincide y ya se hizo el relleno geo una vez
+  // (GESTIONES_CC_DRIVE_ESQUEMA_OK), no se relee ni reescribe la hoja completa en cada corrida.
+  var propsEsq = PropertiesService.getScriptProperties();
+  var firmaEsq = headers.join('|').toLowerCase();
+  if (lastRow >= 1) {
+    var hdrActual = sh
+      .getRange(1, 1, 1, lastCol)
+      .getValues()[0]
+      .map(function (h) {
+        return String(h || '').trim().toLowerCase();
+      });
+    while (hdrActual.length && !hdrActual[hdrActual.length - 1]) hdrActual.pop();
+    if (
+      hdrActual.join('|') === firmaEsq &&
+      String(propsEsq.getProperty('GESTIONES_CC_DRIVE_ESQUEMA_OK') || '') === firmaEsq
+    ) {
+      return { backfilled: 0, omitido: true };
+    }
   }
 
   var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
@@ -454,6 +493,9 @@ function _gestCcDriveAsegurarHeadersYRegionIso_(sh) {
   writeCol(iDep, colDep);
   writeCol(iIso, colIso);
 
+  try {
+    PropertiesService.getScriptProperties().setProperty('GESTIONES_CC_DRIVE_ESQUEMA_OK', firmaEsq);
+  } catch (eEsq) {}
   return { backfilled: backfilled };
 }
 
@@ -824,5 +866,99 @@ function _gestCcDriveEmailError_(info) {
     });
   } catch (eMail) {
     console.log('[SIAC] gestiones CC drive email: ' + eMail.message);
+  }
+}
+
+/** Ids de gestiones ya movidas al archivo de años cerrados (lee solo la columna gestionId del archivo). */
+function _gestCcDriveIdsArchivados_() {
+  var out = {};
+  var id = String(PropertiesService.getScriptProperties().getProperty('ID_FILE_GESTIONES_CC_ARCHIVO') || '').trim();
+  if (!id) return out;
+  try {
+    var ss = SpreadsheetApp.openById(id);
+    var sh = ss.getSheetByName('ARCHIVO') || ss.getSheets()[0];
+    if (!sh || sh.getLastRow() < 2) return out;
+    var col = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+    for (var i = 0; i < col.length; i++) {
+      var k = String(col[i][0] || '').trim();
+      if (k) out[k] = true;
+    }
+  } catch (e) {
+    throw new Error('No se pudo leer el archivo de gestiones CC archivadas: ' + (e && e.message ? e.message : e));
+  }
+  return out;
+}
+
+/**
+ * MANUAL (no automático): mueve de DB_DatosCCSIAC al archivo SIAC_GESTIONES_CC_ARCHIVO (08_BACKUP)
+ * solo las filas de años anteriores al año en curso (hora SV). El archivo único conserva su id y hoja.
+ * Primero copia al archivo, verifica y después borra del archivo único.
+ * Archivo: gas/siac/GestionesCcDriveAuto.js
+ */
+function archivarGestionesCcAniosCerradosManual() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(60 * 1000)) return { ok: false, message: 'Otro proceso de gestiones CC en curso' };
+  try {
+    var anioActual = Utilities.formatDate(new Date(), 'America/El_Salvador', 'yyyy');
+    var ss = SpreadsheetApp.openById(_gestCcDriveSsId_());
+    var sh = ss.getSheetByName(_gestCcDriveHoja_());
+    if (!sh || sh.getLastRow() < 2) return { ok: true, message: 'Sin filas para archivar', movidas: 0 };
+    var nCols = GESTIONES_CC_DRIVE_HEADERS.length;
+    var data = sh.getRange(2, 1, sh.getLastRow() - 1, nCols).getValues();
+    var header = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), nCols)).getValues()[0].map(function (h) {
+      return String(h || '').trim().toLowerCase();
+    });
+    var iFecha = header.indexOf('fecha_sv');
+    if (iFecha < 0) iFecha = 1;
+    var mover = [];
+    var quedan = [];
+    for (var i = 0; i < data.length; i++) {
+      var f = data[i][iFecha];
+      var fs = f instanceof Date ? Utilities.formatDate(f, 'America/El_Salvador', 'yyyy-MM-dd') : String(f || '').trim();
+      var anio = fs.slice(0, 4);
+      if (/^\d{4}$/.test(anio) && anio < anioActual && String(data[i][0] || '').trim()) mover.push(data[i]);
+      else quedan.push(data[i]);
+    }
+    if (!mover.length) return { ok: true, message: 'No hay años cerrados anteriores a ' + anioActual, movidas: 0 };
+
+    var props = PropertiesService.getScriptProperties();
+    var archId = String(props.getProperty('ID_FILE_GESTIONES_CC_ARCHIVO') || '').trim();
+    var archSs;
+    if (archId) archSs = SpreadsheetApp.openById(archId);
+    else {
+      archSs = respaldoSheetsCrearArchivo_('SIAC_GESTIONES_CC_ARCHIVO', 'ARCHIVO', GESTIONES_CC_DRIVE_HEADERS);
+      props.setProperty('ID_FILE_GESTIONES_CC_ARCHIVO', archSs.getId());
+    }
+    var archSh = archSs.getSheetByName('ARCHIVO') || archSs.getSheets()[0];
+    var ya = _gestCcDriveIdsArchivados_();
+    var nuevas = mover.filter(function (r) { return !ya[String(r[0] || '').trim()]; });
+    if (nuevas.length) {
+      var inicio = archSh.getLastRow() + 1;
+      var nec = inicio + nuevas.length - 1 + 10;
+      if (archSh.getMaxRows() < nec) archSh.insertRowsAfter(archSh.getMaxRows(), nec - archSh.getMaxRows());
+      archSh.getRange(inicio, 1, nuevas.length, nCols).setValues(nuevas);
+      SpreadsheetApp.flush();
+    }
+    var verif = _gestCcDriveIdsArchivados_();
+    for (var m = 0; m < mover.length; m++) {
+      if (!verif[String(mover[m][0] || '').trim()]) {
+        return { ok: false, message: 'Verificación falló: no se borró nada de DB_DatosCCSIAC', movidas: 0 };
+      }
+    }
+    // Reescribe solo las filas que quedan (mismo orden) y limpia el resto.
+    var totalAntes = data.length;
+    if (quedan.length) sh.getRange(2, 1, quedan.length, nCols).setValues(quedan);
+    if (totalAntes > quedan.length) {
+      sh.getRange(2 + quedan.length, 1, totalAntes - quedan.length, Math.max(sh.getLastColumn(), nCols)).clearContent();
+    }
+    SpreadsheetApp.flush();
+    respaldoSheetsRecortar_(sh, 50);
+    respaldoSheetsRecortar_(archSh, 50);
+    respaldoSheetsActualizarEstado_('GESTIONES_CC', ss);
+    var msg = 'Archivadas ' + mover.length + ' gestiones de años anteriores a ' + anioActual + ' en SIAC_GESTIONES_CC_ARCHIVO; quedan ' + quedan.length + ' en DB_DatosCCSIAC.';
+    try { logAction('AUDIT', 'archivarGestionesCcAniosCerradosManual', msg); } catch (ig) {}
+    return { ok: true, message: msg, movidas: mover.length, archivoId: archSs.getId() };
+  } finally {
+    lock.releaseLock();
   }
 }

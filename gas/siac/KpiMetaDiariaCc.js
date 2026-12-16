@@ -545,6 +545,11 @@ function cerrarKpiMetaDiasPendientesCc_() {
 function cerrarKpiMetaDiariaCcTrigger() {
   var r = cerrarKpiMetaDiasPendientesCc_();
   try {
+    r.sheets = exportarKpiMetaCerradaSheets();
+  } catch (eSh) {
+    r.sheets = { ok: false, message: String(eSh && eSh.message ? eSh.message : eSh) };
+  }
+  try {
     logAction('INFO', 'cerrarKpiMetaDiariaCcTrigger', JSON.stringify(r));
   } catch (ignore) {}
   return r;
@@ -574,4 +579,86 @@ function instalarTriggerCierreKpiMetaDiariaCc() {
     logAction('AUDIT', 'instalarTriggerCierreKpiMetaDiariaCc', 'Trigger 00:15 America/El_Salvador');
   } catch (ignore) {}
   return { ok: true, message: 'Trigger instalado: cerrarKpiMetaDiariaCcTrigger · 00:15 SV' };
+}
+
+/**
+ * Copia a Google Sheets (secundario) los días cerrados de ccKpiMetaDiaria que aún no se copiaron.
+ * Hoja SIAC_HIST_KPI_META (dominio KPI_META, rota por capacidad en 08_BACKUP). Solo agrega filas;
+ * nunca modifica filas anteriores. Deduplica con un índice en Script Properties (días ya copiados),
+ * sin leer la hoja completa.
+ */
+var KPI_META_SHEETS_HEADERS = [
+  'fechaSv',
+  'agenteEmail',
+  'agenteNombre',
+  'metaDia',
+  'metaAjustadaDia',
+  'metaCorreosDia',
+  'gestiones',
+  'minutosNoLinea',
+  'origen',
+  'cerradoTarde',
+  'cerradoEn',
+  'ventanaDesde',
+  'ventanaHasta',
+  'fuente',
+  'divisor',
+  'piso',
+];
+var KPI_META_SHEETS_PROP_INDICE = 'KPI_META_SHEETS_DIAS_COPIADOS';
+
+function kpiMetaSheetsIndiceLeer_() {
+  var raw = PropertiesService.getScriptProperties().getProperty(KPI_META_SHEETS_PROP_INDICE);
+  try {
+    var o = raw ? JSON.parse(raw) : {};
+    return o && typeof o === 'object' ? o : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function kpiMetaSheetsDiasCerrados_() {
+  var out = [];
+  var res = siacFsRunQuery_({
+    from: [{ collectionId: 'ccKpiMetaDiaria' }],
+    where: { fieldFilter: { field: { fieldPath: 'tipo' }, op: 'EQUAL', value: { stringValue: 'dia' } } },
+  });
+  var filas = Array.isArray(res) ? res : [];
+  for (var i = 0; i < filas.length; i++) {
+    var d = filas[i] && filas[i].document;
+    if (d && d.fields) out.push(_siacFsFromFields_(d.fields));
+  }
+  out.sort(function (a, b) { return String(a.fechaSv).localeCompare(String(b.fechaSv)); });
+  return out;
+}
+
+function exportarKpiMetaCerradaSheets() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(60 * 1000)) return { ok: false, message: 'Otra copia de meta KPI en curso' };
+  try {
+    var indice = kpiMetaSheetsIndiceLeer_();
+    var dias = kpiMetaSheetsDiasCerrados_();
+    var copiados = [];
+    var filasTotal = 0;
+    for (var i = 0; i < dias.length; i++) {
+      var d = dias[i];
+      var f = String(d.fechaSv || '');
+      if (!f || indice[f]) continue;
+      var ins = d.insumos || {};
+      var agentes = Array.isArray(d.agentes) ? d.agentes : [];
+      var rows = agentes.length
+        ? agentes.map(function (a) {
+            return [f, a.email || '', a.nombre || '', d.metaDia, a.metaAjustadaDia, d.metaCorreosDia || 0, a.gestiones || 0, a.minutosNoLinea || 0, d.origen || '', d.cerradoTarde === true, d.cerradoEn || '', ins.ventanaDesde || '', ins.ventanaHasta || '', ins.fuente || '', ins.agentesActivos == null ? '' : ins.agentesActivos, ins.pisoGestionesDia == null ? '' : ins.pisoGestionesDia];
+          })
+        : [[f, '', '(sin colaboradores)', d.metaDia, d.metaDia, d.metaCorreosDia || 0, 0, 0, d.origen || '', d.cerradoTarde === true, d.cerradoEn || '', ins.ventanaDesde || '', ins.ventanaHasta || '', ins.fuente || '', ins.agentesActivos == null ? '' : ins.agentesActivos, ins.pisoGestionesDia == null ? '' : ins.pisoGestionesDia]];
+      respaldoSheetsAppend_('KPI_META', 'DATOS', KPI_META_SHEETS_HEADERS, rows);
+      indice[f] = new Date().toISOString();
+      PropertiesService.getScriptProperties().setProperty(KPI_META_SHEETS_PROP_INDICE, JSON.stringify(indice));
+      copiados.push(f);
+      filasTotal += rows.length;
+    }
+    return { ok: true, dias: copiados, filas: filasTotal };
+  } finally {
+    lock.releaseLock();
+  }
 }
