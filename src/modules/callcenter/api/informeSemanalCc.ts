@@ -6,6 +6,7 @@
  *  - Planta Telefónica desde Google Sheet (`tbl_transacciones` vía GAS `plantaSemanalCc`)
  *    con respaldo automático desde `ccDesempenoSnapshots` y ajuste manual opcional en sesión.
  */
+import { leerTrazabilidadGemCc } from '../lib/gemCalidadCc'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { getSiacFirestore } from '@/core'
 import { fechasEntre } from '@/modules/supervision/api/productividad'
@@ -186,6 +187,7 @@ function mapDocCaptura(
       respuestaAgente: String(data.respuestaAgente || data.respuesta_colaborador || ''),
       respuestaColaboradorAnidada: String(extra.respuestaColaborador || sec.respuestaColaborador || ''),
       actualizadoEn: String(data.actualizadoEn || ''),
+      ...leerTrazabilidadGemCc(data),
     },
   }
 }

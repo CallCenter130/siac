@@ -41,6 +41,14 @@ import { normalizarEmpresaParaGuardarCc } from '../lib/patronoRowIdCc'
 import { guardarPatronoNoRegistradoCc } from '../api/patronosCc'
 import { useEstadosCierreCc } from '../hooks/useEstadosCierreCc'
 import {
+  ESTADO_USO_GEM_INICIAL,
+  construirTextoGemCalidadCc,
+  copiarTextoPortapapelesCc,
+  registrarAperturaGemCc,
+  trazabilidadGemAlGuardarCc,
+  type EstadoUsoGemCc,
+} from '../lib/gemCalidadCc'
+import {
   analizarTelefonoCc,
   CC_TIPOS_CONTACTO,
   construirKeyTel,
@@ -247,7 +255,10 @@ export function FormularioCapturaCc({
   const [ubicacionIntl, setUbicacionIntl] = useState('')
   const { data: listasGeo } = useListasMaestras(true)
   const { data: sedes } = useSedes(true)
-  const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault } = useEstadosCierreCc()
+  const { opciones: estadosCierre, defaultCodigo: estadoCierreDefault, gemCalidadUrl } = useEstadosCierreCc()
+  // Trazabilidad del asistente de calidad (Gem): vive en el estado del formulario y se guarda con la gestión.
+  const [usoGem, setUsoGem] = useState<EstadoUsoGemCc>(ESTADO_USO_GEM_INICIAL)
+  const [avisoGem, setAvisoGem] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [modalNoContesta, setModalNoContesta] = useState(false)
   const [noContestaConfirmado, setNoContestaConfirmado] = useState(false)
@@ -708,6 +719,8 @@ export function FormularioCapturaCc({
       tipo: 'CONMUTADOR',
       tipoLlamada: 'NO CONTESTA',
     })
+    setUsoGem(ESTADO_USO_GEM_INICIAL)
+    setAvisoGem(null)
     setCapturaEpoch((n) => n + 1)
     setMsg('No contesta: registro anónimo. Se conservó el teléfono.')
     setErr(null)
@@ -875,7 +888,34 @@ export function FormularioCapturaCc({
     })
   }
 
+  async function revisarEnGem() {
+    // Se abre la pestaña dentro del clic (evita el bloqueo de ventanas emergentes).
+    try {
+      window.open(gemCalidadUrl, '_blank', 'noopener,noreferrer')
+    } catch {
+      /* sin ventana: igual se copia */
+    }
+    const tramites = seccion?.tramites || []
+    const motivos = [...(seccion?.motivos || []), ...(seccion?.motivosJustifican || [])]
+    const texto = construirTextoGemCalidadCc({
+      comentarioUsuario,
+      comentarioAgente: respuestaColaborador,
+      tipoServicio,
+      tramites,
+      motivos,
+    })
+    setUsoGem((prev) => registrarAperturaGemCc(prev, { comentarioUsuario, comentarioAgente: respuestaColaborador }))
+    const ok = await copiarTextoPortapapelesCc(texto)
+    setAvisoGem(
+      ok
+        ? 'Texto copiado. Pega con Ctrl+V en Gemini.'
+        : 'No se pudo copiar automáticamente. Copia los comentarios y pégalos en Gemini.'
+    )
+  }
+
   function resetCapturaTrasGuardar() {
+    setUsoGem(ESTADO_USO_GEM_INICIAL)
+    setAvisoGem(null)
     const firma = firmaAniActual()
     if (telefonoLlamada.trim()) aniIgnoradoTrasGuardar.current = firma
     ultimoAniBuscado.current = normalizarTelefonoCc(telefonoLlamada) || ultimoAniBuscado.current
@@ -1337,6 +1377,10 @@ export function FormularioCapturaCc({
         citaToken: citaPayload.citaToken,
         citaEstado: citaPayload.citaEstado,
         citaNotas: citaPayload.citaNotas,
+        ...trazabilidadGemAlGuardarCc(usoGem, {
+          comentarioUsuario: comentarioUsuarioFinal,
+          comentarioAgente: respuestaColaboradorFinal,
+        }),
         cierreMotivo: estado === 'CERRADA' ? 'CERRADO_AGENTE' : undefined,
         datosEmpresa: empresaFinal,
         datosExtra: {
@@ -2075,6 +2119,20 @@ export function FormularioCapturaCc({
               placeholder="Texto que se envía al remitente al cerrar (CERRADA) o al área en traslados"
             />
           </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void revisarEnGem()}
+              className="rounded-lg border border-mtps-navy px-3 py-1.5 text-xs font-semibold text-mtps-navy hover:bg-mtps-mist"
+              title="Copia solo los comentarios, el tipo, los trámites y los motivos (sin datos personales) y abre el Gem de calidad"
+            >
+              Revisar en Gem
+            </button>
+            {avisoGem ? <span className="text-[11px] text-slate-600">{avisoGem}</span> : null}
+            {usoGem.veces > 0 ? (
+              <span className="text-[11px] text-slate-500">Gem abierto {usoGem.veces} {usoGem.veces === 1 ? 'vez' : 'veces'}</span>
+            ) : null}
+          </div>
           {esModoBuzones && estado === 'CERRADA' ? (
             <p className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-950">
               Al finalizar, este texto se envía solo al remitente. La copia queda en Enviados

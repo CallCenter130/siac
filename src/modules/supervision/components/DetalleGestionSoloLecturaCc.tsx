@@ -3,6 +3,7 @@
  * Lo usan Consulta de gestiones, la evaluación de calidad vinculada y la revisión de quejas para que
  * QA / auditoría vea lo que registró el colaborador sin poder modificarlo.
  */
+import { EtiquetaUsoGemCc } from './EtiquetaUsoGemCc'
 import { useDirectorioNombresColaboradores } from '@/core/colaboradores/useDirectorioNombresColaboradores'
 import {
   etiquetaPanelConsultaCc,
@@ -103,6 +104,16 @@ export function DetalleGestionSoloLecturaCc({
         {titulo} <span className="font-normal normal-case text-slate-500">· solo lectura</span>
       </p>
       <Encabezado fila={fila} />
+      {typeof fila.usoGemCalidad === 'boolean' ? (
+        <p>
+          <EtiquetaUsoGemCc
+            usoGemCalidad={fila.usoGemCalidad}
+            usoGemCalidadAt={fila.usoGemCalidadAt}
+            usoGemCalidadVeces={fila.usoGemCalidadVeces}
+            editoTrasGem={fila.editoTrasGem}
+          />
+        </p>
+      ) : null}
       {fila.detalle.secciones.length > 0 ? (
         <div className="grid gap-3 lg:grid-cols-2">
           {fila.detalle.secciones.map((sec) => (

@@ -2,6 +2,7 @@
  * Carga opciones de «Estado al cerrar captura» desde configOperativo.
  */
 import { useEffect, useState } from 'react'
+import { GEM_CALIDAD_URL_DEFAULT } from '../lib/gemCalidadCc'
 import {
   ESTADOS_CIERRE_DEFAULTS,
   estadosCierreActivos,
@@ -15,6 +16,7 @@ export function useEstadosCierreCc() {
   const [opciones, setOpciones] = useState<SiacEstadoCierreItem[]>(FALLBACK)
   const [defaultCodigo, setDefaultCodigo] = useState('CERRADA')
   const [loading, setLoading] = useState(true)
+  const [gemCalidadUrl, setGemCalidadUrl] = useState(GEM_CALIDAD_URL_DEFAULT)
 
   useEffect(() => {
     let cancelled = false
@@ -22,6 +24,7 @@ export function useEstadosCierreCc() {
       try {
         const cfg = await loadSiacOperativo()
         if (cancelled) return
+        setGemCalidadUrl(cfg.gemCalidadUrl || GEM_CALIDAD_URL_DEFAULT)
         const act = estadosCierreActivos(cfg.estadosCierreCaptura)
         setOpciones(act.length ? act : FALLBACK)
         setDefaultCodigo(cfg.estadoCierreDefault || 'CERRADA')
@@ -39,5 +42,5 @@ export function useEstadosCierreCc() {
     }
   }, [])
 
-  return { opciones, defaultCodigo, loading }
+  return { opciones, defaultCodigo, loading, gemCalidadUrl }
 }

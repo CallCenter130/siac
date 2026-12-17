@@ -4,6 +4,7 @@
  * (incluidos los antiguos sin todos los campos) a fila de tabla y detalle.
  * Sin lecturas aquí: el acceso a Firestore vive en api/consultaGestionesCc.ts.
  */
+import { leerTrazabilidadGemCc } from './gemCalidadCc'
 import { correoValidoCc, construirKeyMail, normalizarCorreoCc } from './identidadCorreoCc'
 import { panelParaTipoServicio, type CcPanelSeccion } from './catalogosCc'
 import { partirMotivosInspeccion, tramiteSeleccionEsInspeccion } from './inspeccionCc'
@@ -304,6 +305,11 @@ export type FilaGestionConsultaCc = {
   callId: string
   /** «Tiempo de captura: mm:ss» (MS-23 `duracionCapturaSeg`); '' si no existe. */
   tiempoCaptura: string
+  /** Trazabilidad del asistente de calidad (Gem); usoGemCalidad undefined = gestión anterior. */
+  usoGemCalidad?: boolean
+  usoGemCalidadAt?: string
+  usoGemCalidadVeces?: number
+  editoTrasGem?: boolean
   registradoMs: number
   detalle: DetalleGestionConsultaCc
 }
@@ -707,6 +713,7 @@ export function mapGestionConsultaCc(
     documento: documentoDeFicha(keyAtus),
     callId: txt(data.callId),
     tiempoCaptura: formatoDuracionCapturaCc(data.duracionCapturaSeg),
+    ...leerTrazabilidadGemCc(data),
     registradoMs: ms,
     detalle: { panel, secciones, textos, resumenAutomatico },
   }

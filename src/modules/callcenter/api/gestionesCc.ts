@@ -223,6 +223,11 @@ export type GestionCcInput = {
   inicioCapturaEn?: string
   finCapturaEn?: string
   duracionCapturaSeg?: number
+  /** Trazabilidad del asistente de calidad (Gem). Mismo documento, sin lecturas extra. */
+  usoGemCalidad?: boolean
+  usoGemCalidadAt?: string
+  usoGemCalidadVeces?: number
+  editoTrasGem?: boolean
 }
 
 export type GestionCcDoc = GestionCcInput & {
@@ -331,6 +336,14 @@ export async function registrarGestionCc(input: GestionCcInput): Promise<Gestion
           inicioCapturaEn: input.inicioCapturaEn,
           finCapturaEn: input.finCapturaEn,
           duracionCapturaSeg: input.duracionCapturaSeg,
+        }
+      : {}),
+    ...(typeof input.usoGemCalidad === 'boolean'
+      ? {
+          usoGemCalidad: input.usoGemCalidad,
+          usoGemCalidadAt: input.usoGemCalidadAt || null,
+          usoGemCalidadVeces: Number(input.usoGemCalidadVeces) || 0,
+          editoTrasGem: input.editoTrasGem === true,
         }
       : {}),
   }
