@@ -64,6 +64,11 @@ export type DetalleQuejaSemanalCc = {
   /** Estado de revisión; '' si las revisiones no estaban disponibles al armar el informe. */
   estadoRevision: EstadoRevisionQueja | ''
   revision: RevisionQuejaDetalle | null
+  /** Trazabilidad del asistente de calidad (Gem); undefined = gestión anterior a la mejora. */
+  usoGemCalidad?: boolean
+  usoGemCalidadAt?: string
+  usoGemCalidadVeces?: number
+  editoTrasGem?: boolean
 }
 
 export type ResumenQuejasSemanalCc = {
@@ -203,6 +208,14 @@ export function resumirQuejasInformeSemanalCc(
       colaboradorEmail: (f.agenteEmail || '').trim().toLowerCase(),
       resumen: ocultarDatosPersonalesQueja(f.comentarioUsuario || ''),
       comentarioColaborador: ocultarDatosPersonalesQueja(comentarioAgenteDeFila(f)),
+      ...(typeof f.usoGemCalidad === 'boolean'
+        ? {
+            usoGemCalidad: f.usoGemCalidad,
+            usoGemCalidadAt: f.usoGemCalidadAt,
+            usoGemCalidadVeces: f.usoGemCalidadVeces,
+            editoTrasGem: f.editoTrasGem === true,
+          }
+        : {}),
       datosFaltantes: datosFaltantesQueja({ direccion, sede, motivos }),
       estadoRevision: revEstado,
       revision:

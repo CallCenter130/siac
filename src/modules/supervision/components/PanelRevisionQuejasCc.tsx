@@ -19,6 +19,7 @@ import { leerGestionConsultaCc } from '@/modules/callcenter/api/consultaGestione
 import type { FilaGestionConsultaCc } from '@/modules/callcenter/lib/consultaGestionesCc'
 import { observacionMonitoreoDesdeQa, resultadoQuejaSugeridoDesdeQa } from '@/modules/callcenter/lib/calidadVinculadaCc'
 import { DetalleGestionSoloLecturaCc } from './DetalleGestionSoloLecturaCc'
+import { EtiquetaUsoGemCc } from './EtiquetaUsoGemCc'
 import { ModalEvaluacionVinculadaCc, ResumenEvaluacionQaCc } from './ModalEvaluacionVinculadaCc'
 import { opcionesListaConFallback } from '@/modules/mantenimiento/lib/catalogoUnificado'
 import {
@@ -290,6 +291,16 @@ export function PanelRevisionQuejasCc() {
               <strong>{sel.direccion}</strong>{sel.sede ? ` · Sede: ${sel.sede}` : ''} · Motivos: {sel.motivos.length ? sel.motivos.join(' · ') : '—'}
             </p>
             {sel.datosFaltantes.length ? <p className="text-xs font-semibold text-red-700">Datos incompletos: falta {sel.datosFaltantes.join(', ')}. Para aprobarla deberá justificarlo.</p> : null}
+            {typeof sel.usoGemCalidad === 'boolean' ? (
+              <p>
+                <EtiquetaUsoGemCc
+                  usoGemCalidad={sel.usoGemCalidad}
+                  usoGemCalidadAt={sel.usoGemCalidadAt}
+                  usoGemCalidadVeces={sel.usoGemCalidadVeces}
+                  editoTrasGem={sel.editoTrasGem}
+                />
+              </p>
+            ) : null}
             <div className="rounded-lg bg-slate-50 p-2">
               <p className="text-[10px] font-semibold uppercase text-slate-500">Resumen / comentario del usuario</p>
               <p className="whitespace-pre-wrap break-words text-xs">{sel.resumen || '—'}</p>

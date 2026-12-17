@@ -255,6 +255,11 @@ export type FilaCapturaSemanalCc = {
   respuestaColaboradorAnidada?: string
   /** Última edición de la gestión (ISO): permite avisar si se editó después de la revisión. */
   actualizadoEn?: string
+  /** Trazabilidad del asistente de calidad (Gem); undefined = gestión anterior a la mejora. */
+  usoGemCalidad?: boolean
+  usoGemCalidadAt?: string
+  usoGemCalidadVeces?: number
+  editoTrasGem?: boolean
 }
 
 export type PlantaPorDiaCc = {

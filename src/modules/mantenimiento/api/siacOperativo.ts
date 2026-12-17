@@ -5,6 +5,7 @@ import { exigirTicketMotivo } from '@/core/ticketMotivo'
  *
  * Incluye administración de «Estado al cerrar captura» (no va en Listas).
  */
+import { GEM_CALIDAD_URL_DEFAULT, normalizarGemCalidadUrl } from '@/modules/callcenter/lib/gemCalidadCc'
 import { doc, getDoc } from 'firebase/firestore'
 import { upsertAuditado } from '@/core/audit'
 import { fechaIso } from '@/core/fechaLegible'
@@ -95,6 +96,8 @@ export type SiacOperativoConfig = {
    * Planta (cmstat / agentes): sin auto-reload forzado desde SIAC.
    */
   tableroDesempenoUrl: string
+  /** Enlace del Gem compartido de Gemini (asistente de calidad). Vacío = enlace por defecto. */
+  gemCalidadUrl: string
   /** URL /exec de SICAP para el enlace «Asistencia». Vacío hasta que mantenimiento la guarde. */
   sicapAsistenciaUrl: string
   tableroLookerUrl: string
@@ -174,6 +177,7 @@ export const SIAC_OPERATIVO_DEFAULTS: SiacOperativoConfig = {
   /** Hoy sin TLS; sustituir por https://pbx.<dominio interno> cuando IT publique el nombre. */
   plantaUrlCertificada: pbxOrigen(),
   tableroDesempenoUrl: pbxDesempenoUrl(),
+  gemCalidadUrl: GEM_CALIDAD_URL_DEFAULT,
   sicapAsistenciaUrl: '',
   tableroLookerUrl: '',
   tableroAgentesUrl: pbxAgentesUrl(),
@@ -322,6 +326,7 @@ export async function loadSiacOperativo(): Promise<SiacOperativoConfig> {
     tableroDesempenoUrl:
       String(d.tableroDesempenoUrl ?? SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl).trim() ||
       SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
+    gemCalidadUrl: normalizarGemCalidadUrl(d.gemCalidadUrl),
     sicapAsistenciaUrl: String(d.sicapAsistenciaUrl ?? '').trim(),
     tableroLookerUrl: String(d.tableroLookerUrl ?? '').trim(),
     tableroAgentesUrl:
@@ -371,6 +376,7 @@ export async function saveSiacOperativo(
       cfg.plantaUrlCertificada.trim() || SIAC_OPERATIVO_DEFAULTS.plantaUrlCertificada,
     tableroDesempenoUrl:
       cfg.tableroDesempenoUrl.trim() || SIAC_OPERATIVO_DEFAULTS.tableroDesempenoUrl,
+    gemCalidadUrl: normalizarGemCalidadUrl(cfg.gemCalidadUrl),
     sicapAsistenciaUrl: cfg.sicapAsistenciaUrl.trim(),
     tableroLookerUrl: cfg.tableroLookerUrl.trim(),
     tableroAgentesUrl:
